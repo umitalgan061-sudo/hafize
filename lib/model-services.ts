@@ -300,6 +300,9 @@ export function createModelServices(config: ModelServicesConfig) {
       const detail = imageProviderDetail(payload);
       const filtered = /safety|content.?filter|policy|moderation/i.test(detail);
       // A 400/422 is usually a provider contract error, not a rejected prompt.
+      // Record only the provider's redacted validation text: this makes a live
+      // contract mismatch diagnosable without logging the API key or prompt.
+      console.warn(JSON.stringify({ event: 'hafize.image.provider_error', status: response.status, code: filtered ? 'IMAGE_CONTENT_FILTERED' : response.status === 422 || response.status === 400 ? 'IMAGE_REQUEST_INVALID' : 'IMAGE_GENERATION_FAILED', detail: detail || 'no_provider_detail' }));
       throw new ModelServiceError(filtered ? 'IMAGE_CONTENT_FILTERED' : response.status === 422 || response.status === 400 ? 'IMAGE_REQUEST_INVALID' : 'IMAGE_GENERATION_FAILED', response.status, detail);
     }
     const data = await response.json() as { artifacts?: Array<{ base64?: string; finishReason?: string; seed?: number }> };
