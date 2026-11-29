@@ -1741,6 +1741,7 @@ async function handleAgentRun(req, res) {
     }));
     // Advance only after the entire batch finishes, so a parallel read never
     // consumes the new post-mutation verification slot prematurely.
+    normalizedCalls.forEach((call,index)=>toolLoopGuard.observeOutcome(call.function.name,call.function.arguments,results[index]));
     normalizedCalls.forEach((call,index)=>toolLoopGuard.observeGitHubMutation(call.function.name,results[index]));
     noProgressRounds=results.some(result=>result.ok)?0:noProgressRounds+1;
     normalizedCalls.forEach((call, index) => {
