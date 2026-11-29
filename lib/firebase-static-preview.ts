@@ -69,10 +69,31 @@ export function createFirebasePreviewPublisher(options:{targets:readonly SiteTar
     if(bytes){await r.body?.cancel().catch(()=>{});return {};}
     return obj(await r.json());
    };
-   const channelDoc=await request('POST',API+site+'/channels?channelId='+channel,{ttl:'86400s'});
+   const verifyMarker=async(url:URL)=>{
+    try {
+     const result=await fetchImpl(url.origin+'/hafize-release.json?commit='+input.sha,{method:'GET',redirect:'error',cache:'no-store',signal:input.signal?AbortSignal.any([input.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
+     if(!result.ok||!result.body){await result.body?.cancel().catch(()=>{});return false;}
+     const reader=result.body.getReader();let total=0;const chunks:Uint8Array[]=[];
+     try{while(true){const next=await reader.read();if(next.done)break;total+=next.value.length;if(total>256){await reader.cancel();return false;}chunks.push(next.value);}
+      return obj(JSON.parse(Buffer.concat(chunks,total).toString('utf8'))).commit===input.sha;
+     }finally{reader.releaseLock();}
+    }catch{return false;}
+   };
+   let channelDoc:Record<string,unknown>,existing=false;
+   try{channelDoc=await request('GET',API+channelName);existing=true;}
+   catch(error){if(!(error instanceof StaticDeliveryError)||error.status!==404)throw error;
+    channelDoc=await request('POST',API+site+'/channels?channelId='+channel,{ttl:'86400s'});
+   }
    if(channelDoc.name!==channelName||typeof channelDoc.url!=='string')return fail('SITE_PREVIEW_CHANNEL_MISMATCH',502);
    const url=new URL(channelDoc.url);
    if(url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash||!url.hostname.startsWith(target.siteId+'--'+channel+'-')||!url.hostname.endsWith('.web.app')||url.hostname.split('.').length!==3)return fail('SITE_PREVIEW_URL_INVALID',502);
+   if(existing){
+    const release=channelDoc.release;
+    if(!release||!await verifyMarker(url))return fail('SITE_PREVIEW_EXISTING_CHANNEL_UNVERIFIED',409);
+    const receipt=obj(release),versionName=obj(receipt.version).name;
+    if(typeof receipt.name!=='string'||!receipt.name.startsWith(channelName+'/releases/')||typeof versionName!=='string'||!versionName.startsWith(site+'/versions/'))return fail('SITE_PREVIEW_EXISTING_CHANNEL_UNVERIFIED',409);
+    return {repository:input.repository,sha:input.sha,previewUrl:url.origin,channel,versionName,releaseName:receipt.name,releaseAccepted:true,markerVerified:true,productionPublished:false,recoveredExisting:true,expiresAt:typeof channelDoc.expireTime==='string'?channelDoc.expireTime:null};
+   }
    const version=await request('POST',API+site+'/versions',{config:{headers:[{glob:'**',headers:{'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()'}}]}});
    const versionName=version.name;
    if(typeof versionName!=='string'||!versionName.startsWith(site+'/versions/')||!/^[-a-zA-Z0-9_]+$/.test(versionName.slice((site+'/versions/').length)))return fail('SITE_PREVIEW_VERSION_MISMATCH',502);
@@ -91,16 +112,7 @@ export function createFirebasePreviewPublisher(options:{targets:readonly SiteTar
    if(typeof release.name!=='string'||!release.name.startsWith(channelName+'/releases/')||obj(release.version).name!==versionName)return fail('SITE_PREVIEW_RELEASE_UNVERIFIED',502);
    // The release response is not proof that the CDN has propagated it. Never
    // send the Firebase credential to the public site.
-   let markerVerified=false;
-   try {
-    const result=await fetchImpl(url.origin+'/hafize-release.json?commit='+input.sha,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
-    if(result.ok&&result.body){
-     const reader=result.body.getReader();let total=0;const chunks:Uint8Array[]=[];
-     try{while(true){const next=await reader.read();if(next.done)break;total+=next.value.length;if(total>256){await reader.cancel();throw Error('marker too large');}chunks.push(next.value);}
-      markerVerified=obj(JSON.parse(Buffer.concat(chunks,total).toString('utf8'))).commit===input.sha;
-     }finally{reader.releaseLock();}
-    }else await result.body?.cancel().catch(()=>{});
-   }catch{/* release accepted, propagation unverified */}
+   const markerVerified=await verifyMarker(url);
    return {repository:input.repository,sha:input.sha,previewUrl:url.origin,channel,versionName,releaseName:release.name,releaseAccepted:true,markerVerified,productionPublished:false,expiresAt:typeof channelDoc.expireTime==='string'?channelDoc.expireTime:null};
   }finally{active.delete(target.siteId);}
  };
