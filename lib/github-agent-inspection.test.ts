@@ -16,6 +16,7 @@ function fixture() {
     if (u.pathname.includes('/contents')) data = [{ name: 'index.html', path: 'borsa-gunlugu/index.html', type: 'file', sha }];
     if (u.pathname.endsWith('/commits')) data = [{ sha, commit: { message: 'main revision' } }];
     if (u.pathname.endsWith('/pulls')) data = [];
+    if (u.pathname.endsWith('/issues/12')) data = {number:12,title:'AR task',state:'open',body:'Implement camera. Authorization: Bearer abcdefghijkl'};
     if (u.pathname.endsWith('/pulls/64')) data = { number: 64, title: 'fix', state: 'closed', merged: true, merge_commit_sha: sha, head: { ref: 'feature', sha }, base: { ref: 'main', sha }, html_url: 'https://github.com/owner/example/pull/64' };
     if (u.pathname.endsWith('/actions/runs')) {
       expect(u.searchParams.get('head_sha')).toBe(sha);
@@ -97,4 +98,15 @@ it('exposes site_check only to configured static repositories and exact immutabl
  expect(fetchImpl).not.toHaveBeenCalled();
  expect(await inspect({action:'site_check',repository:site,sha})).toMatchObject({sha,inventoryReady:true,deployed:false});
  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+it('reads a numbered issue without guessing file paths and redacts credential-like content', async () => {
+  const {inspect,fetchImpl}=fixture();
+  const result=await inspect({action:'issue',repository,number:12});
+  expect(result).toMatchObject({repository,number:12,title:'AR task',state:'open',url:'https://github.com/owner/example/issues/12',truncated:false});
+  expect(result).toHaveProperty('body',expect.stringContaining('Implement camera.'));
+  expect(JSON.stringify(result)).not.toContain('abcdefghijkl');
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  for(const args of [{action:'issue',repository,number:0},{action:'issue',repository,number:'12'},{action:'issue',repository:'other/repo',number:12},{action:'issue',repository,number:12,path:'index.html'}]) await expect(inspect(args)).rejects.toBeDefined();
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
