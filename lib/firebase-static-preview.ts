@@ -83,7 +83,7 @@ export function createFirebasePreviewPublisher(options:{targets:readonly SiteTar
     hashes.add(hash);
    }
    for(const hash of hashes)await request('POST',uploadUrl+'/'+hash,undefined,bundle.uploads.get(hash)!);
-   const finalized=await request('PATCH',API+versionName+'?updateMask=status',{status:'FINALIZED'});
+   const finalized=await request('PATCH',API+versionName+'?update_mask=status',{status:'FINALIZED'});
    if(finalized.name!==versionName||finalized.status!=='FINALIZED')return fail('SITE_PREVIEW_NOT_FINALIZED',502);
    const release=await request('POST',API+channelName+'/releases?versionName='+encodeURIComponent(versionName),{type:'DEPLOY'});
    if(typeof release.name!=='string'||!release.name.startsWith(channelName+'/releases/')||obj(release.version).name!==versionName)return fail('SITE_PREVIEW_RELEASE_UNVERIFIED',502);
@@ -92,8 +92,12 @@ export function createFirebasePreviewPublisher(options:{targets:readonly SiteTar
    let markerVerified=false;
    try {
     const result=await fetchImpl(url.origin+'/hafize-release.json?commit='+input.sha,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
-    const marker=result.ok?await result.text():'';
-    markerVerified=marker.length<=256&&obj(JSON.parse(marker)).commit===input.sha;
+    if(result.ok&&result.body){
+     const reader=result.body.getReader();let total=0;const chunks:Uint8Array[]=[];
+     try{while(true){const next=await reader.read();if(next.done)break;total+=next.value.length;if(total>256){await reader.cancel();throw Error('marker too large');}chunks.push(next.value);}
+      markerVerified=obj(JSON.parse(Buffer.concat(chunks,total).toString('utf8'))).commit===input.sha;
+     }finally{reader.releaseLock();}
+    }else await result.body?.cancel().catch(()=>{});
    }catch{/* release accepted, propagation unverified */}
    return {repository:input.repository,sha:input.sha,previewUrl:url.origin,channel,versionName,releaseName:release.name,releaseAccepted:true,markerVerified,productionPublished:false,expiresAt:typeof channelDoc.expireTime==='string'?channelDoc.expireTime:null};
   }finally{active.delete(target.siteId);}
