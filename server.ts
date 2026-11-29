@@ -243,7 +243,7 @@ const GITHUB_WORKSPACE_DETAILS = createGitHubWorkspaceDetails({
   allowedRepositories: GITHUB_ALLOWED_REPOS
 });
 const GITHUB_CI=GITHUB_APP_AUTH?createGitHubAppCiReader({allowedRepositories:GITHUB_ALLOWED_REPOS,fetchImpl:GITHUB_FETCH}):null;
-const GITHUB_INSPECT = createGitHubAgentInspection({ reader: GITHUB_WORKSPACE_READER, extra: GITHUB_WORKSPACE_EXTRA, details: GITHUB_WORKSPACE_DETAILS, allowedRepositories: GITHUB_ALLOWED_REPOS, token: GITHUB_TOKEN, allowPublicRead: GITHUB_PUBLIC_READ, fetchImpl: GITHUB_FETCH });
+const GITHUB_INSPECT = createGitHubAgentInspection({ reader: GITHUB_WORKSPACE_READER, extra: GITHUB_WORKSPACE_EXTRA, details: GITHUB_WORKSPACE_DETAILS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, allowedRepositories: GITHUB_ALLOWED_REPOS, token: GITHUB_TOKEN, allowPublicRead: GITHUB_PUBLIC_READ, fetchImpl: GITHUB_FETCH });
 const GITHUB_WORKSPACE_WRITER = createGitHubWorkspaceWriter({
   token: GITHUB_TOKEN,
   fetchImpl: GITHUB_FETCH,
