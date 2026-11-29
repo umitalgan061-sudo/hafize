@@ -14,6 +14,7 @@ export function createStaticSiteProvisioner(options:{projectNumber:string;target
  return async(input:{repository:string;create:boolean;signal?:AbortSignal})=>{
   const target=options.targets.find(t=>t.repository===input.repository);
   if(!project||!target||!SITE.test(target.siteId)||target.siteId.length>30)throw new StaticDeliveryError('SITE_PROVISION_TARGET_NOT_CONFIGURED',403);
+  const siteId=target.siteId;
   if(active.has(target.siteId))throw new StaticDeliveryError('SITE_PROVISION_BUSY',409);
   active.add(target.siteId);
   try{
@@ -24,8 +25,8 @@ export function createStaticSiteProvisioner(options:{projectNumber:string;target
     const response=await fetchImpl(API+path,{method,redirect:'error',headers:{Authorization:'Bearer '+credential,Accept:'application/json','Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify({labels:{managed_by:'hafize_static_sites'}})}:{}),signal:input.signal?AbortSignal.any([input.signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
     if(!response.ok){await response.body?.cancel().catch(()=>{});throw new StaticDeliveryError('SITE_PROVISION_PROVIDER_HTTP',response.status);}
     const value=await response.json() as Record<string,unknown>;
-    if(!value||value.name!==name||value.type!=='USER_SITE'||value.defaultUrl!=='https://'+target.siteId+'.web.app')throw new StaticDeliveryError('SITE_PROVISION_IDENTITY_MISMATCH',502);
-    return {repository:input.repository,projectNumber:project,siteId:target.siteId,defaultUrl:value.defaultUrl,siteExists:true,productionPublished:false};
+    if(!value||value.name!==name||value.type!=='USER_SITE'||value.defaultUrl!=='https://'+siteId+'.web.app')throw new StaticDeliveryError('SITE_PROVISION_IDENTITY_MISMATCH',502);
+    return {repository:input.repository,projectNumber:project,siteId,defaultUrl:value.defaultUrl,siteExists:true,productionPublished:false};
    }
    try{return {...await request('GET',name),created:false};}
    catch(error){
