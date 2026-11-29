@@ -240,3 +240,20 @@ it('normalizes an empty full-content placeholder only for a complete patch',asyn
  await expect(tool.execute({...input,existingSha:undefined},{safeAutonomy:true})).rejects.toBeInstanceOf(GitHubDevelopmentInputError);
  expect(writer.commitFile).toHaveBeenCalledTimes(1);
 });
+
+
+it('dedicated static site agent uses the existing approval and verified commit path, without touching other projects',async()=>{
+ const {writer}=fixture();
+ const repository='umitalgan061-sudo/dis-hekimi-muayenehane';
+ const tool=createGitHubAgentDevelopment({writer:writer as unknown as Writer,allowedRepositories:[repository,REPOSITORY],staticSiteRepositories:[repository]});
+ const args={operation:'file',repository,branch:BRANCH,content:'<h1>Muayenehane</h1>',message:'add site'};
+ await expect(tool.execute({...args,path:'public/index.html'},{})).rejects.toMatchObject({code:'GITHUB_WRITE_APPROVAL_REQUIRED'});
+ for(const path of ['firebase.json','.github/workflows/deploy.yml','public/../index.html','public/server.ts','public/config/token.json']){
+  await expect(tool.execute({...args,path},{safeAutonomy:true})).rejects.toMatchObject({code:'GITHUB_REPO_PATH_NOT_ALLOWED'});
+ }
+ expect(writer.issueApproval).not.toHaveBeenCalled();
+ await expect(tool.execute({...args,path:'public/index.html'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
+ expect(writer.commitFile).toHaveBeenCalledTimes(1);
+ await expect(tool.execute({...args,repository:'umitalgan061-sudo/site-unapproved',path:'public/index.html'},{safeAutonomy:true})).rejects.toMatchObject({code:'GITHUB_REPO_NOT_ALLOWED'});
+ await expect(tool.execute({...args,repository:REPOSITORY,path:'lib/example.ts'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
+});
