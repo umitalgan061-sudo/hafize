@@ -28,6 +28,7 @@ describe('isolated Firebase preview',()=>{
    const u=String(url),method=init?.method;
    calls.push({url:u,method,auth:new Headers(init?.headers).get('Authorization')});
    if(u.startsWith(preview))return Response.json({commit:sha});
+   if(method==='GET'&&u.endsWith(channelName))return new Response('',{status:404});
    if(u.includes('channels?'))return Response.json({name:channelName,url:preview,expireTime:'2026-11-30T00:00:00Z'});
    if(u.endsWith('/versions'))return Response.json({name:versionName});
    if(u.endsWith(':populateFiles'))return Response.json({uploadUrl:'https://upload-firebasehosting.googleapis.com/upload/'+versionName+'/files',uploadRequiredHashes:Object.values(preparePreviewFiles(assets,sha).files)});
@@ -52,12 +53,13 @@ describe('isolated Firebase preview',()=>{
   const fetchImpl=vi.fn(async(url:URL|string,init?:RequestInit)=>{
    expect(init?.redirect).toBe('error');
    const u=String(url);
+   if(init?.method==='GET'&&u.endsWith(channelName))return new Response('',{status:404});
    if(u.includes('channels?'))return Response.json({name:channelName,url:'https://'+siteId+'--'+channel+'-test.web.app'});
    if(u.endsWith('/versions'))return Response.json({name:versionName});
    return Response.json({uploadUrl:'https://example.com/steal',uploadRequiredHashes:[]});
   });
   await expect(createFirebasePreviewPublisher({targets,getAccessToken:async()=> 'mock-test-credential',fetchImpl})({repository,sha,assets})).rejects.toMatchObject({code:'SITE_PREVIEW_UPLOAD_RESPONSE_INVALID'});
-  expect(fetchImpl).toHaveBeenCalledTimes(3);
+  expect(fetchImpl).toHaveBeenCalledTimes(4);
  });
  it('verifies every Git blob against exact tree and size before returning a bundle',async()=>{
   const bytes=assets[0]!.bytes,blobSha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),treeSha='b'.repeat(40);
@@ -73,4 +75,20 @@ describe('isolated Firebase preview',()=>{
   tamper=true;
   await expect(loadStaticSiteBundle(input)).rejects.toMatchObject({code:'SITE_GITHUB_BLOB_MISMATCH'});
  });
+});
+
+it('reconciles an already released exact commit without another provider mutation',async()=>{
+ const channel='hafize-'+sha.slice(0,16),channelName='sites/'+siteId+'/channels/'+channel,versionName='sites/'+siteId+'/versions/version1';
+ const preview='https://'+siteId+'--'+channel+'-test.web.app';
+ let valid=true;
+ const fetchImpl=vi.fn(async(url:URL|string,init?:RequestInit)=>{
+  expect(init?.method).toBe('GET');
+  if(String(url).startsWith(preview)){expect(new Headers(init?.headers).has('Authorization')).toBe(false);return Response.json({commit:valid?sha:'b'.repeat(40)});}
+  return Response.json({name:channelName,url:preview,release:{name:channelName+'/releases/r1',version:{name:versionName}}});
+ });
+ const publish=createFirebasePreviewPublisher({targets,getAccessToken:async()=> 'mock-test-credential',fetchImpl});
+ expect(await publish({repository,sha,assets})).toMatchObject({recoveredExisting:true,markerVerified:true});
+ valid=false;
+ await expect(publish({repository,sha,assets})).rejects.toMatchObject({code:'SITE_PREVIEW_EXISTING_CHANNEL_UNVERIFIED'});
+ expect(fetchImpl).toHaveBeenCalledTimes(4);
 });
