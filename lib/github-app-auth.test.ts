@@ -210,3 +210,35 @@ it('rejects a wrong bot after authenticated fallback',async()=>{
  :new Headers(init?.headers).has('Authorization')?new Response(JSON.stringify({id:123,login:'another-app[bot]',type:'Bot'})):new Response('{}',{status:403}))});
  await expect(auth.botCommitIdentity()).rejects.toMatchObject({code:'GITHUB_APP_BOT_IDENTITY_INVALID'});
 });
+
+it('creates only private dedicated repositories with a separate creation-only token',async()=>{
+ const {path}=fixture(),repository='umitalgan061-sudo/site-test';
+ const calls:string[]=[];
+ const fetchImpl=vi.fn(async(url:RequestInfo|URL,init?:RequestInit)=>{
+  const u=String(url);calls.push(u);expect(init?.redirect).toBe('error');
+  if(u.endsWith('/installations/183684460'))return Response.json({id:183684460,account:{login:'umitalgan061-sudo',type:'User'},permissions:{repository_creation:'write'}});
+  if(u.endsWith('/access_tokens')){
+   expect(JSON.parse(String(init?.body))).toEqual({permissions:{repository_creation:'write',metadata:'read'}});
+   return Response.json({token:'mock-creation-'+ 'a'.repeat(30),permissions:{repository_creation:'write',metadata:'read'}});
+  }
+  expect(u).toBe('https://api.github.com/user/repos');
+  expect(init?.method).toBe('POST');
+  expect(JSON.parse(String(init?.body))).toMatchObject({name:'site-test',private:true,auto_init:true});
+  return Response.json({id:123,full_name:repository,private:true,owner:{login:'umitalgan061-sudo'},default_branch:'main'},{status:201});
+ });
+ const auth=createGitHubAppAuth({appId:'5833389',installationId:'183684460',privateKeyPath:path,fetchImpl});
+ await expect(auth.authenticatedFetch('https://api.github.com/user/repos')).rejects.toMatchObject({code:'GITHUB_APP_ENDPOINT_BLOCKED'});
+ await expect(auth.createDedicatedSiteRepository('umitalgan061-sudo/hafize')).rejects.toMatchObject({code:'SITE_REPO_NAME_NOT_ALLOWED'});
+ expect(calls).toHaveLength(0);
+ expect(await auth.createDedicatedSiteRepository(repository)).toMatchObject({repository,private:true,created:true,repositoryId:123});
+ expect(calls).toHaveLength(3);
+});
+it('refuses mismatched installation or missing narrow permission before creating anything',async()=>{
+ const {path}=fixture();
+ for(const info of [{id:183684460,account:{login:'other',type:'User'},permissions:{repository_creation:'write'}},{id:183684460,account:{login:'umitalgan061-sudo',type:'User'},permissions:{administration:'write'}}]){
+  const fetchImpl=vi.fn(async()=>Response.json(info));
+  const auth=createGitHubAppAuth({appId:'5833389',installationId:'183684460',privateKeyPath:path,fetchImpl});
+  await expect(auth.createDedicatedSiteRepository('umitalgan061-sudo/site-test')).rejects.toBeDefined();
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+ }
+});
