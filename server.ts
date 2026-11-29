@@ -226,7 +226,11 @@ async function provisionStaticSite(repository,signal){
  if(!STATIC_SITE_PROVISIONER)throw new StaticDeliveryError('SITE_HOSTING_NOT_CONFIGURED',503);
  if(staticPreviewBusy)throw new StaticDeliveryError('SITE_PREVIEW_BUSY',409);
  staticPreviewBusy=true;
- try{return await STATIC_SITE_PROVISIONER({repository,create:true,signal});}finally{staticPreviewBusy=false;}
+ try{
+  const source=await inspectSiteRepository({repository,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal});
+  if(!source.mainReady)throw new StaticDeliveryError('SITE_PROVISION_REPO_MAIN_REQUIRED',409);
+  return await STATIC_SITE_PROVISIONER({repository,create:true,signal});
+ }finally{staticPreviewBusy=false;}
 }
 async function publishStaticPreview(repository,sha,signal){
  if(!STATIC_PREVIEW_PUBLISHER)throw new StaticDeliveryError('SITE_PREVIEW_NOT_CONFIGURED',503);
