@@ -1,5 +1,6 @@
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { staticSiteRepositories } from './static-site-workspace.ts';
 
 const GITHUB_API = 'https://api.github.com';
 const GITHUB_API_VERSION = '2022-11-28';
@@ -212,9 +213,39 @@ export function createGitHubAppAuth(options: GitHubAppAuthOptions) {
     return fetchImpl(input, { ...init, headers, redirect: 'error' });
   }
 
+  // Separate, non-generic operation. Require the narrow creation permission;
+  // the ordinary repository fetch boundary never permits /user/repos.
+  async function createDedicatedSiteRepository(repository: string, signal?: AbortSignal) {
+    if (!staticSiteRepositories(repository).includes(repository)) throw new GitHubAppAuthError('SITE_REPO_NAME_NOT_ALLOWED',403);
+    const [owner,name]=repository.split('/');
+    const deadline=signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000);
+    const headers={Accept:'application/vnd.github+json','X-GitHub-Api-Version':GITHUB_API_VERSION,'User-Agent':'Hafize-GitHub-App'};
+    const installation=await fetchImpl(GITHUB_API+'/app/installations/'+installationId,{method:'GET',redirect:'error',headers:{...headers,Authorization:'Bearer '+createJwt()},signal:deadline});
+    if(!installation.ok){await installation.body?.cancel().catch(()=>{});throw new GitHubAppAuthError('SITE_REPO_INSTALLATION_CHECK_FAILED',safeHttpStatus(installation.status));}
+    const info=await installation.json() as Record<string,any>;
+    if(String(info.id)!==installationId||info.account?.login?.toLowerCase()!==owner||info.account?.type!=='User'||info.suspended_at)throw new GitHubAppAuthError('SITE_REPO_INSTALLATION_OWNER_MISMATCH',403);
+    if(info.permissions?.repository_creation!=='write')throw new GitHubAppAuthError('SITE_REPO_CREATION_PERMISSION_REQUIRED',403);
+    // Mint an independent least-privilege token; do not expose or cache it in
+    // the general-purpose read/write bridge.
+    const exchange=await fetchImpl(GITHUB_API+'/app/installations/'+installationId+'/access_tokens',{method:'POST',redirect:'error',headers:{...headers,Authorization:'Bearer '+createJwt(),'Content-Type':'application/json'},body:JSON.stringify({permissions:{repository_creation:'write',metadata:'read'}}),signal:deadline});
+    if(!exchange.ok){await exchange.body?.cancel().catch(()=>{});throw new GitHubAppAuthError('SITE_REPO_CREATION_TOKEN_FAILED',safeHttpStatus(exchange.status));}
+    const data=await exchange.json() as Record<string,any>;
+    if(typeof data.token!=='string'||data.token.length<20||/\s/.test(data.token)||data.permissions?.repository_creation!=='write'||Object.entries(data.permissions).some(([k,v])=>k!=='repository_creation'&&k!=='metadata'&&v==='write'))throw new GitHubAppAuthError('SITE_REPO_CREATION_TOKEN_INVALID',502);
+    const credential=data.token;
+    const created=await fetchImpl(GITHUB_API+'/user/repos',{method:'POST',redirect:'error',headers:{...headers,Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:JSON.stringify({name,private:true,auto_init:true,description:'Independent static website workspace',has_issues:false,has_projects:false,has_wiki:false}),signal:deadline});
+    if(!created.ok){await created.body?.cancel().catch(()=>{});throw new GitHubAppAuthError('SITE_REPO_CREATION_PROVIDER_HTTP',safeHttpStatus(created.status));}
+    const result=await created.json() as Record<string,any>;
+    if(created.status!==201||result.full_name?.toLowerCase()!==repository||result.private!==true||result.owner?.login?.toLowerCase()!==owner||!Number.isSafeInteger(result.id))throw new GitHubAppAuthError('SITE_REPO_CREATION_UNVERIFIED',502);
+    // The new repository may not yet be visible to a cached installation
+    // token. Reacquire on the next ordinary repository operation.
+    cached=null;
+    return {repository,repositoryId:result.id,created:true,private:true,url:'https://github.com/'+repository,defaultBranch:typeof result.default_branch==='string'?result.default_branch:null};
+  }
+
   return Object.freeze({
     authenticatedFetch,
     installationToken,
-    botCommitIdentity
+    botCommitIdentity,
+    createDedicatedSiteRepository
   });
 }

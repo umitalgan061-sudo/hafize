@@ -3,7 +3,9 @@ import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
 import {loadStaticSiteBundle} from './lib/static-site-bundle.ts';
-import {parseStaticPreviewCommand,formatStaticPreviewResult} from './lib/static-preview-command.ts';
+import {createStaticSiteProvisioner,staticHostingProject} from './lib/static-site-provision.ts';
+import {inspectSiteRepository} from './lib/static-site-repo-readiness.ts';
+import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupCommand,parseStaticRepoCommand} from './lib/static-preview-command.ts';
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
@@ -207,11 +209,46 @@ function hasMetricsAuthorization(req) {
 
 // Separate optional read-only additions preserve existing environment configuration.
 const GITHUB_STATIC_SITE_REPOS = staticSiteRepositories(process.env.HAFIZE_STATIC_SITE_REPOS);
+const STATIC_REPO_CREATION_ENABLED=Boolean(GITHUB_APP_AUTH&&GITHUB_STATIC_SITE_REPOS.length&&/^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_STATIC_SITE_REPO_CREATION||'').trim()));
 const STATIC_PREVIEW_TARGETS=previewTargets(process.env.HAFIZE_STATIC_SITE_FIREBASE_TARGETS,GITHUB_STATIC_SITE_REPOS);
 const STATIC_PREVIEW_CREDENTIAL=createFirebasePreviewCredential(process.env.HAFIZE_STATIC_SITE_FIREBASE_SERVICE_ACCOUNT);
-const STATIC_PREVIEW_ENABLED=Boolean(GITHUB_APP_AUTH&&STATIC_PREVIEW_CREDENTIAL&&STATIC_PREVIEW_TARGETS.length);
+const STATIC_HOSTING_PROJECT=staticHostingProject(process.env.HAFIZE_STATIC_SITE_FIREBASE_PROJECT_NUMBER);
+const STATIC_PREVIEW_ENABLED=Boolean(GITHUB_APP_AUTH&&STATIC_PREVIEW_CREDENTIAL&&STATIC_PREVIEW_TARGETS.length&&STATIC_HOSTING_PROJECT);
+const STATIC_SITE_PROVISIONER=STATIC_PREVIEW_ENABLED?createStaticSiteProvisioner({projectNumber:STATIC_HOSTING_PROJECT,targets:STATIC_PREVIEW_TARGETS,getAccessToken:STATIC_PREVIEW_CREDENTIAL}):null;
 const STATIC_PREVIEW_PUBLISHER=STATIC_PREVIEW_ENABLED?createFirebasePreviewPublisher({targets:STATIC_PREVIEW_TARGETS,getAccessToken:STATIC_PREVIEW_CREDENTIAL}):null;
 let staticPreviewBusy=false;
+let staticRepoCreationBusy=false;
+async function provisionStaticRepository(repository,signal){
+ if(!STATIC_REPO_CREATION_ENABLED||!GITHUB_APP_AUTH)throw new StaticDeliveryError('SITE_REPO_CREATION_NOT_CONFIGURED',503);
+ if(!GITHUB_STATIC_SITE_REPOS.includes(repository))throw new StaticDeliveryError('SITE_REPO_NOT_CONFIGURED',403);
+ if(staticRepoCreationBusy)throw new StaticDeliveryError('SITE_REPO_CREATION_BUSY',409);
+ staticRepoCreationBusy=true;
+ try{
+  try{
+   const existing=await inspectSiteRepository({repository,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal});
+   return {...existing,created:false,url:'https://github.com/'+repository};
+  }catch(error){if(!(error instanceof StaticDeliveryError)||error.code!=='SITE_REPO_PROVIDER_HTTP'||error.status!==404)throw error;}
+  const created=await GITHUB_APP_AUTH.createDedicatedSiteRepository(repository,signal);
+  try{return {...created,...await inspectSiteRepository({repository,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal})};}
+  catch{return {...created,readable:false,mainReady:false,writeVerified:false,reason:'SITE_REPO_APP_ACCESS_OR_INITIALIZATION_UNVERIFIED'};}
+ }finally{staticRepoCreationBusy=false;}
+}
+async function inspectStaticSiteSetup(repository,signal){
+ if(!GITHUB_STATIC_SITE_REPOS.includes(repository))throw new StaticDeliveryError('SITE_REPO_NOT_CONFIGURED',403);
+ const capture=async(fn)=>{try{return {ok:true,value:await fn()};}catch(error){return {ok:false,code:error instanceof StaticDeliveryError?error.code:'SITE_SETUP_CHECK_FAILED',status:error instanceof StaticDeliveryError?error.status:502};}};
+ const [github,hosting]=await Promise.all([GITHUB_APP_AUTH?capture(()=>inspectSiteRepository({repository,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal})):Promise.resolve({ok:false,code:'SITE_GITHUB_APP_NOT_CONFIGURED'}),STATIC_SITE_PROVISIONER?capture(()=>STATIC_SITE_PROVISIONER({repository,create:false,signal})):Promise.resolve({ok:false,code:'SITE_HOSTING_NOT_CONFIGURED'})]);
+ return {repository,github,hosting,readyForPreview:Boolean(github.ok&&github.value?.mainReady&&hosting.ok&&hosting.value?.siteExists),writeVerified:false,productionPublished:false};
+}
+async function provisionStaticSite(repository,signal){
+ if(!STATIC_SITE_PROVISIONER)throw new StaticDeliveryError('SITE_HOSTING_NOT_CONFIGURED',503);
+ if(staticPreviewBusy)throw new StaticDeliveryError('SITE_PREVIEW_BUSY',409);
+ staticPreviewBusy=true;
+ try{
+  const source=await inspectSiteRepository({repository,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal});
+  if(!source.mainReady)throw new StaticDeliveryError('SITE_PROVISION_REPO_MAIN_REQUIRED',409);
+  return await STATIC_SITE_PROVISIONER({repository,create:true,signal});
+ }finally{staticPreviewBusy=false;}
+}
 async function publishStaticPreview(repository,sha,signal){
  if(!STATIC_PREVIEW_PUBLISHER)throw new StaticDeliveryError('SITE_PREVIEW_NOT_CONFIGURED',503);
  if(!STATIC_PREVIEW_TARGETS.some(t=>t.repository===repository))throw new StaticDeliveryError('SITE_PREVIEW_TARGET_NOT_CONFIGURED',403);
@@ -219,6 +256,8 @@ async function publishStaticPreview(repository,sha,signal){
  staticPreviewBusy=true;
  try{
   const deadline=signal?AbortSignal.any([signal,AbortSignal.timeout(120000)]):AbortSignal.timeout(120000);
+  const hosting=await STATIC_SITE_PROVISIONER({repository,create:false,signal:deadline});
+  if(!hosting.siteExists)throw new StaticDeliveryError('SITE_HOSTING_NOT_CREATED',409);
   const assets=await loadStaticSiteBundle({repository,sha,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal:deadline});
   return await STATIC_PREVIEW_PUBLISHER({repository,sha,assets,signal:deadline});
  }finally{staticPreviewBusy=false;}
@@ -1396,6 +1435,33 @@ async function handleAgentRun(req, res) {
     await finishWithAnswer(formatCapabilityAnswer(capabilities()), false);
     return;
   }
+  if(typeof lastUserText==='string'&&/^\/site-repo(?:\s|$)/.test(lastUserText.trim())){
+    const command=parseStaticRepoCommand(lastUserText);
+    const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+    githubEvidenceMode=false;
+    if(!owner||!command||attachmentText||recoveryReadOnly||admission.blockStandingWrites||inheritedPending.length||(durableId&&PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length)){await finishWithAnswer('Yetkili hesap sahibi için kullanım: /site-repo <izinli bağımsız depo> CREATE. Önceki belirsiz işlemler çözümlenmiş olmalı.',false,true);return;}
+    try{
+      const result=await provisionStaticRepository(command.repository,requestAbort.signal);
+      await finishWithAnswer((result.created?'Özel GitHub deposu oluşturma isteği doğrulandı.':'GitHub deposu zaten mevcut.')+'\n'+JSON.stringify(result,null,2)+'\nYazma ve yayın ayrıca doğrulanmalıdır.',false,!result.mainReady);
+    }catch(error){
+      const code=typeof error?.code==='string'&&/^SITE_[A-Z_]+$/.test(error.code)?error.code:'SITE_REPO_CREATION_FAILED_OR_UNCERTAIN';
+      await finishWithAnswer('Depo oluşturma doğrulanmadı: '+code+'.',false,true);
+    }
+    return;
+  }
+  if(typeof lastUserText==='string'&&/^\/(?:site-status|site-create)(?:\s|$)/.test(lastUserText.trim())){
+    const command=parseStaticSetupCommand(lastUserText);
+    const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+    githubEvidenceMode=false;
+    if(!owner||!command||attachmentText){await finishWithAnswer('Yetkili hesap sahibi için kullanım: /site-status <depo> veya /site-create <depo> CREATE. Site oluşturma ayrı yapılandırılmış Firebase projesinde yapılır.',false,true);return;}
+    if(command.create&&(recoveryReadOnly||admission.blockStandingWrites||inheritedPending.length||(durableId&&PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length))){await finishWithAnswer('Site oluşturma engellendi: önceki belirsiz işlemler çözümlenmeli.',false,true);return;}
+    try{
+      const result=command.create?await provisionStaticSite(command.repository,requestAbort.signal):await inspectStaticSiteSetup(command.repository,requestAbort.signal);
+      const report=command.create?(result.created?'Bağımsız Firebase sitesi oluşturuldu ve API ile doğrulandı.':'Bağımsız Firebase sitesi zaten mevcut; yeni oluşturma yapılmadı.')+'\nSite: '+result.defaultUrl+'\nHenüz içerik yayınlanmadı.':'Bağımsız site erişim kontrolü (salt okunur):\n'+JSON.stringify(result,null,2)+'\nGitHub yazma ve canlı içerik ayrıca doğrulanmalıdır.';
+      await finishWithAnswer(report,false,!command.create&&!result.readyForPreview);
+    }catch(error){await finishWithAnswer('Site kurulumu doğrulanmadı: '+(error instanceof StaticDeliveryError?error.code:'SITE_SETUP_FAILED_OR_UNCERTAIN')+'.',false,true);}
+    return;
+  }
   if(typeof lastUserText==='string'&&/^\/site-preview(?:\s|$)/.test(lastUserText.trim())){
     const command=parseStaticPreviewCommand(lastUserText);
     const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
@@ -2238,7 +2304,24 @@ const server = createServer(async (req, res) => {
       const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent});
       res.setHeader('Cache-Control','no-store');
       if(!owner){sendJson(res,403,{error:'SITE_PREVIEW_OWNER_REQUIRED'});return;}
-      if(req.method==='GET'&&url.pathname==='/api/static-sites/status'){sendJson(res,200,{enabled:STATIC_PREVIEW_ENABLED,targets:STATIC_PREVIEW_TARGETS,busy:staticPreviewBusy,productionPublishEnabled:false});return;}
+      if(req.method==='GET'&&url.pathname==='/api/static-sites/status'){sendJson(res,200,{enabled:STATIC_PREVIEW_ENABLED,targets:STATIC_PREVIEW_TARGETS,projectConfigured:Boolean(STATIC_HOSTING_PROJECT),repoCreationEnabled:STATIC_REPO_CREATION_ENABLED,githubAppConfigured:Boolean(GITHUB_APP_AUTH),credentialConfigured:Boolean(STATIC_PREVIEW_CREDENTIAL),busy:staticPreviewBusy,productionPublishEnabled:false});return;}
+      if(req.method==='GET'&&url.pathname==='/api/static-sites/readiness'){
+        try{sendJson(res,200,await inspectStaticSiteSetup(url.searchParams.get('repository'),AbortSignal.timeout(35000)));}catch(error){sendJson(res,error instanceof StaticDeliveryError?error.status:502,{error:error instanceof StaticDeliveryError?error.code:'SITE_SETUP_CHECK_FAILED'});}return;
+      }
+      if(req.method==='POST'&&url.pathname==='/api/static-sites/repository'){
+        try{
+          const body=await readJson(req,4096);
+          if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['repository','confirm'].includes(k))||typeof body.repository!=='string'||body.confirm!=='CREATE_PRIVATE_REPOSITORY'){sendJson(res,400,{error:'SITE_REPO_CREATION_INVALID_ARGUMENTS'});return;}
+          sendJson(res,200,await provisionStaticRepository(body.repository,AbortSignal.timeout(60000)));
+        }catch(error){if(!res.destroyed&&!res.writableEnded)sendJson(res,Number.isInteger(error?.status)&&error.status>=400&&error.status<600?error.status:502,{error:typeof error?.code==='string'&&/^SITE_[A-Z_]+$/.test(error.code)?error.code:'SITE_REPO_CREATION_FAILED_OR_UNCERTAIN'});}return;
+      }
+      if(req.method==='POST'&&url.pathname==='/api/static-sites/provision'){
+        try{
+          const body=await readJson(req,4096);
+          if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['repository','confirm'].includes(k))||typeof body.repository!=='string'||body.confirm!=='CREATE_DEDICATED_HOSTING_SITE'){sendJson(res,400,{error:'SITE_PROVISION_INVALID_ARGUMENTS'});return;}
+          sendJson(res,200,await provisionStaticSite(body.repository,AbortSignal.timeout(60000)));
+        }catch(error){if(!res.destroyed&&!res.writableEnded)sendJson(res,error instanceof StaticDeliveryError?error.status:502,{error:error instanceof StaticDeliveryError?error.code:'SITE_PROVISION_FAILED_OR_UNCERTAIN'});}return;
+      }
       if(req.method!=='POST'||url.pathname!=='/api/static-sites/preview'){sendJson(res,404,{error:'NOT_FOUND'});return;}
       try{
         const body=await readJson(req,4096);

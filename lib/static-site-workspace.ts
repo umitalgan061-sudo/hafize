@@ -15,7 +15,7 @@ export function staticSitePathAllowed(path: string): boolean {
 export function staticSiteScopeInstruction(repositories: readonly string[]): string {
   return 'Statik web sitesi geliştirme kapsamı: '+(repositories.length?repositories.map(r=>r+' (public/; ayrı hafize/auto-* dalı ve taslak PR)').join(', '):'yapılandırılmış bağımsız site deposu yok')+
     '. Yeni site isteğinde başka bir mevcut projeye yazma. Önce bu listedeki tam depo eşleşmesini ve github_inspect ile erişimi doğrula. '+ 
-    'Eşleşme yoksa depo oluşturma veya izin ekleme aracı mevcut değil; sahibin bağımsız depoyu oluşturması, GitHub App kurulumuna eklemesi ve HAFIZE_STATIC_SITE_REPOS ayarına kaydetmesi gerekir. '+ 
+    'Eşleşme yoksa önce sahibi HAFIZE_STATIC_SITE_REPOS ayarına bağımsız depoyu eklemeli. Yapılandırılmış depo için /site-repo <depo> CREATE komutu, yalnız hesap sahibinin doğrudan isteği ve GitHub App repository_creation yetkisi varsa özel depo oluşturabilir. Erişim sağlanamazsa GitHub App kurulumunda yalnız ilgili depoyu etkinleştir. /site-status <depo> gerçek erişimi ve Firebase hazırlığını denetler; /site-create <depo> CREATE ayrı hosting hedefini oluşturur. '+ 
     'İlk dosya public/index.html; yeni dizin veya dosya için 404 normal olabilir, mevcut ana dalı ve depo erişimini doğrula. GitHub dosya yazmaları ayrı dalda yapılır. Commit sonrası github_inspect action=site_check ile tam commit SHA üzerinden dosya envanterini doğrula; içerik ve tarayıcı testlerini ayrı tut. '+ 
     'Bu kapsam Firebase site oluşturma, merge, deploy veya domain satın alma yetkisi değildir. Yayın için ayrı gerçek altyapı gerekir; kanıt yoksa canlı URL iddia etme.';
 }
