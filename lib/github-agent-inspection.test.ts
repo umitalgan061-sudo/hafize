@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createGitHubAgentInspection } from './github-agent-inspection.ts';
 import { createGitHubWorkspaceReader } from './github-workspace.ts';
@@ -97,4 +98,21 @@ it('exposes site_check only to configured static repositories and exact immutabl
  expect(fetchImpl).not.toHaveBeenCalled();
  expect(await inspect({action:'site_check',repository:site,sha})).toMatchObject({sha,inventoryReady:true,deployed:false});
  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+it('audits exact verified blobs only inside configured static repos',async()=>{
+ const site='umitalgan061-sudo/site-dental',treeSha='b'.repeat(40),bytes=Buffer.from('<html><h1>Demo</h1><img src="missing.svg"></html>');
+ const blobSha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+ const fetchImpl=vi.fn(async(url:URL|string,init?:RequestInit)=>{
+  expect(init?.method).toBe('GET');
+  const u=String(url);
+  return Response.json(u.includes('/git/commits/')?{sha,tree:{sha:treeSha}}:u.includes('/git/trees/')?{sha:treeSha,truncated:false,tree:[{path:'public/index.html',type:'blob',mode:'100644',size:bytes.length,sha:blobSha}]}:{sha:blobSha,encoding:'base64',size:bytes.length,content:bytes.toString('base64')});
+ });
+ const opts={token:'',allowPublicRead:true,allowedRepositories:[repository,site],staticSiteRepositories:[site],fetchImpl};
+ const inspect=createGitHubAgentInspection({...opts,reader:createGitHubWorkspaceReader(opts),extra:createGitHubWorkspaceExtra(opts),details:createGitHubWorkspaceDetails(opts)});
+ await expect(inspect({action:'site_audit',repository,sha})).rejects.toMatchObject({code:'GITHUB_REPO_NOT_ALLOWED'});
+ await expect(inspect({action:'site_audit',repository:site,sha:'main'})).rejects.toMatchObject({code:'INVALID_GITHUB_REF'});
+ expect(fetchImpl).not.toHaveBeenCalled();
+ expect(await inspect({action:'site_audit',repository:site,sha})).toMatchObject({repository:site,sha,staticAuditPassed:false,browserTested:false,deployed:false,issues:expect.arrayContaining([expect.objectContaining({code:'LOCAL_RESOURCE_MISSING'})])});
+ expect(fetchImpl).toHaveBeenCalledTimes(3);
 });
