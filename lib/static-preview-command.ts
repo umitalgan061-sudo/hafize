@@ -8,3 +8,10 @@ export function parseStaticPreviewCommand(value:unknown){
 export function formatStaticPreviewResult(value:{previewUrl:string;sha:string;markerVerified:boolean;recoveredExisting?:boolean;expiresAt:string|null}){
  return 'Firebase geçici önizleme '+(value.recoveredExisting?'mevcut yayından doğrulandı':'yayın isteği kabul edildi')+'.\n\n- URL: '+value.previewUrl+'\n- Commit: '+value.sha+'\n- CDN sürüm doğrulaması: '+(value.markerVerified?'başarılı':'henüz doğrulanmadı')+'\n- Süre sonu: '+(value.expiresAt||'sağlayıcı bildirmedi')+'\n\nBu bağlantı herkese açık geçici önizlemedir; kalıcı yayın veya tarayıcı testi değildir.';
 }
+
+export function parseStaticSetupCommand(value:unknown){
+ if(typeof value!=='string')return null;
+ const m=/^\/(site-status|site-create)[ \t]+(umitalgan061-sudo\/[a-z0-9-]+)(?:[ \t]+(CREATE))?$/.exec(value.trim());
+ if(!m||!staticSiteRepositories(m[2]).includes(m[2]!)||(m[1]==='site-create')!==(m[3]==='CREATE'))return null;
+ return {repository:m[2]!,create:m[1]==='site-create'};
+}
