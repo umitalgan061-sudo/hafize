@@ -329,39 +329,57 @@ export function createWebTools(options: WebToolsOptions = {}) {
     const source = only(args, ['query', 'limit'], 'INVALID_WEB_SEARCH_ARGS');
     const query = text(source.query, MAX_QUERY, 'INVALID_WEB_SEARCH_QUERY');
     const limit = int(source.limit, 6, 1, 10, 'INVALID_WEB_SEARCH_LIMIT');
-    let provider = 'DuckDuckGo';
-    let results: SearchResult[];
-    if (tavilyApiKey) {
-      provider = 'Tavily';
-      const data = await getJson(fetchImpl, 'https://api.tavily.com/search', signal, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tavilyApiKey}` },
-        body: JSON.stringify({ query, max_results: limit, search_depth: 'basic' })
-      });
-      results = (Array.isArray(data.results) ? data.results : []).map(record).map((item) => ({ title: String(item.title || '').slice(0, 200), url: String(item.url || '').slice(0, MAX_URL), snippet: String(item.content || '').slice(0, 400) }));
-    } else if (braveApiKey) {
-      provider = 'Brave';
-      const data = await getJson(fetchImpl, `https://api.search.brave.com/res/v1/web/search?${new URLSearchParams({ q: query, count: String(limit), search_lang: 'tr' })}`, signal, {
-        headers: { Accept: 'application/json', 'X-Subscription-Token': braveApiKey }
-      });
-      results = (Array.isArray(record(data.web).results) ? record(data.web).results as unknown[] : []).map(record).map((item) => ({ title: stripTags(String(item.title || '')).slice(0, 200), url: String(item.url || '').slice(0, MAX_URL), snippet: stripTags(String(item.description || '')).slice(0, 400) }));
-    } else {
-      // No single search engine is reliable from one address: when one blocks or finds nothing, ask
-      // the next. Only when all of them fail does the tool report a failure.
-      results = [];
-      let lastError: unknown = null;
-      for (const engine of keylessSearchEngines) {
-        try {
-          const found = await engine.run(fetchImpl, query, limit, signal);
-          if (found.length) { provider = engine.name; results = found; break; }
-        } catch (error) {
-          if (signal?.aborted) throw error;
-          lastError = error;
+    // Configured providers are preferences, not single points of failure.
+    const engines = [
+      ...(tavilyApiKey ? [{ name: 'Tavily', run: async (): Promise<SearchResult[]> => {
+        const data = await getJson(fetchImpl, 'https://api.tavily.com/search', signalForAttempt, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tavilyApiKey}` },
+          body: JSON.stringify({ query, max_results: limit, search_depth: 'basic' })
+        });
+        return (Array.isArray(data.results) ? data.results : []).map(record).map(item => ({ title: String(item.title || '').slice(0, 200), url: String(item.url || '').slice(0, MAX_URL), snippet: String(item.content || '').slice(0, 400) }));
+      }}] : []),
+      ...(braveApiKey ? [{ name: 'Brave', run: async (): Promise<SearchResult[]> => {
+        const data = await getJson(fetchImpl, `https://api.search.brave.com/res/v1/web/search?${new URLSearchParams({ q: query, count: String(limit), search_lang: 'tr' })}`, signalForAttempt, {
+          headers: { Accept: 'application/json', 'X-Subscription-Token': braveApiKey }
+        });
+        return (Array.isArray(record(data.web).results) ? record(data.web).results as unknown[] : []).map(record).map(item => ({ title: stripTags(String(item.title || '')).slice(0, 200), url: String(item.url || '').slice(0, MAX_URL), snippet: String(item.description || '').slice(0, 400) }));
+      }}] : []),
+      ...keylessSearchEngines.map(engine => ({ name: engine.name, run: () => engine.run(fetchImpl, query, limit, signalForAttempt) }))
+    ];
+    let signalForAttempt: AbortSignal;
+    let lastError: unknown;
+    let hadEmpty = false;
+    const attempts: {provider: string; outcome: string}[] = [];
+    for (const engine of engines) {
+      signal?.throwIfAborted();
+      const deadline = AbortSignal.timeout(8_000);
+      signalForAttempt = signal ? AbortSignal.any([signal, deadline]) : deadline;
+      try {
+        const found = await engine.run();
+        signal?.throwIfAborted();
+        const results = found.filter(item => {
+          if (!item.title) return false;
+          try { parsePublicUrl(item.url); return true; } catch { return false; }
+        }).slice(0, limit).map(item => ({
+          title: redactPlaintextCredentials(item.title),
+          url: item.url,
+          snippet: redactPlaintextCredentials(item.snippet)
+        }));
+        if (results.length) {
+          attempts.push({ provider: engine.name, outcome: 'success' });
+          return { provider: engine.name, query, results, attempts, note: 'Ayrıntı için ilgili sonucu web_page_read ile okuyabilirsin.' };
         }
+        hadEmpty = true;
+        attempts.push({ provider: engine.name, outcome: 'empty' });
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        lastError = deadline.aborted ? new WebToolError('WEB_TIMEOUT', 504) : error;
+        attempts.push({ provider: engine.name, outcome: lastError instanceof WebToolError ? lastError.code : 'WEB_SERVICE_UNAVAILABLE' });
       }
-      if (!results.length && lastError) throw lastError;
     }
-    return { provider, query, results: results.filter((item) => item.url).slice(0, limit), note: 'Ayrıntı için ilgili sonucu web_page_read ile okuyabilirsin.' };
+    if (hadEmpty) return { provider: 'none', query, results: [], attempts, note: 'Arama sağlayıcılarından doğrulanabilir sonuç alınamadı.' };
+    if (lastError instanceof WebToolError) throw lastError;
+    throw new WebToolError('WEB_SERVICE_UNAVAILABLE', 502);
   }
 
   async function wikipedia(args: unknown, signal?: AbortSignal) {
@@ -428,7 +446,16 @@ export function createWebTools(options: WebToolsOptions = {}) {
   async function readPage(args: unknown, signal?: AbortSignal) {
     const source = only(args, ['url'], 'INVALID_WEB_PAGE_ARGS');
     const raw = text(source.url, MAX_URL, 'INVALID_WEB_PAGE_URL');
-    const page = await fetchPublicPage(raw, signal);
+    // Retry transport failures once, not authorization, private addresses,
+    // unsupported content or missing pages. Preserve the original URL guard.
+    let page: Awaited<ReturnType<typeof fetchPublicPage>>;
+    try {
+      page = await fetchPublicPage(raw, signal);
+    } catch (error) {
+      if (signal?.aborted || !(error instanceof WebToolError) || !['WEB_FETCH_FAILED', 'WEB_TIMEOUT'].includes(error.code)) throw error;
+      signal?.throwIfAborted();
+      page = await fetchPublicPage(raw, signal);
+    }
     const isHtml = /html|xml/.test(page.contentType) || /^\s*</.test(page.body);
     const parsed = isHtml ? htmlToText(page.body) : { title: '', description: '', text: page.body.replace(/\s+\n/g, '\n').trim() };
     const content = redactPlaintextCredentials(parsed.text);
