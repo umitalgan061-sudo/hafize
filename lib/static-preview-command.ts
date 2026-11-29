@@ -15,3 +15,10 @@ export function parseStaticSetupCommand(value:unknown){
  if(!m||!staticSiteRepositories(m[2]).includes(m[2]!)||(m[1]==='site-create')!==(m[3]==='CREATE'))return null;
  return {repository:m[2]!,create:m[1]==='site-create'};
 }
+
+export function parseStaticRepoCommand(value:unknown){
+ if(typeof value!=='string')return null;
+ const m=/^\/site-repo[ \t]+(umitalgan061-sudo\/[a-z0-9-]+)[ \t]+CREATE$/.exec(value.trim());
+ if(!m||!staticSiteRepositories(m[1]).includes(m[1]!))return null;
+ return {repository:m[1]!};
+}
