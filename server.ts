@@ -3,6 +3,7 @@ import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
 import {loadStaticSiteBundle} from './lib/static-site-bundle.ts';
+import {parseStaticPreviewCommand,formatStaticPreviewResult} from './lib/static-preview-command.ts';
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
@@ -211,6 +212,17 @@ const STATIC_PREVIEW_CREDENTIAL=createFirebasePreviewCredential(process.env.HAFI
 const STATIC_PREVIEW_ENABLED=Boolean(GITHUB_APP_AUTH&&STATIC_PREVIEW_CREDENTIAL&&STATIC_PREVIEW_TARGETS.length);
 const STATIC_PREVIEW_PUBLISHER=STATIC_PREVIEW_ENABLED?createFirebasePreviewPublisher({targets:STATIC_PREVIEW_TARGETS,getAccessToken:STATIC_PREVIEW_CREDENTIAL}):null;
 let staticPreviewBusy=false;
+async function publishStaticPreview(repository,sha,signal){
+ if(!STATIC_PREVIEW_PUBLISHER)throw new StaticDeliveryError('SITE_PREVIEW_NOT_CONFIGURED',503);
+ if(!STATIC_PREVIEW_TARGETS.some(t=>t.repository===repository))throw new StaticDeliveryError('SITE_PREVIEW_TARGET_NOT_CONFIGURED',403);
+ if(staticPreviewBusy)throw new StaticDeliveryError('SITE_PREVIEW_BUSY',409);
+ staticPreviewBusy=true;
+ try{
+  const deadline=signal?AbortSignal.any([signal,AbortSignal.timeout(120000)]):AbortSignal.timeout(120000);
+  const assets=await loadStaticSiteBundle({repository,sha,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal:deadline});
+  return await STATIC_PREVIEW_PUBLISHER({repository,sha,assets,signal:deadline});
+ }finally{staticPreviewBusy=false;}
+}
 const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS]);
 const GITHUB_WRITE_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_WRITE_REPOS || '');
 // Agent access is narrower than the UI writer; Retake is not enabled by default.
@@ -1384,6 +1396,21 @@ async function handleAgentRun(req, res) {
     await finishWithAnswer(formatCapabilityAnswer(capabilities()), false);
     return;
   }
+  if(typeof lastUserText==='string'&&/^\/site-preview(?:\s|$)/.test(lastUserText.trim())){
+    const command=parseStaticPreviewCommand(lastUserText);
+    const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+    githubEvidenceMode=false;
+    if(!command||attachmentText){await finishWithAnswer('Kullanım: /site-preview <izinli bağımsız depo> <tam 40 karakterli commit SHA> PUBLIC. Bu işlem herkese açık geçici önizleme oluşturur.',false,true);return;}
+    if(!owner||recoveryReadOnly||admission.blockStandingWrites||inheritedPending.length|| (durableId&&PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length)){await finishWithAnswer('Önizleme engellendi: yetkili hesap sahibi oturumu ve çözümlenmiş önceki işlemler gerekli.',false,true);return;}
+    try{
+      const result=await publishStaticPreview(command.repository,command.sha,requestAbort.signal);
+      await finishWithAnswer(formatStaticPreviewResult(result),false,!result.markerVerified);
+    }catch(error){
+      const code=error instanceof StaticDeliveryError?error.code:'SITE_PREVIEW_FAILED_OR_UNCERTAIN';
+      await finishWithAnswer('Önizleme doğrulanmadı: '+code+'. Mevcut kanalın yayın kanıtı olmadan tekrar yazılmaz.',false,true);
+    }
+    return;
+  }
   const explicitMerge=parseExplicitReleaseCommand(lastUserText);
   if(explicitMerge){
     githubEvidenceMode=true;
@@ -2213,20 +2240,14 @@ const server = createServer(async (req, res) => {
       if(!owner){sendJson(res,403,{error:'SITE_PREVIEW_OWNER_REQUIRED'});return;}
       if(req.method==='GET'&&url.pathname==='/api/static-sites/status'){sendJson(res,200,{enabled:STATIC_PREVIEW_ENABLED,targets:STATIC_PREVIEW_TARGETS,busy:staticPreviewBusy,productionPublishEnabled:false});return;}
       if(req.method!=='POST'||url.pathname!=='/api/static-sites/preview'){sendJson(res,404,{error:'NOT_FOUND'});return;}
-      if(!STATIC_PREVIEW_PUBLISHER){sendJson(res,503,{error:'SITE_PREVIEW_NOT_CONFIGURED'});return;}
-      if(staticPreviewBusy){sendJson(res,409,{error:'SITE_PREVIEW_BUSY'});return;}
-      staticPreviewBusy=true;
       try{
         const body=await readJson(req,4096);
         if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['repository','sha','confirm'].includes(k))||body.confirm!=='PUBLISH_PUBLIC_PREVIEW'||typeof body.repository!=='string'||typeof body.sha!=='string'||!/^[a-f0-9]{40}$/.test(body.sha)){sendJson(res,400,{error:'SITE_PREVIEW_INVALID_ARGUMENTS'});return;}
-        if(!STATIC_PREVIEW_TARGETS.some(t=>t.repository===body.repository)){sendJson(res,403,{error:'SITE_PREVIEW_TARGET_NOT_CONFIGURED'});return;}
-        const signal=AbortSignal.timeout(120000);
-        const assets=await loadStaticSiteBundle({repository:body.repository,sha:body.sha,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal});
-        const result=await STATIC_PREVIEW_PUBLISHER({repository:body.repository,sha:body.sha,assets,signal});
+        const result=await publishStaticPreview(body.repository,body.sha);
         if(!res.destroyed)sendJson(res,200,result);
       }catch(error){
         if(!res.destroyed&&!res.writableEnded)sendJson(res,error instanceof StaticDeliveryError?error.status:error instanceof HttpRuntimeError?error.status:502,{error:error instanceof StaticDeliveryError?error.code:'SITE_PREVIEW_FAILED_OR_UNCERTAIN'});
-      }finally{staticPreviewBusy=false;}
+      }
       return;
     }
     if (url.pathname === '/api/self-portrait' || url.pathname.startsWith('/api/self-portrait/')) {
