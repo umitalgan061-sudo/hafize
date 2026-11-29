@@ -1,5 +1,9 @@
 // @ts-nocheck
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
+import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
+import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
+import {loadStaticSiteBundle} from './lib/static-site-bundle.ts';
+import {parseStaticPreviewCommand,formatStaticPreviewResult} from './lib/static-preview-command.ts';
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
@@ -203,6 +207,22 @@ function hasMetricsAuthorization(req) {
 
 // Separate optional read-only additions preserve existing environment configuration.
 const GITHUB_STATIC_SITE_REPOS = staticSiteRepositories(process.env.HAFIZE_STATIC_SITE_REPOS);
+const STATIC_PREVIEW_TARGETS=previewTargets(process.env.HAFIZE_STATIC_SITE_FIREBASE_TARGETS,GITHUB_STATIC_SITE_REPOS);
+const STATIC_PREVIEW_CREDENTIAL=createFirebasePreviewCredential(process.env.HAFIZE_STATIC_SITE_FIREBASE_SERVICE_ACCOUNT);
+const STATIC_PREVIEW_ENABLED=Boolean(GITHUB_APP_AUTH&&STATIC_PREVIEW_CREDENTIAL&&STATIC_PREVIEW_TARGETS.length);
+const STATIC_PREVIEW_PUBLISHER=STATIC_PREVIEW_ENABLED?createFirebasePreviewPublisher({targets:STATIC_PREVIEW_TARGETS,getAccessToken:STATIC_PREVIEW_CREDENTIAL}):null;
+let staticPreviewBusy=false;
+async function publishStaticPreview(repository,sha,signal){
+ if(!STATIC_PREVIEW_PUBLISHER)throw new StaticDeliveryError('SITE_PREVIEW_NOT_CONFIGURED',503);
+ if(!STATIC_PREVIEW_TARGETS.some(t=>t.repository===repository))throw new StaticDeliveryError('SITE_PREVIEW_TARGET_NOT_CONFIGURED',403);
+ if(staticPreviewBusy)throw new StaticDeliveryError('SITE_PREVIEW_BUSY',409);
+ staticPreviewBusy=true;
+ try{
+  const deadline=signal?AbortSignal.any([signal,AbortSignal.timeout(120000)]):AbortSignal.timeout(120000);
+  const assets=await loadStaticSiteBundle({repository,sha,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal:deadline});
+  return await STATIC_PREVIEW_PUBLISHER({repository,sha,assets,signal:deadline});
+ }finally{staticPreviewBusy=false;}
+}
 const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS]);
 const GITHUB_WRITE_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_WRITE_REPOS || '');
 // Agent access is narrower than the UI writer; Retake is not enabled by default.
@@ -1155,7 +1175,7 @@ async function handleAgentRun(req, res) {
     githubInspect: GITHUB_INSPECT,
     nvidiaWorkspace,
     projectHealth:ownerId?PROJECT_DELIVERY_HEALTH:undefined,
-    githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
+    githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, staticPreviewRepositories: STATIC_PREVIEW_ENABLED?STATIC_PREVIEW_TARGETS.map(t=>t.repository):[], developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
     safeGitHubAutonomy:safeGitHubAutonomy&&Boolean(durableId),
     delegateAgent: (args, signal) => delegator.delegate(args, { depth: 0,signal }),
     delegateTeam: agent.kind==='primary' ? (tasks,signal)=>delegator.delegateBatch(tasks,signal) : undefined,
@@ -1374,6 +1394,21 @@ async function handleAgentRun(req, res) {
   // A plain capacity question needs no model guess or tool call. Mixed task requests still run normally.
   if (!attachmentText && isStandaloneCapabilityQuestion(lastUserText)) {
     await finishWithAnswer(formatCapabilityAnswer(capabilities()), false);
+    return;
+  }
+  if(typeof lastUserText==='string'&&/^\/site-preview(?:\s|$)/.test(lastUserText.trim())){
+    const command=parseStaticPreviewCommand(lastUserText);
+    const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+    githubEvidenceMode=false;
+    if(!command||attachmentText){await finishWithAnswer('Kullanım: /site-preview <izinli bağımsız depo> <tam 40 karakterli commit SHA> PUBLIC. Bu işlem herkese açık geçici önizleme oluşturur.',false,true);return;}
+    if(!owner||recoveryReadOnly||admission.blockStandingWrites||inheritedPending.length|| (durableId&&PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length)){await finishWithAnswer('Önizleme engellendi: yetkili hesap sahibi oturumu ve çözümlenmiş önceki işlemler gerekli.',false,true);return;}
+    try{
+      const result=await publishStaticPreview(command.repository,command.sha,requestAbort.signal);
+      await finishWithAnswer(formatStaticPreviewResult(result),false,!result.markerVerified);
+    }catch(error){
+      const code=error instanceof StaticDeliveryError?error.code:'SITE_PREVIEW_FAILED_OR_UNCERTAIN';
+      await finishWithAnswer('Önizleme doğrulanmadı: '+code+'. Mevcut kanalın yayın kanıtı olmadan tekrar yazılmaz.',false,true);
+    }
     return;
   }
   const explicitMerge=parseExplicitReleaseCommand(lastUserText);
@@ -2199,6 +2234,22 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (url.pathname.startsWith('/api/') && await PLATFORM.handle(req, res, url)) return;
+    if (url.pathname === '/api/static-sites' || url.pathname.startsWith('/api/static-sites/')) {
+      const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+      res.setHeader('Cache-Control','no-store');
+      if(!owner){sendJson(res,403,{error:'SITE_PREVIEW_OWNER_REQUIRED'});return;}
+      if(req.method==='GET'&&url.pathname==='/api/static-sites/status'){sendJson(res,200,{enabled:STATIC_PREVIEW_ENABLED,targets:STATIC_PREVIEW_TARGETS,busy:staticPreviewBusy,productionPublishEnabled:false});return;}
+      if(req.method!=='POST'||url.pathname!=='/api/static-sites/preview'){sendJson(res,404,{error:'NOT_FOUND'});return;}
+      try{
+        const body=await readJson(req,4096);
+        if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['repository','sha','confirm'].includes(k))||body.confirm!=='PUBLISH_PUBLIC_PREVIEW'||typeof body.repository!=='string'||typeof body.sha!=='string'||!/^[a-f0-9]{40}$/.test(body.sha)){sendJson(res,400,{error:'SITE_PREVIEW_INVALID_ARGUMENTS'});return;}
+        const result=await publishStaticPreview(body.repository,body.sha);
+        if(!res.destroyed)sendJson(res,200,result);
+      }catch(error){
+        if(!res.destroyed&&!res.writableEnded)sendJson(res,error instanceof StaticDeliveryError?error.status:error instanceof HttpRuntimeError?error.status:502,{error:error instanceof StaticDeliveryError?error.code:'SITE_PREVIEW_FAILED_OR_UNCERTAIN'});
+      }
+      return;
+    }
     if (url.pathname === '/api/self-portrait' || url.pathname.startsWith('/api/self-portrait/')) {
       const principal = req.__hafizePrincipal || null;
       const owner = allowSafeGitHubAutonomy({ optedIn: true, authenticatedRuntime: GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal, configuredOwnerId: GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId: AGENT_REGISTRY.defaultAgent, primaryAgentId: AGENT_REGISTRY.defaultAgent });
