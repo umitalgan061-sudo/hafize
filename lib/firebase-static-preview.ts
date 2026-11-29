@@ -6,7 +6,9 @@ const SHA=/^[a-f0-9]{40}$/;
 const SITE=/^hafize-site-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const API='https://firebasehosting.googleapis.com/v1beta1/';
 export class StaticDeliveryError extends Error {
- constructor(readonly code:string,readonly status=400){super(code);}
+ readonly code:string;
+ readonly status:number;
+ constructor(code:string,status=400){super(code);this.name='StaticDeliveryError';this.code=code;this.status=status;}
 }
 const fail=(code:string,status=400):never=>{throw new StaticDeliveryError(code,status);};
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:fail('SITE_PROVIDER_RESPONSE_INVALID',502);
