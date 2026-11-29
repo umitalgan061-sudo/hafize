@@ -86,6 +86,54 @@ describe('web tools', () => {
     expect(calls[0]).toBe('https://api.tavily.com/search');
   });
 
+
+  it('falls back from rate limited Tavily to configured Brave without forwarding keys', async () => {
+    const { fetchImpl, calls } = fakeFetch((url, init) => {
+      const headers = new Headers(init?.headers);
+      if (url.includes('tavily.com')) {
+        expect(headers.get('Authorization')).toBe('Bearer tvly-test');
+        return { status: 429, body: 'rate limited' };
+      }
+      expect(headers.has('Authorization')).toBe(false);
+      expect(headers.get('X-Subscription-Token')).toBe('brave-test');
+      return { body: JSON.stringify({ web: { results: [{ title: 'B', url: 'https://b.example', description: 'B source' }] } }) };
+    });
+    const result = await createWebTools({ fetchImpl, tavilyApiKey: 'tvly-test', braveApiKey: 'brave-test' }).search({ query: 'x' });
+    expect(result).toMatchObject({ provider: 'Brave', attempts: [{ provider: 'Tavily', outcome: 'WEB_SERVICE_RATE_LIMITED' }, { provider: 'Brave', outcome: 'success' }] });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('falls back to free providers when configured results are empty or invalid', async () => {
+    const { fetchImpl, calls } = fakeFetch((url, init) => {
+      if (url.includes('tavily.com')) return { body: JSON.stringify({ results: [] }) };
+      if (url.includes('brave.com')) return { body: JSON.stringify({ web: { results: [{ title: 'private', url: 'http://127.0.0.1/' }] } }) };
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+      expect(new Headers(init?.headers).has('X-Subscription-Token')).toBe(false);
+      return { body: DDG };
+    });
+    const result = await createWebTools({ fetchImpl, tavilyApiKey: 'tvly-test', braveApiKey: 'brave-test' }).search({ query: 'x' });
+    expect(result.provider).toBe('DuckDuckGo');
+    expect(result.results).toHaveLength(2);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('does not call other providers after caller cancellation', async () => {
+    const controller = new AbortController();
+    const { fetchImpl, calls } = fakeFetch(() => {
+      controller.abort();
+      return { status: 503, body: 'down' };
+    });
+    await expect(createWebTools({ fetchImpl, tavilyApiKey: 'tvly-test' }).search({ query: 'x' }, controller.signal)).rejects.toBeDefined();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('distinguishes an empty search from a successful provider', async () => {
+    const { fetchImpl } = fakeFetch(() => ({ body: '' }));
+    const result = await createWebTools({ fetchImpl }).search({ query: 'x' });
+    expect(result).toMatchObject({ provider: 'none', results: [] });
+    expect(result.attempts).toHaveLength(3);
+  });
+
   it('looks up Wikipedia summaries', async () => {
     const { fetchImpl } = fakeFetch((url) => url.includes('/w/api.php')
       ? { body: JSON.stringify({ query: { search: [{ title: 'Ankara' }, { title: 'Ankara İli' }] } }) }
