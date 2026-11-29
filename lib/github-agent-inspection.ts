@@ -1,5 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkStaticSiteCommit } from './static-site-check.ts';
+import { loadStaticSiteBundle } from './static-site-bundle.ts';
+import { auditStaticSite } from './static-site-audit.ts';
 import { GitHubReadError } from './github-read.ts';
 import type { createGitHubWorkspaceReader } from './github-workspace.ts';
 import type { createGitHubWorkspaceExtra } from './github-workspace-extra.ts';
@@ -17,7 +19,7 @@ type Options = {
 };
 
 const fields: Record<string, readonly string[]> = {
-  site_check: ['sha'], project: ['path','ref'], repo: [], branches: ['limit'], commits: ['ref', 'limit'], pulls: ['state', 'limit'],
+  site_check: ['sha'], site_audit: ['sha'], project: ['path','ref'], repo: [], branches: ['limit'], commits: ['ref', 'limit'], pulls: ['state', 'limit'],
   directory: ['path', 'ref'], commit: ['sha'], pull: ['number'],
   compare: ['base', 'head'], checks: ['sha'], wait_checks:['sha','waitSeconds','workflowPath'], jobs: ['runId']
 };
@@ -54,6 +56,13 @@ export function createGitHubAgentInspection(options: Options) {
     const repository = typeof args.repository === 'string' ? args.repository.trim() : '';
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) || !allowed.has(repository.toLowerCase())) throw new GitHubReadError('GITHUB_REPO_NOT_ALLOWED', 403);
     if (!options.token && !options.allowPublicRead) throw new GitHubReadError('GITHUB_NOT_CONFIGURED', 503);
+    if(action==='site_audit'){
+      if(!options.staticSiteRepositories?.some(r=>r.toLowerCase()===repository.toLowerCase()))throw new GitHubReadError('GITHUB_REPO_NOT_ALLOWED',403);
+      if(typeof args.sha!=='string'||! /^[a-f0-9]{40}$/i.test(args.sha))throw new GitHubReadError('INVALID_GITHUB_REF');
+      const sha=args.sha.toLowerCase(),repo=repository.toLowerCase();
+      const assets=await loadStaticSiteBundle({repository:repo,sha,allowedRepositories:[repo],signal,fetchImpl:(input,init)=>fetchImpl(input,{...init,headers:{...Object.fromEntries(new Headers(init?.headers)),...(options.token?{Authorization:'Bearer '+options.token}:{})}})});
+      return {repository:repo,sha,...auditStaticSite(assets),deployed:false};
+    }
     if(action==='site_check'){
       if(!options.staticSiteRepositories?.some(r=>r.toLowerCase()===repository.toLowerCase()))throw new GitHubReadError('GITHUB_REPO_NOT_ALLOWED',403);
       return checkStaticSiteCommit({repository,sha:args.sha,fetchImpl,token:options.token,signal});
