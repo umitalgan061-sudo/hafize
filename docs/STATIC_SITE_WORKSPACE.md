@@ -1,0 +1,27 @@
+# Independent static website workspace
+
+Hafize's GitHub App can develop a separately provisioned static website without reusing the Borsa or Retake source directories.
+
+## One-time owner setup
+
+1. Create an independent GitHub repository, initialized with a README on main. For the dental website use `umitalgan061-sudo/dis-hekimi-muayenehane`; future sites use `umitalgan061-sudo/site-<slug>`.
+2. Add that exact repository to the existing Hafize GitHub App installation, with Contents and Pull requests permissions required by the existing writer. Do not grant access to every repository.
+3. Add the exact repository name to Render's existing Hafize service environment, preserving other entries:
+   `HAFIZE_STATIC_SITE_REPOS=umitalgan061-sudo/dis-hekimi-muayenehane`.
+4. Deploy the reviewed Hafize revision. Check runtime_status and verify the exact repository with github_inspect before writing files.
+
+The environment variable defaults to empty; it only adds named dedicated site repositories to the read list and agent writer, not the UI writer or release policy. Configuration is not proof of installation access.
+
+## Development
+
+Use github_develop to create a feature branch from main, write public/index.html and related static CSS, JS, SVG and text assets, then open a draft PR. Existing ticket, content credential checks and immutable commit verification remain active. No direct main writes, workflow edits, Firebase configuration edits or automatic merges are granted. Use existing independent site branches, not shared applications.
+
+## Deployment boundary
+
+Creating a GitHub repository, configuring a Firebase Hosting site, deploying it and buying a domain are distinct operations. The current agent does not provision these automatically. After reviewing the site, the owner can create a separate Firebase Hosting site, set its public directory to public, deploy via the official Firebase CLI and verify HTTPS. Use only a separately provisioned site; never reuse an existing project's hosting target. For a domain, follow Firebase Hosting custom domain DNS instructions after the owner acquires the domain. Do not claim deployment without a verified live endpoint.
+
+For healthcare sites use draft placeholders until real clinician and contact details are supplied, do not solicit patient health data in a static form, and review applicable advertising and privacy requirements before public release.
+
+## Tests
+
+Run `npx vitest run lib/static-site-workspace.test.ts lib/github-agent-development.test.ts lib/runtime-capabilities.test.ts` and the existing CI suite. The scoped workspace does not enable an arbitrary deployment tool or change existing Borsa permissions.
