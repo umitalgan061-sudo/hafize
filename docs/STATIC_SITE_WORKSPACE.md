@@ -25,3 +25,7 @@ For healthcare sites use draft placeholders until real clinician and contact det
 ## Tests
 
 Run `npx vitest run lib/static-site-workspace.test.ts lib/github-agent-development.test.ts lib/runtime-capabilities.test.ts` and the existing CI suite. The scoped workspace does not enable an arbitrary deployment tool or change existing Borsa permissions.
+
+## Immutable inventory check
+
+After the commit, run `github_inspect` with `action: site_check`, the exact site repository and a full commit SHA. It verifies the matching Git tree, `public/index.html`, regular static files, file and total size limits and complete inventory. It rejects symlinks and unsupported public files. A passing inventory does not verify HTML content, accessibility, browser behavior or live deployment. The tool is read-only and cannot publish a site.
