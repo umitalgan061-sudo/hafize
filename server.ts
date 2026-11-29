@@ -1175,7 +1175,7 @@ async function handleAgentRun(req, res) {
     githubInspect: GITHUB_INSPECT,
     nvidiaWorkspace,
     projectHealth:ownerId?PROJECT_DELIVERY_HEALTH:undefined,
-    githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
+    githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, staticPreviewRepositories: STATIC_PREVIEW_ENABLED?STATIC_PREVIEW_TARGETS.map(t=>t.repository):[], developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
     safeGitHubAutonomy:safeGitHubAutonomy&&Boolean(durableId),
     delegateAgent: (args, signal) => delegator.delegate(args, { depth: 0,signal }),
     delegateTeam: agent.kind==='primary' ? (tasks,signal)=>delegator.delegateBatch(tasks,signal) : undefined,
