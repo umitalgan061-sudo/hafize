@@ -221,6 +221,8 @@ export async function runDelegatedAgent({
         toolAgentId: agent.id
       });
       const result = await executeNvidiaToolCall(agent, call, context);
+      guard.observeOutcome(call.function.name,call.function.arguments,result);
+      guard.observeGitHubMutation(call.function.name,result);
       completedCalls += 1;
       runLedger.recordToolFinish(toolTask.taskId, result);
       if (!result.ok) anyToolFailed = true;
