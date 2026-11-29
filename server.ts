@@ -5,7 +5,7 @@ import {createFirebasePreviewCredential} from './lib/firebase-preview-credential
 import {loadStaticSiteBundle} from './lib/static-site-bundle.ts';
 import {createStaticSiteProvisioner,staticHostingProject} from './lib/static-site-provision.ts';
 import {inspectSiteRepository} from './lib/static-site-repo-readiness.ts';
-import {parseStaticPreviewCommand,formatStaticPreviewResult} from './lib/static-preview-command.ts';
+import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupCommand} from './lib/static-preview-command.ts';
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
@@ -1412,6 +1412,19 @@ async function handleAgentRun(req, res) {
   // A plain capacity question needs no model guess or tool call. Mixed task requests still run normally.
   if (!attachmentText && isStandaloneCapabilityQuestion(lastUserText)) {
     await finishWithAnswer(formatCapabilityAnswer(capabilities()), false);
+    return;
+  }
+  if(typeof lastUserText==='string'&&/^\/(?:site-status|site-create)(?:\s|$)/.test(lastUserText.trim())){
+    const command=parseStaticSetupCommand(lastUserText);
+    const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+    githubEvidenceMode=false;
+    if(!owner||!command||attachmentText){await finishWithAnswer('Yetkili hesap sahibi için kullanım: /site-status <depo> veya /site-create <depo> CREATE. Site oluşturma ayrı yapılandırılmış Firebase projesinde yapılır.',false,true);return;}
+    if(command.create&&(recoveryReadOnly||admission.blockStandingWrites||inheritedPending.length||(durableId&&PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length))){await finishWithAnswer('Site oluşturma engellendi: önceki belirsiz işlemler çözümlenmeli.',false,true);return;}
+    try{
+      const result=command.create?await provisionStaticSite(command.repository,requestAbort.signal):await inspectStaticSiteSetup(command.repository,requestAbort.signal);
+      const report=command.create?(result.created?'Bağımsız Firebase sitesi oluşturuldu ve API ile doğrulandı.':'Bağımsız Firebase sitesi zaten mevcut; yeni oluşturma yapılmadı.')+'\nSite: '+result.defaultUrl+'\nHenüz içerik yayınlanmadı.':'Bağımsız site erişim kontrolü (salt okunur):\n'+JSON.stringify(result,null,2)+'\nGitHub yazma ve canlı içerik ayrıca doğrulanmalıdır.';
+      await finishWithAnswer(report,false,!command.create&&!result.readyForPreview);
+    }catch(error){await finishWithAnswer('Site kurulumu doğrulanmadı: '+(error instanceof StaticDeliveryError?error.code:'SITE_SETUP_FAILED_OR_UNCERTAIN')+'.',false,true);}
     return;
   }
   if(typeof lastUserText==='string'&&/^\/site-preview(?:\s|$)/.test(lastUserText.trim())){
