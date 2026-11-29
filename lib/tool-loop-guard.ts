@@ -36,14 +36,27 @@ function refreshableRead(name:unknown,args:unknown):string{
  if(!repo)return '';
  if(name==='github_read_file')return typeof a.ref==='string'&&SHA.test(a.ref)?'':repo;
  if(name!=='github_inspect')return '';
- if(['project','repo','branches','pulls','pull','compare'].includes(String(a.action)))return repo;
+ if(['project','repo','branches','pulls','pull','compare','issue'].includes(String(a.action)))return repo;
  if(['directory','commits'].includes(String(a.action)))return typeof a.ref==='string'&&SHA.test(a.ref)?'':repo;
  return '';
+}
+// Only named read tools and explicit transient failures qualify for recovery.
+// Never retry a mutation, authorization denial, invalid input or missing path.
+const RETRYABLE_READS=new Set(['github_read_file','github_inspect','web_search','web_page_read','wikipedia_lookup','news_search','exchange_rates','weather_forecast']);
+const TRANSIENT_READ_ERRORS=new Set(['WEB_TIMEOUT','WEB_FETCH_FAILED','WEB_SERVICE_UNAVAILABLE','WEB_SERVICE_RATE_LIMITED','WEB_SEARCH_BLOCKED','GITHUB_READ_FAILED','GITHUB_ENDPOINT_FAILED','GITHUB_APP_TOKEN_EXCHANGE_FAILED','TOOL_TIMEOUT']);
+function retryableRead(name:unknown,result:unknown):boolean {
+  if(typeof name!=='string'||!RETRYABLE_READS.has(name))return false;
+  const r=record(result);
+  if(r.ok!==false||typeof r.error!=='string'||!TRANSIENT_READ_ERRORS.has(r.error))return false;
+  if(typeof r.status==='number')return [408,429,500,502,503,504].includes(r.status);
+  return ['WEB_TIMEOUT','WEB_FETCH_FAILED','WEB_SERVICE_UNAVAILABLE','WEB_SERVICE_RATE_LIMITED','WEB_SEARCH_BLOCKED','TOOL_TIMEOUT'].includes(r.error);
 }
 export function createToolLoopGuard(maxIdenticalCalls = 1) {
   const seen = new Map<string, number>();
   const epochs=new Map<string,number>();
   const mutationReceipts = new Set<string>();
+  const retrySlots = new Set<string>();
+  const usedRetrySlots = new Set<string>();
   const key = (name: unknown, args: unknown): string =>
     `${typeof name === 'string' ? name : ''}\u0000${canonicalArguments(args)}\u0000${epochs.get(refreshableRead(name,args))||0}`;
   return Object.freeze({
@@ -72,11 +85,22 @@ export function createToolLoopGuard(maxIdenticalCalls = 1) {
       mutationReceipts.add(receiptKey);
       epochs.set(repo,(epochs.get(repo)||0)+1);
     },
+    observeOutcome(name:unknown,args:unknown,result:unknown){
+      const callKey=key(name,args);
+      if(!seen.has(callKey)||usedRetrySlots.has(callKey))return;
+      if(retryableRead(name,result))retrySlots.add(callKey);
+      else if(record(result).ok===true)retrySlots.delete(callKey);
+    },
     shouldRun(name: unknown, args: unknown): boolean {
       const callKey = key(name, args);
       const count = seen.get(callKey) || 0;
       seen.set(callKey, count + 1);
-      return count < maxIdenticalCalls;
+      if(count<maxIdenticalCalls)return true;
+      if(retrySlots.delete(callKey)&&!usedRetrySlots.has(callKey)){
+        usedRetrySlots.add(callKey);
+        return true;
+      }
+      return false;
     }
   });
 }
