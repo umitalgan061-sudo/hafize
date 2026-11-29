@@ -86,8 +86,8 @@ export function buildProgressRepairInstruction(outcomes: readonly AgentToolOutco
   return safeToolName(o.name)+': '+code+status;
  });
  return 'İlerleme kurtarma: '+rounds+' ardışık tur başarısız oldu. Son hata kanıtı: '+[...new Set(failures)].join('; ')+
- '. Aynı çağrıyı tekrar gönderme. 404 veya geçersiz yol için proje/dizin sonucundaki gerçek yolu kullan; 403 için izin kapsamını kontrol et ve güvenlik engelini dolanma. '+
- 'INVALID_GITHUB_BRANCH ise hafize/auto-borsa-market-fix gibi geçerli küçük ASCII dalı seç; kullanıcıya dal adı sorma. REPEATED_TOOL_CALL ise önceki başarılı sonucu kullan. Kod değişikliği istendiyse yeterli kanıt varsa izinli github_develop ile ayrı dal, dosya değişikliği ve taslak PR adımına geç. '+
+ '. Geçici bağlantı/servis hatalarında (408, 429, 5xx, TOOL_TIMEOUT) yalnız salt-okunur aracı en fazla bir kez yeniden dene; başarılı çağrıyı veya yazma işlemini tekrarlama. 404 veya geçersiz yol için proje/dizin sonucundaki gerçek ref ve yolu kullan; GitHub Issue için github_inspect action=issue, repository ve number kullan. 403 için izin kapsamını kontrol et ve güvenlik engelini dolanma. '+
+ 'INVALID_GITHUB_BRANCH ise hafize/auto-borsa-market-fix gibi geçerli küçük ASCII dalı seç; kullanıcıya dal adı sorma. REPEATED_TOOL_CALL ise önceki sonucu kullan veya farklı doğrulanabilir adım seç. GITHUB_REPO_PATH_NOT_ALLOWED durumunda izinli kaynak kapsamına uygun hedef belirle; farklı bir mevcut projeye taşımak çözüm değildir. GITHUB_WRITE_FAILED durumunda önce dal ve dosya durumunu kontrol et, yazmayı otomatik yineleme. Web araması boşsa sorguyu değiştir veya bilinen kaynak adresini oku; sayfa metni boşsa izinli web_page_render kullan. Kod değişikliği istendiyse yeterli kanıt varsa izinli github_develop ile ayrı dal, dosya değişikliği ve taslak PR adımına geç. '+
  'Yeni ve anlamlı bir adım yoksa gerçek engeli ve doğrulanmış bulguları açıkça bildir. Başarı uydurma.';
 }
 
