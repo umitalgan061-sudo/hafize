@@ -3,6 +3,7 @@ import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
 import {loadStaticSiteBundle} from './lib/static-site-bundle.ts';
+import {auditStaticSite} from './lib/static-site-audit.ts';
 import {createStaticSiteProvisioner,staticHostingProject} from './lib/static-site-provision.ts';
 import {inspectSiteRepository} from './lib/static-site-repo-readiness.ts';
 import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupCommand,parseStaticRepoCommand} from './lib/static-preview-command.ts';
@@ -259,7 +260,10 @@ async function publishStaticPreview(repository,sha,signal){
   const hosting=await STATIC_SITE_PROVISIONER({repository,create:false,signal:deadline});
   if(!hosting.siteExists)throw new StaticDeliveryError('SITE_HOSTING_NOT_CREATED',409);
   const assets=await loadStaticSiteBundle({repository,sha,allowedRepositories:GITHUB_STATIC_SITE_REPOS,fetchImpl:GITHUB_FETCH,signal:deadline});
-  return await STATIC_PREVIEW_PUBLISHER({repository,sha,assets,signal:deadline});
+  const audit=auditStaticSite(assets);
+  if(audit.errorCount)throw new StaticDeliveryError('SITE_SOURCE_AUDIT_BLOCKED',422);
+  const result=await STATIC_PREVIEW_PUBLISHER({repository,sha,assets,signal:deadline});
+  return {...result,sourceAudit:{errorCount:audit.errorCount,warningCount:audit.warningCount,browserTested:false}};
  }finally{staticPreviewBusy=false;}
 }
 const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS]);
