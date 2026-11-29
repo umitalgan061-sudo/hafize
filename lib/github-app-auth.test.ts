@@ -242,3 +242,50 @@ it('refuses mismatched installation or missing narrow permission before creating
   expect(fetchImpl).toHaveBeenCalledTimes(1);
  }
 });
+
+describe('installation token recovery', () => {
+  it('refreshes a rejected token once for concurrent read requests', async () => {
+    const {path}=fixture(), now=Date.parse('2026-11-19T12:00:00Z');
+    let exchanges=0, reads=0;
+    const auth=createGitHubAppAuth({appId:5833389,installationId:183684460,privateKeyPath:path,now:()=>now,
+      fetchImpl:vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+        if(String(input).endsWith('/access_tokens')){
+          exchanges++;
+          expect(init?.redirect).toBe('error');
+          expect(init?.signal).toBeDefined();
+          return tokenResponse('ghs_'+String(exchanges).repeat(40),new Date(now+3600000).toISOString());
+        }
+        reads++;
+        return new Response('{}',{status:new Headers(init?.headers).get('Authorization')==='Bearer ghs_'+'1'.repeat(40)?401:200});
+      })
+    });
+    const url='https://api.github.com/repos/owner/repo';
+    const replies=await Promise.all([auth.authenticatedFetch(url),auth.authenticatedFetch(url)]);
+    expect(replies.map(r=>r.status)).toEqual([200,200]);
+    expect(exchanges).toBe(2);
+    expect(reads).toBe(4);
+  });
+  it('never replays a mutation or retries an authorization denial',async()=>{
+    const {path}=fixture(), now=Date.parse('2026-11-19T12:00:00Z');
+    let exchanges=0, calls=0;
+    const auth=createGitHubAppAuth({appId:5833389,installationId:183684460,privateKeyPath:path,now:()=>now,
+      fetchImpl:vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+        if(String(input).endsWith('/access_tokens')){
+          exchanges++;
+          return tokenResponse('ghs_'+String(exchanges).repeat(40),new Date(now+3600000).toISOString());
+        }
+        calls++;
+        return new Response('{}',{status:init?.method==='PUT'?401:403});
+      })
+    });
+    const url='https://api.github.com/repos/owner/repo/contents/a.js';
+    expect((await auth.authenticatedFetch(url,{method:'PUT',body:'{}'})).status).toBe(401);
+    expect(calls).toBe(1);
+    expect((await auth.authenticatedFetch(url)).status).toBe(403);
+    expect(calls).toBe(2);
+    expect(exchanges).toBe(2);
+    const controller=new AbortController();controller.abort();
+    await expect(auth.authenticatedFetch(url,{signal:controller.signal})).rejects.toBeDefined();
+    expect(calls).toBe(2);
+  });
+});

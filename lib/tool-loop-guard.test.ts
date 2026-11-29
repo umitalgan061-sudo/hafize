@@ -67,3 +67,40 @@ describe('mutation receipt replay protection', () => {
     expect(g.shouldRun('github_inspect',args)).toBe(false);
   });
 });
+
+describe('bounded transient recovery',()=>{
+  it('allows exactly one extra read after a trusted transient error',()=>{
+    const g=createToolLoopGuard(),a={repository:'owner/repo',path:'app.ts'};
+    expect(g.shouldRun('github_read_file',a)).toBe(true);
+    const failed={ok:false,error:'GITHUB_READ_FAILED',status:503};
+    g.observeOutcome('github_read_file',a,failed);
+    expect(g.shouldRun('github_read_file',a)).toBe(true);
+    g.observeOutcome('github_read_file',a,failed);
+    expect(g.shouldRun('github_read_file',a)).toBe(false);
+  });
+  it.each([401,403,404,422])('does not reopen reads on permanent HTTP %i',(status)=>{
+    const g=createToolLoopGuard(),a={repository:'owner/repo',path:'app.ts'};
+    expect(g.shouldRun('github_read_file',a)).toBe(true);
+    g.observeOutcome('github_read_file',a,{ok:false,error:'GITHUB_READ_FAILED',status});
+    expect(g.shouldRun('github_read_file',a)).toBe(false);
+  });
+  it('never retries writes, nonexistent calls or successful reads',()=>{
+    const g=createToolLoopGuard(),a={repository:'owner/repo',operation:'file',path:'app.ts'};
+    const failed={ok:false,error:'GITHUB_READ_FAILED',status:503};
+    expect(g.shouldRun('github_develop',a)).toBe(true);
+    g.observeOutcome('github_develop',a,failed);
+    expect(g.shouldRun('github_develop',a)).toBe(false);
+    const query={query:'Ankara'};
+    g.observeOutcome('web_search',query,{ok:false,error:'WEB_TIMEOUT'});
+    expect(g.shouldRun('web_search',query)).toBe(true);
+    g.observeOutcome('web_search',query,{ok:true});
+    expect(g.shouldRun('web_search',query)).toBe(false);
+  });
+  it('refreshes a scoped mutable issue read only after verified repository mutation',()=>{
+    const g=createToolLoopGuard(),repository='owner/repo',a={repository,action:'issue',number:12};
+    expect(g.shouldRun('github_inspect',a)).toBe(true);
+    expect(g.shouldRun('github_inspect',a)).toBe(false);
+    g.observeGitHubMutation('github_develop',{ok:true,value:{repository,action:'file',verified:true,commitSha:'a'.repeat(40),blobSha:'b'.repeat(40)}});
+    expect(g.shouldRun('github_inspect',a)).toBe(true);
+  });
+});

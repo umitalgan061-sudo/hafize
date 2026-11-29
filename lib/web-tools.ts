@@ -45,7 +45,7 @@ function text(value: unknown, max: number, code: string): string {
   return result;
 }
 function int(value: unknown, fallback: number, min: number, max: number, code: string): number {
-  if (value === undefined) return fallback;
+  if (value == null) return fallback;
   if (!Number.isInteger(value) || Number(value) < min || Number(value) > max) throw new WebToolError(code, 400);
   return Number(value);
 }
@@ -193,7 +193,11 @@ export async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Pro
       url = parsePublicUrl(new URL(String(response.headers.location), url).toString());
       continue;
     }
-    if (response.status >= 400) throw new WebToolError(response.status === 404 ? 'WEB_PAGE_NOT_FOUND' : 'WEB_PAGE_UNAVAILABLE', response.status === 404 ? 404 : 502);
+    if (response.status >= 400) {
+      const codes: Record<number,string> = {401:'WEB_PAGE_AUTH_REQUIRED',403:'WEB_PAGE_ACCESS_DENIED',404:'WEB_PAGE_NOT_FOUND',429:'WEB_SERVICE_RATE_LIMITED'};
+      throw new WebToolError(codes[response.status] ?? 'WEB_PAGE_UNAVAILABLE', response.status);
+    }
+    if (response.status < 200 || response.status >= 300) throw new WebToolError('WEB_PAGE_UNAVAILABLE',502);
     const contentType = String(response.headers['content-type'] || '').toLowerCase();
     if (contentType && !/text\/|application\/(xhtml\+xml|json|xml|rss\+xml|atom\+xml)/.test(contentType)) throw new WebToolError('WEB_CONTENT_UNSUPPORTED', 415);
     return { url: url.toString(), contentType, body: decodeBody(response.body, contentType), truncated: response.truncated };
@@ -448,13 +452,26 @@ export function createWebTools(options: WebToolsOptions = {}) {
     const raw = text(source.url, MAX_URL, 'INVALID_WEB_PAGE_URL');
     // Retry transport failures once, not authorization, private addresses,
     // unsupported content or missing pages. Preserve the original URL guard.
+    const attempt = async () => {
+      const deadline = AbortSignal.timeout(15_000);
+      try {
+        return await fetchPublicPage(raw,signal?AbortSignal.any([signal,deadline]):deadline);
+      } catch(error) {
+        if(signal?.aborted) throw error;
+        if(deadline.aborted) throw new WebToolError('WEB_TIMEOUT',504);
+        throw error;
+      }
+    };
     let page: Awaited<ReturnType<typeof fetchPublicPage>>;
     try {
-      page = await fetchPublicPage(raw, signal);
+      page = await attempt();
     } catch (error) {
-      if (signal?.aborted || !(error instanceof WebToolError) || !['WEB_FETCH_FAILED', 'WEB_TIMEOUT'].includes(error.code)) throw error;
+      if (signal?.aborted || !(error instanceof WebToolError) || !(
+        ['WEB_FETCH_FAILED','WEB_TIMEOUT'].includes(error.code) ||
+        (error.code==='WEB_PAGE_UNAVAILABLE' && [500,502,503,504].includes(error.status))
+      )) throw error;
       signal?.throwIfAborted();
-      page = await fetchPublicPage(raw, signal);
+      page = await attempt();
     }
     const isHtml = /html|xml/.test(page.contentType) || /^\s*</.test(page.body);
     const parsed = isHtml ? htmlToText(page.body) : { title: '', description: '', text: page.body.replace(/\s+\n/g, '\n').trim() };
@@ -464,7 +481,9 @@ export function createWebTools(options: WebToolsOptions = {}) {
       title: redactPlaintextCredentials(parsed.title),
       description: redactPlaintextCredentials(parsed.description),
       content: content.slice(0, MAX_PAGE_TEXT),
-      truncated: page.truncated || content.length > MAX_PAGE_TEXT
+      truncated: page.truncated || content.length > MAX_PAGE_TEXT,
+      readable: Boolean(content.trim()),
+      ...(content.trim() ? {} : {note:'Metin bulunamadı; JavaScript ile açılan sayfalar için izinli web_page_render aracını dene. Boş içerikten sonuç çıkarma.'})
     };
   }
 
@@ -482,7 +501,7 @@ export const WEB_TOOL_DEFINITIONS = Object.freeze({
     query: { type: 'string', maxLength: MAX_QUERY, description: 'Arama sorgusu.' },
     limit: { type: 'integer', minimum: 1, maximum: 10, description: 'En fazla sonuç sayısı (varsayılan 6).' }
   }, ['query']),
-  web_page_read: fn('web_page_read', 'Herkese açık bir web sayfasını açıp okunabilir metnini getirir. Arama sonucundaki ya da kullanıcının verdiği bir bağlantının ayrıntısı gerektiğinde kullan.', {
+  web_page_read: fn('web_page_read', 'Herkese açık bir web sayfasını açıp okunabilir metnini getirir. Arama sonucundaki ya da kullanıcının verdiği bir bağlantının ayrıntısı gerektiğinde kullan. readable=false veya JavaScript ağırlıklı sayfalarda varsa web_page_render kullan. GitHub Issue için github_inspect issue kullan; erişim engelini dolanma.', {
     url: { type: 'string', maxLength: MAX_URL, description: 'http(s) ile başlayan tam adres.' }
   }, ['url']),
   wikipedia_lookup: fn('wikipedia_lookup', 'Vikipedi\'de bir konuyu arar ve ansiklopedik özetini getirir. Kişiler, yerler, tarih, bilim ve kavramlar için kullan.', {

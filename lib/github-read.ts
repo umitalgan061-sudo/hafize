@@ -106,7 +106,8 @@ export function createGitHubReadFile({
   const apiBase = String(baseUrl || DEFAULT_GITHUB_API).replace(/\/+$/, '');
   const authToken = typeof token === 'string' ? token.trim() : '';
 
-  return async function githubReadFile(input = {}) {
+  return async function githubReadFile(input = {}, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     if (!authToken && allowPublicRead !== true) throw new GitHubReadError('GITHUB_NOT_CONFIGURED', 503);
     if (typeof fetchImpl !== 'function') throw new GitHubReadError('GITHUB_FETCH_UNAVAILABLE', 503);
     if (!input || Array.isArray(input) || typeof input !== 'object') throw new GitHubReadError('INVALID_GITHUB_ARGUMENTS');
@@ -117,17 +118,18 @@ export function createGitHubReadFile({
 
     const path = normalizePath(input.path);
     const ref = normalizeRef(input.ref);
-    const hasRange = input.startLine !== undefined || input.endLine !== undefined;
+    const hasRange = input.startLine != null || input.endLine != null;
     const startLine = input.startLine ?? 1;
     const endLine = input.endLine ?? (startLine + 499);
     if (hasRange && (!Number.isSafeInteger(startLine) || !Number.isSafeInteger(endLine) || startLine < 1 || endLine < startLine || endLine - startLine >= 1000 || endLine > 1000000)) throw new GitHubReadError('INVALID_GITHUB_LINE_RANGE');
     const url = new URL(`${apiBase}/repos/${repository}/contents/${encodeRepoPath(path)}`);
     if (ref) url.searchParams.set('ref', ref);
 
+    const deadline = AbortSignal.timeout(45_000);
     const response = await fetchImpl(url, {
       method: 'GET',
       redirect: 'error',
-      signal: AbortSignal.timeout(45_000),
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       headers: {
         Accept: 'application/vnd.github+json',
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
@@ -136,8 +138,10 @@ export function createGitHubReadFile({
       }
     });
 
+    signal?.throwIfAborted();
     if (!response.ok) {
       const status = Number.isInteger(response.status) ? response.status : 502;
+      await response.body?.cancel().catch(() => {});
       throw new GitHubReadError('GITHUB_READ_FAILED', status);
     }
 
@@ -148,6 +152,7 @@ export function createGitHubReadFile({
       throw new GitHubReadError('INVALID_GITHUB_RESPONSE', 502);
     }
 
+    signal?.throwIfAborted();
     const boundedMaxFileBytes = Number.isInteger(maxFileBytes) ? Math.max(1, Math.min(maxFileBytes, 256 * 1024)) : DEFAULT_MAX_FILE_BYTES;
     if (hasRange) {
       const decoded = decodeGitHubContent(payload, 1024 * 1024);

@@ -97,6 +97,8 @@ export function createGitHubAppAuth(options: GitHubAppAuthOptions) {
       GITHUB_API + '/app/installations/' + installationId + '/access_tokens',
       {
         method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
         headers: {
           Accept: 'application/vnd.github+json',
           Authorization: 'Bearer ' + createJwt(),
@@ -202,15 +204,34 @@ export function createGitHubAppAuth(options: GitHubAppAuthOptions) {
 
     // A compromised or misconfigured caller cannot send the installation
     // token to other origins or non-repository GitHub endpoints.
-    if (url.origin !== GITHUB_API || !url.pathname.startsWith('/repos/')) {
+    if (url.origin !== GITHUB_API || url.username || url.password || !url.pathname.startsWith('/repos/')) {
       throw new GitHubAppAuthError('GITHUB_APP_ENDPOINT_BLOCKED', 403);
     }
 
+    const method = (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
+    signal?.throwIfAborted();
     const token = await installationToken();
-    const headers = new Headers(init.headers);
-    headers.set('Authorization', 'Bearer ' + token);
-    // Never allow HTTP redirects to forward installation credentials to another host.
-    return fetchImpl(input, { ...init, headers, redirect: 'error' });
+    signal?.throwIfAborted();
+    const send = (credential: string) => {
+      const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+      headers.set('Authorization', 'Bearer ' + credential);
+      return fetchImpl(input, { ...init, headers, redirect: 'error' });
+    };
+    const response = await send(token);
+    if (response.status !== 401) return response;
+    // Invalidate only the credential that actually failed; concurrent callers
+    // share a single refresh and cannot discard a newer credential.
+    if (cached?.token === token) cached = null;
+    // An ambiguous mutation must never be replayed automatically.
+    if (method !== 'GET' && method !== 'HEAD') return response;
+    await response.body?.cancel().catch(() => {});
+    signal?.throwIfAborted();
+    const refreshed = await installationToken();
+    signal?.throwIfAborted();
+    const second = await send(refreshed);
+    if (second.status === 401 && cached?.token === refreshed) cached = null;
+    return second;
   }
 
   // Separate, non-generic operation. Require the narrow creation permission;

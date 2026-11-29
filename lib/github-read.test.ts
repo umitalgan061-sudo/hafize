@@ -118,3 +118,26 @@ it('reads nonliteral source references while blocking actual credentials and sca
  const blocked=createGitHubReadFile({allowPublicRead:true,allowedRepositories:['a/b'],maxFileBytes:5,fetchImpl:async()=>response({type:'file',encoding:'base64',content:Buffer.from(safe+'\nAPI_KEY=super-secret-value').toString('base64')})});
  await expect(blocked({repository:'a/b',path:'server.ts'})).rejects.toMatchObject({code:'GITHUB_CONTENT_CREDENTIAL_BLOCKED'});
 });
+
+describe('read cancellation and provider placeholders',()=>{
+  it('propagates the caller signal and does not send a cancelled read',async()=>{
+    let calls=0;
+    const controller=new AbortController();
+    const read=createGitHubReadFile({allowPublicRead:true,allowedRepositories:['a/b'],fetchImpl:async(_url,init)=>{
+      calls++;
+      expect(init?.signal).toBeDefined();
+      controller.abort();
+      expect(init?.signal?.aborted).toBe(true);
+      return response({type:'file',encoding:'base64',content:Buffer.from('hello').toString('base64')});
+    }});
+    await expect(read({repository:'a/b',path:'README.md'},controller.signal)).rejects.toBeDefined();
+    await expect(read({repository:'a/b',path:'README.md'},controller.signal)).rejects.toBeDefined();
+    expect(calls).toBe(1);
+  });
+  it('treats null optional range fields as omitted',async()=>{
+    const read=createGitHubReadFile({allowPublicRead:true,allowedRepositories:['a/b'],fetchImpl:async()=>response({type:'file',encoding:'base64',content:Buffer.from('hello').toString('base64')})});
+    const result=await read({repository:'a/b',path:'README.md',startLine:null,endLine:null});
+    expect(result.content).toBe('hello');
+    expect(result).not.toHaveProperty('totalLines');
+  });
+});
