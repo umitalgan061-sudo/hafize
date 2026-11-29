@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { checkStaticSiteCommit } from './static-site-check.ts';
 import { GitHubReadError } from './github-read.ts';
 import type { createGitHubWorkspaceReader } from './github-workspace.ts';
 import type { createGitHubWorkspaceExtra } from './github-workspace-extra.ts';
@@ -9,13 +10,14 @@ type Options = {
   extra: ReturnType<typeof createGitHubWorkspaceExtra>;
   details: ReturnType<typeof createGitHubWorkspaceDetails>;
   allowedRepositories: readonly string[];
+  staticSiteRepositories?: readonly string[];
   token: string;
   allowPublicRead: boolean;
   fetchImpl?: typeof fetch;
 };
 
 const fields: Record<string, readonly string[]> = {
-  project: ['path','ref'], repo: [], branches: ['limit'], commits: ['ref', 'limit'], pulls: ['state', 'limit'],
+  site_check: ['sha'], project: ['path','ref'], repo: [], branches: ['limit'], commits: ['ref', 'limit'], pulls: ['state', 'limit'],
   directory: ['path', 'ref'], commit: ['sha'], pull: ['number'],
   compare: ['base', 'head'], checks: ['sha'], wait_checks:['sha','waitSeconds','workflowPath'], jobs: ['runId']
 };
@@ -52,6 +54,10 @@ export function createGitHubAgentInspection(options: Options) {
     const repository = typeof args.repository === 'string' ? args.repository.trim() : '';
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) || !allowed.has(repository.toLowerCase())) throw new GitHubReadError('GITHUB_REPO_NOT_ALLOWED', 403);
     if (!options.token && !options.allowPublicRead) throw new GitHubReadError('GITHUB_NOT_CONFIGURED', 503);
+    if(action==='site_check'){
+      if(!options.staticSiteRepositories?.some(r=>r.toLowerCase()===repository.toLowerCase()))throw new GitHubReadError('GITHUB_REPO_NOT_ALLOWED',403);
+      return checkStaticSiteCommit({repository,sha:args.sha,fetchImpl,token:options.token,signal});
+    }
     const input = { repository, action, path: args.path, ref: args.ref, state: args.state, limit: args.limit };
     // Catalog paths are display paths (including "." or a trailing slash).
     // Normalize only directory reads; existing path/allowlist validation stays in force.

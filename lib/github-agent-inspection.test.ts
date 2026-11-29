@@ -82,3 +82,19 @@ it('preflights the exact named feature ref without silently falling back to main
  expect(urls.find(u=>u.pathname.endsWith('/commits'))?.searchParams.get('sha')).toBe(ref);
  await expect(inspect({action:'project',repository,ref:42})).rejects.toMatchObject({code:'INVALID_GITHUB_REF'});
 });
+
+
+it('exposes site_check only to configured static repositories and exact immutable commits',async()=>{
+ const site='umitalgan061-sudo/site-dental',treeSha='b'.repeat(40);
+ const fetchImpl=vi.fn(async(url:URL|string,init?:RequestInit)=>{
+  expect(init?.method).toBe('GET');
+  return new Response(JSON.stringify(String(url).includes('/git/commits/')?{sha,tree:{sha:treeSha}}:{sha:treeSha,truncated:false,tree:[{path:'public/index.html',type:'blob',mode:'100644',size:20}]}));
+ });
+ const opts={token:'',allowPublicRead:true,allowedRepositories:[repository,site],staticSiteRepositories:[site],fetchImpl};
+ const inspect=createGitHubAgentInspection({...opts,reader:createGitHubWorkspaceReader(opts),extra:createGitHubWorkspaceExtra(opts),details:createGitHubWorkspaceDetails(opts)});
+ await expect(inspect({action:'site_check',repository,sha})).rejects.toMatchObject({code:'GITHUB_REPO_NOT_ALLOWED'});
+ await expect(inspect({action:'site_check',repository:site,sha:'main'})).rejects.toMatchObject({code:'INVALID_GITHUB_REF'});
+ expect(fetchImpl).not.toHaveBeenCalled();
+ expect(await inspect({action:'site_check',repository:site,sha})).toMatchObject({sha,inventoryReady:true,deployed:false});
+ expect(fetchImpl).toHaveBeenCalledTimes(2);
+});

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { staticSitePathAllowed } from './static-site-workspace.ts';
 import { createGitHubWorkspaceWriter, GitHubWorkspaceWriteError } from './github-workspace-write.ts';
 
 /**
@@ -27,6 +28,7 @@ type Options = {
   readonly writer: Writer;
   readonly allowedRepositories: readonly string[];
   readonly sourcePathRestrictions?: Readonly<Record<string,string | readonly string[]>>;
+  readonly staticSiteRepositories?: readonly string[];
 };
 const FEATURE_BRANCH = /^hafize\/auto-[a-z0-9][a-z0-9._-]{0,100}$/;
 const DEFAULT_BRANCH = 'main';
@@ -64,6 +66,7 @@ function featureBranch(raw: unknown): string {
 export function createGitHubAgentDevelopment(options: Options) {
   const allowed = new Set(options.allowedRepositories.map((r) => r.toLowerCase()));
   const writer = options.writer;
+  const staticSites = new Set((options.staticSiteRepositories ?? []).map(r=>r.toLowerCase()));
 
   function enabled(): boolean {
     return allowed.size > 0 && writer.configured();
@@ -115,6 +118,9 @@ export function createGitHubAgentDevelopment(options: Options) {
         '\nKaynak: ' + DEFAULT_BRANCH + '\nmain dalına yazma yok.';
     } else if (operation === 'file') {
       const path = required(args.path);
+      if (staticSites.has(repository.toLowerCase()) && !staticSitePathAllowed(path)) {
+        throw new GitHubWorkspaceWriteError('GITHUB_REPO_PATH_NOT_ALLOWED',403);
+      }
       const restriction = options.sourcePathRestrictions?.[repository.toLowerCase()];
       const prefixes = typeof restriction === 'string' ? [restriction] : restriction;
       if(prefixes && (!prefixes.some(prefix=>path.startsWith(prefix)) || path.split('/').some(segment=>!segment || segment==='.' || segment==='..'))) {

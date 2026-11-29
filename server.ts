@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
@@ -201,7 +202,8 @@ function hasMetricsAuthorization(req) {
 }
 
 // Separate optional read-only additions preserve existing environment configuration.
-const GITHUB_ALLOWED_REPOS = resolveGitHubReadAllowlist(process.env);
+const GITHUB_STATIC_SITE_REPOS = staticSiteRepositories(process.env.HAFIZE_STATIC_SITE_REPOS);
+const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS]);
 const GITHUB_WRITE_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_WRITE_REPOS || '');
 // Agent access is narrower than the UI writer; Retake is not enabled by default.
 const GITHUB_EXISTING_AGENT_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_AGENT_REPOS ?? 'umitalgan061-sudo/hafize')
@@ -211,7 +213,7 @@ const GITHUB_EXISTING_AGENT_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_
 const GITHUB_BORSA_AGENT_REPO = 'umitalgan061-sudo/hafize-siteler';
 const GITHUB_BORSA_AGENT_ENABLED = /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_BORSA_AGENT_DEVELOPMENT || '').trim())
   && GITHUB_ALLOWED_REPOS.some(repo=>repo.toLowerCase()===GITHUB_BORSA_AGENT_REPO);
-const GITHUB_AGENT_REPOS = parseGitHubRepoAllowlist([...GITHUB_EXISTING_AGENT_REPOS, ...(GITHUB_BORSA_AGENT_ENABLED?[GITHUB_BORSA_AGENT_REPO]:[])]);
+const GITHUB_AGENT_REPOS = parseGitHubRepoAllowlist([...GITHUB_EXISTING_AGENT_REPOS, ...(GITHUB_BORSA_AGENT_ENABLED?[GITHUB_BORSA_AGENT_REPO]:[]), ...GITHUB_STATIC_SITE_REPOS]);
 const GITHUB_PUBLIC_READ = /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_PUBLIC_READ || '').trim());
 const GITHUB_READ_CONFIGURED = Boolean((GITHUB_TOKEN || GITHUB_PUBLIC_READ) && GITHUB_ALLOWED_REPOS.length);
 const GITHUB_WRITE_CONFIGURED = Boolean(GITHUB_TOKEN && GITHUB_WRITE_REPOS.length);
@@ -241,14 +243,14 @@ const GITHUB_WORKSPACE_DETAILS = createGitHubWorkspaceDetails({
   allowedRepositories: GITHUB_ALLOWED_REPOS
 });
 const GITHUB_CI=GITHUB_APP_AUTH?createGitHubAppCiReader({allowedRepositories:GITHUB_ALLOWED_REPOS,fetchImpl:GITHUB_FETCH}):null;
-const GITHUB_INSPECT = createGitHubAgentInspection({ reader: GITHUB_WORKSPACE_READER, extra: GITHUB_WORKSPACE_EXTRA, details: GITHUB_WORKSPACE_DETAILS, allowedRepositories: GITHUB_ALLOWED_REPOS, token: GITHUB_TOKEN, allowPublicRead: GITHUB_PUBLIC_READ, fetchImpl: GITHUB_FETCH });
+const GITHUB_INSPECT = createGitHubAgentInspection({ reader: GITHUB_WORKSPACE_READER, extra: GITHUB_WORKSPACE_EXTRA, details: GITHUB_WORKSPACE_DETAILS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, allowedRepositories: GITHUB_ALLOWED_REPOS, token: GITHUB_TOKEN, allowPublicRead: GITHUB_PUBLIC_READ, fetchImpl: GITHUB_FETCH });
 const GITHUB_WORKSPACE_WRITER = createGitHubWorkspaceWriter({
   token: GITHUB_TOKEN,
   fetchImpl: GITHUB_FETCH,
   commitIdentity: GITHUB_APP_AUTH ? GITHUB_APP_AUTH.botCommitIdentity : undefined,
   allowedRepositories: GITHUB_WRITE_REPOS
 });
-const GITHUB_AGENT_WRITER = GITHUB_BORSA_AGENT_ENABLED ? createGitHubWorkspaceWriter({
+const GITHUB_AGENT_WRITER = (GITHUB_BORSA_AGENT_ENABLED || GITHUB_STATIC_SITE_REPOS.length>0) ? createGitHubWorkspaceWriter({
   token: GITHUB_TOKEN, fetchImpl: GITHUB_FETCH,
   commitIdentity: GITHUB_APP_AUTH ? GITHUB_APP_AUTH.botCommitIdentity : undefined,
   allowedRepositories: GITHUB_AGENT_REPOS
@@ -256,7 +258,8 @@ const GITHUB_AGENT_WRITER = GITHUB_BORSA_AGENT_ENABLED ? createGitHubWorkspaceWr
 const GITHUB_AGENT_RELEASE = GITHUB_APP_AUTH ? createGitHubAgentRelease({writer:GITHUB_AGENT_WRITER,allowedRepositories:GITHUB_AGENT_REPOS,fetchImpl:GITHUB_FETCH,renderHook:process.env.HAFIZE_RENDER_DEPLOY_HOOK||'',otherActiveTasks:()=>PLATFORM.agentTurns.activeCount()>1}) : null;
 const GITHUB_AGENT_DEVELOPMENT = GITHUB_APP_AUTH
   ? createGitHubAgentDevelopment({ writer: GITHUB_AGENT_WRITER, allowedRepositories: GITHUB_AGENT_REPOS,
-      sourcePathRestrictions: GITHUB_BORSA_AGENT_ENABLED ? { [GITHUB_BORSA_AGENT_REPO]: ['borsa-gunlugu/', 'borsa-worker/'] } : {} })
+      sourcePathRestrictions: GITHUB_BORSA_AGENT_ENABLED ? { [GITHUB_BORSA_AGENT_REPO]: ['borsa-gunlugu/', 'borsa-worker/'] } : {},
+      staticSiteRepositories: GITHUB_STATIC_SITE_REPOS })
   : null;
 // Hafize's mirror: Hafize imagines, codes, looks at and ships its own home-card portrait.
 // Owner-only HTTP routes below; publishing commits only server-generated, validated GLSL.
@@ -1152,7 +1155,7 @@ async function handleAgentRun(req, res) {
     githubInspect: GITHUB_INSPECT,
     nvidiaWorkspace,
     projectHealth:ownerId?PROJECT_DELIVERY_HEALTH:undefined,
-    githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
+    githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
     safeGitHubAutonomy:safeGitHubAutonomy&&Boolean(durableId),
     delegateAgent: (args, signal) => delegator.delegate(args, { depth: 0,signal }),
     delegateTeam: agent.kind==='primary' ? (tasks,signal)=>delegator.delegateBatch(tasks,signal) : undefined,
