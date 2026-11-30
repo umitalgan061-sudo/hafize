@@ -257,3 +257,21 @@ it('dedicated static site agent uses the existing approval and verified commit p
  await expect(tool.execute({...args,repository:'umitalgan061-sudo/site-unapproved',path:'public/index.html'},{safeAutonomy:true})).rejects.toMatchObject({code:'GITHUB_REPO_NOT_ALLOWED'});
  await expect(tool.execute({...args,repository:REPOSITORY,path:'lib/example.ts'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
 });
+
+it('accepts mixed null, omitted and empty patch placeholders for complete new-file content',async()=>{
+ for(const extra of [{find:null,replace:''},{find:'',replace:null},{find:''},{replace:''},{find:null,replace:null}]){
+  const {tool,writer}=fixture();
+  await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'kale-muhafizi-ar/src/engine/GameEngine.js',content:'export class GameEngine {}',message:'create engine',...extra},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
+  expect(writer.prepareFilePatch).not.toHaveBeenCalled();
+  expect(writer.commitFile).toHaveBeenCalledTimes(1);
+ }
+});
+it('classifies local failures without exposing source or weakening conflicting write-mode checks',async()=>{
+ const {tool,writer}=fixture();
+ const args={operation:'file',repository:REPOSITORY,branch:BRANCH,path:'app.js',message:'edit'};
+ for(const [extra,detailCode] of [[{content:'safe',find:'real old block',replace:'new'},'AMBIGUOUS_WRITE_MODE'],[{find:'old',replace:'new',existingSha:'bad'},'INVALID_PATCH'],[{content:''},'INVALID_CONTENT'],[{content:'safe',force:true},'UNKNOWN_FIELD'],[{content:'safe',message:''},'MISSING_REQUIRED']] as const){
+  await expect(tool.execute({...args,...extra},{safeAutonomy:true})).rejects.toMatchObject({code:'INVALID_GITHUB_ARGUMENTS',detailCode});
+ }
+ expect(writer.issueApproval).not.toHaveBeenCalled();
+ expect(writer.commitFile).not.toHaveBeenCalled();
+});

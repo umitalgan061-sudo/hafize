@@ -42,10 +42,14 @@ const FIELD_SETS: Readonly<Record<Operation, ReadonlySet<string>>> = {
  * issuing a writer ticket or sending a mutation. Do not use it for provider
  * errors, approval errors or post-write verification failures. */
 export class GitHubDevelopmentInputError extends GitHubWorkspaceWriteError {
-  constructor(){super('INVALID_GITHUB_ARGUMENTS',400);}
+  readonly detailCode: 'MISSING_REQUIRED'|'UNKNOWN_FIELD'|'AMBIGUOUS_WRITE_MODE'|'INVALID_CONTENT'|'INVALID_PATCH'|'INVALID_OPERATION';
+  constructor(detailCode: GitHubDevelopmentInputError['detailCode'] = 'MISSING_REQUIRED'){
+    super('INVALID_GITHUB_ARGUMENTS',400);
+    this.detailCode=detailCode;
+  }
 }
-function invalid(): never {
-  throw new GitHubDevelopmentInputError();
+function invalid(detail?:ConstructorParameters<typeof GitHubDevelopmentInputError>[0]): never {
+  throw new GitHubDevelopmentInputError(detail);
 }
 function asRecord(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid();
@@ -87,14 +91,14 @@ export function createGitHubAgentDevelopment(options: Options) {
       if(operation==='file'){
         if(args.existingSha===null||args.existingSha==='')delete args.existingSha;
         for(const key of ['content','find','replace'])if(args[key]===null)delete args[key];
-        if(typeof args.content==='string'&&args.content.length>0&&args.find===''&&args.replace===''){delete args.find;delete args.replace;}
+        if(typeof args.content==='string'&&args.content.length>0&&(args.find===undefined||args.find==='')&&(args.replace===undefined||args.replace==='')){delete args.find;delete args.replace;}
         // An empty full-content placeholder accompanying a real patch is
         // not a second write mode. Preserve empty replacement text (delete).
         if(args.content===''&&typeof args.find==='string'&&args.find.length>0&&typeof args.replace==='string'&&typeof args.existingSha==='string')delete args.content;
       }
     }
-    if (operation !== 'branch' && operation !== 'file' && operation !== 'pull') return invalid();
-    if (Object.keys(args).some((key) => !FIELD_SETS[operation].has(key))) return invalid();
+    if (operation !== 'branch' && operation !== 'file' && operation !== 'pull') return invalid('INVALID_OPERATION');
+    if (Object.keys(args).some((key) => !FIELD_SETS[operation].has(key))) return invalid('UNKNOWN_FIELD');
     const repository = required(args.repository);
     if (!allowed.has(repository.toLowerCase())) {
       throw new GitHubWorkspaceWriteError('GITHUB_REPO_NOT_ALLOWED', 403);
@@ -128,12 +132,12 @@ export function createGitHubAgentDevelopment(options: Options) {
       }
       const patch = args.find !== undefined || args.replace !== undefined;
       if (patch) {
-        if (args.content !== undefined || typeof args.find !== 'string' ||
-            typeof args.replace !== 'string' || typeof args.existingSha !== 'string') return invalid();
+        if (args.content !== undefined) return invalid('AMBIGUOUS_WRITE_MODE');
+        if (typeof args.find !== 'string' || !args.find.length || typeof args.replace !== 'string' || typeof args.existingSha !== 'string' || !/^[a-f0-9]{40}$/i.test(args.existingSha)) return invalid('INVALID_PATCH');
         payload = await writer.prepareFilePatch({ repository, branch, path,
           existingSha: args.existingSha, find: args.find, replace: args.replace, message: required(args.message) });
       } else {
-        if (typeof args.content !== 'string' || !args.content.length || args.content.length > 96 * 1024) return invalid();
+        if (typeof args.content !== 'string' || !args.content.length || args.content.length > 96 * 1024) return invalid('INVALID_CONTENT');
         payload = { repository, branch, path, content: args.content,
           message: required(args.message), ...(args.existingSha ? { existingSha: args.existingSha } : {}) };
       }

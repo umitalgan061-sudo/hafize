@@ -176,6 +176,15 @@ export function missingRequestedFiles(request:unknown,receipts:readonly GitHubRe
  const verified=new Set(receipts.filter(r=>r.kind==='file'&&r.repository===target.repository&&r.branch===target.branch&&r.path).map(r=>r.path));
  return paths.filter(path=>!verified.has(path));
 }
+/** Separate budget for a proven local validation rejection, even when the
+ * normal read-only repair budget has already been exhausted. Never infer
+ * pre-dispatch safety from a generic HTTP 400 or model text. */
+export function preWriteArgumentRepairTarget(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly {name:string;ok?:boolean;operation?:string;error?:string|null;reason?:string|null;status?:number|null}[]):{repository:string;branch:string}|null{
+ const last=calls.filter(c=>c.name==='github_develop'||c.name==='github_release').at(-1);
+ if(last?.name!=='github_develop'||last.operation!=='file'||last.ok!==false||last.error!=='INVALID_GITHUB_ARGUMENTS'||last.status!==400||last.reason!=='GITHUB_ARGS_FILE_PRE_WRITE'||!receipts.some(r=>r.preWriteRejected===true))return null;
+ if(!shouldRecoverReadOnlyWrite(request,receipts,calls))return null;
+ return verifiedCreatedFeatureBranch(receipts)??namedReadTarget(request,receipts);
+}
 export function shouldRecoverMissingFiles(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly {name:string;ok?:boolean;operation?:string;error?:string|null}[]):boolean{
  const target=namedReadTarget(request,receipts);
  return Boolean(target)&&missingRequestedFiles(request,receipts).length>0&&
@@ -223,7 +232,9 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
   };
   const code=token(outer.error,CODE)||'TOOL_FAILED';
   const hint=tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'?hints[token(outer.reason,CODE)]:errors[code];
-  const errorReceipt=item('error',tool+': '+code+(typeof outer.status==='number'?' (HTTP '+outer.status+')':'')+(hint?' — '+hint:''));
+  const detailHints:Record<string,string>={MISSING_REQUIRED:'Zorunlu depo/dal/yol/commit mesajı alanlarını kontrol et.',UNKNOWN_FIELD:'Yalnız seçilen işlemin alanlarını gönder.',AMBIGUOUS_WRITE_MODE:'content ile find/replace aynı anda kullanılamaz.',INVALID_CONTENT:'Tam, boş olmayan dosya içeriği gönder; boyut sınırını aşma.',INVALID_PATCH:'Tam eski blok, yeni blok ve gerçek 40 hex blob SHA gerekli.',INVALID_OPERATION:'Geçerli işlem seç.'};
+  const detail=tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'&&outer.reason==='GITHUB_ARGS_FILE_PRE_WRITE'?detailHints[token(outer.detailCode,CODE)]:undefined;
+  const errorReceipt=item('error',tool+': '+code+(typeof outer.status==='number'?' (HTTP '+outer.status+')':'')+(hint?' — '+hint:'')+(detail?' '+detail:''));
   return [tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'&&outer.status===400&&outer.reason==='GITHUB_ARGS_FILE_PRE_WRITE'?{...errorReceipt,preWriteRejected:true}:errorReceipt];
  }
  const repo=token(v.repository,REPO);
