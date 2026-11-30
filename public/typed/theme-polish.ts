@@ -93,6 +93,9 @@ html[data-theme] .toast:not(.hidden),html .toast:not(.hidden){background:color-m
 .tool-activity{display:inline-flex;align-items:center;gap:5px;padding:2px 9px!important;border:1px solid color-mix(in srgb,var(--hz-orange) 18%,transparent)!important;border-radius:999px!important;background:transparent!important;color:var(--muted,inherit)!important;font-size:11.5px!important;font-weight:500;line-height:1.6}
 .tool-activity::before{content:"✓";color:var(--hz-orange);font-size:10px;font-weight:700}
 .tool-activity.failed::before{content:"!";color:#e5484d}
+.tool-activity[data-state="running"]::before{content:"";width:7px;height:7px;border:1px solid currentColor;border-right-color:transparent;border-radius:50%;animation:hz-tool-running .9s linear infinite}
+@keyframes hz-tool-running{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.tool-activity[data-state="running"]::before{animation:none}}
 /* The message box lights up a little when it is being written in. */
 #composer{transition:box-shadow .2s ease,border-color .2s ease}
 #composer:focus-within{border-color:color-mix(in srgb,var(--hz-orange) 55%,var(--line,#ccc))!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--hz-orange) 14%,transparent),0 14px 40px rgb(0 0 0/.18)!important}
