@@ -103,3 +103,16 @@ it('retains new sibling content only after exact immutable blob evidence',()=>{
  ctx.observeWrite(receipt,payload);
  expect(ctx.related(target)).toEqual([{path,sha:blobSha,content}]);
 });
+
+it('retains invalid drafts only for local correction and binds repaired source back to the original SHA',async()=>{
+ const original={sha,content:'export class Tracker { start() {} }'};
+ const broken='export class Tracker { start() { await this.camera.play(); } }';
+ const candidate=await prepareVerifiedFileProposal(target,original,JSON.stringify({content:broken}));
+ expect(candidate).toMatchObject({patch:null,reason:'invalid_syntax',invalidCandidate:broken});
+ if(!('invalidCandidate' in candidate)||!candidate.invalidCandidate)throw Error('missing candidate');
+ const fixed=await prepareVerifiedFileProposal(target,{sha,content:candidate.invalidCandidate},JSON.stringify({find:'start() { await',replace:'async start() { await'}));
+ expect(fixed.patch).not.toBeNull();
+ const final=await prepareVerifiedFileProposal(target,original,JSON.stringify({content:fixed.patch!.content}));
+ expect(final.patch).toMatchObject({existingSha:sha,content:'export class Tracker { async start() { await this.camera.play(); } }'});
+ expect((await prepareVerifiedFileProposal(target,original,JSON.stringify({content:original.content}))).patch).toBeNull();
+});

@@ -34,7 +34,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:github|retake|hafize|depo|repo|pull request|commit|pr|firebase|nvidia)\b/.test(text)&&
  /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly resumed?:true};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -323,7 +323,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  const link=(label:string,url:string)=>'['+label+']('+url+')';
  if(tool==='github_develop'||tool==='github_release'){
   if(v.action==='branch'&&branch&&sha(v.fromSha))return [item('branch',repo+' — '+link(branch,root+'/tree/'+encodeURIComponent(branch))+' oluşturuldu; kaynak '+sha(v.fromSha)+'. Dal açmak kod değişikliği değildir.',{repository:repo,branch})];
-  if(v.action==='file'&&v.verified===true&&branch&&path&&sha(v.commitSha)&&sha(v.blobSha))return [item('file',repo+' — '+path+'; '+link('commit '+sha(v.commitSha),root+'/commit/'+sha(v.commitSha))+'; blob '+sha(v.blobSha)+' (GitHub üzerinden tekrar okundu).',{repository:repo,branch,path})];
+  if(v.action==='file'&&v.verified===true&&branch&&path&&sha(v.commitSha)&&sha(v.blobSha))return [{...item('file',repo+' — '+path+'; '+link('commit '+sha(v.commitSha),root+'/commit/'+sha(v.commitSha))+'; blob '+sha(v.blobSha)+' (GitHub üzerinden tekrar okundu).',{repository:repo,branch,path}),blobSha:sha(v.blobSha),commitSha:sha(v.commitSha)}];
   if((v.action==='pull'||v.action==='open')&&positive(v.number))return [item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'))];
   if(v.action==='merge'&&v.merged===true&&positive(v.number)&&sha(v.mergeCommitSha))return [item('merge',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.existing===true?' daha önce birleştirilmiş; GitHub üzerinden doğrulandı; ':' birleştirildi; ')+link(sha(v.mergeCommitSha),root+'/commit/'+sha(v.mergeCommitSha))+'.')];
   if(v.action==='publish'&&v.target==='render'&&v.published===true&&v.existing===true&&sha(v.requestedSha))return [item('read',repo+' — Render uygulaması zaten bu SHA ile canlı: '+sha(v.requestedSha)+'. Yeni yayın isteği gönderilmedi.')];
@@ -342,10 +342,16 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
 }
 export function formatGitHubRunEvidence(receipts:readonly GitHubReceipt[]):string{
  const distinct=[...new Map(receipts.map(row=>[row.kind+'|'+row.line,row])).values()];
- const writes=distinct.filter(row=>['file','pull','merge','dispatch'].includes(row.kind));
+ const writes=distinct.filter(row=>['file','pull','merge','dispatch'].includes(row.kind)&&row.resumed!==true);
+ const restored=distinct.filter(row=>row.resumed===true);
  const lines=['**GitHub çalışma raporu — yalnızca araç kanıtları**'];
  if(!writes.length)lines.push('Bu turda doğrulanmış dosya değişikliği, PR, birleştirme veya yayın isteği yok.');
- if(distinct.length)lines.push(...distinct.slice(-30).map(row=>'- '+row.line));
+ if(restored.length)lines.push('Önceki görevden güncel blob ile yeniden doğrulanan dosyalar: '+restored.length+' (yeni commit değil).');
+ // Preserve verified writes when many later reads would otherwise hide them.
+ const important=distinct.filter(r=>['file','pull','merge','dispatch','checks'].includes(r.kind)).slice(-30);
+ const selected=new Set([...important,...distinct.filter(r=>!important.includes(r)).slice(-Math.max(0,30-important.length))]);
+ if(important.length>=30){selected.clear();for(const row of important)selected.add(row);}
+ if(distinct.length)lines.push(...distinct.filter(row=>selected.has(row)).map(row=>'- '+row.line));
  if(!distinct.length)lines.push('Bu turda GitHub aracından doğrulanmış sonuç alınmadı.');
  lines.push('Rapor yalnız gözlenen işlemleri kapsar. İstenen tüm özelliklerin tamamlandığı, tüm testlerin geçtiği veya canlı sürümün güncellendiği ayrıca doğrulanmadan söylenemez.');
  return lines.join('\n\n');

@@ -96,3 +96,22 @@ it('recovers exact latest terminal or active result after process replacement wi
  expect(await b.preview('owner','../bad','turn-1')).toBeNull();
  expect(f.requests.filter(x=>x[0]==='EVAL')).toHaveLength(writes);
 });
+
+it('retains resumable file candidates across a new process and fences an expired old writer before dispatch',async()=>{
+ const f=fake();let time=1000;
+ const old=createUpstashAgentJournal({env,recoveryKey,fetchImpl:f.fetchImpl,now:()=>time})!;
+ const resumeFiles=[{path:'game/a.js',blobSha:'a'.repeat(40),commitSha:'b'.repeat(40)}],taskDigest='c'.repeat(64);
+ const active={...snapshot,taskDigest,resumeFiles};
+ const first=old.session('owner','chat-1',await old.load('owner','chat-1'));
+ await first.save(()=>active);
+ time+=5*60_000+1;
+ const next=createUpstashAgentJournal({env,recoveryKey,fetchImpl:f.fetchImpl,now:()=>time})!;
+ const loaded=await next.load('owner','chat-1');
+ expect(next.isBusy(loaded)).toBe(false);
+ expect(loaded.record?.snapshot).toMatchObject({resumeFiles,taskDigest});
+ const resumed=next.session('owner','chat-1',loaded);
+ await resumed.save(()=>({...active,id:'turn-2'}));
+ // The old server cannot persist a mutation intent after the fresh CAS.
+ await expect(first.save(()=>({...active,pending:[{tool:'github_develop',repository:'owner/repo',operation:'file',branch:'hafize/auto-game',path:'game/a.js',sha:'a'.repeat(40),number:null}]}))).rejects.toThrow('AGENT_JOURNAL_CONFLICT');
+ expect((await next.load('owner','chat-1')).record?.snapshot).toMatchObject({id:'turn-2',pending:[],resumeFiles,taskDigest});
+});

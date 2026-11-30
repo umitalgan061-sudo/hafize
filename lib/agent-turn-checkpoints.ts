@@ -5,7 +5,8 @@ import {bareDevelopmentContinuation,type GitHubReceipt} from './github-run-evide
 type Cipher={encrypt(plain:string):string;decrypt(sealed:string):string};
 type State='running'|'answered'|'incomplete'|'interrupted'|'cancelled';
 export type Pending={tool:string;repository:string;operation:string;branch:string;path:string;sha:string;number:number|null;expectedBlob?:string;preparedBranch?:string;target?:'render'|'firebase'|'cloudflare'};
-type Body={receipts:GitHubReceipt[];pending:Pending[];answer:string};
+type ResumeFile={path:string;blobSha:string;commitSha:string};
+type Body={receipts:GitHubReceipt[];pending:Pending[];answer:string;taskDigest?:string;resumeFiles?:ResumeFile[]};
 type Row={id:string;owner_id:string;conversation_id:string;status:State;body_enc:string;updated_at:number;created_at:number};
 const ID=/^[a-zA-Z0-9_-]{1,120}$/;
 const REPO=/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
@@ -60,7 +61,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
  const row=(owner:string,id:string)=>db.prepare('SELECT * FROM agent_turn_checkpoints WHERE owner_id=? AND id=?').get(owner,id) as Row|undefined;
  function read(r:Row):Body{
   const body=JSON.parse(cipherFor(r.owner_id).decrypt(r.body_enc)) as Body;
-  return {receipts:Array.isArray(body.receipts)?body.receipts.slice(-MAX_RECEIPTS):[],pending:Array.isArray(body.pending)?body.pending:[],answer:typeof body.answer==='string'?body.answer:''};
+  return {receipts:Array.isArray(body.receipts)?body.receipts.slice(-MAX_RECEIPTS):[],pending:Array.isArray(body.pending)?body.pending:[],answer:typeof body.answer==='string'?body.answer:'',...(typeof body.taskDigest==='string'&&/^[a-f0-9]{64}$/.test(body.taskDigest)?{taskDigest:body.taskDigest}:{}),...(Array.isArray(body.resumeFiles)?{resumeFiles:body.resumeFiles.filter(r=>r&&PATH.test(r.path)&&SHA.test(r.blobSha)&&SHA.test(r.commitSha)).slice(0,32)}:{})};
  }
  function update(r:Row,status:State,body:Body){
   db.prepare('UPDATE agent_turn_checkpoints SET status=?,body_enc=?,updated_at=? WHERE owner_id=? AND id=?').run(status,cipherFor(r.owner_id).encrypt(JSON.stringify(body)),now(),r.owner_id,r.id);
@@ -68,7 +69,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
  function view(r:Row){
   const body=read(r);
   const status=r.status==='running'&&!active.has(key(r.owner_id,r.id))?'interrupted':r.status;
-  return {id:r.id,conversationId:r.conversation_id,status,receipts:body.receipts,pending:body.pending,answer:body.answer,updatedAt:new Date(r.updated_at).toISOString()};
+  return {id:r.id,conversationId:r.conversation_id,status,receipts:body.receipts,pending:body.pending,answer:body.answer,updatedAt:new Date(r.updated_at).toISOString(),...(body.taskDigest?{taskDigest:body.taskDigest}:{}),...(body.resumeFiles?.length?{resumeFiles:body.resumeFiles}:{})};
  }
  function get(owner:string,id:string){
   if(!owner||!isAgentTurnId(id))return null;
@@ -113,7 +114,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
   if(!saved||saved.id!==id)return null;
   return {...saved,status:'interrupted' as const,snapshotStatus:saved.status,recovered:true};
  }
- function begin(owner:string,conversation:string,id:string,inheritedPending:Pending[]=[]){
+ function begin(owner:string,conversation:string,id:string,inheritedPending:Pending[]=[],delivery?:{taskDigest:string;resumeFiles:ResumeFile[]}){
   if(!owner||!isAgentTurnId(conversation)||!isAgentTurnId(id))return {accepted:false as const,reason:'INVALID_AGENT_TURN'};
   if(row(owner,id))return {accepted:false as const,reason:'AGENT_TURN_ALREADY_RECORDED'};
   if(deploymentPending())return {accepted:false as const,reason:'RENDER_DEPLOYMENT_PENDING'};
@@ -123,7 +124,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
   db.prepare("DELETE FROM agent_turn_checkpoints WHERE owner_id=? AND status!='running' AND updated_at<?").run(owner,now()-30*DAY);
   const count=db.prepare('SELECT COUNT(*) AS n FROM agent_turn_checkpoints WHERE owner_id=?').get(owner) as {n:number};
   if(Number(count.n)>=2000)return {accepted:false as const,reason:'AGENT_TURN_STORAGE_FULL'};
-  const body:Body={receipts:[],pending:inheritedPending.slice(0,20),answer:''};
+  const body:Body={receipts:[],pending:inheritedPending.slice(0,20),answer:'',...(delivery&&/^[a-f0-9]{64}$/.test(delivery.taskDigest)?{taskDigest:delivery.taskDigest,resumeFiles:delivery.resumeFiles.slice(0,32)}:{})};
   db.prepare('INSERT INTO agent_turn_checkpoints(owner_id,id,conversation_id,status,body_enc,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run(owner,id,conversation,'running',cipherFor(owner).encrypt(JSON.stringify(body)),now(),now());
   const controller=new AbortController();
   active.set(key(owner,id),controller);

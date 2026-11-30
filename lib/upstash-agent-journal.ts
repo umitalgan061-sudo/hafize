@@ -9,6 +9,12 @@ export const AGENT_JOURNAL_HEARTBEAT_MS=60_000;
 const RETAIN_SECONDS=30*24*60*60;
 const MAX_RAW=800_000;
 const ID=/^[a-zA-Z0-9_-]{1,120}$/;
+function validDeliveryMetadata(snapshot:Snapshot):boolean{
+ if(snapshot.taskDigest!==undefined&&!/^[a-f0-9]{64}$/.test(snapshot.taskDigest))return false;
+ if(snapshot.resumeFiles===undefined)return true;
+ return Boolean(snapshot.taskDigest)&&Array.isArray(snapshot.resumeFiles)&&snapshot.resumeFiles.length<=32&&snapshot.resumeFiles.every(row=>row&&typeof row.path==='string'&&/^[A-Za-z0-9_.\/-]{1,400}$/.test(row.path)&&!row.path.split('/').some(p=>p==='.'||p==='..')&&typeof row.blobSha==='string'&&/^[a-f0-9]{40}$/.test(row.blobSha)&&typeof row.commitSha==='string'&&/^[a-f0-9]{40}$/.test(row.commitSha));
+}
+
 // One atomic compare-and-set per conversation. Never expire unresolved work.
 const CAS="local current=redis.call('GET',KEYS[1]); if (ARGV[1]=='' and current) or (ARGV[1]~='' and current~=ARGV[1]) then return 0 end; if tonumber(ARGV[3])>0 then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) else redis.call('SET',KEYS[1],ARGV[2]) end; return 1";
 const fail=(code:string):never=>{throw Object.assign(new Error(code),{code});};
@@ -41,7 +47,7 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
  }
  function seal(name:string,record:RecordValue){
   if(!key)return fail('AGENT_JOURNAL_CONFIG_INVALID');
-  if(record.snapshot.pending.length>20||record.snapshot.receipts.length>100)return fail('AGENT_JOURNAL_LIMIT');
+  if(record.snapshot.pending.length>20||record.snapshot.receipts.length>100||!validDeliveryMetadata(record.snapshot))return fail('AGENT_JOURNAL_LIMIT');
   const raw=Buffer.from(JSON.stringify(record));
   if(raw.length>500_000)return fail('AGENT_JOURNAL_LIMIT');
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);
@@ -58,7 +64,7 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
    decipher.setAAD(Buffer.from(name));decipher.setAuthTag(Buffer.from(tag,'base64url'));
    const result=JSON.parse(Buffer.concat([decipher.update(Buffer.from(body,'base64url')),decipher.final()]).toString('utf8')) as RecordValue;
    const s=result.snapshot;
-   if(!s||!ID.test(s.id)||s.conversationId!==conversation||!['running','answered','incomplete','interrupted','cancelled'].includes(s.status)||!Array.isArray(s.receipts)||s.receipts.length>100||!Array.isArray(s.pending)||s.pending.length>20||typeof s.answer!=='string'||typeof s.updatedAt!=='string'||!Number.isSafeInteger(result.leaseUntil))throw Error();
+   if(!s||!ID.test(s.id)||s.conversationId!==conversation||!['running','answered','incomplete','interrupted','cancelled'].includes(s.status)||!Array.isArray(s.receipts)||s.receipts.length>100||!Array.isArray(s.pending)||s.pending.length>20||typeof s.answer!=='string'||typeof s.updatedAt!=='string'||!Number.isSafeInteger(result.leaseUntil)||!validDeliveryMetadata(s))throw Error();
    return result;
   }catch{return fail('AGENT_JOURNAL_CORRUPT');}
  }

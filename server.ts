@@ -89,6 +89,7 @@ import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, 
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.ts';
+import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask} from './lib/agent-delivery-resume.ts';
 import {codeContract,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
 import {relatedModuleInterfaces,editDelta,redundantAwaitOnly,newPlaceholderMarkers,numericTuningOnly,prohibitsParameterOnly} from './lib/agent-edit-context.ts';
 import {commentOrFormattingOnly,functionalChangeRequired,parseDetailedFunctionalReview,reviewRepairHints,requiresScopedReview,functionalReviewSourcePath} from './lib/agent-functional-delta.ts';
@@ -1060,23 +1061,27 @@ async function handleAgentRun(req, res) {
   const remoteInterrupted=remotePrior?.status==='running';
   const serverPrior = durable ? (remotePrior??PLATFORM.agentTurns.previous(ownerId,conversationId)) : null;
   const continuing = durable && continuationRequested(lastUserText);
+  const developmentRequest=continuationDevelopmentRequest(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
+  const taskDigest=developmentTaskDigest(developmentRequest);
   const restoredPrior=durable&&!serverPrior?PLATFORM.agentTurns.importRecovery(ownerId,conversationId,body.agentRecoveryToken):null;
   const prior=serverPrior??restoredPrior;
   // A terminal capsule can be stale as well. First recovered turn is always
   // inspection-only; retain uncertain writes even if the next request is reworded.
-  const recoveryReadOnly=Boolean(restoredPrior||remoteInterrupted||prior?.pending.length);
+  const expiredScopedResume=Boolean(safeGitHubAutonomy&&journal&&remoteLoaded&&!journal.isBusy(remoteLoaded)&&canResumeExpiredScopedTask(developmentRequest,remotePrior,Boolean(continuing)));
+  const recoveryReadOnly=Boolean(restoredPrior||(remoteInterrupted&&!expiredScopedResume)||prior?.pending.length);
   let inheritedPending = durable ? prior?.pending ?? [] : [];
+  const resumeFiles=durable?resumeFileCandidates(developmentRequest,serverPrior,Boolean(continuing)):[];
   // Admission may have awaited Redis while shutdown began. Do not create a
   // new checkpoint after the shutdown cancellation sweep.
   if(AGENT_REQUEST_DRAIN.closing()){sendJson(res,503,{error:'AGENT_TURN_SERVER_SHUTDOWN'});return;}
-  const checkpoint = durable ? PLATFORM.agentTurns.begin(ownerId,conversationId,requestedTurnId,inheritedPending) : null;
+  const checkpoint = durable ? PLATFORM.agentTurns.begin(ownerId,conversationId,requestedTurnId,inheritedPending,taskDigest?{taskDigest,resumeFiles}:undefined) : null;
   if(checkpoint && !checkpoint.accepted){
     sendJson(res,409,{error:checkpoint.reason});return;
   }
   const remoteSession=journal&&remoteLoaded&&checkpoint?.accepted?journal.session(ownerId,conversationId,remoteLoaded):null;
   const persistAgentTurn=()=>remoteSession?remoteSession.save(()=>PLATFORM.agentTurns.get(ownerId,requestedTurnId)):Promise.resolve();
   if(remoteSession){
-    try{await persistAgentTurn();console.info(JSON.stringify({event:'hafize.agent.journal',stage:'admitted',remotePrior:Boolean(remotePrior),recoveryReadOnly,pending:inheritedPending.length}));}
+    try{await persistAgentTurn();console.info(JSON.stringify({event:'hafize.agent.journal',stage:'admitted',remotePrior:Boolean(remotePrior),recoveryReadOnly,expiredScopedResume,resumeFiles:resumeFiles.length,pending:inheritedPending.length}));}
     catch(error){PLATFORM.agentTurns.finish(ownerId,requestedTurnId,'interrupted','Kalıcı görev kaydı oluşturulamadı.');sendJson(res,503,{error:error?.code||'AGENT_JOURNAL_UNAVAILABLE'});return;}
   }
   const connectionAbort=attachDisconnectAbort(req,AGENT_TIMEOUT_MS,res,{continueOnDisconnect:Boolean(checkpoint?.accepted)});
@@ -1116,7 +1121,7 @@ async function handleAgentRun(req, res) {
   // Recovery is a read-only transaction, not a new agent development run.
   // For an explicitly named branch, reconcile directly before model/context
   // calls. Preserve unresolved journal entries and never advertise writes.
-  const inspectionBranch=requestedExistingFeatureBranch(lastUserText);
+  const inspectionBranch=requestedExistingFeatureBranch(developmentRequest);
   if(recoveryReadOnly&&durableId&&GITHUB_APP_AUTH&&prior&&inspectionBranch){
     const allowedRepositories=GITHUB_AGENT_REPOS.filter(repo=>GITHUB_ALLOWED_REPOS.some(read=>read.toLowerCase()===repo.toLowerCase()));
     const probe=recoveryBranchProbe({branch:inspectionBranch,receipts:prior.receipts,pending:inheritedPending,allowedRepositories});
@@ -1237,7 +1242,6 @@ async function handleAgentRun(req, res) {
       reconciliationReceipts.push(...checked.receipts);emitCheckpointProgress();
     }
   }
-  const developmentRequest=continuationDevelopmentRequest(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
   const requestedBranch=requestedExistingFeatureBranch(developmentRequest);
   const requestedRepository=explicitDevelopmentRepository(developmentRequest);
   let recoveryBranch:ReturnType<typeof verifiedCreatedFeatureBranch>=null;
@@ -1568,6 +1572,31 @@ async function handleAgentRun(req, res) {
   let lastMissingFileCount=Infinity;
 
   interruptionStage='execution';
+  // Previous commits are historical evidence until a fresh authorized exact
+  // branch/blob read succeeds. Revalidate before counting a file as delivered.
+  if(durableId&&resumeFiles.length&&!recoveryReadOnly&&tools.some(t=>t.function.name==='github_read_file')&&tools.some(t=>t.function.name==='github_develop')&&requestedRepository&&requestedBranch){
+    for(const file of resumeFiles){
+      if(requestAbort.signal.aborted)break;
+      const target={repository:requestedRepository,branch:requestedBranch,path:file.path};
+      const call={id:'resume-read-'+randomUUID(),function:{name:'github_read_file',arguments:JSON.stringify({repository:target.repository,path:target.path,ref:target.branch})}};
+      const task=runLedger.recordToolStart('github_read_file');
+      const result=await executeNvidiaToolCall(agent,call,toolContext);
+      runLedger.recordToolFinish(task.taskId,result);completedCalls++;
+      const snapshot=result.ok?exactFileSnapshot(target,result.value):null;
+      const verified=verifiedResumeReceipt(developmentRequest,file,snapshot);
+      if(result.ok)proposalContext.observeRead(result.value);
+      if(verified){
+        const receipts=[...githubReceipt('github_read_file',result),verified];
+        githubReceipts.push(...receipts);
+        PLATFORM.agentTurns.checkpoint(ownerId,durableId,receipts,[]);await persistAgentTurn();emitCheckpointProgress();
+        attemptedQueuedFiles.add(file.path);
+      }
+      console.info(JSON.stringify({event:'hafize.github.resume',verified:Boolean(verified),readOk:result.ok}));
+    }
+    if(githubReceipts.some(r=>r.resumed===true)){
+      workingMessages.push({role:'system',content:'Aynı görevin önceki doğrulanmış dosyaları güncel blob SHA ile yeniden kontrol edildi. Bunlar yeni commit değildir. Yalnız kalan dosyalara geç; yeni yayın yetkisi verilmedi.'});
+    }
+  }
   for (let round = 0; round < MAX_AGENT_TOOL_ROUNDS; round += 1) {
     if (requestAbort.signal.aborted) { incompleteReason = 'interrupted'; break; }
     roundsStarted = round + 1;
@@ -1667,6 +1696,7 @@ async function handleAgentRun(req, res) {
           let alternate:string|null=null;
           let rejection:PatchRejection|null=null;
           let reviewFeedback='';
+          let repairDraft:{content:string;model:string}|null=null;
           for(let attempt=0;attempt<(functionalReviewRequired?5:3);attempt++){
             if(requestAbort.signal.aborted||PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length)break;
             const routeStatus=MODEL_ROUTER.status();
@@ -1677,13 +1707,19 @@ async function handleAgentRun(req, res) {
             proposalModels.add(alternate);
             try{
               const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(150_000)]);
-              const contract=codeContract(attempt,rejection);
+              const draft=repairDraft;repairDraft=null;
+              const proposalSnapshot=draft?{sha:snapshot.sha,content:draft.content}:snapshot;
+              const contract=codeContract(attempt,rejection,proposalSnapshot.content.length);
               const formatFailure=rejection&&['invalid_json','invalid_shape','generation_incomplete','overlapping_edits'].includes(rejection);
-              const payload=structuredCodePayload({model:alternate,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,snapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},alternate);
+              const payload=structuredCodePayload({model:alternate,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(draft?'The supplied source is an UNCOMMITTED candidate with a syntax error. Repair its syntax while keeping the requested implementation. It is not the current GitHub blob. All changes will be checked against the original verified source. ':'')+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,proposalSnapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},alternate);
               const proposal=await nvidiaStreamText(payload,signal,undefined,undefined,true);
               if(proposal.model)proposalModels.add(proposal.model);
-              const normalized=patchCompletionAccepted(proposal.finishReason)?normalizeCodeProposal(contract,proposal.text,snapshot.content):null;
-              const inspection=!patchCompletionAccepted(proposal.finishReason)?{patch:null,reason:'generation_incomplete' as const}:normalized===null?{patch:null,reason:'invalid_shape' as const}:await prepareVerifiedFileProposal(target,snapshot,normalized);
+              const normalized=patchCompletionAccepted(proposal.finishReason)?normalizeCodeProposal(contract,proposal.text,proposalSnapshot.content):null;
+              let inspection=!patchCompletionAccepted(proposal.finishReason)?{patch:null,reason:'generation_incomplete' as const}:normalized===null?{patch:null,reason:'invalid_shape' as const}:await prepareVerifiedFileProposal(target,proposalSnapshot,normalized);
+              if(draft&&inspection.patch)inspection=await prepareVerifiedFileProposal(target,snapshot,JSON.stringify({content:inspection.patch.content}));
+              // Only one local syntax repair hop from any invalid draft. The
+              // final candidate is always checked against the original blob.
+              if(!draft&&'invalidCandidate' in inspection&&typeof inspection.invalidCandidate==='string')repairDraft={content:inspection.invalidCandidate,model:alternate};
               let patch=inspection.patch;
               rejection=inspection.reason;
               if(patch&&functionalReviewRequired){
@@ -1698,7 +1734,7 @@ async function handleAgentRun(req, res) {
                 }else{
                   // Review the actual before/after source against owner requirements.
                   // Never accept the review as proof that a build or test ran.
-                  const reviewTried=new Set([proposal.model||model]);
+                  const reviewTried=new Set([proposal.model||model,...(draft?[draft.model]:[])]);
                   let verdict:'accepted'|'insufficient'|'invalid'='invalid';
                   reviewFeedback='';
                   for(let reviewAttempt=0;reviewAttempt<2;reviewAttempt++){
@@ -1725,7 +1761,7 @@ async function handleAgentRun(req, res) {
               }
               if(functionalReviewRequired){if(rejection)functionalReviewIssues.set(target.path,rejection);else if(patch)functionalReviewIssues.delete(target.path);}
               codeRouting.record(alternate,completion.toolCalls.length?'accepted':rejection==='generation_incomplete'?'truncated':rejection==='requirement_not_met'?'review_rejected':'invalid');
-              console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'candidate',attempt:attempt+1,model:alternate,contract,accepted:Boolean(completion.toolCalls.length),functionalReviewRequired,reason:rejection,finishReason:typeof proposal.finishReason==='string'&&/^[a-z_]{1,30}$/.test(proposal.finishReason)?proposal.finishReason:'unknown'}));
+              console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'candidate',attempt:attempt+1,model:alternate,contract,syntaxRepair:Boolean(draft),accepted:Boolean(completion.toolCalls.length),functionalReviewRequired,reason:rejection,finishReason:typeof proposal.finishReason==='string'&&/^[a-z_]{1,30}$/.test(proposal.finishReason)?proposal.finishReason:'unknown'}));
               if(completion.toolCalls.length||(!functionalReviewRequired&&rejection==='no_proposal'))break;
             }catch{
               if(alternate){proposalModels.add(alternate);if(!requestAbort.signal.aborted)codeRouting.record(alternate,'timeout');}
