@@ -21,6 +21,7 @@ export interface HealthResponse {
   readonly status: string;
   readonly nvidiaConfigured: boolean;
   readonly localModelEnabled: boolean;
+  readonly dedicatedChatConfigured?: boolean;
   readonly githubReadConfigured: boolean;
   readonly canvaReadConfigured: boolean;
   readonly gmailReadConfigured: boolean;
@@ -116,6 +117,7 @@ export function parseHealth(value: unknown): HealthResponse {
     status: stringValue(source.status, 'unknown').slice(0, 80),
     nvidiaConfigured: booleanValue(source.nvidiaConfigured),
     localModelEnabled: booleanValue(source.localModelEnabled),
+    ...(isRecord(source.dedicatedChat)?{dedicatedChatConfigured:source.dedicatedChat.configured===true}:{}),
     githubReadConfigured: booleanValue(source.githubReadConfigured),
     canvaReadConfigured: booleanValue(source.canvaReadConfigured),
     gmailReadConfigured: booleanValue(source.gmailReadConfigured),
