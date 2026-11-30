@@ -12,6 +12,16 @@ describe('agent source quality checks',()=>{
   expect(await inspectAgentSource('game/package.json','{"name":"game"}')).toBe('valid');
   expect(await inspectAgentSource('game/package.json','{"name":}')).toBe('invalid');
   expect(await inspectAgentSource('game/package.json','[]')).toBe('invalid');
-  expect(await inspectAgentSource('src/config.ts','export const a: number = 1')).toBe('not_checked');
+  expect(await inspectAgentSource('src/config.ts','export const a: number = 1')).toBe('valid');
  });
+});
+
+it('checks supported TypeScript syntax without executing source or claiming type checking',async()=>{
+ expect(await inspectAgentSource('src/app.ts','export const a: number = ;')).toBe('invalid');
+ expect(await inspectAgentSource('src/app.mts','import type {X} from "./missing.ts"; throw new Error("not executed");')).toBe('valid');
+ expect(await inspectAgentSource('src/app.ts','enum State { Ready }')).toBe('not_checked');
+ expect(await inspectAgentSource('src/app.tsx','const x = <div/>')).toBe('not_checked');
+ expect(await inspectAgentSource('package-lock.json','{"lockfileVersion":3}')).toBe('valid');
+ expect(await inspectAgentSource('npm-shrinkwrap.json','{"broken":}')).toBe('invalid');
+ expect(await inspectAgentSource('src/app.js','x'.repeat(256*1024+1))).toBe('invalid');
 });
