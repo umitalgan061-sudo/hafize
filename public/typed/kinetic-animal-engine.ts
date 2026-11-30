@@ -8,7 +8,7 @@ export function stepPose(p:Pose,state:Dialogue,dt:number,pulse:number,intensity:
  const t=clamp(dt,0,.05),a=1-Math.exp(-t*7),target=presets[state]||presets.idle;
  const motion=intensity==='still'?0:intensity==='low'?.53:intensity==='high'?1.42:1;
  const approach=(x:number,y:number)=>x+(y-x)*a;
- return {phase:(p.phase+t*(.8+target[0]*.85)*tempo*motion)%10000,energy:approach(p.energy,target[0]!),attention:approach(p.attention,target[1]!),thought:approach(p.thought,target[2]!),speech:approach(p.speech,target[3]!),pulse:approach(p.pulse,clamp(pulse)),motion};
+ return {phase:(p.phase+t*(.8+target[0]!*.85)*tempo*motion)%10000,energy:approach(p.energy,target[0]!),attention:approach(p.attention,target[1]!),thought:approach(p.thought,target[2]!),speech:approach(p.speech,target[3]!),pulse:approach(p.pulse,clamp(pulse)),motion};
 }
 export function initialPose():Pose{return {phase:0,energy:.16,attention:.12,thought:0,speech:0,pulse:0,motion:1};}
 export function articulate(v:Vec,joint:Joint,pivot:Vec,p:Pose):Vec{
@@ -119,7 +119,7 @@ export function mountKineticAnimal(host:HTMLElement,id:string,options:KineticOpt
   if(w!==nw||h!==nh||dpr!==nd){w=nw;h=nh;dpr=nd;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);delete host.dataset.kineticReady;}
   return true;
  }
- function draw(){try{if(!ctx||!w||!h)return false;paint(ctx,w,h,dpr,model!,meshes,p,document.documentElement.dataset.theme==='light');host.dataset.kineticReady='true';return true;}catch{fault=true;delete host.dataset.kineticReady;return false;}}
+ function draw(){try{if(!ctx||!w||!h)return false;paint(ctx,w,h,dpr,model!,meshes,p,document.documentElement.dataset.theme==='light');if(host.dataset.kineticReady!=='true')host.dataset.kineticReady='true';return true;}catch{fault=true;delete host.dataset.kineticReady;return false;}}
  const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=quality==='high'?1000/45:quality==='low'?1000/24:1000/32;if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;lastPaint=now;p=stepPose(p,options.state(),dt,options.pulse(),quality,model!.tempo);return draw();}};
  function sync(){
   if(disposed)return;
