@@ -1,266 +1,342 @@
-import { KaleMuhafiziAR } from '../main.js';
+import * as THREE from 'three';
 
 export class InputManager {
-  constructor(gameInstance) {
-    this.game = gameInstance;
+  constructor(game) {
+    this.game = game;
+    
+    // Input state
     this.keys = new Set();
-    this.mouse = { x: 0, y: 0, down: false };
-    this.touch = { x: 0, y: 0, active: false };
-    this.gestures = {
-      pinch: { active: false, startDistance: 0, currentDistance: 0 },
-      rotate: { active: false, startAngle: 0, currentAngle: 0 }
-    };
-    this.handInputEnabled = true;
+    this.mouse = { x: 0, y: 0, down: false, rightDown: false };
+    this.touches = [];
+    
+    // Hand interaction state
+    this.leftHandGrabbed = false;
+    this.rightHandGrabbed = false;
+    this.grabbedEnemy = null;
+    this.grabbedEnemyHand = null;
+    this.grabStartPosition = new THREE.Vector3();
+    this.grabStartEnemyPosition = new THREE.Vector3();
+    
+    // Touch/mouse for non-AR fallback
+    this.isDragging = false;
+    this.dragStart = new THREE.Vector2();
+    this.dragCurrent = new THREE.Vector2();
+    
+    // Cooldowns
+    this.lastThrowTime = 0;
+    this.throwCooldown = 300; // ms
+    this.lastSwipeTime = 0;
+    this.swipeCooldown = 500; // ms
+    
+    // Sensitivity
+    this.mouseSensitivity = 0.002;
+    this.touchSensitivity = 0.005;
+    
+    this.initEventListeners();
   }
-
-  async init() {
-    this.setupKeyboardListeners();
-    this.setupMouseListeners();
-    this.setupTouchListeners();
-    this.setupHandTrackingListeners();
-  }
-
-  setupKeyboardListeners() {
-    window.addEventListener('keydown', (e) => {
-      this.keys.add(e.code.toLowerCase());
-      this.handleKeyDown(e.code);
-    });
-
-    window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code.toLowerCase());
-    });
-  }
-
-  setupMouseListeners() {
-    window.addEventListener('mousedown', (e) => {
-      this.mouse.down = true;
-      this.mouse.x = e.clientX;
-      this.mouse.y = e.clientY;
-    });
-
+  
+  initEventListeners() {
+    // Keyboard
+    window.addEventListener('keydown', (e) => this.keys.add(e.code));
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    
+    // Mouse
     window.addEventListener('mousemove', (e) => {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
     });
-
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 0) this.mouse.down = true;
+      if (e.button === 2) this.mouse.rightDown = true;
+    });
     window.addEventListener('mouseup', (e) => {
-      this.mouse.down = false;
+      if (e.button === 0) this.mouse.down = false;
+      if (e.button === 2) this.mouse.rightDown = false;
     });
-
-    window.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.handleWheel(e.deltaY);
-    }, { passive: false });
-  }
-
-  setupTouchListeners() {
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    
+    // Touch
     window.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 1) {
-        this.touch.active = true;
-        this.touch.x = e.touches[0].clientX;
-        this.touch.y = e.touches[0].clientY;
-      } else if (e.touches.length === 2) {
-        // Pinch gesture
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        this.gestures.pinch.active = true;
-        this.gestures.pinch.startDistance = Math.hypot(dx, dy);
+      this.touches = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }));
+      if (this.touches.length === 1) {
+        this.isDragging = true;
+        this.dragStart.set(this.touches[0].x, this.touches[0].y);
+        this.dragCurrent.set(this.touches[0].x, this.touches[0].y);
       }
     }, { passive: false });
-
+    
     window.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      if (e.touches.length === 1 && this.touch.active) {
-        this.touch.x = e.touches[0].clientX;
-        this.touch.y = e.touches[0].clientY;
-      } else if (e.touches.length === 2 && this.gestures.pinch.active) {
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        this.gestures.pinch.currentDistance = Math.hypot(dx, dy);
+      this.touches = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }));
+      if (this.touches.length === 1 && this.isDragging) {
+        this.dragCurrent.set(this.touches[0].x, this.touches[0].y);
       }
     }, { passive: false });
-
+    
     window.addEventListener('touchend', (e) => {
-      if (e.touches.length === 0) {
-        this.touch.active = false;
-        this.gestures.pinch.active = false;
+      this.touches = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }));
+      if (this.touches.length === 0) {
+        this.isDragging = false;
       }
     });
-  }
-
-  setupHandTrackingListeners() {
-    // Listen for hand tracking events from HandTracker
-    // This is handled via game.handTracker callbacks
-  }
-
-  handleKeyDown(code) {
-    switch (code) {
-      case 'KeyP':
-        this.game.pauseGame();
-        break;
-      case 'KeyR':
-        if (this.game.gameState === 'gameOver') {
-          this.game.restartGame();
+    
+    // Pointer lock for desktop
+    const canvas = this.game.renderer?.domElement;
+    if (canvas) {
+      canvas.addEventListener('click', () => {
+        if (document.pointerLockElement !== canvas) {
+          canvas.requestPointerLock();
         }
-        break;
-      case 'Escape':
-        if (this.game.gameState === 'playing') {
-          this.game.pauseGame();
-        } else if (this.game.gameState === 'paused') {
-          this.game.resumeGame();
-        }
-        break;
-      case 'Digit1':
-      case 'Digit2':
-      case 'Digit3':
-        // Quick weapon/spell selection
-        this.game.uiManager.selectSpell(parseInt(code[5]) - 1);
-        break;
+      });
     }
   }
-
-  handleWheel(deltaY) {
-    // Zoom camera or adjust something
-    if (this.game.camera) {
-      const zoomFactor = deltaY > 0 ? 1.1 : 0.9;
-      this.game.camera.position.multiplyScalar(zoomFactor);
-      this.game.camera.position.y = Math.max(0.5, Math.min(3, this.game.camera.position.y));
-    }
-  }
-
+  
   update(deltaTime) {
-    // Update hand-based input
-    this.updateHandInput();
+    // Process hand tracking input
+    this.processHandInput();
     
-    // Process keyboard continuous input
+    // Process keyboard/mouse input (fallback for testing)
     this.processKeyboardInput(deltaTime);
+    this.processMouseInput();
+    
+    // Update gesture cooldowns
+    this.updateCooldowns(deltaTime);
   }
-
-  updateHandInput() {
-    if (!this.handInputEnabled || !this.game.handTracker) return;
-
+  
+  processHandInput() {
     const handTracker = this.game.handTracker;
-
-    // Left hand - movement/navigation
-    if (handTracker.isPointing('left')) {
-      const tipPos = handTracker.getFingerTipPosition('left', 1); // Index finger
-      if (tipPos) {
-        // Raycast from finger tip to interact with game objects
-        this.processFingerPoint('left', tipPos);
+    if (!handTracker) return;
+    
+    // Left hand pinch = grab
+    const leftPinch = handTracker.isPinching('left');
+    const leftPinchStrength = handTracker.getPinchStrength('left');
+    const leftPos = handTracker.getHandWorldPosition('left');
+    
+    if (leftPinch && !this.leftHandGrabbed) {
+      // Try to grab an enemy
+      const enemy = this.game.enemyManager.getEnemyAtPosition(leftPos, 0.15);
+      if (enemy) {
+        this.leftHandGrabbed = true;
+        this.grabbedEnemy = enemy;
+        this.grabbedEnemyHand = 'left';
+        this.grabStartPosition.copy(leftPos);
+        this.grabStartEnemyPosition.copy(enemy.position);
+        enemy.isGrabbed = true;
+        enemy.grabbedByHand = 'left';
+      }
+    } else if (!leftPinch && this.leftHandGrabbed) {
+      // Release - throw if moved fast enough
+      this.releaseEnemy('left', leftPos);
+    }
+    
+    // Right hand pinch = grab
+    const rightPinch = handTracker.isPinching('right');
+    const rightPinchStrength = handTracker.getPinchStrength('right');
+    const rightPos = handTracker.getHandWorldPosition('right');
+    
+    if (rightPinch && !this.rightHandGrabbed) {
+      const enemy = this.game.enemyManager.getEnemyAtPosition(rightPos, 0.15);
+      if (enemy) {
+        this.rightHandGrabbed = true;
+        this.grabbedEnemy = enemy;
+        this.grabbedEnemyHand = 'right';
+        this.grabStartPosition.copy(rightPos);
+        this.grabStartEnemyPosition.copy(enemy.position);
+        enemy.isGrabbed = true;
+        enemy.grabbedByHand = 'right';
+      }
+    } else if (!rightPinch && this.rightHandGrabbed) {
+      this.releaseEnemy('right', rightPos);
+    }
+    
+    // Update grabbed enemy position
+    if (this.leftHandGrabbed && this.grabbedEnemy && this.grabbedEnemyHand === 'left') {
+      this.updateGrabbedEnemyPosition(leftPos);
+    }
+    if (this.rightHandGrabbed && this.grabbedEnemy && this.grabbedEnemyHand === 'right') {
+      this.updateGrabbedEnemyPosition(rightPos);
+    }
+    
+    // Swipe gesture (open palm moving fast)
+    this.processSwipeGestures(handTracker);
+    
+    // Shield gesture
+    if (handTracker.isShieldActive()) {
+      this.game.castle.activateShield();
+    } else {
+      this.game.castle.deactivateShield();
+    }
+  }
+  
+  updateGrabbedEnemyPosition(handPos) {
+    if (!this.grabbedEnemy) return;
+    
+    // Move enemy with hand
+    this.grabbedEnemy.position.copy(handPos);
+    this.grabbedEnemy.mesh.position.copy(handPos);
+    
+    // Update physics body
+    if (this.grabbedEnemy.physicsBody) {
+      this.grabbedEnemy.physicsBody.position.copy(handPos);
+      this.grabbedEnemy.physicsBody.velocity.set(0, 0, 0);
+    }
+  }
+  
+  releaseEnemy(hand, handPos) {
+    if (!this.grabbedEnemy || this.grabbedEnemyHand !== hand) return;
+    
+    const now = Date.now();
+    if (now - this.lastThrowTime < this.throwCooldown) {
+      // Just drop
+      this.grabbedEnemy.isGrabbed = false;
+      this.grabbedEnemy.grabbedByHand = null;
+      this.grabbedEnemy = null;
+      this.grabbedEnemyHand = null;
+      if (hand === 'left') this.leftHandGrabbed = false;
+      if (hand === 'right') this.rightHandGrabbed = false;
+      return;
+    }
+    
+    // Calculate throw velocity based on hand movement
+    const handTracker = this.game.handTracker;
+    let velocity = new THREE.Vector3();
+    
+    if (hand === 'left' && handTracker.leftHand) {
+      // Use hand keypoint velocity
+      const wrist = handTracker.handKeypoints.left[0];
+      if (wrist && handTracker.prevLeftWrist) {
+        velocity.subVectors(wrist, handTracker.prevLeftWrist).multiplyScalar(30); // Scale factor
+      }
+    } else if (hand === 'right' && handTracker.rightHand) {
+      const wrist = handTracker.handKeypoints.right[0];
+      if (wrist && handTracker.prevRightWrist) {
+        velocity.subVectors(wrist, handTracker.prevRightWrist).multiplyScalar(30);
       }
     }
-
-    // Right hand - combat/interaction
-    if (handTracker.isPinching('right')) {
-      const strength = handTracker.getPinchStrength('right');
-      this.processPinchAction('right', strength);
-    }
-
-    if (handTracker.isFist('right')) {
-      this.processFistAction('right');
-    }
-
-    if (handTracker.isOpenPalm('left')) {
-      this.processShieldAction();
-    }
-
-    // Shield gesture (both hands)
-    if (handTracker.isShieldActive()) {
-      this.game.uiManager.showShieldEffect();
-    }
-  }
-
-  processFingerPoint(handedness, tipPosition) {
-    // Convert hand position to world raycast
-    const camera = this.game.camera;
-    if (!camera) return;
-
-    const rayOrigin = camera.position.clone();
-    const rayDirection = tipPosition.clone().sub(camera.position).normalize();
     
-    // Check for enemy interaction
-    const hit = this.game.physicsWorld.raycast(rayOrigin, rayDirection);
-    if (hit && hit.body.userData.type === 'enemy') {
-      hit.body.userData.ref.highlight();
+    // Apply throw
+    if (velocity.length() > 2) {
+      this.grabbedEnemy.throw(velocity);
+      this.lastThrowTime = now;
+    } else {
+      // Just drop
+      this.grabbedEnemy.isGrabbed = false;
     }
+    
+    this.grabbedEnemy.grabbedByHand = null;
+    this.grabbedEnemy = null;
+    this.grabbedEnemyHand = null;
+    if (hand === 'left') this.leftHandGrabbed = false;
+    if (hand === 'right') this.rightHandGrabbed = false;
   }
-
-  processPinchAction(handedness, strength) {
-    // Pinch to grab/throw enemies
-    const handPos = this.game.handTracker.getHandWorldPosition(handedness);
-    if (!handPos) return;
-
-    // Find nearby enemies
-    const enemies = this.game.enemyManager.enemies;
-    enemies.forEach(enemy => {
-      if (enemy.mesh && handPos.distanceTo(enemy.mesh.position) < 0.3) {
-        if (!enemy.isGrabbed) {
-          enemy.grab(handPos, strength);
+  
+  processSwipeGestures(handTracker) {
+    const now = Date.now();
+    if (now - this.lastSwipeTime < this.swipeCooldown) return;
+    
+    // Left hand swipe
+    if (handTracker.isOpenPalm('left') && handTracker.leftHand) {
+      const wrist = handTracker.handKeypoints.left[0];
+      if (wrist && handTracker.prevLeftWrist) {
+        const velocity = new THREE.Vector3().subVectors(wrist, handTracker.prevLeftWrist);
+        if (velocity.length() > 0.5) { // Fast swipe
+          this.game.enemyManager.swipeEnemies(handTracker.handWorldPositions.left, velocity);
+          this.lastSwipeTime = now;
         }
       }
-    });
-  }
-
-  processFistAction(handedness) {
-    // Punch/smash action
-    const handPos = this.game.handTracker.getHandWorldPosition(handedness);
-    if (!handPos) return;
-
-    // Damage enemies in radius
-    const enemies = this.game.enemyManager.enemies;
-    enemies.forEach(enemy => {
-      if (enemy.mesh && handPos.distanceTo(enemy.mesh.position) < 0.4) {
-        enemy.takeDamage(25);
-        this.game.addScore(10);
-      }
-    });
-
-    // Visual feedback
-    this.game.uiManager.showPunchEffect(handPos);
-  }
-
-  processShieldAction() {
-    // Activate shield around castle
-    this.game.castle.activateShield();
-  }
-
-  processKeyboardInput(deltaTime) {
-    // Continuous movement if needed
-    const moveSpeed = 2 * deltaTime;
+    }
     
-    if (this.keys.has('arrowup') || this.keys.has('keyw')) {
-      // Move camera forward
-    }
-    if (this.keys.has('arrowdown') || this.keys.has('keys')) {
-      // Move camera backward
-    }
-    if (this.keys.has('arrowleft') || this.keys.has('keya')) {
-      // Move camera left
-    }
-    if (this.keys.has('arrowright') || this.keys.has('keyd')) {
-      // Move camera right
+    // Right hand swipe
+    if (handTracker.isOpenPalm('right') && handTracker.rightHand) {
+      const wrist = handTracker.handKeypoints.right[0];
+      if (wrist && handTracker.prevRightWrist) {
+        const velocity = new THREE.Vector3().subVectors(wrist, handTracker.prevRightWrist);
+        if (velocity.length() > 0.5) {
+          this.game.enemyManager.swipeEnemies(handTracker.handWorldPositions.right, velocity);
+          this.lastSwipeTime = now;
+        }
+      }
     }
   }
-
+  
+  processKeyboardInput(deltaTime) {
+    // WASD for camera movement (testing)
+    const speed = 2 * deltaTime;
+    if (this.keys.has('KeyW')) this.game.camera.position.z -= speed;
+    if (this.keys.has('KeyS')) this.game.camera.position.z += speed;
+    if (this.keys.has('KeyA')) this.game.camera.position.x -= speed;
+    if (this.keys.has('KeyD')) this.game.camera.position.x += speed;
+    if (this.keys.has('KeyQ')) this.game.camera.position.y -= speed;
+    if (this.keys.has('KeyE')) this.game.camera.position.y += speed;
+    
+    // Space to spawn test enemy
+    if (this.keys.has('Space')) {
+      this.keys.delete('Space');
+      this.game.enemyManager.spawnTestEnemy();
+    }
+    
+    // R to reset
+    if (this.keys.has('KeyR')) {
+      this.keys.delete('KeyR');
+      this.game.resetGame();
+    }
+  }
+  
+  processMouseInput() {
+    // Mouse click to grab/throw (testing without AR)
+    if (this.mouse.down && !this.isDragging) {
+      this.handleMouseClick();
+    }
+    
+    // Drag to rotate camera
+    if (this.mouse.rightDown) {
+      // Handled by pointer lock
+    }
+  }
+  
+  handleMouseClick() {
+    // Raycast from camera to find enemy
+    const ndc = new THREE.Vector3(
+      (this.mouse.x / window.innerWidth) * 2 - 1,
+      -(this.mouse.y / window.innerHeight) * 2 + 1,
+      0.5
+    );
+    ndc.unproject(this.game.camera);
+    const ray = new THREE.Ray(this.game.camera.position, ndc.sub(this.game.camera.position).normalize());
+    
+    // Find intersected enemy
+    const enemy = this.game.enemyManager.getEnemyAtRay(ray);
+    if (enemy) {
+      // Grab with mouse
+      this.grabbedEnemy = enemy;
+      this.grabbedEnemy.isGrabbed = true;
+      this.isDragging = true;
+      this.dragStart.set(this.mouse.x, this.mouse.y);
+    }
+  }
+  
+  updateCooldowns(deltaTime) {
+    // Cooldowns are time-based, handled in methods
+  }
+  
+  // Get input state for other systems
   isKeyPressed(key) {
-    return this.keys.has(key.toLowerCase());
+    return this.keys.has(key);
   }
-
+  
   getMousePosition() {
     return { x: this.mouse.x, y: this.mouse.y };
   }
-
-  getTouchPosition() {
-    return { x: this.touch.x, y: this.touch.y, active: this.touch.active };
+  
+  getMouseNDC() {
+    return new THREE.Vector2(
+      (this.mouse.x / window.innerWidth) * 2 - 1,
+      -(this.mouse.y / window.innerHeight) * 2 + 1
+    );
   }
-
-  getPinchScale() {
-    if (!this.gestures.pinch.active || this.gestures.pinch.startDistance === 0) return 1;
-    return this.gestures.pinch.currentDistance / this.gestures.pinch.startDistance;
-  }
-
+  
   cleanup() {
+    // Event listeners are on window, would need proper removal in production
     this.keys.clear();
-    this.handInputEnabled = false;
+    this.touches = [];
   }
 }
