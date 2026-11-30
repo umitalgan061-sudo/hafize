@@ -8,7 +8,7 @@ export type Joint='body'|'head'|'earL'|'earR'|'wingL'|'wingR'|'legL'|'legR'|'jaw
 export type Material='fur'|'shell'|'feather'|'skin'|'muzzle'|'eye'|'nose';
 export type Part={rings:Ring[];joint:Joint;pivot:Vec;material:Material;segments:number};
 export type Detail={points:Vec[];joint:Joint;pivot:Vec;kind:'warm'|'cool'|'stripe'|'whisker'|'eye';};
-export type AnimalModel={parts:Part[];details:Detail[];breath:number;turn:number;tempo:number};
+export type AnimalModel={parts:Part[];details:Detail[];breath:number;turn:number;tempo:number;frameWidth?:number};
 const V=(x:number,y:number,z:number):Vec=>[x,y,z];
 const center=V(0,0,0);
 function loft(rings:Ring[],material:Material='fur',joint:Joint='body',pivot:Vec=center,segments=18):Part{return {rings,joint,pivot,material,segments};}
@@ -139,7 +139,7 @@ function quadruped(id:'tiger'|'british_cat'|'doberman'|'fox'):AnimalModel{
  // Tapered rising tail, bushy for fox, slender for tiger and Doberman.
  const r=fox?.17:cat?.105:dog?.045:.065;
  parts.push(loft([[-.61,1.03,-.18,.009,.009],[-.54,1.16,-.21,r*.47,r*.47],[-.38,1.19,-.23,r,r*.85],[-.19,1.04,-.24,r*.91,r*.83],[-.07,.75,-.19,r*.77,r*.72]],'fur','tail',tailPivot,20));
- return {parts,details,breath:source.breath,turn:dog?.13:.16,tempo:source.tempo};
+ return {parts,details,breath:source.breath,turn:dog?.13:.16,tempo:source.tempo,frameWidth:3.2};
 }
 function birdBody(id:'owl'|'vulture'):AnimalModel{
  const src=models[id]!,owl=id==='owl';
