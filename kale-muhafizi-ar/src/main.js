@@ -24,7 +24,7 @@ class KaleMuhafiziAR {
     this.gameEngine = null;
     this.arManager = null;
     this.handTracker = null;
-    self.surfaceTracker = null;
+    this.surfaceTracker = null;
     this.enemyManager = null;
     this.castle = null;
     this.physicsWorld = null;
