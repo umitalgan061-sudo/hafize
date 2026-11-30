@@ -13,7 +13,7 @@ export class GameEngine {
 
   async startWave(waveNumber) {
     this.game.currentWave = waveNumber;
-    await this.game.enemyManager.startWave(waveNumber);
+    await await this.game.enemyManager.startWave(waveNumber);
     this.game.uiManager.updateWave(waveNumber);
   }
 
