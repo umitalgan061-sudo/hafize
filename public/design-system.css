@@ -472,7 +472,7 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   .hz-mirror-log { max-height: 180px; }
 }
 
-/* Aurel — a single home stage with a ribbon-shaped fallback. */
+/* Eidolon — a single, volumetric voice chamber. */
 .main .utility-rail .voice-card .hz-star-caption {display:none}
 @media not all and (forced-colors: active) {
   .main .utility-rail .voice-card.hz-ultra-voice {
@@ -496,17 +496,17 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
     place-items: center;
     min-width: 0;
     min-height: 0;
-    height: clamp(176px,23vw,216px);
+    height: clamp(220px,26vw,266px);
     padding: 0;
     margin: 8px 0 12px;
-    border-radius: 18px;
+    border-radius: 22px;
     border: 1px solid var(--hz-star-edge);
     overflow: hidden;
     background:
-      radial-gradient(ellipse at 50% 47%,rgb(132 55 29 / .22),transparent 64%),
+      radial-gradient(ellipse at 50% 47%,rgb(106 41 33 / .12),transparent 64%),
       radial-gradient(ellipse at 13% 6%,rgb(133 65 45 / .19),transparent 52%),
       radial-gradient(ellipse at 85% 90%,rgb(86 50 89 / .19),transparent 50%),
-      linear-gradient(145deg,#181318,#09090d 66%,#130d12);
+      linear-gradient(145deg,#19131a,#100d11 58%,#161019);
     box-shadow: inset 0 1px 0 rgb(255 235 214 / .07),inset 0 -1px 18px rgb(0 0 0 / .32),0 7px 20px rgb(0 0 0 / .12);
   }
   .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::before {
@@ -518,8 +518,8 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
     background:
       radial-gradient(ellipse at 50% 51%,rgb(255 123 48 / .22),transparent 28%),
       conic-gradient(from 30deg at 50% 50%,transparent 0deg,rgb(214 92 47 / .07) 40deg,transparent 95deg,rgb(255 192 128 / .09) 150deg,transparent 210deg,rgb(147 83 112 / .09) 280deg,transparent 360deg);
-    opacity: .30;
-    animation: hz-star-nebula 36s linear infinite;
+    opacity: .18;
+    animation: hz-star-nebula 44s linear infinite;
     transition: opacity .6s ease;
   }
   .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::after {
@@ -578,7 +578,7 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
     font-weight: 600;
     letter-spacing: .12em;
     line-height: 1.3;
-    color: rgb(255 232 213 / .70);
+    color: rgb(255 232 213 / .80);
   }
   .main .utility-rail .voice-card.hz-ultra-voice .hz-star-caption::after {
     content: "HAZIR";
@@ -619,18 +619,43 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
 .main .utility-rail .voice-card.hz-ultra-voice .hz-aurel-host > .hz-luminous-core {visibility:hidden}
 .main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-aurel-host > .hz-luminous-core {visibility:visible}
 .main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-aurel-fallback {
-  display:block; position:absolute; width:92%; height:88%; left:4%; top:6%;
-  filter:drop-shadow(0 0 7px rgb(249 135 63 / .52));
+  display:block; position:absolute; width:100%; height:100%; left:0; top:0;
+  object-fit:contain; mix-blend-mode:lighten;
+  animation:hz-eidolon-poster 7s ease-in-out infinite;
+  mask-image:radial-gradient(ellipse at center,#000 48%,transparent 77%);
 }
-.main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-aurel-trace {animation:hz-aurel-travel 5.8s linear infinite}
-.main .utility-rail .voice-card[data-cinematic-renderer="fallback"]:is(.listening,.speaking,.thinking) .hz-aurel-trace {animation-duration:2.8s}
+.main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-eidolon-poster {animation:hz-eidolon-poster 7s ease-in-out infinite}
+.main .utility-rail .voice-card[data-cinematic-renderer="fallback"]:is(.listening,.speaking,.thinking) .hz-eidolon-poster {animation-duration:2.8s}
 .main .utility-rail .voice-card[data-cinematic-renderer="loading"] .hz-star-caption::after {content:"YÜKLENİYOR"}
-@keyframes hz-aurel-travel {to {stroke-dashoffset:-362}}
-@media (prefers-reduced-motion:reduce) {.main .utility-rail .voice-card .hz-aurel-trace {animation:none!important}}
-html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-aurel-trace {animation:none!important}
+@keyframes hz-eidolon-poster {0%,100%{transform:scale(1);opacity:.94}50%{transform:scale(1.045);opacity:1}}
+@media (prefers-reduced-motion:reduce) {.main .utility-rail .voice-card .hz-eidolon-poster {animation:none!important}}
+html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-eidolon-poster {animation:none!important}
 @media (forced-colors:active) {
   .main .utility-rail .voice-card .hz-aurel-host {background:none!important;box-shadow:none!important;animation:none!important;border:0}
   .main .utility-rail .voice-card .hz-aurel-host::before,.main .utility-rail .voice-card .hz-aurel-host::after {content:none!important}
   .main .utility-rail .voice-card .hz-aurel-fallback {display:block;width:100%;height:100%;forced-color-adjust:none;filter:none}
-  .main .utility-rail .voice-card .hz-aurel-trace {animation:none!important}
+  .main .utility-rail .voice-card .hz-eidolon-poster {animation:none!important}
+}
+
+@media not all and (forced-colors: active) {
+  .main .utility-rail .voice-card[data-cinematic-version="5.0"] {
+    border-radius: 20px;
+    border-color: color-mix(in srgb,var(--line) 78%,#bc764a);
+    box-shadow: 0 12px 34px rgb(0 0 0 / .12);
+  }
+  .main .utility-rail .voice-card[data-cinematic-version="5.0"] .voice-proxy {
+    min-height: 44px;
+    border-radius: 13px;
+    font-weight: 600;
+    background: linear-gradient(135deg,color-mix(in srgb,#d58b55 24%,var(--card)),var(--card) 85%);
+  }
+  .main .utility-rail .voice-card[data-cinematic-version="5.0"] .hz-star-caption {
+    font-size: 10px;
+    letter-spacing: .18em;
+    text-shadow: 0 1px 8px #100d11;
+  }
+  .main .utility-rail .voice-card[data-cinematic-version="5.0"] .hz-star-caption::after {
+    font-size: 9px;
+    letter-spacing: .08em;
+  }
 }

@@ -4,7 +4,7 @@
  * function `vec4 hafizePortrait(vec2 p)` that this stage wraps in a fixed
  * shader and animates with the voice card's state classes (idle, listening,
  * thinking, speaking). Without a published portrait, or if it cannot compile,
- * a single matching ribbon fallback is shown in the home chamber.
+ * a single matching rendered poster is shown in the home chamber.
  * It also exposes window.HafizePortrait so the mirror can compile, preview and
  * photograph candidate looks. Shaders cannot reach the DOM, storage or network;
  * the only request here is the same-origin portrait data file. Reduced motion
@@ -337,7 +337,7 @@
     home?.dispose();
     home = null;
     if (!source) { showRenderer(false, 'portrait-unavailable'); return; }
-    home = createView(orb, source, { className: 'hz-luminous-core', maxDpr: 1.5, allowFallback: false,
+    home = createView(orb, source, { className: 'hz-luminous-core', maxDpr: 1.25, allowFallback: false,
       onLost: () => showRenderer(false, 'context-lost') });
     showRenderer(home.ok, home.log);
   };
@@ -349,13 +349,13 @@
   window.addEventListener('resize', () => home?.resize(), { passive: true });
   window.addEventListener('pageshow', () => { home?.resize(); home?.sync(); });
 
-  const ready = fetch('/hafize-self-portrait.json?v=aurel-20261130', { cache: 'no-store', credentials: 'same-origin' })
+  const ready = fetch('/hafize-self-portrait.json?v=eidolon-20261130', { cache: 'no-store', credentials: 'same-origin' })
     .then((response) => response.ok ? response.json() : null)
     .catch(() => null)
     .then((doc) => {
       if (doc && doc.schema === 'hafize.self-portrait.v1' && typeof doc.glsl === 'string' && typeof doc.id === 'string') published = Object.freeze(doc);
       startHome(published ? published.glsl : null);
-      if (published && !home?.ok) console.warn('hafize.portrait unavailable; matching ribbon fallback shown');
+      if (published && !home?.ok) console.warn('hafize.portrait unavailable; matching rendered poster shown');
       return published;
     }).catch(() => { showRenderer(false, 'startup-failed'); return published; });
 
