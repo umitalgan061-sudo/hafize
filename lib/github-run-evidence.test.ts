@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
+import {requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
 const repository='umitalgan061-sudo/retake', commit='a'.repeat(40), blob='b'.repeat(40);
 describe('GitHub run evidence',()=>{
  it('rejects imagined operations in arbitrary prose and failed tool results',()=>{
@@ -276,5 +276,42 @@ describe('Kale Muhafızı existing branch delivery regression',()=>{
    expect(shouldRecoverReadOnlyWrite(request,[],calls)).toBe(false);
    expect(shouldRecoverReadOnlyWrite(request,reads,[...calls,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_WRITE_FAILED'}])).toBe(false);
    expect(shouldRecoverReadOnlyWrite(request,[...reads,...githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:403})],calls)).toBe(false);
+ });
+});
+
+describe('explicit multi-file delivery evidence',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-403fd121791f46ee85ed2af8b24a010d';
+ const paths=['kale-muhafizi-ar/src/engine/GameEngine.js','kale-muhafizi-ar/src/game/EnemyManager.js','kale-muhafizi-ar/src/game/Castle.js'];
+ const request='GitHub deposu: '+repository+'\nMevcut '+branch+' dalında projeyi geliştir, dosyaları oluştur ve commit et.\nAşağıdaki dosyaları gerçek, işlevsel kodlarla oluştur:\n'+paths.map((p,i)=>(i+1)+'. '+p).join('\n')+'\n\nTest et, PR oluştur.';
+ const read=githubReceipt('github_read_file',{ok:true,value:{repository,path:'kale-muhafizi-ar/src/main.js',sha:blob}});
+ const write=(path:string,target=branch,repo=repository)=>githubReceipt('github_develop',{ok:true,value:{repository:repo,branch:target,action:'file',path,commitSha:commit,blobSha:blob,verified:true}});
+ const calls=[{name:'github_read_file',ok:true},{name:'github_develop',operation:'file',ok:true}];
+ it('tracks only verified file writes in the exact requested branch and repository',()=>{
+  expect(requestedFileList(request)).toEqual(paths);
+  expect(requestedFileList(request.replace('Aşağıdaki dosyaları','Ardından github_develop aracının operation=file işlemini kullanarak aşağıdaki dosyaları'))).toEqual(paths);
+  expect(requestedFileList(request.replace('Aşağıdaki dosyaları','```text\nAşağıdaki dosyaları')+'\n```')).toEqual([]);
+  expect(missingRequestedFiles(request,read)).toEqual(paths);
+  const partial=[...read,...write(paths[0]!)];
+  expect(missingRequestedFiles(request,partial)).toEqual(paths.slice(1));
+  expect(missingRequestedFiles(request,[...partial,...write(paths[1]!,'hafize/auto-other')])).toEqual(paths.slice(1));
+  expect(shouldRecoverMissingFiles(request,partial,calls)).toBe(true);
+  expect(shouldRecoverMissingPull(request,partial,calls)).toBe(false);
+  const complete=[...read,...paths.flatMap(p=>write(p))];
+  expect(missingRequestedFiles(request,complete)).toEqual([]);
+  expect(shouldRecoverMissingFiles(request,complete,calls)).toBe(false);
+  expect(shouldRecoverMissingPull(request,complete,calls)).toBe(true);
+ });
+ it('does not repair after a real write failure, release or explicit restriction',()=>{
+  const partial=[...read,...write(paths[0]!)];
+  expect(shouldRecoverMissingFiles(request,partial,[...calls,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_WRITE_FAILED'}])).toBe(false);
+  expect(shouldRecoverMissingFiles(request,partial,[...calls,{name:'github_release',ok:true}])).toBe(false);
+  expect(requestedFileList(request+'\nCommit etme.')).toEqual([]);
+  expect(requestedFileList(request.replace('Aşağıdaki dosyaları gerçek, işlevsel kodlarla oluştur:','Örnek kaynak dosyaları:'))).toEqual([]);
+  expect(requestedFileList(request.replace(paths[1]!,'../secret.js'))).toEqual([]);
+ });
+ it('recognizes a deferred sibling as not yet sent, not an ambiguous write',()=>{
+  const partial=[...read,...write(paths[0]!),...githubReceipt('github_develop',{ok:false,error:'GITHUB_MUTATION_DEFERRED'})];
+  expect(shouldRecoverMissingFiles(request,partial,[...calls,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_MUTATION_DEFERRED'}])).toBe(true);
+  expect(formatGitHubRunEvidence(partial)).toContain('İşlem henüz gönderilmedi');
  });
 });

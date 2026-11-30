@@ -34,7 +34,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:github|retake|hafize|depo|repo|pull request|commit|pr|firebase|nvidia)\b/.test(text)&&
  /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly preWriteRejected?:true};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -138,6 +138,51 @@ export function explicitPatchRecoveryTarget(request:unknown,receipts:readonly Gi
 /** Only explicit affirmative PR requests on a named existing feature
  * branch. A verified file write is progress, not delivery of the PR.
  * No retry after a PR mutation attempt or a failed/uncertain write. */
+/** Track a conservative owner-written numbered file list. This is a reporting
+ * and model-repair hint only, never a write authorization or generated plan.
+ * A file name elsewhere in prose, a code block, or a tool response is not a
+ * required deliverable. Require an explicit creation/edit header and one
+ * named branch; preserve actual restrictions. */
+export function requestedFileList(request:unknown):readonly string[]{
+ if(typeof request!=='string'||!requestedExistingFeatureBranch(request)||!githubWorkRequested(request))return [];
+ const s=currentDirectiveForRestrictions(normal(request));
+ if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(s))return [];
+ const lines=request.split(/\r?\n/);
+ const paths:string[]=[];
+ let active=false,fenced=false;
+ for(const line of lines){
+   if(/^\s*(?:```|~~~)/.test(line)){if(active)break;fenced=!fenced;continue;}
+   if(fenced)continue;
+   if(!active){
+     if(/^\s*(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(?:olustur|duzenle|guncelle|degistir)\s*:\s*$/.test(normal(line)))active=true;
+     continue;
+   }
+   if(!line.trim())continue;
+   const match=line.match(/^\s*\d{1,2}[.)]\s+`?([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)+\.(?:js|mjs|cjs|ts|tsx|jsx|css|html|py|md|json))`?\s*$/);
+   if(!match)break;
+   const path=match[1]!;
+   if(!PATH.test(path)||path.split('/').some(part=>part==='.'||part==='..'||part.startsWith('.')))return [];
+   if(!paths.includes(path))paths.push(path);
+   if(paths.length>32)return [];
+ }
+ return paths.length>=2?paths:[];
+}
+export function missingRequestedFiles(request:unknown,receipts:readonly GitHubReceipt[]):readonly string[]{
+ const paths=requestedFileList(request);
+ if(!paths.length)return [];
+ const target=verifiedCreatedFeatureBranch(receipts)??namedReadTarget(request,receipts);
+ // A named branch and repository are inferred only from trusted receipts.
+ if(!target)return paths;
+ const verified=new Set(receipts.filter(r=>r.kind==='file'&&r.repository===target.repository&&r.branch===target.branch&&r.path).map(r=>r.path));
+ return paths.filter(path=>!verified.has(path));
+}
+export function shouldRecoverMissingFiles(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly {name:string;ok?:boolean;operation?:string;error?:string|null}[]):boolean{
+ const target=namedReadTarget(request,receipts);
+ return Boolean(target)&&missingRequestedFiles(request,receipts).length>0&&
+   receipts.some(r=>r.kind==='file'&&r.repository===target?.repository&&r.branch===target?.branch)&&
+   !receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.startsWith('github_develop: GITHUB_MUTATION_DEFERRED'))) &&
+   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&((c.operation==='pull')||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'))));
+}
 export function explicitPullRequested(request:unknown):boolean{
  const s=normal(request);
  return Boolean(requestedExistingFeatureBranch(request))&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s));
@@ -146,12 +191,12 @@ export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHu
  const created=verifiedCreatedFeatureBranch(receipts);
  const s=normal(request);
  const newBranchPull=Boolean(created)&&githubWorkRequested(request)&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s))&&receipts.some(r=>r.kind==='file'&&r.repository===created?.repository&&r.branch===created?.branch);
- return (explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableReadReceipt(r)))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.operation==='pull'||c.ok!==true)));
+ return !missingRequestedFiles(request,receipts).length&&(explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.startsWith('github_develop: GITHUB_MUTATION_DEFERRED')))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.operation==='pull'||(c.ok!==true&&('error' in c?c.error:null)!=='GITHUB_MUTATION_DEFERRED'))));
 }
 export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  if(!['github_read_file','github_inspect','github_develop','github_release'].includes(tool))return [];
  const outer=rec(result),v=rec(outer.value);
- const item=(kind:GitHubReceipt['kind'],line:string,scope?:{repository:string;branch?:string}):GitHubReceipt=>({tool,kind,line,...scope});
+ const item=(kind:GitHubReceipt['kind'],line:string,scope?:{repository:string;branch?:string;path?:string}):GitHubReceipt=>({tool,kind,line,...scope});
  if(outer.ok!==true){
   const hints:Record<string,string>={
    GITHUB_ARGS_BRANCH:'Dal parametreleri: operation, repository ve isteğe bağlı branch.',
@@ -162,6 +207,8 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
   };
   const errors:Record<string,string>={
    GITHUB_REQUESTED_BRANCH_MISMATCH:'Kullanıcının belirttiği mevcut dalı kullan.',
+   GITHUB_MUTATION_DEFERRED:'İşlem henüz gönderilmedi; ilk yazma doğrulandıktan sonra ayrı turda tekrar çağır.',
+   GITHUB_MUTATION_RECONCILIATION_REQUIRED:'Önceki yazma belirsiz; doğrulanana kadar yeni yazma yapma.',
    GITHUB_PR_PREFLIGHT_FAILED:'Mevcut PR durumu doğrulanamadı; yeni PR isteği gönderilmedi.',
    GITHUB_PR_VERIFICATION_FAILED:'PR yazma sonucu doğrulanamadı; aynı isteği tekrar göndermeden mevcut dalı kontrol et.',
    GITHUB_HEAD_MOVED:'Dalın son durumunu ve blob SHA değerini yeniden oku; önceki yazmayı kontrol et.',
@@ -188,7 +235,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  const link=(label:string,url:string)=>'['+label+']('+url+')';
  if(tool==='github_develop'||tool==='github_release'){
   if(v.action==='branch'&&branch&&sha(v.fromSha))return [item('branch',repo+' — '+link(branch,root+'/tree/'+encodeURIComponent(branch))+' oluşturuldu; kaynak '+sha(v.fromSha)+'. Dal açmak kod değişikliği değildir.',{repository:repo,branch})];
-  if(v.action==='file'&&v.verified===true&&branch&&path&&sha(v.commitSha)&&sha(v.blobSha))return [item('file',repo+' — '+path+'; '+link('commit '+sha(v.commitSha),root+'/commit/'+sha(v.commitSha))+'; blob '+sha(v.blobSha)+' (GitHub üzerinden tekrar okundu).',{repository:repo,branch})];
+  if(v.action==='file'&&v.verified===true&&branch&&path&&sha(v.commitSha)&&sha(v.blobSha))return [item('file',repo+' — '+path+'; '+link('commit '+sha(v.commitSha),root+'/commit/'+sha(v.commitSha))+'; blob '+sha(v.blobSha)+' (GitHub üzerinden tekrar okundu).',{repository:repo,branch,path})];
   if((v.action==='pull'||v.action==='open')&&positive(v.number))return [item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'))];
   if(v.action==='merge'&&v.merged===true&&positive(v.number)&&sha(v.mergeCommitSha))return [item('merge',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.existing===true?' daha önce birleştirilmiş; GitHub üzerinden doğrulandı; ':' birleştirildi; ')+link(sha(v.mergeCommitSha),root+'/commit/'+sha(v.mergeCommitSha))+'.')];
   if(v.action==='publish'&&v.target==='render'&&v.published===true&&v.existing===true&&sha(v.requestedSha))return [item('read',repo+' — Render uygulaması zaten bu SHA ile canlı: '+sha(v.requestedSha)+'. Yeni yayın isteği gönderilmedi.')];

@@ -17,6 +17,14 @@ const safe=(v:unknown,p:RegExp)=>typeof v==='string'&&p.test(v)?v:'';
 export const isAgentTurnId=(v:unknown):v is string=>typeof v==='string'&&ID.test(v);
 export const durableGitHubTools=new Set(['github_read_file','github_inspect','github_develop','github_release','project_health','runtime_status','web_search','web_page_read']);
 export const mutationTools=new Set(['github_develop','github_release']);
+// A rejected sibling has never been dispatched. Do not consume its tool
+// fingerprint or journal an uncertain write. True pending writes still fence
+// every mutation until authoritative reconciliation.
+export function durableMutationGate(names:readonly string[],index:number,pending:boolean):'GITHUB_MUTATION_DEFERRED'|'GITHUB_MUTATION_RECONCILIATION_REQUIRED'|null{
+ if(!mutationTools.has(names[index]??''))return null;
+ if(pending)return 'GITHUB_MUTATION_RECONCILIATION_REQUIRED';
+ return index===names.findIndex(name=>mutationTools.has(name))?null:'GITHUB_MUTATION_DEFERRED';
+}
 export function continuationRequested(value:unknown):boolean{
  const s=typeof value==='string'?value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i'):'';
  return bareDevelopmentContinuation(value)||/\b(?:devam et|kaldigin yerden|tamamla|durma|continue|resume)\b/.test(s);

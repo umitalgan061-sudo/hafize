@@ -1,6 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import {describe,it,expect} from 'vitest';
-import {createAgentTurnCheckpoints,mutationIntent,continuationRequested,durableGitHubTools} from './agent-turn-checkpoints.ts';
+import {createAgentTurnCheckpoints,mutationIntent,continuationRequested,durableGitHubTools,durableMutationGate} from './agent-turn-checkpoints.ts';
 const cipherFor=(owner:string)=>({encrypt:(s:string)=>Buffer.from(owner+'\0'+s).toString('base64'),decrypt:(s:string)=>{const raw=Buffer.from(s,'base64').toString();if(!raw.startsWith(owner+'\0'))throw Error('owner');return raw.slice(owner.length+1);}});
 const receipt={tool:'github_develop',kind:'file' as const,line:'verified commit'};
 const intent=mutationIntent('github_develop',JSON.stringify({operation:'file',repository:'owner/repo',branch:'hafize/auto-test',path:'app.js',existingSha:'a'.repeat(40),content:'do not store this'}))!;
@@ -65,3 +65,15 @@ it('preserves the generated branch name before creation without changing origina
 it('recognizes the recurring Turkish improvement request as a checkpoint continuation',()=>{expect(continuationRequested('Gerekli geliştirmeleri kapsamlı şekilde yap lütfen')).toBe(true);expect(continuationRequested('Bugün hava nasıl?')).toBe(false);});
 
 it('blocks mirror deployment while even one agent task is running and fences new tasks when idle',()=>{let time=1000;const db=new DatabaseSync(':memory:'),turns=createAgentTurnCheckpoints({db,cipherFor,now:()=>time});turns.begin('owner','chat','turn');expect(turns.reserveIdleDeployment()).toBe(false);turns.finish('owner','turn','answered');expect(turns.reserveIdleDeployment()).toBe(true);expect(turns.reserveIdleDeployment()).toBe(false);expect(turns.begin('owner','chat','next')).toMatchObject({accepted:false,reason:'RENDER_DEPLOYMENT_PENDING'});time+=15*60*1000;expect(turns.begin('owner','chat','next').accepted).toBe(true);db.close();});
+
+describe('durable mutation batch admission',()=>{
+ it('allows reads and only the first mutation; siblings are deferred before dispatch',()=>{
+  const names=['github_read_file','github_develop','github_develop','github_release','github_inspect'];
+  expect(names.map((_,index)=>durableMutationGate(names,index,false))).toEqual([null,null,'GITHUB_MUTATION_DEFERRED','GITHUB_MUTATION_DEFERRED',null]);
+  expect(durableMutationGate(['github_develop'],0,false)).toBeNull();
+ });
+ it('never reopens mutations while an earlier result is uncertain',()=>{
+  const names=['github_develop','github_release','github_inspect'];
+  expect(names.map((_,index)=>durableMutationGate(names,index,true))).toEqual(['GITHUB_MUTATION_RECONCILIATION_REQUIRED','GITHUB_MUTATION_RECONCILIATION_REQUIRED',null]);
+ });
+});
