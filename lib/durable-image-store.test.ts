@@ -66,3 +66,15 @@ describe('durable media',()=>{
   await expect(bad.save(image())).rejects.toMatchObject({code:'IMAGE_STORAGE_NOT_CONFIGURED'});
  });
 });
+
+it('keeps document and image namespaces separate across runtime replacement',async()=>{
+ const f=fixture();const doc=()=>createDurableImageStore({env,recoveryKey,kind:'document',fetchImpl:f.fetchImpl as typeof fetch});
+ const saved=await doc().save({ownerId:'alice',bytes:Buffer.from('Türkçe içerik'),mime:'text/plain',model:'document',prompt:'not.txt'});
+ expect(saved.url).toMatch(/^\\/api\\/documents\\/doc_[a-f0-9]{20}$/);
+ expect((await doc().read(saved.id,'alice'))?.bytes.toString('utf8')).toBe('Türkçe içerik');
+ expect(await doc().read(saved.id,'bob')).toBeNull();
+ expect(await f.make().read(saved.id,'alice')).toBeNull();
+ expect(await doc().list('alice')).toMatchObject([{id:saved.id,prompt:'not.txt',size:Buffer.byteLength('Türkçe içerik')}]);
+ expect(await doc().remove(saved.id,'alice')).toBe(true);
+ expect(await doc().read(saved.id,'alice')).toBeNull();
+});
