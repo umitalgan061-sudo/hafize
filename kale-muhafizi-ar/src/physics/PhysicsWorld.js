@@ -1,16 +1,17 @@
 import { KaleMuhafiziAR } from '../main.js';
 import * as THREE from 'three';
 
-// Simple physics world using basic collision detection
-// In production, this would integrate with Rapier.js or similar physics engine
+// Physics world integration point. Placeholder for a robust engine like Rapier.js.
+// Current implementation uses basic sphere-sphere collision detection.
 
 export class PhysicsWorld {
   constructor(gameInstance) {
     this.game = gameInstance;
     this.bodies = [];
-    this.gravity = new THREE.Vector3(0, -9.81, 0);
+    // Gravity tuned for AR table interaction (less aggressive downward pull)
+    this.gravity = new THREE.Vector3(0, -5.0, 0); 
     this.timeStep = 1 / 60;
-    this.subSteps = 2;
+    this.subSteps = 4; // Increased substeps for stability
     this.enabled = true;
   }
 
