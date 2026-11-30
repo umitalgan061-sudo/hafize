@@ -197,7 +197,7 @@
       renderer = null;
       if (source) {
         const made = glPortrait(canvas, source, false);
-        if (made.ok) renderer = made; else { log = made.log; canvas.remove(); canvas = document.createElement('canvas'); canvas.className = className; canvas.setAttribute('aria-hidden', 'true'); host.append(canvas); }
+        if (made.ok) renderer = made; else { log = made.log; if (allowFallback) { canvas.remove(); canvas = document.createElement('canvas'); canvas.className = className; canvas.setAttribute('aria-hidden', 'true'); host.append(canvas); } }
       }
       if (!renderer && allowFallback) renderer = dotSphere(canvas);
       width = 0;
@@ -357,7 +357,7 @@
       startHome(published ? published.glsl : null);
       if (published && !home?.ok) console.warn('hafize.portrait unavailable; matching ribbon fallback shown');
       return published;
-    });
+    }).catch(() => { showRenderer(false, 'startup-failed'); return published; });
 
   window.HafizePortrait = Object.freeze({
     version: 1,
