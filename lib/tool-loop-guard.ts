@@ -64,7 +64,7 @@ function conflictTarget(name:unknown,args:unknown):string{
 }
 function refreshAfterWriteRejection(result:unknown):boolean{
  const r=record(result);
- return r.ok===false&&((r.status===409&&['GITHUB_PATCH_ANCHOR_NOT_UNIQUE','GITHUB_HEAD_MOVED'].includes(String(r.error)))||(r.status===422&&r.error==='GITHUB_WRITE_FAILED'));
+ return r.ok===false&&((r.status===409&&['GITHUB_PATCH_ANCHOR_NOT_UNIQUE','GITHUB_HEAD_MOVED','GITHUB_FILE_SHA_REQUIRED'].includes(String(r.error)))||(r.status===422&&r.error==='GITHUB_WRITE_FAILED'));
 }
 export function createToolLoopGuard(maxIdenticalCalls = 1) {
   const seen = new Map<string, number>();
