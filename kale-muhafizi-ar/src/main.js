@@ -10,6 +10,7 @@ import { InputManager } from './input/InputManager.js';
 import { UIManager } from './ui/UIManager.js';
 import { AudioManager } from './audio/AudioManager.js';
 import { AssetLoader } from './utils/AssetLoader.js';
+import { TaskQueue } from './utils/TaskQueue.js'; // New dependency for automated tasks
 
 class KaleMuhafiziAR {
   constructor() {
