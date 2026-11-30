@@ -25,18 +25,20 @@
     const rings=Array.from({length:7},(_,i)=>edge.map(([x,y])=>[anchor[0]+(x-anchor[0])*(i+1)/7,anchor[1]+(y-anchor[1])*(i+1)/7]));
     return {lower,side,edge,rings};
   }));
-  function mount(host,{state,paused,motionOff,pulse,onReady}) {
+  function mount(host,{state,paused,motionOff,pulse,onReady,onUnavailable=()=>{}}) {
     const canvas=host.querySelector('.hz-butterfly-live');
-    const ctx=canvas?.getContext('2d',{alpha:true});
-    if(!ctx)return {sync(){}};
-    let frame=0,prev=0,phase=0,rate=1,energy=.16,w=0,h=0,dpr=1,ready=false;
+    let ctx;
+    try { ctx=canvas?.getContext('2d',{alpha:true}); } catch { /* Keep the SVG visible. */ }
+    if(!ctx){onUnavailable('context-unavailable');return {sync(){}};}
+    let frame=0,prev=0,phase=0,rate=1,energy=.16,w=0,h=0,dpr=1,ready=false,lost=false,faulted=false;
     const resize=()=>{
       const rect=host.getBoundingClientRect();
       const nw=Math.round(rect.width),nh=Math.round(rect.height);
-      if(nw<2||nh<2)return false;
-      const nd=Math.min(1.5,window.devicePixelRatio||1);
+      if(nw<2||nh<2){w=h=0;return false;}
+      const nd=Math.max(1,Math.min(1.5,window.devicePixelRatio||1));
       if(nw!==w||nh!==h||nd!==dpr){
         w=nw;h=nh;dpr=nd;
+        ready=false;onUnavailable('resizing');
         canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
       }
       return true;
@@ -133,27 +135,45 @@
       }
       return true;
     }
+    function stop(){
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;prev=0;
+    }
+    function unavailable(reason){
+      ready=false;stop();onUnavailable(reason);
+    }
+    function paint(){
+      try {
+        if(!draw())return false;
+        if(!ready){ready=true;onReady();}
+        return true;
+      } catch {
+        faulted=true;unavailable('draw-failed');return false;
+      }
+    }
     function tick(now){
       frame=0;
-      if(paused()||motionOff()){prev=0;return;}
+      if(paused()||motionOff()||lost||faulted||w<2||h<2){prev=0;return;}
       const dt=prev?Math.min(.05,Math.max(0,(now-prev)/1000)):0;prev=now;
       const next=state(),smooth=1-Math.exp(-dt*7);
       rate+=((rates[next]||1)-rate)*smooth;
       energy+=((energies[next]||.16)-energy)*smooth;
       phase+=dt*5.4*rate;
-      if(draw()&&!ready){ready=true;onReady();}
-      frame=requestAnimationFrame(tick);
+      if(paint())frame=requestAnimationFrame(tick);
     }
     function sync(){
-      if(paused()||motionOff()){
-        if(frame)cancelAnimationFrame(frame);
-        frame=0;prev=0;
-        if(motionOff()&&!paused()&&draw()&&!ready){ready=true;onReady();}
-        return;
-      }
+      if(paused()||lost||faulted||w<2||h<2){stop();return;}
+      if(motionOff()){stop();paint();return;}
+      // Paint before scheduling so a visible card never swaps to a blank canvas.
+      if(!ready&&!paint())return;
       if(!frame)frame=requestAnimationFrame(tick);
     }
-    const onResize=()=>{resize();sync();};
+    const onResize=()=>{
+      if(!resize()){unavailable('zero-size');return;}
+      faulted=false;sync();
+    };
+    canvas.addEventListener('contextlost',()=>{lost=true;unavailable('context-lost');});
+    canvas.addEventListener('contextrestored',()=>{lost=false;faulted=false;ready=false;onResize();});
     if(typeof ResizeObserver==='function')new ResizeObserver(onResize).observe(host);
     else window.addEventListener('resize',onResize,{passive:true});
     resize();sync();return {sync};
@@ -557,7 +577,8 @@
     paused: () => document.hidden || !inView || card.dataset.cinematicRenderer === 'webgl',
     motionOff: () => motionOff() || matchMedia('(forced-colors: active)').matches,
     pulse: () => Math.max(0, 1 - (performance.now() - lastVoiceBoundary) / 240),
-    onReady: () => { card.dataset.butterflyReady = 'true'; }
+    onReady: () => { card.dataset.butterflyReady = 'true'; delete card.dataset.butterflyReason; },
+    onUnavailable: reason => { card.dataset.butterflyReady = 'false'; card.dataset.butterflyReason = reason; }
   });
   const syncButterfly = () => {
     card.dataset.butterflyPaused = String(document.hidden || !inView);
@@ -576,7 +597,7 @@
   reduced.addEventListener?.('change', syncButterfly);
   window.addEventListener('pageshow', syncButterfly);
   syncButterfly();
-  const ready = fetch('/hafize-self-portrait.json?v=butterfly-kinetic-20261130', {cache:'no-store',credentials:'same-origin'})
+  const ready = fetch('/hafize-self-portrait.json?v=butterfly-recovery-20261130', {cache:'no-store',credentials:'same-origin'})
     .then(response => response.ok ? response.json() : null)
     .catch(() => null)
     .then(doc => {
