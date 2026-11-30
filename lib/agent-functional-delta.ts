@@ -1,0 +1,83 @@
+/** Bounded lexical comparison, not a compiler, proof of correctness, or
+ * size quota. Ignore whitespace/comments only for unambiguous JS tokens.
+ * On regex/template/unsupported lexical ambiguity, defer to the reviewer.
+ * Never execute generated source. */
+function lexicalTokens(source:string):string[]|null{
+ if(source.length>96*1024)return null;
+ const out:string[]=[];
+ let i=0;
+ while(i<source.length){
+  const ch=source[i]!;
+  // Preserve line terminators: automatic semicolon insertion can change
+  // behavior even when all non-whitespace tokens are identical.
+  const newline=()=>{if(out.at(-1)!=='\n')out.push('\n');};
+  if(/\s/u.test(ch)){if(/[\r\n\u2028\u2029]/u.test(ch))newline();i++;continue;}
+  if(source.startsWith('//',i)){while(i<source.length&&!/[\r\n\u2028\u2029]/u.test(source[i]!))i++;continue;}
+  if(source.startsWith('/*',i)){const end=source.indexOf('*/',i+2);if(end<0)return null;if(/[\r\n\u2028\u2029]/u.test(source.slice(i,end+2)))newline();i=end+2;continue;}
+  if(ch==='/'||ch==='`'||ch==='\\')return null;
+  if(ch==='"'||ch==="'"){
+   const start=i++;let closed=false;
+   while(i<source.length){const c=source[i++]!;if(c==='\\'){i++;continue;}if(c===ch){closed=true;break;}if(c==='\n'||c==='\r')return null;}
+   if(!closed)return null;
+   out.push(source.slice(start,i));continue;
+  }
+  let end=i;while(end<source.length&&/[\p{L}\p{N}_$]/u.test(source[end]!))end++;
+  const word=end>i?source.slice(i,end):'';
+  if(word){out.push(word);i+=word.length;continue;}
+  // Keep punctuators intact; don't collapse whitespace-separated operators.
+  const op=source.slice(i,i+4).match(/^(?:>>>=|===|!==|>>>|\*\*=|<<=|>>=|&&=|\|\|=|\?\?=|\.\.\.|=>|==|!=|<=|>=|\+\+|--|&&|\|\||\?\?|\?\.|\*\*|<<|>>|[+*%&|^=-]=)/)?.[0]??ch;
+  out.push(op);i+=op.length;
+ }
+ return out;
+}
+export function functionalChangeRequired(request:unknown):boolean{
+ if(typeof request!=='string')return false;
+ const s=request.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+ if(/\b(?:yorum satir|yorumlari|dokumantasyon|belgele|comment|documentation|formatla|formatting|bicimlendirme)\w*/.test(s))return false;
+ return /\b(?:gelistir|iyilestir|entegre et|islevsel|ozellik|duzelt|implement|fix|feature|integrat|improv)\w*/.test(s);
+}
+/** A single changed line comment can be proved cosmetic even when an
+ * unchanged suffix contains a regex or template that the scanner cannot
+ * classify. Require a lexically unambiguous prefix, unchanged newline
+ * boundary, and byte-identical suffix. */
+function oneChangedLineComment(before:string,after:string):boolean{
+ let prefix=0;
+ while(prefix<before.length&&prefix<after.length&&before[prefix]===after[prefix])prefix++;
+ if(prefix<2)return false;
+ const lineStart=Math.max(before.lastIndexOf('\n',prefix-1),before.lastIndexOf('\r',prefix-1),before.lastIndexOf('\u2028',prefix-1),before.lastIndexOf('\u2029',prefix-1))+1;
+ const marker=before.indexOf('//',lineStart);
+ if(marker<lineStart||marker+2>prefix||lexicalTokens(before.slice(0,marker))===null)return false;
+ const suffix=(s:string)=>{let i=marker+2;while(i<s.length&&!/[\r\n\u2028\u2029]/u.test(s[i]!))i++;return s.slice(i);};
+ return suffix(before)===suffix(after);
+}
+export function commentOrFormattingOnly(path:string,before:string,after:string):boolean{
+ if(!/\.(?:js|mjs|cjs|ts|mts|cts)$/i.test(path))return false;
+ if(before.length>96*1024||after.length>96*1024)return false;
+ if(oneChangedLineComment(before,after))return true;
+ const a=lexicalTokens(before),b=lexicalTokens(after);
+ return a!==null&&b!==null&&a.length===b.length&&a.every((t,i)=>t===b[i]);
+}
+export type FunctionalReview='accepted'|'insufficient'|'invalid';
+/** Strict data contract for independent model review. No model-supplied
+ * score, tool action, source, or explanation is trusted as proof. */
+export function parseFunctionalReview(answer:unknown):FunctionalReview{
+ if(typeof answer!=='string'||answer.length>12000)return 'invalid';
+ let v:unknown;
+ try{v=JSON.parse(answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'').replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i,'$1'));}catch{return 'invalid';}
+ if(!v||typeof v!=='object'||Array.isArray(v))return 'invalid';
+ const r=v as Record<string,unknown>;
+ if(Object.keys(r).length!==3||typeof r.addressesRequirement!=='boolean'||typeof r.substantive!=='boolean'||typeof r.preservesExistingBehavior!=='boolean')return 'invalid';
+ return r.addressesRequirement&&r.substantive&&r.preservesExistingBehavior?'accepted':'insufficient';
+}
+
+/** A server-minted reviewed proposal binds both call identity and exact
+ * payload. A later free-form model round cannot bypass review of the same
+ * explicitly queued source by inventing an ID or altering an argument. */
+export function requiresScopedReview(paths:ReadonlySet<string>,tool:string,args:string,callId:string,approved:{id:string;payload:Record<string,unknown>}|null):boolean{
+ if(tool!=='github_develop'||!paths.size)return false;
+ let a:Record<string,unknown>;
+ try{const v:unknown=JSON.parse(args);if(!v||typeof v!=='object'||Array.isArray(v))return false;a=v as Record<string,unknown>;}catch{return false;}
+ if(a.operation!=='file'||typeof a.path!=='string'||!paths.has(a.path.trim()))return false;
+ return !approved||approved.id!==callId||JSON.stringify(approved.payload)!==args;
+}
+export function functionalReviewSourcePath(path:string):boolean{return /\.(?:js|mjs|cjs|ts|mts|cts|jsx|tsx|py|css|html)$/i.test(path);}

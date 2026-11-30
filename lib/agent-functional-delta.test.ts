@@ -1,0 +1,48 @@
+import {describe,it,expect} from 'vitest';
+import {commentOrFormattingOnly,functionalChangeRequired,parseFunctionalReview,requiresScopedReview} from './agent-functional-delta.ts';
+describe('functional delivery quality',()=>{
+ it('recognizes the superficial comment change without treating actual source edits as cosmetic',()=>{
+  const a='export class SurfaceTracker { constructor(){ this.tableNormal = new Vector3(0,1,0); // Y-up\n } }';
+  expect(commentOrFormattingOnly('SurfaceTracker.js',a,a.replace('Y-up','Assumes vertical surfaces are up'))).toBe(true);
+  expect(commentOrFormattingOnly('SurfaceTracker.js',a,a.replace('0,1,0','0,0,1'))).toBe(false);
+  expect(commentOrFormattingOnly('main.js','const url="https://a";','const url="https://b";')).toBe(false);
+  expect(commentOrFormattingOnly('main.js','const x=/a/;','const x=/b/;')).toBe(false);
+  expect(commentOrFormattingOnly('main.js','const a=1;','const a = 1;')).toBe(true);
+  expect(commentOrFormattingOnly('README.md','old','new')).toBe(false);
+ });
+ it('only applies functional quality to development requests',()=>{
+  expect(functionalChangeRequired('Gerçek masa algılamayı geliştir, Rapier entegre et.')).toBe(true);
+  expect(functionalChangeRequired('Yorum satırlarını düzenle ve güncelle.')).toBe(false);
+  expect(functionalChangeRequired('Sadece oku.')).toBe(false);
+ });
+ it('accepts only the exact review data contract, not claims, actions or partial output',()=>{
+  const accepted={addressesRequirement:true,substantive:true,preservesExistingBehavior:true};
+  expect(parseFunctionalReview(JSON.stringify(accepted))).toBe('accepted');
+  expect(parseFunctionalReview(JSON.stringify({...accepted,substantive:false}))).toBe('insufficient');
+  for(const x of [null,'true','{}','{"substantive":true}',JSON.stringify({...accepted,tool:'github_develop'}),JSON.stringify({...accepted,substantive:'true'})])expect(parseFunctionalReview(x)).toBe('invalid');
+ });
+});
+
+it('requires exact server-approved candidate for scoped edits, never a model-supplied approval',()=>{
+ const path='game/src/SurfaceTracker.js',paths=new Set([path]);
+ const payload={operation:'file',path,repository:'owner/repo',branch:'hafize/auto-game',content:'export const x=2;'};
+ const args=JSON.stringify(payload),approved={id:'server-1',payload};
+ expect(requiresScopedReview(paths,'github_develop',args,'model-1',null)).toBe(true);
+ expect(requiresScopedReview(paths,'github_develop',args,'model-1',approved)).toBe(true);
+ expect(requiresScopedReview(paths,'github_develop',JSON.stringify({...payload,content:'wrong'}),'server-1',approved)).toBe(true);
+ expect(requiresScopedReview(paths,'github_develop',args,'server-1',approved)).toBe(false);
+ expect(requiresScopedReview(paths,'github_develop',JSON.stringify({...payload,path:'game/test.js'}),'model-1',null)).toBe(false);
+ expect(requiresScopedReview(paths,'github_read_file',args,'model-1',null)).toBe(false);
+});
+it('preserves ASI-sensitive line breaks',()=>{
+ expect(commentOrFormattingOnly('app.js','function f(){return 1;}','function f(){return\n1;}')).toBe(false);
+});
+
+it('detects the observed comment-only edit even before unchanged template and division expressions',()=>{
+ const original='export class SurfaceTracker { constructor(){ this.tableNormal = new Vector3(0,1,0); // Y-up\n const url = `https://cdn.example/${file}`; const half = 1/2; } }';
+ expect(commentOrFormattingOnly('SurfaceTracker.js',original,original.replace('Y-up','Assumes vertical surfaces are up'))).toBe(true);
+ expect(commentOrFormattingOnly('SurfaceTracker.js',original,original.replace('Y-up','new comment').replace('1/2','1/3'))).toBe(false);
+ expect(commentOrFormattingOnly('main.js','const s = "// abc";','const s = "// xyz";')).toBe(false);
+ const p='src/app.js';
+ expect(requiresScopedReview(new Set([p]),'github_develop',JSON.stringify({operation:'file',path:' '+p+' '}),'unreviewed',null)).toBe(true);
+});

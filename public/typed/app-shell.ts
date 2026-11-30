@@ -1151,7 +1151,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
             if(!message.agentCheckpointConfirmed){message.agentCheckpointConfirmed=true;changed=true;}
             const lines=Array.isArray(result.receipts)?result.receipts.slice(-30).map(row=>'- '+String(row.line||'')).join('\n'):'';
             if(lines&&lines!==message.agentCheckpointEvidence){message.agentCheckpointEvidence=checkpointEvidence(lines);changed=true;}
-            const text='GitHub görevi sunucuda devam ediyor. Tarayıcı yeniden bağlandığında sonuç bu sohbete getirilecek.';
+            const text=withCheckpointEvidence('GitHub görevi sunucuda devam ediyor. Bağlantı kesilse bile mevcut görev kaydı izleniyor; yeni görev gönderilmedi.',message.agentCheckpointEvidence);
             if(message.content!==text){message.content=text;changed=true;}
             continue;
           }
@@ -1169,7 +1169,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
             if(id){
               const misses=(checkpointMisses.get(id)||0)+1;
               checkpointMisses.set(id,misses);
-              if(misses<3)continue;
+              if(misses<(message.agentCheckpointConfirmed===true?12:3))continue;
               checkpointMisses.delete(id);
             }
             message.content=missingCheckpointAnswer(withCheckpointEvidence(message.content,message.agentCheckpointEvidence),message.agentCheckpointConfirmed===true);
@@ -1431,6 +1431,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       showToast('Yanıt yeniden üretilemedi: ' + (error?.message || 'bilinmeyen hata'));
     } finally {
       isStreaming = false;
+      void recoverAgentCheckpoints();
       setGenerationUi(false);
       chatScroll?.setThinking(false);
       ui.messageInput.focus();
@@ -1528,6 +1529,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       currentTurn = null;
       cloudTakesOver = '';
       isStreaming = false;
+      void recoverAgentCheckpoints();
       for (const node of ui.messages.querySelectorAll('.message.is-streaming, .message.is-waiting')) node.classList.remove('is-streaming', 'is-waiting');
       setGenerationUi(false);
       chatScroll?.setThinking(false);
@@ -1685,6 +1687,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       else addMessage('assistant', describeChatFailure(error));
     } finally {
       isStreaming = false;
+      void recoverAgentCheckpoints();
       setGenerationUi(false);
       chatScroll?.setThinking(false);
     }
