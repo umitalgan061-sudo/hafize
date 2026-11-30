@@ -12,7 +12,7 @@ export class SurfaceTracker {
     
     // Table plane in world space
     this.tablePlane = null;
-    this.tableNormal = new THREE.Vector3(0, 1, 0); // Y-up
+    this.tableNormal = new THREE.Vector3(0, 1, 0); // Assumes vertical surfaces are up in world space
     this.tableCenter = new THREE.Vector3(0, 0, 0);
     this.tableBounds = { width: 1.5, height: 1.0 }; // meters
     
