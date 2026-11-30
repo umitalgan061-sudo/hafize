@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
+import {preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
 const repository='umitalgan061-sudo/retake', commit='a'.repeat(40), blob='b'.repeat(40);
 describe('GitHub run evidence',()=>{
  it('rejects imagined operations in arbitrary prose and failed tool results',()=>{
@@ -314,4 +314,20 @@ describe('explicit multi-file delivery evidence',()=>{
   expect(shouldRecoverMissingFiles(request,partial,[...calls,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_MUTATION_DEFERRED'}])).toBe(true);
   expect(formatGitHubRunEvidence(partial)).toContain('İşlem henüz gönderilmedi');
  });
+});
+
+it('repairs the actual local pre-write rejection independently from ordinary read-only repair',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-403fd121791f46ee85ed2af8b24a010d';
+ const request='GitHub '+repository+' mevcut '+branch+' dalında dosyaları düzenle, eksik dosyaları oluştur ve commit et.';
+ const read=githubReceipt('github_read_file',{ok:true,value:{repository,path:'kale-muhafizi-ar/src/main.js',sha:blob}});
+ const rejected=githubReceipt('github_develop',{ok:false,error:'INVALID_GITHUB_ARGUMENTS',status:400,reason:'GITHUB_ARGS_FILE_PRE_WRITE',detailCode:'AMBIGUOUS_WRITE_MODE'});
+ const failed={name:'github_develop',operation:'file',ok:false,error:'INVALID_GITHUB_ARGUMENTS',status:400,reason:'GITHUB_ARGS_FILE_PRE_WRITE'};
+ const calls=[{name:'github_read_file',ok:true},failed];
+ expect(preWriteArgumentRepairTarget(request,[...read,...rejected],calls)).toEqual({repository,branch});
+ expect(preWriteArgumentRepairTarget(request,[...read,...rejected],[...calls,{...failed,reason:'GITHUB_ARGS_FILE'}])).toBeNull();
+ expect(preWriteArgumentRepairTarget(request,read,calls)).toBeNull();
+ expect(preWriteArgumentRepairTarget(request+' Sadece oku.',[...read,...rejected],calls)).toBeNull();
+ expect(preWriteArgumentRepairTarget(request,[...read,...rejected],[...calls,{name:'github_release',ok:false}])).toBeNull();
+ expect(formatGitHubRunEvidence(rejected)).toContain('content ile find/replace');
+ expect(formatGitHubRunEvidence(githubReceipt('github_develop',{ok:false,error:'INVALID_GITHUB_ARGUMENTS',status:400,reason:'GITHUB_ARGS_FILE_PRE_WRITE',detailCode:'PRIVATE_DATA'}))).not.toContain('PRIVATE_DATA');
 });
