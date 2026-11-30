@@ -342,10 +342,16 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
 }
 export function formatGitHubRunEvidence(receipts:readonly GitHubReceipt[]):string{
  const distinct=[...new Map(receipts.map(row=>[row.kind+'|'+row.line,row])).values()];
- const writes=distinct.filter(row=>['file','pull','merge','dispatch'].includes(row.kind));
+ const writes=distinct.filter(row=>['file','pull','merge','dispatch'].includes(row.kind)&&row.resumed!==true);
+ const restored=distinct.filter(row=>row.resumed===true);
  const lines=['**GitHub çalışma raporu — yalnızca araç kanıtları**'];
  if(!writes.length)lines.push('Bu turda doğrulanmış dosya değişikliği, PR, birleştirme veya yayın isteği yok.');
- if(distinct.length)lines.push(...distinct.slice(-30).map(row=>'- '+row.line));
+ if(restored.length)lines.push('Önceki görevden güncel blob ile yeniden doğrulanan dosyalar: '+restored.length+' (yeni commit değil).');
+ // Preserve verified writes when many later reads would otherwise hide them.
+ const important=distinct.filter(r=>['file','pull','merge','dispatch','checks'].includes(r.kind)).slice(-30);
+ const selected=new Set([...important,...distinct.filter(r=>!important.includes(r)).slice(-Math.max(0,30-important.length))]);
+ if(important.length>=30){selected.clear();for(const row of important)selected.add(row);}
+ if(distinct.length)lines.push(...distinct.filter(row=>selected.has(row)).map(row=>'- '+row.line));
  if(!distinct.length)lines.push('Bu turda GitHub aracından doğrulanmış sonuç alınmadı.');
  lines.push('Rapor yalnız gözlenen işlemleri kapsar. İstenen tüm özelliklerin tamamlandığı, tüm testlerin geçtiği veya canlı sürümün güncellendiği ayrıca doğrulanmadan söylenemez.');
  return lines.join('\n\n');
