@@ -6,8 +6,8 @@ type Status='waiting'|'offline'|'syncing'|'synced'|'pending'|'error'|'account';
 const HISTORY='hafize.conversations.v1', META='hafize.conversation-sync.v1', DELETES='hafize.conversation-sync.deletes.v1';
 const ID=/^[A-Za-z0-9_-]{1,120}$/, REV=/^[a-f0-9]{32}$/, SCOPE=/^[a-f0-9]{64}$/;
 const LIMIT=12;
-function isChat(v:unknown):v is Chat {return !!v&&typeof v==='object'&&ID.test(String((v as Chat).id))&&typeof (v as Chat).title==='string'&&Array.isArray((v as Chat).messages);}
-function isEntry(v:unknown):v is Entry {return !!v&&typeof v==='object'&&ID.test(String((v as Entry).id))&&REV.test(String((v as Entry).revision))&&typeof (v as Entry).deleted==='boolean';}
+function isChat(v:unknown):v is Chat {return !!v&&typeof v==='object'&&typeof (v as Chat).id==='string'&&ID.test((v as Chat).id)&&typeof (v as Chat).title==='string'&&Array.isArray((v as Chat).messages);}
+function isEntry(v:unknown):v is Entry {return !!v&&typeof v==='object'&&typeof (v as Entry).id==='string'&&ID.test((v as Entry).id)&&typeof (v as Entry).revision==='string'&&REV.test((v as Entry).revision)&&typeof (v as Entry).deleted==='boolean';}
 function stable(v:unknown):string{
  if(Array.isArray(v))return '['+v.map(stable).join(',')+']';
  if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable((v as Record<string,unknown>)[k])).join(',')+'}';
@@ -37,7 +37,7 @@ function readHistory(storage:Storage):{raw:string|null;rows:Chat[]}{
  return {raw,rows};
 }
 function readMeta(storage:Storage):Meta|null{
- const raw=storage.getItem(META);if(!raw)return null;
+ const raw=storage.getItem(META);if(raw===null)return null;
  const data=JSON.parse(raw) as Meta;
  if(!data||!SCOPE.test(data.scope)||!data.known||typeof data.known!=='object'||Array.isArray(data.known))throw Error('SYNC_META_INVALID');
  const known=Object.create(null) as Record<string,Known>;
@@ -165,7 +165,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   }catch(error){failures++;status('error',code(error));schedule(Math.min(120000,3000*2**Math.min(5,failures)));}
   finally{running=false;if(again){again=false;schedule();}}
  }
- const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===DELETES||event.key===null)schedule();};
+ const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===DELETES||event.key===null){if(event.key===HISTORY&&!options.isBusy()){try{readHistory(storage);options.onChange();}catch{status('error','SYNC_LOCAL_INVALID');}}schedule();}};
  const onVisible=()=>{if(!document.hidden)schedule(100);};
  const onOnline=()=>schedule(100);
  const onOffline=()=>status('offline');
