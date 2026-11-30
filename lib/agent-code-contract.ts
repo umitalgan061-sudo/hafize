@@ -4,7 +4,7 @@ export type CodeContract='hunks_json'|'hunks_text'|'full_json';
  * grammar in the base prompt and a contradictory one in repair feedback. */
 export function codeContract(attempt:number,previous:string|null):CodeContract{
  if(attempt===0)return 'hunks_json';
- if(previous==='generation_incomplete'||previous==='invalid_json'||previous==='invalid_shape'||previous==='overlapping_edits')return 'hunks_text';
+ if(previous==='generation_incomplete'||previous==='invalid_json'||previous==='invalid_shape'||previous==='overlapping_edits')return attempt%2===1?'hunks_text':'hunks_json';
  return attempt%2===1?'hunks_text':'hunks_json';
 }
 export function contractInstruction(contract:CodeContract):string{
@@ -20,8 +20,18 @@ export function contractSource(contract:CodeContract,source:string):string{
  * repairs a truncated envelope. No source is executed. */
 export function normalizeCodeProposal(contract:CodeContract,answer:unknown,source:string):string|null{
  if(typeof answer!=='string'||answer.length>120000)return null;
- if(contract!=='hunks_text')return answer;
  const text=answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'');
+ if(contract!=='hunks_text'){
+  let parsed:unknown;
+  try{parsed=JSON.parse(text.replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i,'$1'));}catch{return null;}
+  if(parsed===null)return 'null';
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return null;
+  const row=parsed as Record<string,unknown>;
+  if(contract==='full_json')return Object.keys(row).length===1&&typeof row.content==='string'?JSON.stringify(row):null;
+  if(Object.keys(row).length!==1||!Array.isArray(row.edits))return null;
+  // Preserve the downstream reason for invalid ranges and overlaps.
+  return JSON.stringify(row);
+ }
  if(text==='NONE')return 'null';
  const lines=text.split(/\r?\n/);
  if(lines.shift()!=='EDITS'||lines.pop()!=='DONE')return null;
