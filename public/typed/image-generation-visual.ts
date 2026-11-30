@@ -12,6 +12,7 @@ export function hasGeneratedImage(markdown: string): boolean {
 export function imageFailureText(code?: string): string {
   if (code === 'IMAGE_PROMPT_UNSAFE' || code === 'IMAGE_CONTENT_FILTERED') return 'Görsel isteği güvenlik denetiminden geçmedi.';
   if (code === 'NVIDIA_NOT_CONFIGURED') return 'Görsel üretim sağlayıcısı yapılandırılmamış.';
+  if (code === 'IMAGE_PROVIDER_AUTH_FAILED') return 'Görsel sağlayıcısına erişim yetkisi doğrulanamadı.';
   if (code === 'IMAGE_REQUEST_INVALID' || code === 'INVALID_IMAGE_PROMPT') return 'Görsel isteği sağlayıcı tarafından kabul edilmedi.';
   if (code === 'IMAGE_PROVIDER_RATE_LIMITED') return 'Görsel sağlayıcısının istek sınırına ulaşıldı. Daha sonra tekrar dene.';
   if (code === 'IMAGE_PROVIDER_UNAVAILABLE') return 'Görsel sağlayıcısı geçici olarak yanıt vermiyor. Yeniden deneyebilirsin.';
