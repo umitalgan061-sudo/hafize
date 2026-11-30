@@ -44,4 +44,29 @@ describe('runtime metrics', () => {
       nvidiaActive: 0
     });
   });
+
+  it('counts slow responses in the overflow bucket and excludes aborted or active requests from latency averages', () => {
+    let time = 1_000;
+    const metrics = createRuntimeMetrics({ now: () => time });
+    const slow = metrics.startRequest('GET', '/api/chat');
+    time += 6_000;
+    slow.finish(200);
+    const boundary = metrics.startRequest('GET', '/api/chat');
+    time += 5_000;
+    boundary.finish(200);
+    const aborted = metrics.startRequest('GET', '/api/chat');
+    time += 100;
+    aborted.abort();
+    const active = metrics.startRequest('GET', '/api/chat');
+    const snapshot = metrics.snapshot();
+    const route = snapshot.routes.find(item => item.route === '/api/chat')!;
+    expect(route.total).toBe(4);
+    expect(route.active).toBe(1);
+    expect(route.averageDurationMs).toBe(5_500);
+    expect(route.maxDurationMs).toBe(6_000);
+    expect(route.histogram['>5s']).toBe(1);
+    expect(route.histogram['<=5s']).toBe(1);
+    expect(Object.values(route.histogram).reduce((sum,count) => sum + count,0)).toBe(2);
+    active.abort();
+  });
 });
