@@ -1,10 +1,10 @@
 // Require actual visible assistant content before committing to a voice response.
 // Do not speak reasoning deltas or switch models after the first answer is visible.
-export async function waitForFirstVoiceText(response:Response,signal:AbortSignal):Promise<Response>{
+export async function waitForFirstVoiceText(response:Response,signal:AbortSignal,expectedModel?:string):Promise<Response>{
   if(!response.ok)return response;
   if(!response.body)throw Error('VOICE_EMPTY_STREAM');
   const reader=response.body.getReader(),decoder=new TextDecoder();
-  const buffered:Uint8Array<ArrayBuffer>[]=[];let size=0,lineBuffer='',visible=false;
+  const buffered:Uint8Array<ArrayBuffer>[]=[];let size=0,lineBuffer='',visible=false,identity=false;
   const onAbort=()=>{void reader.cancel(signal.reason).catch(()=>undefined);};
   signal.addEventListener('abort',onAbort,{once:true});
   const inspect=(line:string)=>{
@@ -13,8 +13,9 @@ export async function waitForFirstVoiceText(response:Response,signal:AbortSignal
     if(raw==='[DONE]'){if(!visible)throw Error('VOICE_EMPTY_STREAM');return;}
     let parsed:any;try{parsed=JSON.parse(raw);}catch{return;}
     if(parsed?.error)throw Error('VOICE_UPSTREAM_ERROR');
+    if(expectedModel&&parsed?.model!==undefined){if(parsed.model!==expectedModel)throw Error('VOICE_MODEL_MISMATCH');identity=true;}
     const content=parsed?.choices?.[0]?.delta?.content;
-    if(typeof content==='string'&&content.trim())visible=true;
+    if(typeof content==='string'&&content.trim()){if(expectedModel&&!identity)throw Error('VOICE_MODEL_UNVERIFIED');visible=true;}
   };
   try{
     signal.throwIfAborted();

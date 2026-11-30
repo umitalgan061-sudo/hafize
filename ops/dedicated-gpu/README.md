@@ -15,3 +15,6 @@ Run benchmark.mjs with the two dedicated server-side environment values and HAFI
 
 ## Grant blocker and alternatives
 Static Space cannot allocate compute. Current account discussion restriction prevents the attempted alternative; official grant flow is Space settings. Support has been contacted, no confirmed approval. No grant duration or always-on commitment assumed. Oracle Always Free 12 GB ARM does not fit this profile, ZeroGPU is time-limited, paid GPU rental requires explicit budget. Keep NVIDIA fallback and no paid resource provisioning.
+
+## Operational readiness checks
+The Docker Space metadata allows a one-hour startup window for the first verified model download (not a promise of readiness or a GPU reservation). Production bridge checks the model alias in upstream SSE before releasing visible text, rejects missing or mismatched identity, reports verified first-text / pre-output failure / busy fallback counters and releases concurrent slots on caller abort. These counters are in-memory and reset on process restart; first text is not evidence of a completed response. The benchmark still checks the complete stream. No live GPU access has been confirmed.
