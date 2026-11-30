@@ -1,0 +1,62 @@
+import {describe,it,expect,vi} from 'vitest';
+import {developmentTaskDigest} from './agent-delivery-resume.ts';
+import {createScopedJob,jobMayResume,jobQueueScore,nextJobAttempt,publicJobSnapshot,scopedJobRequest,scopedWorkerMode} from './agent-scoped-job.ts';
+import {initialRequestedFileTarget,requestedFileList} from './github-run-evidence.ts';
+import {createScopedWorker,scopedWorkerTransport} from './agent-scoped-worker.ts';
+const request='GitHub deposu: owner/game\nMevcut hafize/auto-game dalında projeyi geliştir.\nAşağıdaki dosyaları düzenle ve commit et:\n1. game/a.js\n2. game/b.js\nYeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
+const start=1000,sessionId='a'.repeat(64),model='nvidia/test-model';
+const taskDigest=developmentTaskDigest(request);
+const job=createScopedJob(request,model,sessionId,start)!;
+const snapshot={status:'running',pending:[],taskDigest,autoJob:job};
+describe('bounded durable job',()=>{
+ it('recognizes the actual edit-and-commit heading',()=>{
+  expect(requestedFileList(request)).toEqual(['game/a.js','game/b.js']);
+  expect(initialRequestedFileTarget(request,new Set())).toEqual({repository:'owner/game',branch:'hafize/auto-game',path:'game/a.js'});
+  expect(scopedJobRequest(request)).toBe(true);
+  expect(job.deadline-start).toBe(3*60*60_000);
+ });
+ it('rejects release, changed scope, secrets and unauthenticated sessions',()=>{
+  for(const value of [request+'\nMerge et.',request.replace('Yeni dal veya PR oluşturma.','Yeni dal oluştur.'),request.replace('Merge ve canlı yayın yapma.',''),request+'\napi_key=nvapi-abcdefghijklmnopqrstuv0123456789',request.replace('game/b.js','../secret.js'),request.replace('game/b.js','game/package.json')])expect(createScopedJob(value,model,sessionId,start)).toBeNull();
+  expect(createScopedJob(request,model,'bad-session',start)).toBeNull();
+ });
+ it('enforces expiry, pending-write fences and hides executable metadata',()=>{
+  expect(jobMayResume(snapshot,start)).toBe(true);
+  expect(jobQueueScore(snapshot,start+5000,start)).toBe(start+5000);
+  expect(jobQueueScore({...snapshot,status:'interrupted'},0,start)).toBe(start);
+  expect(jobMayResume({...snapshot,pending:[{}]},start)).toBe(false);
+  expect(jobMayResume({...snapshot,status:'cancelled'},start)).toBe(false);
+  expect(jobMayResume({...snapshot,status:'incomplete'},start)).toBe(false);
+  expect(jobMayResume({...snapshot,taskDigest:'b'.repeat(64)},start)).toBe(false);
+  expect(nextJobAttempt(snapshot,start)?.restarts).toBe(1);
+  expect(nextJobAttempt({...snapshot,autoJob:{...job,restarts:3}},start)).toBeNull();
+  expect(nextJobAttempt(snapshot,job.deadline)).toBeNull();
+  const view=publicJobSnapshot({...snapshot,status:'interrupted'},true);
+  expect(view).toMatchObject({status:'running',queued:true,workerRestarts:0});
+  expect(JSON.stringify(view)).not.toContain(sessionId);
+  expect(view).not.toHaveProperty('autoJob');
+ });
+});
+it('does not overlap claims or start after shutdown',async()=>{
+ let release!:()=>void;
+ const run=vi.fn(()=>new Promise<void>(r=>{release=r;}));
+ const worker=createScopedWorker({load:async()=>[1,2],run,available:()=>true});
+ const first=worker.tick();await Promise.resolve();await worker.tick();
+ expect(run).toHaveBeenCalledTimes(1);
+ worker.stop();release();await first;await worker.tick();
+ expect(run).toHaveBeenCalledTimes(1);
+});
+it('reports failed queue reads and does not run an unavailable worker',async()=>{
+ const run=vi.fn(async()=>{}),report=vi.fn();
+ await createScopedWorker({load:async()=>{throw Error('down');},run,available:()=>true,report}).tick();
+ expect(report).toHaveBeenCalledWith('load_failed');expect(run).not.toHaveBeenCalled();
+ await createScopedWorker({load:async()=>[1],run,available:()=>false}).tick();
+ expect(run).not.toHaveBeenCalled();
+});
+it('discards internal responses and exposes no public auth header',async()=>{
+ const {req,res}=scopedWorkerTransport({ownerId:'owner',sessionId});
+ expect(req.headers).toEqual({accept:'application/json'});
+ expect(res.headersSent).toBe(false);res.setHeader('X-Test','yes');res.writeHead(202);
+ expect(res.getHeader('x-test')).toBe('yes');expect(res.headersSent).toBe(true);expect(res.statusCode).toBe(202);
+ const done=new Promise<void>(r=>res.once('finish',r));res.end('discard');await done;expect(res.writableEnded).toBe(true);
+ expect(scopedWorkerMode(undefined)).toBe('embedded');expect(scopedWorkerMode('worker')).toBe('worker');
+});
