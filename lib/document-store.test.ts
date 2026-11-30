@@ -65,7 +65,10 @@ describe('document store', () => {
   it('keeps at most fifty documents per owner', () => {
     const { db, store, crypto } = setup();
     const cipher = crypto.forOwner('u1');
-    for (let index = 0; index < 55; index += 1) store.save({ ownerId: 'u1', name: `f${index}.txt`, content: `c${index}` }, cipher);
+    const first=store.save({ownerId:'u1',name:'first.txt',content:'keep me'},cipher);
+    for (let index = 1; index < 50; index += 1) store.save({ ownerId: 'u1', name: `f${index}.txt`, content: `c${index}` }, cipher);
+    expect(()=>store.save({ownerId:'u1',name:'overflow.txt',content:'new'},cipher)).toThrow('DOCUMENT_STORAGE_CAPACITY');
+    expect(store.read(first.id,'u1',cipher)?.content).toBe('keep me');
     expect(store.list('u1')).toHaveLength(50);
     db.close();
   });
