@@ -1,0 +1,8 @@
+# Hafize cloud model archive: Gemma + Qwen 80B
+Target private bucket: umitalgan/hafize-models. This is storage, not GPU compute. 
+The main-only Hafize model storage workflow attempts a server-side Xet copy of the four Gemma files and one Qwen3-Next-80B-A3B-Instruct Q4_K_M file. It checks source metadata and destination size/Xet hash, refuses mismatched existing objects and caps projected bucket size at 90 decimal GB. The account-wide private quota includes other repositories and buckets; check remaining account capacity in Hugging Face settings. The job does not provision paid resources. Do not infer success from CI or merge; require ARCHIVE_COMPLETE files=5 in the actual storage run.
+ 
+Qwen source pinned at c9613f8bb8c7d43137f6b4fdf0ded76ab5ab62b2; SHA256 0823a763fca050fce52e7b9180449bf1c2cc25778eabc501dd3fcf4a799f83d2. https://huggingface.co/bartowski/Qwen_Qwen3-Next-80B-A3B-Instruct-GGUF/blob/c9613f8bb8c7d43137f6b4fdf0ded76ab5ab62b2/Qwen_Qwen3-Next-80B-A3B-Instruct-Q4_K_M.gguf
+Published size approximately 48.7 GB. Total archive estimated 86.2 GB; job uses actual byte counts.
+ 
+Compute remains a separate approval gate. Keep the existing Gemma 26B CUDA profile unchanged. Prefer 80 GB A100 or 96 GB RTX PRO 6000 for Qwen 80B at Q4 with headroom; 48 GB GPU may not fit weights plus runtime/context buffers. Do not assume two large models fit simultaneously. Request additional grant hardware only as optional escalation; no grant or 24/7 availability has been confirmed. Validate model load, authenticated streaming, correct alias, Turkish quality, latency and throughput before routing traffic. No paid provisioning or automatic upgrade. NVIDIA fallback stays unchanged.

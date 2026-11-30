@@ -28,13 +28,14 @@ jobs:
           from huggingface_hub import HfApi, hf_hub_url, get_hf_file_metadata
 
           BUCKET = "umitalgan/hafize-models"
-          LIMIT = 40_000_000_000
+          LIMIT = 90_000_000_000
           REV = "1ca99aae748b4b01f609fa51eb23682ee5f00b85"
           SOURCES = [
               ("ggml-org/gemma-4-26B-A4B-it-GGUF", REV, "gemma-4-26B-A4B-it-Q4_0.gguf", "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"),
               ("ggml-org/gemma-4-26B-A4B-it-GGUF", REV, "mtp-gemma-4-26B-A4B-it-Q4_0.gguf", "e00b0ce326d03d8f6f6972ad2320fe90b6ff25a3da5fc51bec15efe283052aa2"),
               ("ggml-org/gemma-4-31B-it-GGUF", "main", "gemma-4-31B-it-Q4_0.gguf", None),
               ("ggml-org/gemma-4-E4B-it-GGUF", "main", "gemma-4-E4B-it-Q4_0.gguf", None),
+              ("bartowski/Qwen_Qwen3-Next-80B-A3B-Instruct-GGUF", "c9613f8bb8c7d43137f6b4fdf0ded76ab5ab62b2", "Qwen_Qwen3-Next-80B-A3B-Instruct-Q4_K_M.gguf", "0823a763fca050fce52e7b9180449bf1c2cc25778eabc501dd3fcf4a799f83d2"),
           ]
           def require(ok, label):
               if not ok:
@@ -55,7 +56,7 @@ jobs:
                   require(not sha or meta.etag == sha, "Source SHA256 mismatch: "+name)
                   xet = meta.xet_file_data.file_hash
                   require(re.fullmatch(r"[a-f0-9]{64}", xet or ""), "Source Xet hash missing")
-                  dest = "gemma4/" + name
+                  dest = ("qwen3-next/" if repo.startswith("bartowski/Qwen_") else "gemma4/") + name
                   expected[dest] = (meta.size, xet)
                   print(f"SOURCE {name} bytes={meta.size} revision={meta.commit_hash} sha256={meta.etag}", flush=True)
                   pending.append((repo, xet, dest, meta.size))
@@ -69,7 +70,7 @@ jobs:
                   else:
                       copies.append(("model", repo, xet, dest))
                       new_bytes += size
-              require(info.size + new_bytes <= LIMIT, "40 GB archive safety ceiling exceeded")
+              require(info.size + new_bytes <= LIMIT, "90 GB archive safety ceiling exceeded")
               if copies:
                   # Server-side Xet copy exclusively; no download fallback, deletes or compute provisioning.
                   api.batch_bucket_files(BUCKET, copy=copies)
