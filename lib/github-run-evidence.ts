@@ -211,6 +211,9 @@ export function nextRequestedFileRecovery(request:unknown,receipts:readonly GitH
  if(!shouldRecoverMissingFiles(request,receipts,calls)&&!shouldRecoverReadOnlyWrite(request,receipts,calls))return null;
  const target=namedReadTarget(request,receipts);
  if(!target)return null;
+ // The scoped editor requires an existing file snapshot. Creation lists
+ // remain with the normal developer tool, where absence can be verified.
+ if(typeof request!=='string'||!request.split(/\r?\n/).some(line=>/^\s*(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(?:duzenle|guncelle|degistir)\s*:\s*$/.test(normal(line))))return null;
  const path=missingRequestedFiles(request,receipts).find(p=>!attempted.has(p));
  return path?{...target,path}:null;
 }
