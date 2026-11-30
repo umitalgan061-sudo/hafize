@@ -42,7 +42,11 @@ const FIELD_SETS: Readonly<Record<Operation, ReadonlySet<string>>> = {
  * issuing a writer ticket or sending a mutation. Do not use it for provider
  * errors, approval errors or post-write verification failures. */
 export class GitHubDevelopmentInputError extends GitHubWorkspaceWriteError {
-  constructor(readonly detailCode: 'MISSING_REQUIRED'|'UNKNOWN_FIELD'|'AMBIGUOUS_WRITE_MODE'|'INVALID_CONTENT'|'INVALID_PATCH'|'INVALID_OPERATION' = 'MISSING_REQUIRED'){super('INVALID_GITHUB_ARGUMENTS',400);}
+  readonly detailCode: 'MISSING_REQUIRED'|'UNKNOWN_FIELD'|'AMBIGUOUS_WRITE_MODE'|'INVALID_CONTENT'|'INVALID_PATCH'|'INVALID_OPERATION';
+  constructor(detailCode: GitHubDevelopmentInputError['detailCode'] = 'MISSING_REQUIRED'){
+    super('INVALID_GITHUB_ARGUMENTS',400);
+    this.detailCode=detailCode;
+  }
 }
 function invalid(detail?:ConstructorParameters<typeof GitHubDevelopmentInputError>[0]): never {
   throw new GitHubDevelopmentInputError(detail);
