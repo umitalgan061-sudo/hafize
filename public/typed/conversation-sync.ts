@@ -56,7 +56,7 @@ function code(value:unknown){return value&&typeof value==='object'&&'message' in
 
 export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>void;onStatus:(status:Status,detail?:string)=>void;storage?:Storage;fetchImpl?:typeof fetch}){
  const storage=options.storage??localStorage,request=options.fetchImpl??fetch.bind(globalThis);
- let running=false,again=false,timer:number|undefined,disposed=false,failures=0;
+ let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0;
  const status=options.onStatus;
  function schedule(delay=700){if(disposed)return;if(timer!==undefined)clearTimeout(timer);timer=window.setTimeout(()=>{timer=undefined;void run();},delay);}
  async function json(path:string,init:RequestInit={}){
@@ -66,7 +66,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   return {response,data};
  }
  async function tick(){
-  if(!navigator.onLine){status('offline');return;}
+  if(navigator.onLine===false){status('offline');return;}
   // Do not open a login dialog from a background synchronization request.
   const session=await json('/api/auth/session');
   if(session.data?.required!==true||session.data?.authenticated!==true){status('waiting');return;}
@@ -152,12 +152,12 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   }finally{if(changed)again=true;}
   if(missing)throw Error('SYNC_REMOTE_RECORD_MISSING');
   failures=0;status(pending?'pending':'synced');
-  if(pending)schedule(options.isBusy()?4000:1000);
+  if(pending)schedule(options.isBusy()?15000:1000);
  }
  async function run(){
   if(disposed)return;
   if(running){again=true;return;}
-  running=true;status('syncing');
+  running=true;lastRun=Date.now();status('syncing');
   try{
    const locks=navigator.locks;
    if(locks?.request){await locks.request('hafize-conversation-sync-v1',{ifAvailable:true},async lock=>{if(lock)await tick();else{status('pending');schedule(1800);}});}
@@ -166,12 +166,12 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   finally{running=false;if(again){again=false;schedule();}}
  }
  const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===DELETES||event.key===null){if(event.key===HISTORY&&!options.isBusy()){try{readHistory(storage);options.onChange();}catch{status('error','SYNC_LOCAL_INVALID');}}schedule();}};
- const onVisible=()=>{if(!document.hidden)schedule(100);};
- const onOnline=()=>schedule(100);
+ const onVisible=()=>{if(!document.hidden){lastActivity=Date.now();schedule(100);}};
+ const onOnline=()=>{lastActivity=Date.now();schedule(100);};
  const onOffline=()=>status('offline');
  window.addEventListener('storage',onStorage);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);
  document.addEventListener('visibilitychange',onVisible);
- const poll=window.setInterval(()=>{if(!document.hidden&&!running&&timer===undefined)void run();},15000);
+ const poll=window.setInterval(()=>{const interval=Date.now()-lastActivity<120000?12000:45000;if(!document.hidden&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
  schedule(250);
- return Object.freeze({notify:()=>schedule(),markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>schedule(0),destroy:()=>{disposed=true;clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
+ return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();schedule(0);},destroy:()=>{disposed=true;clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
 }
