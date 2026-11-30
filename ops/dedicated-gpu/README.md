@@ -1,5 +1,5 @@
 # Dedicated Hafize inference — deployment gate
-Status: deployment recipe only. No GPU provisioned, no billing approved, no 24B inference verified.
+Status: deployment recipe only. No GPU provisioned, no billing approved, no 26B inference verified.
  
 Request a Hugging Face Community GPU Grant from Space settings. Static Spaces are free; new compute Spaces require eligibility or paid plan. Use the static preview in grant-preview/ if needed. Request L4 24 GB (400 GB disk) or preferably L40S 48 GB. Confirm grant duration, cost, hardware and sleep policy in writing. Never select paid hardware without approval. No guarantee of free permanent allocation.
 
@@ -7,4 +7,11 @@ After approval, use a Docker Space, copy Dockerfile and start.sh from this direc
 
 Verify actual GPU placement and loaded model, authenticated /v1/models, wrong-key rejection, stream with nonempty Turkish text and [DONE], time to first visible text, throughput, interruption and repeated requests. Only then set HAFIZE_DEDICATED_CHAT_URL to the exact HTTPS *.hf.space/v1 URL in Render, HAFIZE_DEDICATED_CHAT_KEY and HAFIZE_DEDICATED_CHAT_ENABLED=true. No URL supplied by end users. Only plain text chat with tools off and direct conversational voice turns use the dedicated engine first. Other requests stay on existing NVIDIA agent/vision/ASR/TTS paths. Fallback before visible text only. Status /api/health dedicatedChat.configured is config, not actual inference; lastFirstTextAt records actual received text. X-Hafize-Chat-Provider identifies the route. No changes to billing, quotas or Render free sleep policy. Turn off the feature to roll back.
 
-Sources: https://huggingface.co/docs/hub/spaces-gpus and https://huggingface.co/docs/hub/spaces-sdks-docker. Model: https://huggingface.co/bartowski/mistralai_Mistral-Small-3.2-24B-Instruct-2506-GGUF/blob/d94827f7c7d3d36a4f9bf97bd6323a7f6f923884/mistralai_Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf
+Sources: https://huggingface.co/docs/hub/spaces-gpus and https://huggingface.co/docs/hub/spaces-sdks-docker. Model: https://huggingface.co/ggml-org/gemma-4-26B-A4B-it-GGUF/tree/1ca99aae748b4b01f609fa51eb23682ee5f00b85
+
+## Gemma 4 26B-A4B release candidate
+Main Q4_0: 14.6 GB; optional MTP Q4_0: 252 MB. Both SHA256 values verified against the publisher's file metadata and checked on download. The startup refuses CPU-only hosts, insufficient disk, invalid keys and unsupported MTP flags. MTP is disabled by default: upstream issue #33126 reports a recent acceptance/throughput regression. Test baseline first, then set HAFIZE_MTP_ENABLED=true on the approved GPU host, repeat benchmark, retain only if faster without failed checks. Never activate untested MTP. Docker tag remains rolling; record/pin verified image digest before deployment.
+Run benchmark.mjs with the two dedicated server-side environment values and HAFIZE_BENCH_PROFILE=baseline or mtp. It requires correct model ID, authenticated access, nonempty SSE content and DONE, reports measured first visible token latency and usage-based overall throughput. Three repeats per case; no subjective Turkish voice score is fabricated. Manual native Turkish fluency and real microphone/TTS tests still required. Default alias hafize-gemma-26b; no model is downloaded to Render.
+
+## Grant blocker and alternatives
+Static Space cannot allocate compute. Current account discussion restriction prevents the attempted alternative; official grant flow is Space settings. Support has been contacted, no confirmed approval. No grant duration or always-on commitment assumed. Oracle Always Free 12 GB ARM does not fit this profile, ZeroGPU is time-limited, paid GPU rental requires explicit budget. Keep NVIDIA fallback and no paid resource provisioning.
