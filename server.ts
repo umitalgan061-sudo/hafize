@@ -1,3 +1,4 @@
+import { explicitImageIntent } from './public/typed/image-intent.ts';
 // @ts-nocheck
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
@@ -1448,6 +1449,26 @@ async function handleAgentRun(req, res) {
       taskLedger: runLedger.snapshot()
     });
   };
+
+  // A standalone image request needs no model tool-selection or post-generation round.
+  // Execute the existing advertised, permission-checked tool, including its safety gate.
+  if (!githubEvidenceMode && !attachmentText && explicitImageIntent(lastUserText) && toolContext.advertisedToolNames.includes('image_generate')) {
+    const task = runLedger.recordToolStart('image_generate');
+    if (emitEvent) emitEvent('hafize-tool-activity', getPublicToolRunningActivity('image_generate'));
+    const result = await executeNvidiaToolCall(agent, { id: 'image-direct-'+randomUUID(), function: { name: 'image_generate', arguments: JSON.stringify({ prompt: lastUserText, width: 1024, height: 1024 }) } }, toolContext);
+    runLedger.recordToolFinish(task.taskId,result);
+    completedCalls++;
+    const value = result.ok && result.value && typeof result.value === 'object' ? result.value as Record<string,unknown> : null;
+    const markdown = typeof value?.markdown === 'string' && /^!\[[^\]]*\]\(\/api\/images\/img_[a-f0-9]{20}\)$/.test(value.markdown) ? value.markdown : '';
+    anyToolFailed = !result.ok || !markdown;
+    if (emitEvent) emitEvent('hafize-tool-activity', getPublicToolActivity('image_generate',result));
+    const code = typeof result.error === 'string' && /^[A-Z0-9_]{1,80}$/.test(result.error) ? result.error : 'IMAGE_RESULT_MISSING';
+    toolSummary.push({name:'image_generate',ok:!anyToolFailed,error:anyToolFailed?code:null,durationMs:result.durationMs??null});
+    if (anyToolFailed) console.warn(JSON.stringify({event:'hafize.image.failed',traceId,code,status:'status' in result?result.status:null}));
+    const failure = code === 'IMAGE_PROMPT_UNSAFE' || code === 'IMAGE_CONTENT_FILTERED' ? 'Görsel isteği güvenlik denetiminden geçmedi.' : code === 'NVIDIA_NOT_CONFIGURED' ? 'Görsel sağlayıcısı yapılandırılmamış.' : 'Görsel sonucu alınamadı. Hata kodu: '+code+'.';
+    await finishWithAnswer(markdown || failure,false,anyToolFailed);
+    return;
+  }
 
   // Lab requests are explicit standalone user commands, never model-triggered or delegated.
   const labCommand = !attachmentText ? modelLabCommand(lastUserText) : null;
