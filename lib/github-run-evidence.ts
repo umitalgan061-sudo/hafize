@@ -129,8 +129,8 @@ export function shouldRecoverReadOnlyWrite(request:unknown,receipts:readonly Git
  if(!explicitEdit&&!development&&!newBranchDevelopment)return false;
  if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(currentDirectiveForRestrictions(s)))return false;
  return receipts.some(r=>r.tool==='github_read_file'&&r.kind==='read')&&
-   !receipts.some(r=>(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH')&&!(r.tool==='github_develop'&&(r.preWriteRejected===true||r.writeRejected===true)))||['file','pull','merge','dispatch'].includes(r.kind))&&
-   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&!(correctableFileRejection(c))));
+   !receipts.some(r=>(r.kind==='error'&&!recoverableDeliveryReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH'))||['file','pull','merge','dispatch'].includes(r.kind))&&
+   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&c.error!=='GITHUB_FILES_INCOMPLETE'&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c)));
 }
 /** Exact-file proposal may retry a failed exploratory read, but must fetch
  * the owner-named file from the verified target branch again before writing.
@@ -240,6 +240,8 @@ export function initialRequestedFileTarget(request:unknown,attempted:ReadonlySet
  * restriction, not a grant of release authority. */
 export function incompleteFileReleaseGate(request:unknown,receipts:readonly GitHubReceipt[],tool:string,args:unknown):boolean{
  if(!missingRequestedFiles(request,receipts).length)return false;
+ // Explicit release of a different project is not inferred here; an
+ // existing multi-file task must not release anything before delivery.
  let a:Record<string,unknown>;
  try{a=rec(typeof args==='string'?JSON.parse(args):args);}catch{return false;}
  return (tool==='github_develop'&&a.operation==='pull')||(tool==='github_release'&&['open','merge','publish'].includes(String(a.action)));
