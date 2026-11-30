@@ -40,7 +40,6 @@ import {publicJobSnapshot} from './agent-scoped-job.ts';
 import { createUpstashAgentJournal } from './upstash-agent-journal.ts';
 import { createConversationSyncStore } from './conversation-sync-store.ts';
 import { createAvatarPreferencesStore } from './avatar-preferences.ts';
-import { createAnimalMediaStore } from './animal-media-store.ts';
 import { createLocalhostServers } from './localhost-servers.ts';
 import { createScreenWatch, SCREEN_LIMITS } from './screen-watch.ts';
 import { createIdempotencyStore } from './skill-idempotency.ts';
@@ -168,7 +167,6 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const agentJournal = createUpstashAgentJournal({env,recoveryKey});
   const conversationSync = createConversationSyncStore({env,recoveryKey});
   const avatarPreferences=createAvatarPreferencesStore({env,recoveryKey});
-  const animalMediaStore=createAnimalMediaStore();
   const workspaceWatcher = createWorkspaceWatcher({
     dir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace'),
     onChange: async (path) => {
@@ -668,12 +666,6 @@ export function createHafizePlatform(deps: PlatformDeps) {
     try {
       if (segments[0] === 'preferences') {
         res.setHeader('Cache-Control','no-store');
-        if(segments[1]==='animal-media'){
-          if(segments.length!==4||method!=='GET'){sendJson(res,404,{error:'NOT_FOUND'});return true;}
-          const asset=await animalMediaStore.get(segments[2]!,segments[3]!);
-          if(res.destroyed)return true;
-          res.writeHead(200,{'Content-Type':asset.mime,'Content-Length':asset.bytes.length,'Cache-Control':'private, max-age=21600','ETag':asset.etag,'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});res.end(asset.bytes);return true;
-        }
         if(segments.length!==2||segments[1]!=='voice-avatar'){sendJson(res,404,{error:'NOT_FOUND'});return true;}
         if(method==='GET'){sendJson(res,200,await avatarPreferences.read(ownerId));return true;}
         if(method==='PUT'){const result=await avatarPreferences.write(ownerId,await readJson(req,4096));sendJson(res,result.ok?200:409,result);return true;}
