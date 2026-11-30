@@ -129,10 +129,12 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   async function storeEmbedding(id: string, scope: string, cipher: OwnerCipher, content: string): Promise<void> {
     if (!embed) return;
     try {
+      const before=db.prepare('SELECT rid, content_enc FROM memories WHERE id = ? AND owner_id = ?').get(id,scope) as {rid:number;content_enc:string}|undefined;
+      if(!before||cipher.decrypt(before.content_enc)!==content)return;
       const result = await embed([content], { kind: 'passage' });
-      if (!result?.vectors[0]) return;
-      db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ?').run(cipher.encryptVector(result.vectors[0]), result.model, id);
-      vectorCache.get(scope)?.set(id, {model:result.model,vector:Float32Array.from(result.vectors[0])});
+      if (!result?.vectors[0] || !result.vectors[0].length || !result.vectors[0].every(Number.isFinite)) return;
+      const saved=db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ? AND owner_id = ? AND rid = ? AND content_enc = ?').run(cipher.encryptVector(result.vectors[0]), result.model, id,scope,before.rid,before.content_enc);
+      if(Number(saved.changes)>0)vectorCache.get(scope)?.set(id, {model:result.model,vector:Float32Array.from(result.vectors[0])});
     } catch { /* retrieval falls back to BM25 for this record */ }
   }
 
@@ -172,12 +174,13 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
         .run(id, scope, namespace, kind, cipher.encrypt(content), JSON.stringify(tags), source, sourceRef, timestamp, timestamp, expiresAt);
       indexTokens(Number(result.lastInsertRowid), cipher, content, tags);
     });
+    const saved=get(ownerId,id)!;
     await storeEmbedding(id, scope, cipher, content);
-    return { ...get(ownerId, id)!, created: true };
+    return { ...saved, created: true };
   }
 
   function get(ownerId: string, id: string): MemoryRecord | null {
-    const row = db.prepare("SELECT * FROM memories WHERE id = ? AND (owner_id = ? OR namespace IN ('shared', 'public'))").get(id, ownerId) as Record<string, unknown> | undefined;
+    const row = db.prepare("SELECT * FROM memories WHERE id = ? AND (owner_id = ? OR namespace IN ('shared', 'public')) AND (expires_at IS NULL OR expires_at > ?)").get(id, ownerId, now()) as Record<string, unknown> | undefined;
     return row ? decode(row) : null;
   }
 
@@ -198,19 +201,20 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   }
 
   async function update(ownerId: string, id: string, changes: { readonly content?: unknown; readonly tags?: unknown }): Promise<MemoryRecord> {
-    const row = db.prepare('SELECT * FROM memories WHERE id = ? AND owner_id = ?').get(id, ownerId) as Record<string, unknown> | undefined;
+    const row = db.prepare('SELECT * FROM memories WHERE id = ? AND owner_id = ? AND (expires_at IS NULL OR expires_at > ?)').get(id, ownerId, now()) as Record<string, unknown> | undefined;
     if (!row) throw new MemoryBackendError('MEMORY_NOT_FOUND', 404);
     const current = decode(row);
     const content = changes.content === undefined ? current.content : cleanContent(changes.content);
     const tags = changes.tags === undefined ? [...current.tags] : cleanTags(changes.tags);
     const cipher = cipherFor(ownerId, current.namespace);
     transaction(db, () => {
-      db.prepare('UPDATE memories SET content_enc = ?, tags = ?, updated_at = ?, embedding_enc = NULL WHERE id = ?').run(cipher.encrypt(content), JSON.stringify(tags), now(), id);
+      if(content===current.content)db.prepare('UPDATE memories SET tags = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(JSON.stringify(tags),now(),id,ownerId);
+      else db.prepare('UPDATE memories SET content_enc = ?, tags = ?, updated_at = ?, embedding_enc = NULL, embedding_model = NULL WHERE id = ? AND owner_id = ?').run(cipher.encrypt(content),JSON.stringify(tags),now(),id,ownerId);
       indexTokens(Number(row.rid), cipher, content, tags);
     });
-    vectorCache.get(ownerId)?.delete(id);
-    if (content !== current.content) await storeEmbedding(id, ownerId, cipher, content);
-    return get(ownerId, id)!;
+    const saved=get(ownerId,id)!;
+    if (content !== current.content) {vectorCache.get(ownerId)?.delete(id);await storeEmbedding(id, ownerId, cipher, content);}
+    return saved;
   }
 
   function remove(ownerId: string, ids: readonly string[]): number {
@@ -233,7 +237,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     return row ? remove(ownerId, [row.id]) : 0;
   }
 
-  /** Deletes everything the owner has, including the owner's data key (crypto-shredding). */
+  /** Delete memories and episodes only. The owner key is also used by unrelated documents and task results; never destroy it here. */
   function purge(ownerId: string): number {
     let removed = 0;
     transaction(db, () => {
@@ -241,7 +245,6 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       removed = Number(db.prepare('DELETE FROM memories WHERE owner_id = ?').run(ownerId).changes);
       db.prepare('DELETE FROM episodes WHERE owner_id = ?').run(ownerId);
     });
-    crypto.forgetOwner(ownerId);
     vectorCache.delete(ownerId);
     return removed;
   }
@@ -256,11 +259,19 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       if (!line.trim()) continue;
       try {
         const item = JSON.parse(line) as Record<string, unknown>;
-        // Last-writer-wins: an imported note replaces an older copy of the same id.
+        // Validate before touching an existing note; import never widens visibility.
+        if(!item||typeof item!=='object'||Array.isArray(item)||(item.namespace!==undefined&&item.namespace!=='private')){skipped++;continue;}
+        const content=cleanContent(item.content),tags=cleanTags(item.tags),kind=assertKind(item.kind);
+        const expiry=item.expiresAt===null||item.expiresAt===undefined?null:Date.parse(String(item.expiresAt));
+        if(expiry!==null&&(!Number.isFinite(expiry)||expiry<=now())){skipped++;continue;}
         const existing = typeof item.id === 'string' ? get(ownerId, item.id) : null;
-        if (existing && typeof item.updatedAt === 'string' && existing.updatedAt >= item.updatedAt) { skipped += 1; continue; }
-        if (existing) remove(ownerId, [existing.id]);
-        const result = await put({ ownerId, content: item.content, kind: item.kind, tags: item.tags, source: typeof item.source === 'string' ? item.source : source, sourceRef: typeof item.sourceRef === 'string' ? item.sourceRef : '', id: typeof item.id === 'string' ? item.id : undefined });
+        if(existing){
+          const importedAt=typeof item.updatedAt==='string'?Date.parse(item.updatedAt):NaN;
+          if(existing.namespace!=='private'||!Number.isFinite(importedAt)||Date.parse(existing.updatedAt)>=importedAt){skipped++;continue;}
+          // Keep local provenance, kind and expiry rather than deleting/recreating the row.
+          await update(ownerId,existing.id,{content,tags});imported++;continue;
+        }
+        const result = await put({ ownerId, content, kind, tags, source: typeof item.source === 'string' ? item.source : source, sourceRef: typeof item.sourceRef === 'string' ? item.sourceRef : '', id: typeof item.id === 'string' ? item.id : undefined, ...(expiry!==null?{ttlMs:expiry-now()}:{}) });
         if (result.created) imported += 1; else skipped += 1;
       } catch { skipped += 1; }
     }
