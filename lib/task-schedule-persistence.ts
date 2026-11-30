@@ -97,6 +97,9 @@ export function createTaskSchedulePersistence({
       requireOpen();
       const candidate = instantiate();
       const result = candidate[method](...args);
+      // Empty claims are routine worker polls, not state mutations. Avoid rewriting
+      // the complete encrypted snapshot (and failing idle workers on storage outages).
+      if (method === 'claimDue' && Array.isArray(result) && result.length === 0) return result;
       const next = candidate.snapshot();
       try {
         await adapter.save(cloneEnvelope(next));
