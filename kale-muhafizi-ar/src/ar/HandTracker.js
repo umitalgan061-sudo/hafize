@@ -73,7 +73,7 @@ export class HandTracker {
     
     // Get camera intrinsics from ARManager
     if (this.game.arManager) {
-      this.cameraIntrinsics = this.game.arManager.getCameraIntrinsics();
+      this.cameraIntrinsics = this.game.arManager.getCameraIntrinsics() || { width: 640, height: 480, fx: 500, fy: 500, cx: 320, cy: 240 };
     }
     
     this.camera = new Camera(videoElement, {
