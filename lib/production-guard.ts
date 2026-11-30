@@ -26,7 +26,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   const { host, authRequired: required, authToken: secret, connectorAuthToken: connectorToken, connectorAuthSubject: connectorSubject } = config;
   const google=createGoogleOwnerAuth({env:process.env,sessionSecret:secret});
   const auth = secret ? createSessionAuth({
-    secret:google.googleOnly?createHmac('sha256',secret).update('hafize-google-session-v1').digest('hex'):secret,
+    secret:google.googleOnly?createHmac('sha256',process.env.HAFIZE_GOOGLE_CLIENT_SECRET!.trim()).update('hafize-google-session-v1:'+secret).digest('hex'):secret,
     subject: config.authSubject,
     ttlSeconds: config.sessionTtlSeconds,
     secureCookie: config.cookieSecure
