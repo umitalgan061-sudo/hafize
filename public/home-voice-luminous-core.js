@@ -23,7 +23,7 @@
   const VERTEX = 'attribute vec2 aPos;void main(){gl_Position=vec4(aPos,0.0,1.0);}';
   const motionOff = () => reduced.matches || root.dataset.reducedMotion === 'true';
   const lightTheme = () => root.dataset.theme === 'light';
-  const cardState = () => card.classList.contains('speaking') ? 'speaking'
+  const cardState = () => STATES.includes(card.dataset.dialogueState) ? card.dataset.dialogueState : card.classList.contains('speaking') ? 'speaking'
     : card.classList.contains('listening') ? 'listening'
     : card.classList.contains('thinking') ? 'thinking' : 'idle';
 
@@ -149,7 +149,8 @@
     };
   }
 
-  // Smoothly blended state weights; the speaking "voice" is a syllable-like envelope.
+  // Word boundaries reinforce the envelope; browsers without boundaries use a calm synthetic rhythm.
+  let lastVoiceBoundary = -Infinity;
   function createMix() {
     const mix = { flow: 3.2, energy: 0.14, idle: 1, listening: 0, thinking: 0, speaking: 0, voice: 0.6 };
     let voiceTarget = 0.6, nextSyllable = 0, clock = 0;
@@ -161,7 +162,8 @@
       if (state === 'speaking') {
         if (clock >= nextSyllable) { voiceTarget = 0.35 + Math.random() * 0.65; nextSyllable = clock + 0.09 + Math.random() * 0.12; }
       } else voiceTarget = 0.6;
-      mix.voice += (voiceTarget - mix.voice) * (instant ? 1 : 1 - Math.exp(-dt * 14));
+      const boundaryPulse = state === 'speaking' && !instant ? Math.max(0, 1 - (performance.now() - lastVoiceBoundary) / 240) : 0;
+      mix.voice += (Math.max(voiceTarget, boundaryPulse) - mix.voice) * (instant ? 1 : 1 - Math.exp(-dt * 14));
       // Flow clock: drifting motion runs faster with energy and while thinking.
       mix.flow += dt * (0.42 + 0.9 * mix.energy + 0.9 * mix.thinking);
     };
@@ -320,11 +322,10 @@
     return { ok: Boolean(made.ok), log: made.ok ? '' : made.log };
   }
 
-  // The home card: native, meaningful dialogue identity from the first paint.
-  // Only explicitly published custom portraits or mirror previews use WebGL.
+  // The home card: one point-cloud portrait; the matching poster appears only on failure.
   orb.dataset.luminousCore = 'ready';
-  const DEFAULT_ID = 'hafize-dialogue-identity-20261130';
-  const RETIRED = new Set(['hafize-atelier-sculptural-20261130', 'hafize-vitra-liquid-glass-20261130', 'hafize-lumen-optical-20261130', 'hafize-eidolon-volumetric-20261130', 'hafize-aurel-ribbon-20261130', 'hafize-quantum-bloom-2026']);
+  const DEFAULT_ID = 'hafize-prism-dot-20261130';
+  const RETIRED = new Set(['hafize-dialogue-identity-20261130','hafize-atelier-sculptural-20261130', 'hafize-vitra-liquid-glass-20261130', 'hafize-lumen-optical-20261130', 'hafize-eidolon-volumetric-20261130', 'hafize-aurel-ribbon-20261130', 'hafize-quantum-bloom-2026']);
   const status = card.querySelector('.hz-dialogue-status');
   const labels = {idle:'Seninle konuşmaya hazır', listening:'Seni dinliyorum', thinking:'Yanıtını hazırlıyorum', speaking:'Hafize konuşuyor'};
   let published = null;
@@ -333,27 +334,15 @@
   let inputListening = false;
   let outputSpeaking = false;
   let readyDone = false;
-  let lastPulse = -Infinity;
-  let pulseAnimation = null;
   const dialogueState = () => inputListening || card.classList.contains('listening') ? 'listening'
     : outputSpeaking || card.classList.contains('speaking') ? 'speaking'
     : card.classList.contains('thinking') ? 'thinking' : 'idle';
   const renderDialogue = () => {
     const next = dialogueState();
     if (card.dataset.dialogueState !== next) {
-      pulseAnimation?.cancel();
-      pulseAnimation = null;
       card.dataset.dialogueState = next;
     }
     if (status && status.textContent !== labels[next]) status.textContent = labels[next];
-  };
-  const pulseWord = (target) => {
-    if (motionOff() || document.hidden || card.dataset.cinematicRenderer === 'webgl' || performance.now() - lastPulse < 110) return;
-    const node = orb.querySelector(target);
-    if (!node?.animate) return;
-    lastPulse = performance.now();
-    pulseAnimation?.cancel();
-    pulseAnimation = node.animate([{opacity:.7},{opacity:1},{opacity:.85}], {duration:280,easing:'ease-out'});
   };
   document.addEventListener('hafize:voice-input-state', (event) => {
     if (event.detail?.source !== 'voice-input' || typeof event.detail.listening !== 'boolean') return;
@@ -366,10 +355,10 @@
     renderDialogue();
   });
   document.addEventListener('hafize:voice-output-progress', (event) => {
-    if (event.detail?.source === 'voice-output' && Number(event.detail.charIndex) >= 0 && dialogueState() === 'speaking') pulseWord('.hz-dialogue-ai');
+    if (event.detail?.source === 'voice-output' && Number(event.detail.charIndex) >= 0 && dialogueState() === 'speaking') lastVoiceBoundary = performance.now();
   });
   document.querySelector('#messageInput')?.addEventListener('input', () => {
-    if (dialogueState() === 'listening') pulseWord('.hz-dialogue-user');
+    if (dialogueState() === 'listening') lastVoiceBoundary = performance.now();
   });
   const showRenderer = (ok, reason = '') => {
     card.dataset.cinematicRenderer = ok ? 'webgl' : 'native';
@@ -387,17 +376,16 @@
     showRenderer(home.ok, home.ok ? '' : home.log);
     return {ok:home.ok,log:home.log};
   };
-  const restorePublished = () => startHome(published && published.id !== DEFAULT_ID && !RETIRED.has(published.id) ? published.glsl : null);
+  const restorePublished = () => startHome(published && !RETIRED.has(published.id) ? published.glsl : null);
   const observer = new MutationObserver(() => { renderDialogue(); home?.sync(); });
   observer.observe(card, {attributes:true,attributeFilter:['class']});
   observer.observe(root, {attributes:true,attributeFilter:['data-theme','data-reduced-motion','data-voice-mode']});
-  reduced.addEventListener?.('change', () => { if (motionOff()) pulseAnimation?.cancel(); home?.sync(); });
+  reduced.addEventListener?.('change', () => { home?.sync(); });
   document.addEventListener('visibilitychange', () => home?.sync());
   window.addEventListener('resize', () => home?.resize(), {passive:true});
   window.addEventListener('pageshow', () => { renderDialogue(); home?.resize(); home?.sync(); });
-  showRenderer(false);
   renderDialogue();
-  const ready = fetch('/hafize-self-portrait.json?v=dialogue-20261130', {cache:'no-store',credentials:'same-origin'})
+  const ready = fetch('/hafize-self-portrait.json?v=prism-dot-20261130', {cache:'no-store',credentials:'same-origin'})
     .then(response => response.ok ? response.json() : null)
     .catch(() => null)
     .then(doc => {
