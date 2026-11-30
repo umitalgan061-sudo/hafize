@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { createSelfPortraitPublisher, createSelfPortraitStudio } from './self-portrait-studio.ts';
 import { buildPortraitDocument, parseConcept, validatePortraitDocument, type PortraitDocument } from './self-portrait.ts';
 
@@ -75,6 +76,37 @@ describe('self-portrait studio', () => {
     expect(done.log.find((l: { phase: string }) => l.phase === 'imagining-retry')).toMatchObject({ detail: { model: 'c/idea', chars: 14 } });
   });
 
+
+  it('recovers a stalled concept stream within the original job deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      let streamSignal: AbortSignal | undefined;
+      let resolveLate: ((value: { text: string; model: string }) => void) | undefined;
+      const complete = vi.fn(async () => reply(JSON.stringify(CONCEPT), 'fallback/idea'));
+      const studio = createSelfPortraitStudio({
+        model: 'router/top', visionModels: [],
+        streamText: async (_payload, signal) => {
+          streamSignal = signal;
+          return new Promise(resolve => { resolveLate = resolve; });
+        },
+        complete, vision: complete, log: () => {}
+      });
+      const job = studio.start('owner', { action: 'imagine' });
+      await vi.advanceTimersByTimeAsync(149_999);
+      expect(studio.get('owner', job.id).status).toBe('running');
+      expect(complete).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(streamSignal?.aborted).toBe(true);
+      expect(complete).toHaveBeenCalledTimes(1);
+      const finished = studio.get('owner', job.id);
+      expect(finished.status).toBe('done');
+      expect(finished.result?.concept.model).toBe('fallback/idea');
+      expect(finished.log.find(l => l.phase === 'imagining-retry')?.detail?.error).toBe('SELF_PORTRAIT_ATTEMPT_TIMEOUT');
+      resolveLate?.({ text: JSON.stringify(CONCEPT), model: 'late/idea' });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(studio.get('owner', job.id).result?.concept.model).toBe('fallback/idea');
+    } finally { vi.useRealTimers(); }
+  });
   it('feeds static rule violations back before the browser ever sees the code', async () => {
     const { studio, calls } = studioWith({ codes: [code('uniform float x;\n' + SAMPLE_PORTRAIT), code()] });
     const done = await imagineAndCode(studio);

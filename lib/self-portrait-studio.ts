@@ -59,6 +59,31 @@ const JOB_TTL = 2 * 60 * 60 * 1000;
 // Free hosted models can stream a shader for many minutes.
 const STEP_TIMEOUT = 20 * 60 * 1000;
 const IMAGINE_TIMEOUT = 8 * 60 * 1000;
+// Reserve time for all three concept attempts within the existing job deadline.
+const IMAGINE_ATTEMPT_TIMEOUT = 150_000;
+
+async function withConceptDeadline<T>(parent: AbortSignal, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  parent.throwIfAborted();
+  const local = new AbortController();
+  const signal = AbortSignal.any([parent, local.signal]);
+  const timer = setTimeout(() => local.abort(new SelfPortraitError('SELF_PORTRAIT_ATTEMPT_TIMEOUT', 504)), IMAGINE_ATTEMPT_TIMEOUT);
+  timer.unref?.();
+  let onAbort: (() => void) | undefined;
+  try {
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
+    });
+    const result = await Promise.race([aborted, Promise.resolve().then(() => { signal.throwIfAborted(); return operation(signal); })]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
 const PUBLISH_TIMEOUT = 95 * 60 * 1000;
 
 export function modelReplyText(result: unknown): string {
@@ -101,17 +126,26 @@ export function createSelfPortraitStudio({
 
   // Streamed when possible: reasoning models think longer than a whole-reply timeout allows.
   async function imagine(previous: PortraitConcept | null, signal: AbortSignal, note: Phase) {
+    let streamTimedOut = false;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const payload = { model, messages: conceptMessages(previous), temperature: 0.9, max_tokens: 4096 };
       let text = '';
       let used = model;
       let finish = '';
       try {
-        if (streamText) { const out = await streamText(payload, signal, 'team-ux'); text = out.text; used = out.model || model; finish = String((out as Json).finishReason ?? ''); }
-        else { const result = await complete(payload, signal, 'team-ux'); text = modelReplyText(result); used = modelOf(result, model); }
+        // A stalled stream gets a bounded whole-response fallback. Neither
+        // retry may consume the entire eight-minute concept deadline alone.
+        if (streamText && !streamTimedOut) {
+          const out = await withConceptDeadline(signal, attemptSignal => streamText(payload, attemptSignal, 'team-ux'));
+          text = out.text; used = out.model || model; finish = String((out as Json).finishReason ?? '');
+        } else {
+          const result = await withConceptDeadline(signal, attemptSignal => complete(payload, attemptSignal, 'team-ux'));
+          text = modelReplyText(result); used = modelOf(result, model);
+        }
       } catch (error) {
         signal.throwIfAborted();
-        note('imagining-retry', { model: used, error: Number((error as Json)?.status) || String((error as Json)?.code || 'error') });
+        if ((error as Json)?.code === 'SELF_PORTRAIT_ATTEMPT_TIMEOUT') streamTimedOut = true;
+        note('imagining-retry', { model: used, error: String((error as Json)?.code || Number((error as Json)?.status) || 'error') });
         continue;
       }
       const concept = parseConcept(text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, ''));
