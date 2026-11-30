@@ -1,6 +1,7 @@
 // @ts-nocheck
 /* Classic DOM integration migrated into the existing TypeScript frontend build. */
 import * as A from './animal-avatar-art.ts';
+import {mountKineticAnimal} from './kinetic-animal-engine.ts';
 (()=>{'use strict';
 
 const card=document.querySelector('.main .utility-rail .voice-card'),orb=card?.querySelector('.hz-aurel-host');if(!card||!orb)return;
@@ -13,22 +14,33 @@ const stage=document.createElement('div');stage.className='hz-animal-stage';stag
 const hero=document.createElement('div');hero.className='hz-avatar-hero';hero.hidden=true;const welcome=document.querySelector('#welcome');welcome?.prepend(hero);
 const quick=document.createElement('button');quick.type='button';quick.className='hz-avatar-shortcut';quick.textContent='Avatar';quick.title='Sesli asistan görünümünü değiştir';quick.addEventListener('click',()=>{const nav=[...document.querySelectorAll('.nav-item')].find(n=>n.textContent.includes('Ayarlar'));nav?.click();requestAnimationFrame(()=>document.querySelector('#voiceAvatarSettings')?.scrollIntoView({block:'start',behavior:'auto'}));});card.querySelector('.utility-head')?.append(quick);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-function pause(host){if(!host)return;host.dataset.paused=String(document.hidden||host.dataset.offscreen==='true');}
+let stageView=null,heroView=null,previewView=null,previewId='',previewState='idle',voiceBoundary=-Infinity;
+const state=()=>['idle','listening','thinking','speaking'].includes(card.dataset.dialogueState)?card.dataset.dialogueState:'idle';
+const pulse=()=>state()==='speaking'?Math.max(0,1-(performance.now()-voiceBoundary)/280):0;
+const motion=()=>prefs.intensity;
+const syncViews=()=>{stageView?.sync();heroView?.sync();previewView?.sync();};
+const cardObserver=new MutationObserver(syncViews);cardObserver.observe(card,{attributes:true,attributeFilter:['data-dialogue-state','data-cinematic-renderer']});
+document.addEventListener('hafize:voice-output-progress',event=>{if(event.detail?.source==='voice-output'&&Number(event.detail.charIndex)>=0)voiceBoundary=performance.now();});
+function swap(host,id,old,options){old?.dispose();host.innerHTML=A.art(id);return id==='butterfly'?null:mountKineticAnimal(host,id,options);}
+function preview(id){if(!controls)return;if(previewId!==id){previewId=id;previewView=swap(controls.preview,id,previewView,{state:()=>previewState,intensity:motion,pulse:()=>previewState==='speaking'?.45:0});}previewView?.sync();}
+
+function pause(host){if(!host)return;host.dataset.paused=String(document.hidden||host.dataset.offscreen==='true');syncViews();}
 if(typeof IntersectionObserver==='function'){const io=new IntersectionObserver(entries=>{for(const e of entries){e.target.dataset.offscreen=String(!e.isIntersecting);pause(e.target);}});io.observe(stage);if(welcome)io.observe(hero);}
 document.addEventListener('visibilitychange',()=>{pause(stage);pause(hero);if(!document.hidden){apply();schedule(100);}});
 function apply(){
  const id=A.active(prefs,new Date(),seed),animal=A.animals[id];
  const changed=selected!==id;selected=id;
  stage.hidden=id==='butterfly';card.dataset.avatarSelection=id;const motionChanged=card.dataset.avatarIntensity!==prefs.intensity;card.dataset.avatarIntensity=prefs.intensity;
- if(changed){stage.innerHTML=id==='butterfly'?'':A.art(id);hero.innerHTML=prefs.hero?A.art(id):'';document.dispatchEvent(new CustomEvent('hafize:avatar-changed',{detail:{id}}));}
+ if(changed){stageView?.dispose();stageView=null;stage.replaceChildren();if(id!=='butterfly')stageView=swap(stage,id,null,{state,intensity:motion,pulse,paused:()=>card.dataset.cinematicRenderer==='webgl'});heroView?.dispose();heroView=null;hero.replaceChildren();document.dispatchEvent(new CustomEvent('hafize:avatar-changed',{detail:{id}}));}
  if(motionChanged)document.dispatchEvent(new Event('hafize:avatar-motion'));
  hero.hidden=!prefs.hero;
- if(prefs.hero&&!hero.firstChild)hero.innerHTML=A.art(id);
- if(!prefs.hero)hero.replaceChildren();
+ if(prefs.hero&&!hero.firstChild)heroView=swap(hero,id,heroView,{state,intensity:motion,pulse});
+ if(!prefs.hero){heroView?.dispose();heroView=null;hero.replaceChildren();}
  welcome?.classList.toggle('hz-avatar-hero-on',prefs.hero);
  hero.dataset.intensity=prefs.intensity;
  quick.setAttribute('aria-label','Avatar ayarları · '+animal.name);
- if(controls){for(const [key,button] of controls.buttons)button.setAttribute('aria-pressed',String(prefs.avatar===key&&prefs.rotation==='fixed'));controls.rotation.value=prefs.rotation;controls.intensity.value=prefs.intensity;controls.hero.checked=prefs.hero;controls.active.textContent='Şu anda: '+animal.name;}
+ if(controls){for(const [key,button] of controls.buttons)button.setAttribute('aria-pressed',String(prefs.avatar===key&&prefs.rotation==='fixed'));controls.rotation.value=prefs.rotation;controls.intensity.value=prefs.intensity;controls.hero.checked=prefs.hero;controls.active.textContent='Şu anda: '+animal.name;preview(id);}
+ syncViews();
 }
 function status(message){if(controls)controls.status.textContent=message;}
 function saveMeta(){write(SYNC,{scope,revision,dirty});}
@@ -64,7 +76,10 @@ function attach(){
  const host=document.querySelector('.settings-workspace');if(!host)return false;if(host.querySelector('#voiceAvatarSettings'))return true;
  const el=(tag,cls='',txt='')=>{const n=document.createElement(tag);n.className=cls;if(txt)n.textContent=txt;return n;};
  const panel=el('section','settings-panel hz-avatar-settings');panel.id='voiceAvatarSettings';panel.append(el('h2','','Sesli asistan görünümü'),el('p','','Hafize’nin avatarını seç. Her hayvan dinleme, düşünme ve konuşma durumlarına göre hareket eder.'));
- const active=el('p','hz-avatar-active'),gallery=el('div','hz-avatar-gallery');gallery.setAttribute('role','group');gallery.setAttribute('aria-label','Hayvan avatarları');const buttons=new Map();
+ const active=el('p','hz-avatar-active'),previewPanel=el('div','hz-avatar-live-preview'),previewHost=el('div','hz-avatar-preview-stage'),previewControls=el('div','hz-avatar-preview-controls');
+ previewPanel.append(previewHost,previewControls);
+ for(const [key,label] of [['idle','Bekleme'],['listening','Dinleme'],['thinking','Düşünme'],['speaking','Konuşma']]){const button=el('button','hz-avatar-state-test',label);button.type='button';button.dataset.previewState=key;button.setAttribute('aria-pressed',String(key===previewState));button.addEventListener('click',()=>{previewState=key;for(const b of previewControls.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.previewState===key));previewView?.sync();});previewControls.append(button);}
+ const gallery=el('div','hz-avatar-gallery');gallery.setAttribute('role','group');gallery.setAttribute('aria-label','Hayvan avatarları');const buttons=new Map();
  for(const id of A.ids){const b=el('button','hz-avatar-option');b.type='button';const pic=el('div','hz-avatar-thumbnail');pic.innerHTML=A.art(id);b.append(pic,el('strong','',A.animals[id].name),el('small','',A.animals[id].description));b.addEventListener('click',()=>update({avatar:id,rotation:'fixed'}));buttons.set(id,b);gallery.append(b);}
  const row=(title,node)=>{const label=el('label','hz-avatar-field');label.append(el('span','',title),node);return label;};
  const select=(options)=>{const n=el('select');for(const [id,label] of options){const o=el('option','',label);o.value=id;n.append(o);}return n;};
@@ -73,9 +88,9 @@ function attach(){
  const heroToggle=el('input');heroToggle.type='checkbox';heroToggle.addEventListener('change',()=>update({hero:heroToggle.checked}));
  const reset=el('button','hz-avatar-reset','Varsayılana dön');reset.type='button';reset.addEventListener('click',()=>update(A.defaults));
  const info=el('small','hz-avatar-sync','Cihazda kayıtlı');info.setAttribute('role','status');
- panel.append(active,gallery,row('Avatar dönüşümü',rotation),row('Hareket yoğunluğu',intensity),row('Ana karşılama görselinde de göster',heroToggle),reset,info);
+ panel.append(active,previewPanel,gallery,row('Avatar dönüşümü',rotation),row('Hareket yoğunluğu',intensity),row('Ana karşılama görselinde de göster',heroToggle),reset,info);
  const first=host.querySelector('.settings-panel');if(first)first.after(panel);else host.append(panel);
- controls={buttons,rotation,intensity,hero:heroToggle,active,status:info};apply();schedule(100);return true;
+ controls={buttons,rotation,intensity,hero:heroToggle,active,status:info,preview:previewHost};apply();schedule(100);return true;
 }
 if(!attach()){const watcher=new MutationObserver(()=>{if(attach())watcher.disconnect();});watcher.observe(document.documentElement,{childList:true,subtree:true});}
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC){prefs=A.normalize(read(KEY));meta=read(SYNC)||{};dirty=meta.dirty===true;scope=meta.scope||'';revision=meta.revision||null;epoch++;apply();schedule();}});
