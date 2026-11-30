@@ -18,7 +18,8 @@ import { createApprovalGate } from './approval-gate.ts';
 import { createActionJournal } from './action-journal.ts';
 import { createSandboxRunner } from './sandbox-runner.ts';
 import { createHeadlessBrowser } from './headless-browser.ts';
-import { createImageStore, createMediaTools, MEDIA_LIMITS, sniffImageType } from './media-tools.ts';
+import { createImageStore, createImageRepository, createMediaTools, MEDIA_LIMITS, sniffImageType } from './media-tools.ts';
+import { createDurableImageStore } from './durable-image-store.ts';
 import { createDocumentStore } from './document-store.ts';
 import { analyzeVideoFrames } from './video-frame-analysis.ts';
 import { createNimSpecialists } from './nim-specialists.ts';
@@ -127,7 +128,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const journal = createActionJournal({ db });
   const sandbox = createSandboxRunner();
   const browser = createHeadlessBrowser();
-  const images = createImageStore({ db, dir: join(dataDir, 'images') });
+  const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
+  const durableImages = createDurableImageStore({env,recoveryKey});
+  const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
   const documents = createDocumentStore({ db });
   const nimSpecialists = createNimSpecialists({env});
   const media = createMediaTools({ models, images, browser });
@@ -158,7 +161,6 @@ export function createHafizePlatform(deps: PlatformDeps) {
     }
   });
   const taskResults = createTaskResults({ db, cipherFor: (ownerId) => crypto.forOwner(ownerId) });
-  const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
   const agentTurns = createAgentTurnCheckpoints({db,cipherFor:ownerId=>crypto.forOwner(ownerId),recoveryKey});
   const agentJournal = createUpstashAgentJournal({env,recoveryKey});
   const conversationSync = createConversationSyncStore({env,recoveryKey});
@@ -549,7 +551,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     if (missing > 0) {
       parts.push(`\n[Not: ${missing} ekli dosya artık sunucuda bulunamadı (silinmiş veya saklama sınırına takılmış olabilir). Kullanıcıya dosyayı yeniden yüklemesini söyle.]`);
     }
-    const ids = images.referencedIds(userText).filter((id) => images.read(id, ownerId));
+    const ids = images.referencedIds(userText);
     if (ids.length) {
       untrusted = true;
       const question = userText.replace(/!\[[^\]]*\]\(\/api\/images\/img_[a-f0-9]{20}\)/g, '').replace(/\[Ekli dosya:[^\]]*\]\(\/api\/documents\/doc_[a-f0-9]{20}\)/g, '').trim();
@@ -632,7 +634,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       research: { engines: ['web', 'wikipedia', 'news', 'arxiv', 'crossref', 'pubmed'] },
       sandbox: { language: 'javascript' },
       vision: { models: models.models.visionModels },
-      imageGeneration: { model: models.models.imageModel, safetyModel: models.models.safetyModel },
+      imageGeneration: { model: models.models.imageModel, safetyModel: models.models.safetyModel, durableStorage:durableImages.configured, storageRequested:durableImages.requested },
       browser: { available: browser.available },
       localModel: { enabled: localEnabled, lastProvider: models.lastProvider },
       backup: { configured: backup.configured, target: backupTarget?.kind || null, last: backup.last },
@@ -824,16 +826,16 @@ export function createHafizePlatform(deps: PlatformDeps) {
       }
 
       if (segments[0] === 'images' && segments[1] && method === 'GET') {
-        const image = images.read(segments[1], ownerId);
+        const image = await images.read(segments[1], ownerId);
         if (!image) { sendJson(res, 404, { error: 'NOT_FOUND' }); return true; }
         setSecurityHeaders(res);
         // SVGs are served inert: no scripts, no outside loads, even when opened directly.
-        res.writeHead(200, { 'Content-Type': image.mime, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'Content-Disposition': url.searchParams.get('download') === '1' ? `attachment; filename="${segments[1]}.${image.mime === 'image/svg+xml' ? 'svg' : image.mime.split('/')[1]}"` : 'inline' });
+        res.writeHead(200, { 'Content-Type': image.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'Content-Disposition': url.searchParams.get('download') === '1' ? `attachment; filename="${segments[1]}.${image.mime === 'image/svg+xml' ? 'svg' : image.mime.split('/')[1]}"` : 'inline' });
         res.end(image.bytes);
         return true;
       }
-      if (segments[0] === 'images' && !segments[1] && method === 'GET') { sendJson(res, 200, { images: images.list(ownerId) }); return true; }
-      if (segments[0] === 'images' && segments[1] && method === 'DELETE') { sendJson(res, 200, { removed: images.remove(segments[1], ownerId) }); return true; }
+      if (segments[0] === 'images' && !segments[1] && method === 'GET') { sendJson(res, 200, { images: await images.list(ownerId) }); return true; }
+      if (segments[0] === 'images' && segments[1] && method === 'DELETE') { sendJson(res, 200, { removed: await images.remove(segments[1], ownerId) }); return true; }
 
       if (segments[0] === 'uploads' && segments[1] === 'image' && method === 'POST') {
         const body = await readJson(req, Math.ceil(MEDIA_LIMITS.maxUploadBytes * 1.4) + 4_096);
@@ -842,7 +844,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if (!bytes.length || bytes.length > MEDIA_LIMITS.maxUploadBytes) { sendJson(res, 413, { error: 'IMAGE_TOO_LARGE' }); return true; }
         const mime = sniffImageType(bytes);
         if (!mime) { sendJson(res, 415, { error: 'UNSUPPORTED_IMAGE_TYPE' }); return true; }
-        const stored = images.save({ ownerId, bytes, mime, model: 'upload', prompt: String(body.name || '').slice(0, 200) });
+        const stored = await images.save({ ownerId, bytes, mime, model: 'upload', prompt: String(body.name || '').slice(0, 200) });
         sendJson(res, 201, stored);
         return true;
       }
