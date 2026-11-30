@@ -34,7 +34,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:github|retake|hafize|depo|repo|pull request|commit|pr|firebase|nvidia)\b/.test(text)&&
  /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -78,12 +78,33 @@ export function verifiedCreatedFeatureBranch(receipts:readonly GitHubReceipt[]):
 /** A named branch is a user restriction, not evidence it exists.
  * Derive a repository hint only from successful file reads, never prose.
  * The writer still must verify the same branch and current blob itself. */
+/** Extract only a standalone, explicit repository declaration; branch and
+ * source paths elsewhere in prose are not repository identifiers. */
+function unfencedRequestLines(request:string):string[]{
+ const lines:string[]=[];let fence:string|null=null;
+ for(const line of request.split(/\r?\n/)){
+  const marker=line.match(/^\s*(```+|~~~+)/)?.[1];
+  if(marker){if(!fence)fence=marker[0]!;else if(fence===marker[0])fence=null;continue;}
+  if(!fence&&!/^\s*>/.test(line))lines.push(line);
+ }
+ return lines;
+}
+export function explicitDevelopmentRepository(request:unknown):string|null{
+ if(typeof request!=='string')return null;
+ const matches=[...new Set(unfencedRequestLines(request).flatMap(line=>{
+  const match=line.match(/^\s*(?:GitHub deposu|GitHub repository|Repository|Depo)\s*:\s*`?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)`?\s*$/i);
+  return match?[match[1]!]:[];
+ }))];
+ return matches.length===1&&REPO.test(matches[0]!)?matches[0]!:null;
+}
 export function namedReadTarget(request:unknown,receipts:readonly GitHubReceipt[]):{repository:string;branch:string}|null{
  const branch=requestedExistingFeatureBranch(request);
  if(!branch)return null;
- const reads=receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file');
+ const reads=receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&(!r.ref||r.ref===branch));
  const repositories=[...new Set(reads.map(r=>r.repository).filter((r):r is string=>Boolean(r&&REPO.test(r))))];
  if(repositories.length!==1||receipts.some(r=>r.repository&&r.repository!==repositories[0]))return null;
+ const explicit=explicitDevelopmentRepository(request);
+ if(explicit&&explicit.toLowerCase()!==repositories[0]!.toLowerCase())return null;
  return {repository:repositories[0]!,branch};
 }
 /** A completed recovery statement is history, not a new read-only command.
@@ -120,8 +141,8 @@ export function shouldRecoverReadOnlyWrite(request:unknown,receipts:readonly Git
  if(!explicitEdit&&!development&&!newBranchDevelopment)return false;
  if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(currentDirectiveForRestrictions(s)))return false;
  return receipts.some(r=>r.tool==='github_read_file'&&r.kind==='read')&&
-   !receipts.some(r=>(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH')&&!(r.tool==='github_develop'&&(r.preWriteRejected===true||r.writeRejected===true)))||['file','pull','merge','dispatch'].includes(r.kind))&&
-   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&!(correctableFileRejection(c))));
+   !receipts.some(r=>(r.kind==='error'&&!recoverableDeliveryReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH'))||['file','pull','merge','dispatch'].includes(r.kind))&&
+   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&c.error!=='GITHUB_FILES_INCOMPLETE'&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c)));
 }
 /** Exact-file proposal may retry a failed exploratory read, but must fetch
  * the owner-named file from the verified target branch again before writing.
@@ -143,29 +164,33 @@ export function explicitPatchRecoveryTarget(request:unknown,receipts:readonly Gi
  * A file name elsewhere in prose, a code block, or a tool response is not a
  * required deliverable. Require an explicit creation/edit header and one
  * named branch; preserve actual restrictions. */
-export function requestedFileList(request:unknown):readonly string[]{
- if(typeof request!=='string'||!requestedExistingFeatureBranch(request)||!githubWorkRequested(request))return [];
+function explicitFilePlan(request:unknown):{mode:'edit'|'create';paths:readonly string[]}|null{
+ if(typeof request!=='string'||!requestedExistingFeatureBranch(request)||!githubWorkRequested(request))return null;
  const s=currentDirectiveForRestrictions(normal(request));
- if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(s))return [];
- const lines=request.split(/\r?\n/);
+ if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(s))return null;
  const paths:string[]=[];
- let active=false,fenced=false;
- for(const line of lines){
-   if(/^\s*(?:```|~~~)/.test(line)){if(active)break;fenced=!fenced;continue;}
-   if(fenced)continue;
-   if(!active){
-     if(/^\s*(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(?:olustur|duzenle|guncelle|degistir)\s*:\s*$/.test(normal(line)))active=true;
+ let mode:'edit'|'create'|null=null,fenced=false;
+ for(const line of request.split(/\r?\n/)){
+   if(/^\s*(?:```|~~~)/.test(line)){if(mode)break;fenced=!fenced;continue;}
+   if(fenced||/^\s*>/.test(line))continue;
+   if(!mode){
+     const header=normal(line).trim().replace(/^\*\*|\*\*$/g,'');
+     const match=header.match(/^(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(olustur|duzenle|guncelle|degistir)\s*:\s*$/);
+     if(match)mode=match[1]==='olustur'?'create':'edit';
      continue;
    }
    if(!line.trim())continue;
-   const match=line.match(/^\s*\d{1,2}[.)]\s+`?([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)+\.(?:js|mjs|cjs|ts|tsx|jsx|css|html|py|md|json))`?\s*$/);
-   if(!match)break;
-   const path=match[1]!;
-   if(!PATH.test(path)||path.split('/').some(part=>part==='.'||part==='..'||part.startsWith('.')))return [];
+   const item=line.match(/^\s*(?:\d{1,2}[.)]|[-*])\s+(.+?)\s*$/);
+   if(!item)break;
+   const path=item[1]!.replace(/^\*\*|\*\*$/g,'').replace(/^`|`$/g,'');
+   if(!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|cjs|ts|mts|cts|tsx|jsx|css|html|py|md|json)$/.test(path)||!PATH.test(path)||path.split('/').some(part=>part==='.'||part==='..'||part.startsWith('.')))return null;
    if(!paths.includes(path))paths.push(path);
-   if(paths.length>32)return [];
+   if(paths.length>32)return null;
  }
- return paths.length>=2?paths:[];
+ return mode&&paths.length>=2?{mode,paths}:null;
+}
+export function requestedFileList(request:unknown):readonly string[]{
+ return explicitFilePlan(request)?.paths??[];
 }
 export function missingRequestedFiles(request:unknown,receipts:readonly GitHubReceipt[]):readonly string[]{
  const paths=requestedFileList(request);
@@ -189,7 +214,7 @@ function correctableFileRejection(c:DeliveryCall):boolean{
   (c.status===409&&['GITHUB_PATCH_ANCHOR_NOT_UNIQUE','GITHUB_FILE_SHA_REQUIRED'].includes(c.error??'')));
 }
 function recoverableDeliveryReceipt(r:GitHubReceipt):boolean{
- return recoverableReadReceipt(r)||(r.tool==='github_develop'&&r.kind==='error'&&(r.preWriteRejected===true||r.writeRejected===true||r.line.startsWith('github_develop: GITHUB_MUTATION_DEFERRED')));
+ return recoverableReadReceipt(r)||(r.tool==='github_develop'&&r.kind==='error'&&(r.preWriteRejected===true||r.writeRejected===true||(r.line.startsWith('github_develop: GITHUB_MUTATION_DEFERRED')||r.line.startsWith('github_develop: GITHUB_FILES_INCOMPLETE'))));
 }
 export function preWriteArgumentRepairTarget(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly {name:string;ok?:boolean;operation?:string;error?:string|null;reason?:string|null;status?:number|null}[]):{repository:string;branch:string}|null{
  const last=calls.filter(c=>c.name==='github_develop'||c.name==='github_release').at(-1);
@@ -202,7 +227,7 @@ export function shouldRecoverMissingFiles(request:unknown,receipts:readonly GitH
  return Boolean(target)&&missingRequestedFiles(request,receipts).length>0&&
    receipts.some(r=>r.kind==='file'&&r.repository===target?.repository&&r.branch===target?.branch)&&
    !receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableDeliveryReceipt(r))) &&
-   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&((c.operation==='pull')||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c)))));
+   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.error!=='GITHUB_FILES_INCOMPLETE'&&((c.operation==='pull')||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c))))));
 }
 /** Existing-file queue: exact owner-listed paths, trusted repo/branch, one
  * attempt per file. Use the editor only when normal recovery is permitted.
@@ -213,9 +238,29 @@ export function nextRequestedFileRecovery(request:unknown,receipts:readonly GitH
  if(!target)return null;
  // The scoped editor requires an existing file snapshot. Creation lists
  // remain with the normal developer tool, where absence can be verified.
- if(typeof request!=='string'||!request.split(/\r?\n/).some(line=>/^\s*(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(?:duzenle|guncelle|degistir)\s*:\s*$/.test(normal(line))))return null;
+ if(explicitFilePlan(request)?.mode!=='edit')return null;
  const path=missingRequestedFiles(request,receipts).find(p=>!attempted.has(p));
  return path?{...target,path}:null;
+}
+/** Existing lists may start from the exact declared owner repository,
+ * but this does not prove any file exists. The scoped reader, full blob
+ * digest and existing write authorization must still succeed. */
+export function initialRequestedFileTarget(request:unknown,attempted:ReadonlySet<string>):{repository:string;branch:string;path:string}|null{
+ const repository=explicitDevelopmentRepository(request),branch=requestedExistingFeatureBranch(request);
+ if(!repository||!branch||explicitFilePlan(request)?.mode!=='edit')return null;
+ const path=requestedFileList(request).find(p=>!attempted.has(p));
+ return path?{repository,branch,path}:null;
+}
+/** Never dispatch PR creation/merge/publication before an explicit
+ * multi-file delivery list has verified commits. This is an additional
+ * restriction, not a grant of release authority. */
+export function incompleteFileReleaseGate(request:unknown,receipts:readonly GitHubReceipt[],tool:string,args:unknown):boolean{
+ if(!missingRequestedFiles(request,receipts).length)return false;
+ // Explicit release of a different project is not inferred here; an
+ // existing multi-file task must not release anything before delivery.
+ let a:Record<string,unknown>;
+ try{a=rec(typeof args==='string'?JSON.parse(args):args);}catch{return false;}
+ return (tool==='github_develop'&&a.operation==='pull')||(tool==='github_release'&&['open','merge','publish'].includes(String(a.action)));
 }
 export function explicitPullRequested(request:unknown):boolean{
  const s=normal(request);
@@ -225,7 +270,7 @@ export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHu
  const created=verifiedCreatedFeatureBranch(receipts);
  const s=normal(request);
  const newBranchPull=Boolean(created)&&githubWorkRequested(request)&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s))&&receipts.some(r=>r.kind==='file'&&r.repository===created?.repository&&r.branch===created?.branch);
- return !missingRequestedFiles(request,receipts).length&&(explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableDeliveryReceipt(r)))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.operation==='pull'||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c)))));
+ return !missingRequestedFiles(request,receipts).length&&(explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableDeliveryReceipt(r)))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.error!=='GITHUB_FILES_INCOMPLETE'&&(c.operation==='pull'||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c))))));
 }
 export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  if(!['github_read_file','github_inspect','github_develop','github_release'].includes(tool))return [];
@@ -241,6 +286,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
   };
   const errors:Record<string,string>={
    GITHUB_REQUESTED_BRANCH_MISMATCH:'Kullanıcının belirttiği mevcut dalı kullan.',
+   GITHUB_FILES_INCOMPLETE:'İstenen dosya değişiklikleri henüz doğrulanmadı. Önce eksik dosyaları tamamla; PR/merge/yayın gönderilmedi.',
    GITHUB_MUTATION_DEFERRED:'İşlem henüz gönderilmedi; ilk yazma doğrulandıktan sonra ayrı turda tekrar çağır.',
    GITHUB_MUTATION_RECONCILIATION_REQUIRED:'Önceki yazma belirsiz; doğrulanana kadar yeni yazma yapma.',
    GITHUB_PR_PREFLIGHT_FAILED:'Mevcut PR durumu doğrulanamadı; yeni PR isteği gönderilmedi.',
@@ -284,7 +330,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
   if(v.action==='publish'&&v.dispatchAccepted===true&&sha(v.requestedSha))return [item('dispatch',repo+' — '+sha(v.requestedSha)+(v.target==='render'?' için Render':' için')+' yayın isteği kabul edildi.'+(v.target==='render'&&typeof v.deployId==='string'&&/^dep-[a-z0-9]{8,80}$/.test(v.deployId)?' Dağıtım '+v.deployId+'.':'')+' Canlı yayın doğrulanmadı.')];
   return [item('error',repo+' — '+tool+' yanıtı tamamlanmış yazma kanıtı değil.')];
  }
- if(tool==='github_read_file'&&path&&sha(v.sha))return [item('read',repo+' — '+path+' blob '+sha(v.sha)+(v.truncated===true?' (kısmi okuma).':' okundu.'),{repository:repo})];
+ if(tool==='github_read_file'&&path&&sha(v.sha))return [{...item('read',repo+' — '+path+' blob '+sha(v.sha)+(v.truncated===true?' (kısmi okuma).':' okundu.'),{repository:repo,path}),...(token(v.ref,PATH)?{ref:token(v.ref,PATH)}:{})}];
  if(tool==='github_inspect'&&Array.isArray(v.runs)&&sha(v.sha)){
   const rows=v.runs.slice(0,12).flatMap(raw=>{const run=rec(raw);if(sha(run.headSha)!==sha(v.sha)||!positive(run.id))return [];
    const status=token(run.status,/^[a-z_]{1,40}$/)||'unknown';

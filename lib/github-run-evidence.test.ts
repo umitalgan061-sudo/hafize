@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,nextRequestedFileRecovery,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
+import {preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,nextRequestedFileRecovery,initialRequestedFileTarget,incompleteFileReleaseGate,explicitDevelopmentRepository,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
 const repository='umitalgan061-sudo/retake', commit='a'.repeat(40), blob='b'.repeat(40);
 describe('GitHub run evidence',()=>{
  it('rejects imagined operations in arbitrary prose and failed tool results',()=>{
@@ -407,4 +407,44 @@ it('selects only unattempted owner-listed files in the proven repository and bra
  expect(nextRequestedFileRecovery(request+' Commit etme.',reads,calls,new Set())).toBeNull();
  expect(nextRequestedFileRecovery(request,reads,[...calls,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_WRITE_FAILED',status:502}],new Set())).toBeNull();
  expect(nextRequestedFileRecovery(request,[...reads,...githubReceipt('github_read_file',{ok:true,value:{repository:'other/game',path:paths[1],sha:blob}})],calls,new Set())).toBeNull();
+});
+
+it('starts owner-declared multi-file edits directly, but never treats mismatched reads as branch evidence',()=>{
+ const repository='owner/game',branch='hafize/auto-game',paths=['game/a.js','game/b.js'];
+ const request='GitHub deposu: '+repository+'\nMevcut '+branch+' dalında dosyaları düzenle ve commit et.\nAşağıdaki dosyaları düzenle:\n1. '+paths[0]+'\n2. '+paths[1];
+ expect(explicitDevelopmentRepository(request)).toBe(repository);
+ expect(initialRequestedFileTarget(request,new Set())).toEqual({repository,branch,path:paths[0]});
+ expect(initialRequestedFileTarget(request,new Set([paths[0]!]))).toEqual({repository,branch,path:paths[1]});
+ expect(initialRequestedFileTarget(request+'\nCommit etme.',new Set())).toBeNull();
+ expect(initialRequestedFileTarget(request.replace('düzenle:','oluştur:'),new Set())).toBeNull();
+ const read=(repo:string,ref:string)=>githubReceipt('github_read_file',{ok:true,value:{repository:repo,ref,path:paths[0],sha:blob}});
+ expect(namedReadTarget(request,read(repository,'main'))).toBeNull();
+ expect(namedReadTarget(request,read('other/game',branch))).toBeNull();
+ expect(namedReadTarget(request,read(repository,branch))).toEqual({repository,branch});
+});
+it('defers premature PR and release calls and allows verified file delivery to resume',()=>{
+ const repository='owner/game',branch='hafize/auto-game',paths=['game/a.js','game/b.js'];
+ const request='GitHub deposu: '+repository+'\nMevcut '+branch+' dalında dosyaları düzenle ve commit et.\nAşağıdaki dosyaları düzenle:\n1. '+paths[0]+'\n2. '+paths[1]+'\nPR oluştur.';
+ const reads=githubReceipt('github_read_file',{ok:true,value:{repository,ref:branch,path:paths[0],sha:blob}});
+ const pull={operation:'pull',repository,branch};
+ expect(incompleteFileReleaseGate(request,reads,'github_develop',pull)).toBe(true);
+ expect(incompleteFileReleaseGate(request,reads,'github_release',{action:'merge',repository,number:1})).toBe(true);
+ expect(incompleteFileReleaseGate(request,reads,'github_develop',{...pull,operation:'file'})).toBe(false);
+ const refused={ok:false,error:'GITHUB_FILES_INCOMPLETE'};
+ const evidence=[...reads,...githubReceipt('github_develop',refused)];
+ const calls=[{name:'github_read_file',ok:true},{name:'github_develop',operation:'pull',...refused}];
+ expect(nextRequestedFileRecovery(request,evidence,calls,new Set())).toEqual({repository,branch,path:paths[0]});
+ const written=paths.flatMap(path=>githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path,commitSha:commit,blobSha:blob,verified:true}}));
+ expect(incompleteFileReleaseGate(request,[...evidence,...written],'github_develop',pull)).toBe(false);
+ expect(shouldRecoverMissingPull(request,[...evidence,...written],[...calls,{name:'github_develop',operation:'file',ok:true}])).toBe(true);
+});
+
+it('uses the same explicit plan parser for Markdown, root files and edit-versus-create intent',()=>{
+ const request='GitHub deposu: owner/game\nMevcut hafize/auto-game dalında dosyaları düzenle ve commit et.\n**Aşağıdaki dosyaları düzenle:**\n- `package.json`\n- **src/main.mts**';
+ expect(requestedFileList(request)).toEqual(['package.json','src/main.mts']);
+ expect(initialRequestedFileTarget(request,new Set())).toEqual({repository:'owner/game',branch:'hafize/auto-game',path:'package.json'});
+ expect(explicitDevelopmentRepository('~~~text\nGitHub deposu: other/repo\n~~~\n'+request)).toBe('owner/game');
+ expect(initialRequestedFileTarget(request.replace('GitHub deposu: owner/game','```text\nGitHub deposu: owner/game\n```'),new Set())).toBeNull();
+ expect(requestedFileList(request+'\n- ../outside.js')).toEqual([]);
+ expect(initialRequestedFileTarget(request.replace('düzenle:**','oluştur:**')+'\n\n```text\nAşağıdaki dosyaları düzenle:\n```',new Set())).toBeNull();
 });

@@ -84,7 +84,7 @@ import { auditExpertContracts } from './lib/expert-readiness.ts';
 import { expertModelTask, diversifyExpertModels } from './lib/expert-model-policy.ts';
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,prepareVerifiedFileProposal,createFileProposalContext,patchRepairInstruction,type PatchRejection} from './lib/agent-file-patch-proposal.ts';
@@ -1233,6 +1233,7 @@ async function handleAgentRun(req, res) {
   }
   const developmentRequest=continuationDevelopmentRequest(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
   const requestedBranch=requestedExistingFeatureBranch(developmentRequest);
+  const requestedRepository=explicitDevelopmentRepository(developmentRequest);
   let recoveryBranch:ReturnType<typeof verifiedCreatedFeatureBranch>=null;
   const toolContextBase = {
 
@@ -1595,7 +1596,7 @@ async function handleAgentRun(req, res) {
       }
     }
     if(!explicitPatchNext&&!explicitMerge&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file')){
-      const next=nextRequestedFileRecovery(developmentRequest,githubReceipts,toolSummary,attemptedQueuedFiles);
+      const next=nextRequestedFileRecovery(developmentRequest,githubReceipts,toolSummary,attemptedQueuedFiles)??(!toolSummary.length&&!githubReceipts.length?initialRequestedFileTarget(developmentRequest,attemptedQueuedFiles):null);
       if(next&&(!requestedBranch||requestedBranch===next.branch)){queuedMode=true;recoveryBranch={repository:next.repository,branch:next.branch};attemptedQueuedFiles.add(next.path);explicitPatchNext=next;}
       else queuedMode=false;
     }
@@ -1781,6 +1782,12 @@ async function handleAgentRun(req, res) {
       if (!toolContext.advertisedToolNames.includes(call.function.name)) return { ok: false, tool: call.function.name, error: 'TOOL_NOT_ADVERTISED', durationMs: 0 };
       const toolTask = runLedger.recordToolStart(call.function.name);
       if (streamResponse) writeSseEvent(res, 'hafize-tool-activity', getPublicToolRunningActivity(call.function.name));
+      if(incompleteFileReleaseGate(developmentRequest,githubReceipts,call.function.name,call.function.arguments)){
+        const result={ok:false,tool:call.function.name,error:'GITHUB_FILES_INCOMPLETE',durationMs:0};
+        runLedger.recordToolFinish(toolTask.taskId,result);
+        if(streamResponse)writeSseEvent(res,'hafize-tool-activity',getPublicToolActivity(call.function.name,result));
+        return result;
+      }
       // Check sibling deferrals before the duplicate guard. A deferred call
       // did not execute and remains eligible in the next round.
       const mutationGate=durableId?durableMutationGate(batchNames,callIndex,pendingAtBatchStart):null;
@@ -1796,9 +1803,9 @@ async function handleAgentRun(req, res) {
         if (streamResponse) writeSseEvent(res, 'hafize-tool-activity', getPublicToolActivity(call.function.name, result));
         return result;
       }
-      const recoveryMutation=Boolean(recoveryBranch&&['github_develop','github_release'].includes(call.function.name));
+      const recoveryMutation=Boolean((recoveryBranch||requestedRepository)&&['github_develop','github_release'].includes(call.function.name));
       let recoveryRepositoryMismatch=false;
-      if(recoveryMutation){try{const args=JSON.parse(call.function.arguments);recoveryRepositoryMismatch=args?.repository!==recoveryBranch?.repository;}catch{recoveryRepositoryMismatch=true;}}
+      if(recoveryMutation){try{const args=JSON.parse(call.function.arguments);recoveryRepositoryMismatch=typeof args?.repository!=='string'||args.repository.toLowerCase()!==(requestedRepository??recoveryBranch?.repository)?.toLowerCase();}catch{recoveryRepositoryMismatch=true;}}
       if(recoveryRepositoryMismatch||violatesExistingFeatureBranch(requestedBranch??recoveryBranch?.branch??null,call.function.name,call.function.arguments)){
         const result={ok:false,tool:call.function.name,error:'GITHUB_REQUESTED_BRANCH_MISMATCH',status:400,durationMs:0};
         runLedger.recordToolFinish(toolTask.taskId,result);
@@ -1899,6 +1906,7 @@ async function handleAgentRun(req, res) {
     });
     if(results.some(result=>!result.ok&&['GITHUB_PATCH_ANCHOR_NOT_UNIQUE','GITHUB_HEAD_MOVED','GITHUB_FILE_SHA_REQUIRED'].includes(result.error)))workingMessages.push({role:'system',content:'Dosya yazma çakışması tespit edildi. Aynı hedef depo, dal ve dosya için github_read_file ile güncel içerik ve blob SHA al; tek kontrollü yeniden okuma hakkı açıldı. Eski bloğu tam ve benzersiz seç veya yeni SHA ile tam içerik gönder. Aynı hatalı yazmayı yeniden gönderme. Belirsiz yazma veya yetki engeli varsa dur.'});
     if(results.some(result=>!result.ok&&result.error==='GITHUB_WRITE_FAILED'&&'status' in result&&result.status===422))workingMessages.push({role:'system',content:'GitHub HTTP 422 yazmayı doğrulamadı. Aynı hedef dosya ve dalı yeniden oku; yazma sonucu belirsizse mutabakat tamamlanmadan tekrar yazma. Dosya varsa mevcut blob SHA gerekli; genel 422 hatasını başarı veya kesin eksik SHA olarak yorumlama.'});
+    if(results.some(result=>!result.ok&&result.error==='GITHUB_FILES_INCOMPLETE'))workingMessages.push({role:'system',content:'İstenen dosya listesi henüz tamamlanmadı. PR veya yayın isteği gönderilmedi. Kalan dosyaları geliştir ve doğrulanmış commit al; mevcut izinler değişmez.'});
     if(results.some(result=>!result.ok&&result.error==='GITHUB_MUTATION_DEFERRED'))workingMessages.push({role:'system',content:'Aynı turdaki ek GitHub yazma çağrıları hiç yürütülmedi. İlk işlemin doğrulanmış sonucunu kontrol et; bekleyen belirsiz işlem yoksa sonraki turda yalnız bir ertelenmiş yazmayı tekrar gönder. Yeni dal veya mükerrer commit oluşturma.'});
     // A branch receipt is an intermediate stage, not the requested deliverable.
     // Guide the next round immediately, before the model can end with prose.
