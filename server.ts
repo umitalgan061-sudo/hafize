@@ -1201,8 +1201,8 @@ async function handleAgentRun(req, res, internalResume=null) {
       if (streamResponse) {
         startSse(res);
         writeSseEvent(res,'hafize-run-outcome',{traceId,status:ok?'answered':'tool_failed',toolCallsCompleted:1,roundsStarted:0,taskLedger:runLedger.streamSnapshot()});
-        res.write('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\\n\\n');
-        res.end('data: [DONE]\\n\\n');
+        res.write('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n');
+        res.end('data: [DONE]\n\n');
       } else sendJson(res,200,{traceId,agent:{id:agent.id,name:agent.name},content,tools,outcome:ok?'answered':'tool_failed',taskLedger:runLedger.snapshot()});
       return;
     }
