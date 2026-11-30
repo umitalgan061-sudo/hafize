@@ -1637,7 +1637,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (isStreaming) {
       if(activeAgentCheckpoint){
         const id=activeAgentCheckpoint;
-        void hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',retry:0,timeoutMs:8000}).catch(()=>showToast('Sunucuda durdurma doğrulanamadı; görev durumu kontrol edilecek.'));
+        void hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId:getActiveConversation()?.id||''}),retry:0,timeoutMs:8000}).catch(()=>showToast('Sunucuda durdurma doğrulanamadı; görev durumu kontrol edilecek.'));
       }
       generationAbort?.abort();return;
     }
