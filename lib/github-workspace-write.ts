@@ -47,6 +47,7 @@ export type GitHubWriteErrorCode =
   | 'GITHUB_PR_PREFLIGHT_FAILED'
   | 'GITHUB_PR_VERIFICATION_FAILED'
   | 'GITHUB_COMMIT_VERIFICATION_FAILED'
+  | 'GITHUB_FILE_SHA_REQUIRED'
   | 'GITHUB_PATCH_ANCHOR_NOT_UNIQUE'
   | 'GITHUB_HEAD_MOVED'
   | 'GITHUB_BOT_IDENTITY_INVALID';
@@ -521,11 +522,23 @@ export function createGitHubWorkspaceWriter(options: Options = {}) {
       body.author = { name, email };
       body.committer = { name, email };
     }
-    const response = safeResponseRecord(await request(
-      'PUT',
-      '/repos/' + encodedRepository(repo) + '/contents/' + encodedPath(filePath),
-      body
-    ));
+    const endpoint='/repos/' + encodedRepository(repo) + '/contents/' + encodedPath(filePath);
+    let response:JsonRecord;
+    try{response=safeResponseRecord(await request('PUT',endpoint,body));}
+    catch(error){
+      // A rejected Contents API update often lacks the current blob SHA.
+      // Inspect the exact mutable file only; never replay a PUT or infer
+      // successful mutation from a matching blob after an error.
+      if(error instanceof GitHubWorkspaceWriteError&&error.code==='GITHUB_WRITE_FAILED'&&error.status===422){
+        let current:JsonRecord|undefined;
+        try{current=safeResponseRecord(await request('GET',endpoint+'?ref='+encodedRef(targetBranch)));}catch{/* Preserve original failure. */}
+        if(current?.type==='file'&&sha(current.sha)){
+          if(!existingSha)throw new GitHubWorkspaceWriteError('GITHUB_FILE_SHA_REQUIRED',409);
+          if(sha(current.sha)!==existingSha)throw new GitHubWorkspaceWriteError('GITHUB_HEAD_MOVED',409);
+        }
+      }
+      throw error;
+    }
     const commit = response.commit && typeof response.commit === 'object' ? response.commit as JsonRecord : {};
     const commitSha = clamp(commit.sha, 80);
     if (!SHA_PATTERN.test(commitSha)) throw new GitHubWorkspaceWriteError('INVALID_GITHUB_RESPONSE', 502);
