@@ -34,7 +34,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:github|retake|hafize|depo|repo|pull request|commit|pr|firebase|nvidia)\b/.test(text)&&
  /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -120,7 +120,7 @@ export function shouldRecoverReadOnlyWrite(request:unknown,receipts:readonly Git
  if(!explicitEdit&&!development&&!newBranchDevelopment)return false;
  if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(currentDirectiveForRestrictions(s)))return false;
  return receipts.some(r=>r.tool==='github_read_file'&&r.kind==='read')&&
-   !receipts.some(r=>(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH')&&!(r.tool==='github_develop'&&r.preWriteRejected===true))||['file','pull','merge','dispatch'].includes(r.kind))&&
+   !receipts.some(r=>(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH')&&!(r.tool==='github_develop'&&(r.preWriteRejected===true||r.writeRejected===true)))||['file','pull','merge','dispatch'].includes(r.kind))&&
    !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&!(correctableFileRejection(c))));
 }
 /** Exact-file proposal may retry a failed exploratory read, but must fetch
@@ -180,19 +180,20 @@ export function missingRequestedFiles(request:unknown,receipts:readonly GitHubRe
  * normal read-only repair budget has already been exhausted. Never infer
  * pre-dispatch safety from a generic HTTP 400 or model text. */
 type DeliveryCall={name:string;ok?:boolean;operation?:string;error?:string|null;reason?:string|null;status?:number|null};
-// Only these specific failures are proven to reject before a file commit.
-// A generic 409/422/5xx or duplicate tool rejection is not proof of safety.
+// Local validation and a specifically diagnosed missing-SHA rejection are
+// known unsuccessful file writes. Generic 409/422/5xx and unknown outcomes
+// remain terminal for automatic repair. Never replay an identical mutation.
 function correctableFileRejection(c:DeliveryCall):boolean{
  return c.name==='github_develop'&&c.operation==='file'&&c.ok===false&&(
   (c.status===400&&((c.error==='INVALID_GITHUB_ARGUMENTS'&&c.reason==='GITHUB_ARGS_FILE_PRE_WRITE')||c.error==='GITHUB_SOURCE_SYNTAX_INVALID'||c.error==='GITHUB_FILE_UNCHANGED'))||
-  (c.status===409&&c.error==='GITHUB_PATCH_ANCHOR_NOT_UNIQUE'));
+  (c.status===409&&['GITHUB_PATCH_ANCHOR_NOT_UNIQUE','GITHUB_FILE_SHA_REQUIRED'].includes(c.error??'')));
 }
 function recoverableDeliveryReceipt(r:GitHubReceipt):boolean{
- return recoverableReadReceipt(r)||(r.tool==='github_develop'&&r.kind==='error'&&(r.preWriteRejected===true||r.line.startsWith('github_develop: GITHUB_MUTATION_DEFERRED')));
+ return recoverableReadReceipt(r)||(r.tool==='github_develop'&&r.kind==='error'&&(r.preWriteRejected===true||r.writeRejected===true||r.line.startsWith('github_develop: GITHUB_MUTATION_DEFERRED')));
 }
 export function preWriteArgumentRepairTarget(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly {name:string;ok?:boolean;operation?:string;error?:string|null;reason?:string|null;status?:number|null}[]):{repository:string;branch:string}|null{
  const last=calls.filter(c=>c.name==='github_develop'||c.name==='github_release').at(-1);
- if(!last||!correctableFileRejection(last)||!receipts.some(r=>r.preWriteRejected===true))return null;
+ if(!last||!correctableFileRejection(last)||!receipts.some(r=>r.preWriteRejected===true||r.writeRejected===true))return null;
  if(!shouldRecoverReadOnlyWrite(request,receipts,calls)&&!shouldRecoverMissingFiles(request,receipts,calls))return null;
  return verifiedCreatedFeatureBranch(receipts)??namedReadTarget(request,receipts);
 }
@@ -252,7 +253,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
   const detailHints:Record<string,string>={MISSING_REQUIRED:'Zorunlu depo/dal/yol/commit mesajı alanlarını kontrol et.',UNKNOWN_FIELD:'Yalnız seçilen işlemin alanlarını gönder.',AMBIGUOUS_WRITE_MODE:'content ile find/replace aynı anda kullanılamaz.',INVALID_CONTENT:'Tam, boş olmayan dosya içeriği gönder; boyut sınırını aşma.',INVALID_PATCH:'Tam eski blok, yeni blok ve gerçek 40 hex blob SHA gerekli.',INVALID_OPERATION:'Geçerli işlem seç.'};
   const detail=tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'&&outer.reason==='GITHUB_ARGS_FILE_PRE_WRITE'?detailHints[token(outer.detailCode,CODE)]:undefined;
   const errorReceipt=item('error',tool+': '+code+(typeof outer.status==='number'?' (HTTP '+outer.status+')':'')+(hint?' — '+hint:'')+(detail?' '+detail:''));
-  return [tool==='github_develop'&&correctableFileRejection({name:tool,operation:'file',ok:false,error:code,status:typeof outer.status==='number'?outer.status:null,reason:typeof outer.reason==='string'?outer.reason:null})?{...errorReceipt,preWriteRejected:true}:errorReceipt];
+  return [tool==='github_develop'&&correctableFileRejection({name:tool,operation:'file',ok:false,error:code,status:typeof outer.status==='number'?outer.status:null,reason:typeof outer.reason==='string'?outer.reason:null})?(code==='GITHUB_FILE_SHA_REQUIRED'?{...errorReceipt,writeRejected:true}:{...errorReceipt,preWriteRejected:true}):errorReceipt];
  }
  const repo=token(v.repository,REPO);
  if(!repo)return [item('error',tool+': doğrulanabilir depo bilgisi yok')];
