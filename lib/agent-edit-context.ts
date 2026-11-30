@@ -44,3 +44,24 @@ export function newPlaceholderMarkers(before:string,after:string):boolean{
  }
  return false;
 }
+
+/** Detect the exact class of incidental numeric assignment changes seen
+ * in InputManager. Only enforce when the owner explicitly forbids it.
+ * No heuristic minimum line count: one-line real fixes remain eligible. */
+export function numericTuningOnly(before:string,after:string):boolean{
+ const a=before.split('\n'),b=after.split('\n');if(a.length!==b.length)return false;
+ const assignment=/^(\s*(?:this\.)?[A-Za-z_$][\w$.]*\s*=\s*)[-+]?(?:\d+(?:\.\d+)?|\.\d+)(\s*;\s*)(?:\/\/[^\r\n]*)?\r?$/;
+ let changed=false;
+ for(let i=0;i<a.length;i++){
+  if(a[i]===b[i])continue;
+  const x=a[i]!.match(assignment),y=b[i]!.match(assignment);
+  if(!x||!y||x[1]!==y[1])return false;
+  changed=true;
+ }
+ return changed;
+}
+export function prohibitsParameterOnly(request:unknown):boolean{
+ if(typeof request!=='string')return false;
+ const s=request.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+ return /\b(?:parametre|sayisal deger|ayar)\w*[^.!?\n]{0,100}\b(?:yetinme|ile sinirli kalma|yeterli degil)\b/.test(s)||/\b(?:do not|don't|never)\s+(?:just|only)\s+(?:change|tune|adjust)\s+(?:parameters|constants|settings)\b/.test(s);
+}
