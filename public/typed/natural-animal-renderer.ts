@@ -74,7 +74,7 @@ void main(){
  gl_FragColor=vec4(clamp(lit,0.,1.),1.);
 }
 `;
-type BufferPart={part:Part;v:WebGLBuffer;i:WebGLBuffer;count:number};
+type BufferPart={part:Part;v:WebGLBuffer;i:WebGLBuffer;count:number;mode:number};
 export function createNaturalRenderer(canvas:HTMLCanvasElement,id:string,model:AnimalModel,quality:Quality){
  let gl:WebGLRenderingContext|null=null;
  try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,powerPreference:'low-power',premultipliedAlpha:false});}catch{}
@@ -87,7 +87,15 @@ export function createNaturalRenderer(canvas:HTMLCanvasElement,id:string,model:A
   g.linkProgram(program);if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error('ANIMAL_LINK');
   const attrs=['aPosition','aNormal','aUV'].map(n=>g.getAttribLocation(program,n));
   const u=Object.fromEntries(['uJoint','uTurn','uScale','uBreath','uKind','uMaterial','uLight','uEnergy','uThought','uPhase'].map(n=>[n,g.getUniformLocation(program,n)]));
-  function rebuild(q:Quality){for(const b of buffers){g.deleteBuffer(b.v);g.deleteBuffer(b.i);}buffers=[];for(const part of model.parts){const data=naturalSurface(part,q),v=g.createBuffer(),i=g.createBuffer();if(!v||!i){if(v)g.deleteBuffer(v);if(i)g.deleteBuffer(i);throw Error('ANIMAL_BUFFER');}buffers.push({part,v,i,count:data.indices.length});g.bindBuffer(g.ARRAY_BUFFER,v);g.bufferData(g.ARRAY_BUFFER,data.vertices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,i);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data.indices,g.STATIC_DRAW);}}
+  function rebuild(q:Quality){for(const b of buffers){g.deleteBuffer(b.v);g.deleteBuffer(b.i);}buffers=[];for(const part of model.parts){const data=naturalSurface(part,q),v=g.createBuffer(),i=g.createBuffer();if(!v||!i){if(v)g.deleteBuffer(v);if(i)g.deleteBuffer(i);throw Error('ANIMAL_BUFFER');}buffers.push({part,v,i,count:data.indices.length,mode:g.TRIANGLES});g.bindBuffer(g.ARRAY_BUFFER,v);g.bufferData(g.ARRAY_BUFFER,data.vertices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,i);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data.indices,g.STATIC_DRAW);}
+   for(const detail of model.details.filter(d=>d.kind==='whisker')){
+    const part:Part={rings:[],joint:detail.joint,pivot:detail.pivot,material:'muzzle',segments:0};
+    const data=new Float32Array(detail.points.flatMap((p,j)=>[...p,0,-.2,.98,j/Math.max(1,detail.points.length-1),.5]));
+    const ix=new Uint16Array(detail.points.slice(1).flatMap((_,j)=>[j,j+1]));
+    const v=g.createBuffer(),i=g.createBuffer();if(!v||!i){if(v)g.deleteBuffer(v);if(i)g.deleteBuffer(i);throw Error('ANIMAL_DETAIL_BUFFER');}
+    buffers.push({part,v,i,count:ix.length,mode:g.LINES});g.bindBuffer(g.ARRAY_BUFFER,v);g.bufferData(g.ARRAY_BUFFER,data,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,i);g.bufferData(g.ELEMENT_ARRAY_BUFFER,ix,g.STATIC_DRAW);
+   }
+  }
   rebuild(quality);
   return {rebuild,dispose:release,draw(w:number,h:number,p:NaturalPose,light:boolean,transform:JointTransform){
    if(g.isContextLost())return false;
@@ -97,7 +105,7 @@ export function createNaturalRenderer(canvas:HTMLCanvasElement,id:string,model:A
    g.uniform1f(u.uBreath!,Math.sin(p.phase*1.8)*model.breath*.018*p.motion);g.uniform1f(u.uKind!,kinds.indexOf(id));g.uniform1f(u.uLight!,light?1:0);g.uniform1f(u.uEnergy!,p.energy);g.uniform1f(u.uThought!,p.thought);g.uniform1f(u.uPhase!,p.phase);
    for(const b of buffers){const part=b.part,t=(v:Vec)=>transform(v,part.joint,part.pivot,p),o=t([0,0,0]),x=sub(t([1,0,0]),o),y=sub(t([0,1,0]),o),z=sub(t([0,0,1]),o);
     g.uniformMatrix4fv(u.uJoint!,false,new Float32Array([...x,0,...y,0,...z,0,...o,1]));g.uniform1f(u.uMaterial!,materials.indexOf(part.material));
-    g.bindBuffer(g.ARRAY_BUFFER,b.v);for(let i=0;i<3;i++){const loc=attrs[i]!;if(loc<0)continue;g.enableVertexAttribArray(loc);g.vertexAttribPointer(loc,i===2?2:3,g.FLOAT,false,32,i===0?0:i===1?12:24);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,b.i);g.drawElements(g.TRIANGLES,b.count,g.UNSIGNED_SHORT,0);
+    g.bindBuffer(g.ARRAY_BUFFER,b.v);for(let i=0;i<3;i++){const loc=attrs[i]!;if(loc<0)continue;g.enableVertexAttribArray(loc);g.vertexAttribPointer(loc,i===2?2:3,g.FLOAT,false,32,i===0?0:i===1?12:24);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,b.i);g.drawElements(b.mode,b.count,g.UNSIGNED_SHORT,0);
    }
    return g.getError()===g.NO_ERROR;
   }};
