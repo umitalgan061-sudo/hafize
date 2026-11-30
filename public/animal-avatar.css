@@ -83,3 +83,10 @@ html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dial
 .hz-avatar-state-test[aria-pressed=true]{border-color:var(--premium-orange,#dd7a52);color:var(--premium-orange,#dd7a52)}
 @media(max-width:480px){.hz-avatar-live-preview{grid-template-columns:1fr}.hz-avatar-preview-stage{max-width:190px;justify-self:center}}
 @media(prefers-reduced-motion:reduce),(forced-colors:active){[data-kinetic-ready=true]>.hz-kinetic-canvas{transition:none}}
+
+/* Natural shading is the preferred path. The kinetic wireframe and SVG are fallbacks. */
+.hz-natural-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;visibility:hidden;opacity:0}
+[data-natural-ready=true]>.hz-natural-canvas{visibility:visible;opacity:1;transition:opacity .24s ease}
+[data-natural-ready=true]>:is(.hz-kinetic-canvas,.hz-animal-svg){visibility:hidden;animation:none!important}
+[data-natural-ready=true]>.hz-animal-svg *{animation:none!important}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.hz-natural-canvas{transition:none!important}}

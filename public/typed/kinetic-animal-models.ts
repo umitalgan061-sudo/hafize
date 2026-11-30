@@ -22,15 +22,16 @@ function eyes(x:number,y:number,z:number,r:number,ry=r):Part[]{
 }
 function mammal(kind:'tiger'|'british_cat'|'doberman'|'fox'|'owl'):AnimalModel{
  const cat=kind==='british_cat',tiger=kind==='tiger',dog=kind==='doberman',fox=kind==='fox',owl=kind==='owl';
- const wide=cat?.77:tiger?.73:dog?.52:fox?.62:.66;
+ const wide=cat?.72:tiger?.73:dog?.49:fox?.59:.66;
  const parts:Part[]= [
-  ell(0,.70,-.09,wide*.86,.32,.34,'fur'),
+  loft([[.28,0,-.10,wide*.47,.27],[.43,0,-.12,wide*.63,.31],[.62,0,-.15,wide*.87,.36],[.82,0,-.18,wide,.33],[.91,0,-.18,wide*.89,.17]],'fur','body',center,24),
   loft([[-.70,0,-.03,.05,.04],[-.65,0,-.02,wide*.54,.23],[-.53,0,0,wide*.88,.36],[-.34,0,0,wide,.43],[-.10,0,.04,wide*.96,.46],[.13,0,.035,wide*(dog?.68:.91),.44],[.36,0,.02,wide*(dog?.51:.66),.32],[.52,0,-.01,.09,.09]],'fur','head',V(0,.35,0),24)
  ];
  for(const s of [-1,1]){
   const joint=s<0?'earL':'earR',p=V(s*wide*.67,-.49,-.04);
   if(dog) parts.push(loft([[-.55,s*.42,-.08,.13,.06],[-.43,s*.62,-.11,.22,.095],[-.13,s*.74,-.04,.15,.07],[.18,s*.69,.02,.045,.035]],'fur',joint,p,14));
   else if(tiger)parts.push(ell(s*.56,-.60,-.05,.24,.23,.13,'fur',joint,p,8,16));
+  else if(cat){parts.push(loft([[-.77,s*.49,-.02,.025,.02],[-.69,s*.53,-.02,.12,.052],[-.53,s*.51,0,.18,.087],[-.43,s*.48,0,.13,.07]],'fur',joint,p,18));parts.push(ell(s*.53,-.62,.045,.085,.09,.026,'skin',joint,p,7,12));}
   else parts.push(loft([[-.91,s*(fox?.62:.52),-.01,.014,.014],[-.77,s*.55,-.02,.10,.055],[-.58,s*.53,-.015,.20,.09],[-.43,s*.48,0,.14,.07]],'fur',joint,p,14));
  }
  const details:Detail[]=[];
@@ -40,7 +41,8 @@ function mammal(kind:'tiger'|'british_cat'|'doberman'|'fox'|'owl'):AnimalModel{
   for(let i=0;i<4;i++){const y=.27+i*.10;details.push(...mirrored([V(.06,y,.43),V(.19,y+.075,.40),V(.30,y,.30)],'cool'));}
  }else{
   const ey=dog?-.24:-.21,ex=cat?.32:dog?.24:.30;
-  parts.push(...eyes(ex,ey,dog?.365:.421,cat?.082:.061,cat?.092:.047));
+  parts.push(...eyes(ex,ey,dog?.365:.421,cat?.093:.065,cat?.096:.051));
+  for(const s of [-1,1])parts.push(ell(s*(dog?.31:.41),-.005,.245,cat?.25:.20,.19,.16,'fur','head',V(0,.35,0),9,20));
   const muzzleWidth=dog?.23:fox?.22:cat?.24:.27;
   const muzzleZ=dog?.56:fox?.49:.42;
   parts.push(ell(0,dog?.16:.035,muzzleZ,muzzleWidth,.24,dog?.23:.17,'muzzle','head',V(0,.35,0),10,20));
@@ -53,7 +55,7 @@ function mammal(kind:'tiger'|'british_cat'|'doberman'|'fox'|'owl'):AnimalModel{
    for(let i=0;i<3;i++){const y=-.04+i*.12;details.push(...mirrored([V(.66-i*.05,y,.13),V(.49,y+.035,.29),V(.35,y+.12,.38)],'stripe','head'));}
   }else if(dog){details.push(...mirrored([V(.13,-.32,.40),V(.27,-.35,.36),V(.38,-.27,.28)],'warm','head'),...mirrored([V(.15,.15,.68),V(.25,.26,.51),V(.31,.44,.25)],'cool','head'));}
   else if(fox){details.push(...mirrored([V(.61,-.07,.15),V(.36,.08,.36),V(.11,.35,.47)],'cool','head'));}
-  if(!dog)for(let i=0;i<3;i++)details.push(...mirrored([V(.18,.15+i*.047,.57),V(.43,.12+i*.09,.51),V(.87,.07+i*.16,.33)],'whisker','head'));
+  if(!dog)for(let i=0;i<5;i++)details.push(...mirrored([V(.18,.13+i*.032,.57),V(.43,.11+i*.065,.58),V(.84,.03+i*.12,.47)],'whisker','head'));
   details.push(line([V(0,.13,muzzleZ+.17),V(0,.22,muzzleZ+.13),V(-.10,.24,muzzleZ+.10)],'cool','jaw',V(0,.15,.35)));
  }
  return {parts,details,breath:cat?.65:dog?.38:owl?.45:.52,turn:dog?.18:fox?.23:.20,tempo:cat?.77:owl?.68:dog?1.05:.94};
