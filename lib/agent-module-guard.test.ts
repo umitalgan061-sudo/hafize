@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {localModuleDependencies,newModuleIssues} from './agent-module-guard.ts';
+import {localModuleDependencies,newModuleIssues,currentModuleIssues} from './agent-module-guard.ts';
 const path='game/src/input/InputManager.js';
 const related=[{path:'game/src/utils/TaskQueue.js',content:'export class TaskQueue { constructor(options = {}) { this.queue = []; } add(fn) {} clear() {} }'}];
 const before='export class InputManager { update() {} }';
@@ -34,4 +34,13 @@ describe('parse-only module quality guard',()=>{
   expect(newModuleIssues(path,before,after,[])).toContainEqual({code:'cleared_member',subject:'release:this.enemy'});
   expect(newModuleIssues(path,before,after.replace('} this.enemy.grabbedByHand=null;','return;} this.enemy.grabbedByHand=null;'),[])).toEqual([]);
  });
+});
+
+it('detects removed methods used by verified callers, and exposes existing defects for repair',()=>{
+ const module='game/src/utils/TaskQueue.js';
+ const a='export class TaskQueue { add(fn) {} clear() {} }';
+ const b='export class TaskQueue { clear() {} }';
+ const caller="import {TaskQueue} from '../utils/TaskQueue.js'; export class InputManager {constructor(){this.q=new TaskQueue()} update(){this.q.add(()=>{})}}";
+ expect(newModuleIssues(module,a,b,[{path,content:caller}])).toContainEqual({code:'missing_method',subject:path+':this.q.add'});
+ expect(currentModuleIssues(path,caller,[{path:module,content:b}])).toContainEqual({code:'missing_method',subject:'this.q.add'});
 });
