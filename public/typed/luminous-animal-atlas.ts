@@ -1,8 +1,8 @@
 /** Hand-authored anatomical silhouettes for the butterfly-style light atlas.
  * Each path is expressed in the same 320x240 stage; no external media. */
 export type Limb='body'|'head'|'wingL'|'wingR'|'tail'|'earL'|'earR'|'leg'|'throat';
-export type Layer={outline:string;detail:string[];pivot:[number,number];joint:Limb;texture:'feather'|'fur'|'shell'|'skin';};
-export type Atlas={layers:Layer[];tempo:number;center:[number,number];};
+export type Layer={outline:string;detail:string[];pivot:[number,number];joint:Limb;texture:'feather'|'fur'|'shell'|'skin';fine?:string[];};
+export type Atlas={layers:Layer[];tempo:number;center:[number,number];eyes?:[number,number][];};
 const layer=(outline:string,detail:string[],pivot:[number,number],joint:Limb='body',texture:Layer['texture']='fur'):Layer=>({outline,detail,pivot,joint,texture});
 const vulture:Atlas={tempo:1.1,center:[160,116],layers:[
  layer('M155 108 C130 71 92 41 15 34 Q34 57 56 69 L23 57 Q42 80 76 89 L40 81 Q62 108 94 113 L65 110 Q90 134 132 132 L111 151 Q141 146 160 125 Z',['M149 111 Q105 58 25 40','M142 119 Q96 76 47 64','M135 125 Q96 95 57 89','M123 132 Q91 113 76 113','M122 91 Q105 103 94 113','M92 63 Q79 75 76 89'],[154,111],'wingL','feather'),
@@ -66,4 +66,44 @@ const fox:Atlas={tempo:.82,center:[160,124],layers:[
  layer('M223 146 Q239 148 235 166 L226 189 228 209 242 216 241 222 214 222 212 205 216 188 205 161 Z',['M218 159 L221 183 220 208'],[221,151],'leg'),
  layer('M102 143 Q119 145 120 160 L111 183 111 208 128 215 127 222 99 222 96 204 99 181 88 161 Z',['M106 155 L105 204'],[107,150],'leg'),
  layer('M51 73 L47 38 Q72 44 87 64 L104 65 Q119 47 139 46 L135 89 Q150 115 128 138 L103 149 80 127 42 110 Q26 103 34 93 Z',['M56 65 L54 48 76 66','M115 70 L132 54 128 83','M57 83 Q76 73 91 87 L75 94 Z','M37 96 L50 95 54 104 42 107','M52 109 Q80 115 96 101 Q112 117 128 113','M96 74 Q108 92 102 112','M81 121 L103 142','M70 105 L40 117 M74 111 L46 128'],[108,130],'head')]};
-export const atlas:Readonly<Record<string,Atlas>>=Object.freeze({vulture,tiger,frog,turtle,british_cat:cat,doberman:dog,owl,fox});
+/** Fine anatomical etching: distinct for every species, never a generic grid.
+ * The extra curves follow the same local surface and hinge as the base art. */
+const etching:Record<string,Record<number,string[]>>={
+ vulture:{
+  0:['M37 48 Q83 54 132 105','M48 74 Q81 75 127 112','M70 98 Q103 103 127 120','M72 55 L66 73 M87 61 L80 84 M104 72 L95 98 M119 84 L111 111','M96 115 L117 125 M101 127 L125 133'],
+  1:['M283 48 Q237 54 188 105','M272 74 Q239 75 193 112','M250 98 Q217 103 193 120','M248 55 L254 73 M233 61 L240 84 M216 72 L225 98 M201 84 L209 111','M224 115 L203 125 M219 127 L195 133'],
+  3:['M143 110 L151 116 160 111 169 116 177 110','M143 123 L152 129 160 124 168 129 177 123','M146 137 L153 142 160 138 167 142 174 137'],
+  4:['M150 74 Q155 63 165 62','M150 81 Q157 83 163 79','M149 99 Q157 105 174 103','M173 74 L181 75']},
+ tiger:{
+  3:['M89 102 Q118 86 148 100 Q188 111 219 97','M87 139 Q126 157 151 145','M161 143 Q201 154 235 143','M116 96 L121 110 112 125','M141 99 L147 113 138 131','M168 102 L178 114 166 133','M199 99 L208 113 194 128','M226 102 L237 114 226 130','M106 146 Q116 139 128 146'],
+  6:['M60 66 Q69 62 77 69','M55 77 L68 73 81 76','M81 86 L94 81 101 86','M77 95 Q93 98 102 91','M76 102 Q88 106 94 103','M55 108 L47 106','M60 115 L35 125 M65 118 L43 135 M68 122 L53 141','M102 116 L107 110','M61 92 L65 91']},
+ british_cat:{
+  1:['M151 121 Q183 112 211 136','M134 145 Q166 135 192 147','M156 159 Q174 170 177 190','M201 153 Q221 170 205 188'],
+  4:['M96 85 Q111 77 125 86 M145 86 Q159 77 174 85','M96 110 Q112 119 124 113 M145 113 Q160 119 174 110','M87 116 Q91 135 113 142 M182 116 Q178 135 156 142','M120 139 Q134 146 149 139','M91 94 Q101 89 108 92 M160 92 Q168 89 178 94','M106 118 L80 108 M105 125 L67 120 M106 132 L71 139 M164 118 L190 108 M165 125 L203 120 M164 132 L199 139']},
+ doberman:{
+  3:['M103 108 Q127 99 145 112','M138 116 Q159 132 185 125','M195 111 Q214 103 236 111','M112 139 Q137 154 151 148','M205 143 Q224 150 238 137'],
+  6:['M45 75 Q57 72 67 77','M53 89 L67 85','M75 93 Q85 96 96 91','M94 106 L105 119 110 130','M83 114 L94 134','M108 82 L113 93','M75 76 L83 75'],
+  7:['M78 51 L85 60 89 71'],8:['M112 56 L120 69']},
+ frog:{
+  2:['M100 143 Q112 153 118 168','M220 143 Q208 153 202 168','M109 182 Q160 204 211 182'],
+  3:['M136 142 Q160 136 184 142','M135 164 Q160 180 185 164','M145 132 Q149 151 145 173 M175 132 Q171 151 175 173'],
+  4:['M89 78 Q105 65 123 79','M197 79 Q215 65 231 78','M97 91 Q109 99 122 91 M198 91 Q211 99 223 91','M81 103 Q109 115 134 112 M186 112 Q211 115 239 103','M100 123 Q160 140 220 123']},
+ turtle:{
+  6:['M160 90 L181 100 194 120 194 150 182 171 160 182 138 171 126 150 126 120 139 100 Z','M160 112 L180 125 180 146 160 159 140 146 140 125 Z','M160 120 L172 128 172 143 160 151 148 143 148 128 Z','M105 114 Q96 136 105 158 M215 114 Q224 136 215 158','M144 80 L148 98 M176 80 L172 98','M143 180 L148 192 M177 180 L172 192'],
+  5:['M142 57 Q149 60 154 57 M166 57 Q171 60 178 57','M146 43 Q160 34 174 43']},
+ owl:{
+  1:['M96 132 Q112 148 110 162','M91 144 Q104 158 102 174','M90 157 Q98 169 97 181'],
+  2:['M224 132 Q208 148 210 162','M229 144 Q216 158 218 174','M230 157 Q222 169 223 181'],
+  3:['M122 146 L130 153 M139 151 L146 159 M153 153 L160 162 M167 151 L174 159 M190 146 L182 153','M130 168 L139 175 M151 172 L160 181 M181 168 L172 175','M144 183 L160 194 176 183'],
+  4:['M117 74 Q130 62 145 73 M175 73 Q190 62 203 74','M120 101 Q135 111 148 97 M172 97 Q185 111 200 101','M113 70 L120 63 M207 70 L200 63','M130 80 L136 80 M184 80 L190 80','M153 111 L160 117 167 111']},
+ fox:{
+  0:['M235 139 Q253 126 270 132','M234 151 Q255 143 280 153','M242 159 Q263 174 280 164','M275 132 L287 140 294 151','M267 144 L278 161'],
+  3:['M107 109 Q132 100 150 117','M151 127 Q179 138 209 122','M194 115 Q221 110 239 123','M114 144 Q137 156 151 147'],
+  6:['M55 74 L73 70 85 77','M89 77 L100 71 114 77','M64 92 L73 89','M59 101 L77 97 90 103','M83 111 Q101 126 117 112','M96 123 L103 134 111 123','M68 111 L40 119 M74 117 L49 132','M123 88 L130 79']}
+};
+const gaze:Record<string,[number,number][]>={
+ vulture:[[172,69]],tiger:[[65,91]],british_cat:[[110,104],[160,104]],doberman:[[81,84]],frog:[[109,83],[211,83]],turtle:[[149,50],[171,50]],owl:[[133,85],[187,85]],fox:[[75,87]]
+};
+const base:Record<string,Atlas>={vulture,tiger,frog,turtle,british_cat:cat,doberman:dog,owl,fox};
+export const atlas:Readonly<Record<string,Atlas>>=Object.freeze(Object.fromEntries(Object.entries(base).map(([id,model])=>[id,{...model,eyes:gaze[id]||[],layers:model.layers.map((layer,index)=>({...layer,fine:etching[id]?.[index]||[]}))}])));
+

@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {atlas} from '../public/typed/luminous-animal-atlas.ts';
-import {lightPose,advanceLight,limbMotion} from '../public/typed/luminous-animal-engine.ts';
+import {lightPose,advanceLight,limbMotion,projectLightPoint} from '../public/typed/luminous-animal-engine.ts';
 import {normalize} from '../public/typed/animal-avatar-art.ts';
 import {validateAvatarPreferences} from './avatar-preferences.ts';
 describe('luminous atelier',()=>{
@@ -38,3 +38,5 @@ describe('luminous atelier',()=>{
   const backend=readFileSync(new URL('../lib/hafize-platform.ts',import.meta.url),'utf8');expect(backend).not.toContain("segments[1]==='animal-media'");
  });
 });
+
+it('projects a curved surface with real depth and independent wing rotation',()=>{const p={...lightPose(),phase:2.1,energy:.7};const center:[number,number]=[160,120],pivot:[number,number]=[154,111];const near=projectLightPoint([90,80,28],p,center,'wingL',pivot,0),far=projectLightPoint([90,80,0],p,center,'wingL',pivot,0);expect(near[2]).not.toBeCloseTo(far[2]);expect(near.every(Number.isFinite)).toBe(true);expect(projectLightPoint([90,80,0],p,center,'wingR',pivot,0)).not.toEqual(far);const staticPose={...p,motion:0};expect(projectLightPoint([90,80,0],staticPose,center,'wingL',pivot,0)).toEqual([90,80,0]);for(const model of Object.values(atlas)){expect(model.eyes!.length).toBeGreaterThan(0);expect(model.layers.reduce((n,l)=>n+(l.fine?.length||0),0)).toBeGreaterThan(5);}});
