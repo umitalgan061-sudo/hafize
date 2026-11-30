@@ -340,7 +340,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       // An answer being written is still empty, and cleaning drops empty messages. A save from elsewhere in that moment,
       // such as the previous chat getting its name, must not take the message out from under the answer.
       if (!isStreaming) conversations = normalized;
-      // A full device never costs a chat: what leaves this list is recorded as deleted and leaves every device too.
+      // An explicit delete intent, not local cache absence, propagates deletions.
       const stored = JSON.stringify(normalized);
       localStorage.setItem(STORAGE_KEY, stored);
       if (stored.length > STORAGE_WARNING_CHARS && !storageWarningShown) {
@@ -1974,7 +1974,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if(!syncBadge||!syncText)return;
       syncBadge.dataset.state=state;
       if(syncText.textContent!==syncLabels[state])syncText.textContent=syncLabels[state];
-      if(detail)syncBadge.title=detail;else syncBadge.removeAttribute('title');
+      if(detail){const reasons={CONVERSATION_TOO_LARGE:'Bir sohbet bulut kayıt sınırını aşıyor; diğer sohbetler eşitlenebilir.',BODY_TOO_LARGE:'Bir sohbet sunucu kayıt sınırını aşıyor.',CONVERSATION_SYNC_CAPACITY:'Bulut sohbet kapasitesi doldu.',CONVERSATION_SYNC_UNAVAILABLE:'Bulut depolama geçici olarak erişilemiyor.',CONVERSATION_SYNC_CORRUPT:'Bir bulut kaydı doğrulanamadı.',SYNC_LOCAL_INVALID:'Yerel sohbet verisi doğrulanamadı.'};syncBadge.title=reasons[detail]||'Eşitleme tamamlanamadı: '+detail;}else syncBadge.removeAttribute('title');
     }
   });
   syncButton?.addEventListener('click',()=>conversationSync?.now());

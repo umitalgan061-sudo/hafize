@@ -690,9 +690,14 @@ const SCHEDULE_COMMANDS = createScheduleCommandBoundary({
   createTraceId
 });
 const SCHEDULE_AUTHENTICATOR = createOptionalScheduleAuthenticator();
-const SCHEDULE_HTTP_API = SCHEDULE_AUTHENTICATOR
-  ? createScheduleHttpApi({ authenticator: SCHEDULE_AUTHENTICATOR, commands: SCHEDULE_COMMANDS, readJson })
-  : null;
+const SCHEDULE_HTTP_API = (SCHEDULE_AUTHENTICATOR || GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired) ? createScheduleHttpApi({
+  authenticator: {authenticate: ({headers,request}) => {
+    const principal=request?.__hafizePrincipal;
+    if(principal?.ownerId && principal?.sessionId) return {ok:true,principal:{authenticated:true,subject:principal.ownerId}};
+    return SCHEDULE_AUTHENTICATOR?.authenticate({headers}) || {ok:false,error:'AUTH_REQUIRED'};
+  }},
+  commands:SCHEDULE_COMMANDS,readJson
+}) : null;
 const SCHEDULED_AGENT_EXECUTOR = createScheduledAgentExecutor({
   registry: AGENT_REGISTRY,
   model: SCHEDULE_MODEL,
