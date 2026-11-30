@@ -33,3 +33,11 @@ describe('typed schedule HTTP API', () => {
     await expect(api.handle({ method: 'PATCH', pathname: '/api/schedules', headers: 'ok' })).resolves.toMatchObject({ status: 405 });
   });
 });
+
+
+it('passes the trusted server request to the authentication boundary without trusting owner headers',async()=>{
+ const request={__hafizePrincipal:{ownerId:'verified',sessionId:'session'}};
+ const api=createScheduleHttpApi({authenticator:{authenticate:(input:any)=>input.request===request?{ok:true,principal:{authenticated:true,subject:request.__hafizePrincipal.ownerId}}:{ok:false}},commands,readJson});
+ await expect(api.handle({request,headers:{'x-owner-id':'attacker'},method:'GET',pathname:'/api/schedules'})).resolves.toMatchObject({status:200,body:{subject:'verified'}});
+ await expect(api.handle({headers:{'x-owner-id':'verified'},method:'GET',pathname:'/api/schedules'})).resolves.toMatchObject({status:401});
+});

@@ -1,0 +1,68 @@
+import {describe,it,expect,vi} from 'vitest';
+import {createDurableImageStore} from './durable-image-store.ts';
+const env={UPSTASH_REDIS_REST_URL:'https://example.upstash.io',UPSTASH_REDIS_REST_TOKEN:'test-token'};
+const recoveryKey=Buffer.alloc(32,3);
+function fixture(){
+ const values=new Map<string,string>(),indexes=new Map<string,Set<string>>();
+ const fetchImpl=vi.fn(async(_url:unknown,init?:RequestInit)=>{
+  const a=JSON.parse(String(init?.body));let result:unknown;
+  if(a[0]==='SET'){values.set(a[1],a[2]);result='OK';}
+  else if(a[0]==='GET')result=values.get(a[1])??null;
+  else if(a[0]==='MGET')result=a.slice(1).map((k:string)=>values.get(k)??null);
+  else if(a[0]==='ZREVRANGE')result=[...(indexes.get(a[1])??[])].reverse().slice(a[2],a[3]+1);
+  else if(a[0]==='EVAL'){
+   const keys=a.slice(3,3+a[2]),args=a.slice(3+a[2]),[meta,index,total,...parts]=keys;
+   const set=indexes.get(index)??new Set<string>();indexes.set(index,set);
+   if(a[1].includes('PERSIST')){
+    if(parts.some((k:string)=>!values.has(k)))result=-1;
+    else if(Number(values.get(total)||0)+args[3]>args[4])result=-2;
+    else {values.set(meta,args[0]);set.add(args[2]);values.set(total,String(Number(values.get(total)||0)+args[3]));result=1;}
+   }else if(values.get(meta)===args[0]){
+    values.delete(meta);set.delete(args[1]);for(const k of parts)values.delete(k);
+    values.set(total,String(Number(values.get(total)||0)-args[2]));result=1;
+   }else result=0;
+  }else throw Error('Unexpected Redis command');
+  return Response.json({result});
+ });
+ const make=()=>createDurableImageStore({env,recoveryKey,fetchImpl:fetchImpl as typeof fetch});
+ return {make,values,fetchImpl};
+}
+const image=(ownerId='alice',bytes=Buffer.from('private image bytes'))=>({ownerId,bytes,mime:'image/png',model:'test',prompt:'private prompt'});
+describe('durable media',()=>{
+ it('preserves images across process replacement and isolates owners',async()=>{
+  const f=fixture(),s=f.make(),saved=await s.save(image());
+  const fresh=f.make();
+  expect((await fresh.read(saved.id,'alice'))?.bytes).toEqual(image().bytes);
+  expect(await fresh.read(saved.id,'bob')).toBeNull();
+  expect(await fresh.list('bob')).toEqual([]);
+  expect(await fresh.list('alice')).toMatchObject([{id:saved.id,prompt:'private prompt'}]);
+  expect(JSON.stringify(f.fetchImpl.mock.calls)).not.toContain('private prompt');
+  expect(JSON.stringify([...f.values.values()])).not.toContain('private image bytes');
+  expect(await fresh.remove(saved.id,'bob')).toBe(false);
+  expect(await fresh.remove(saved.id,'alice')).toBe(true);
+  expect(await s.read(saved.id,'alice')).toBeNull();
+ });
+ it('splits an 8 MiB image into bounded requests and reconstructs all bytes',async()=>{
+  const f=fixture(),s=f.make(),bytes=Buffer.alloc(8*1024*1024,31),saved=await s.save(image('alice',bytes));
+  expect(f.fetchImpl.mock.calls.filter(c=>JSON.parse(String(c[1]?.body))[0]==='SET')).toHaveLength(3);
+  expect(f.fetchImpl.mock.calls.every(c=>Buffer.byteLength(String(c[1]?.body))<10*1024*1024)).toBe(true);
+  expect((await s.read(saved.id,'alice'))?.bytes.equals(bytes)).toBe(true);
+ });
+ it('does not publish a partial upload when the provider fails',async()=>{
+  const f=fixture();
+  const broken=createDurableImageStore({env,recoveryKey,fetchImpl:async(url,init)=>{
+   if(JSON.parse(String(init?.body))[0]==='EVAL')return new Response('',{status:503});
+   return f.fetchImpl(url,init);
+  }});
+  await expect(broken.save(image())).rejects.toMatchObject({code:'IMAGE_STORAGE_UNAVAILABLE'});
+  expect(await f.make().list('alice')).toEqual([]);
+ });
+ it('rejects corruption and invalid configuration',async()=>{
+  const f=fixture(),s=f.make(),saved=await s.save(image());
+  for(const k of f.values.keys())if(k.endsWith(':part:0'))f.values.set(k,'bad');
+  await expect(s.read(saved.id,'alice')).rejects.toMatchObject({code:'IMAGE_STORAGE_CORRUPT'});
+  const bad=createDurableImageStore({env:{...env,UPSTASH_REDIS_REST_URL:'https://evil.example'},recoveryKey});
+  expect(bad.requested).toBe(true);expect(bad.configured).toBe(false);
+  await expect(bad.save(image())).rejects.toMatchObject({code:'IMAGE_STORAGE_NOT_CONFIGURED'});
+ });
+});

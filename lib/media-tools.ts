@@ -11,6 +11,7 @@ import type { HeadlessBrowser } from './headless-browser.ts';
 import type { ModelServices } from './model-services.ts';
 import { parsePublicUrl } from './web-tools.ts';
 import { redactPlaintextCredentials } from './plaintext-credential-policy.ts';
+import type { createDurableImageStore } from './durable-image-store.ts';
 
 const NODE_MODULES = fileURLToPath(new URL('../node_modules/', import.meta.url));
 const EXTENSIONS: Readonly<Record<string, string>> = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' });
@@ -80,6 +81,29 @@ export function createImageStore({ db, dir, now = () => Date.now() }: { readonly
   return Object.freeze({ save, read, remove, list, referencedIds, dir });
 }
 export type ImageStore = ReturnType<typeof createImageStore>;
+/** Preserve the local API for development and backups, but never silently
+ * downgrade a configured cloud image write to ephemeral storage. */
+export function createImageRepository(local:ImageStore,durable:ReturnType<typeof createDurableImageStore>){
+ async function save(input:Parameters<ImageStore['save']>[0]){
+  return durable.requested?durable.save(input):local.save(input);
+ }
+ async function read(id:string,ownerId:string){
+  return durable.requested?(await durable.read(id,ownerId))??local.read(id,ownerId):local.read(id,ownerId);
+ }
+ async function list(ownerId:string,limit=50){
+  const rows=local.list(ownerId,limit) as Array<{id:string;createdAt:number;mime:string;model:string;prompt:string}>;
+  if(!durable.requested)return rows;
+  const remote=await durable.list(ownerId,limit);
+  return [...new Map([...rows,...remote].map(r=>[r.id,r])).values()].sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit);
+ }
+ async function remove(id:string,ownerId:string){
+  const remote=durable.requested?await durable.remove(id,ownerId):false;
+  return local.remove(id,ownerId)||remote;
+ }
+ return Object.freeze({save,read,list,remove,referencedIds:local.referencedIds,dir:local.dir});
+}
+export type ImageRepository=ReturnType<typeof createImageRepository>;
+
 
 let diagramLibraries: { mermaid: string; vega: string; vegaLite: string; vegaEmbed: string; viz: string } | null = null;
 function libraries() {
@@ -96,7 +120,7 @@ function libraries() {
   return diagramLibraries;
 }
 
-export function createMediaTools({ models, images, browser }: { readonly models: Pick<ModelServices, 'generateImage' | 'safetyCheck' | 'vision'>; readonly images: ImageStore; readonly browser: HeadlessBrowser }) {
+export function createMediaTools({ models, images, browser }: { readonly models: Pick<ModelServices, 'generateImage' | 'safetyCheck' | 'vision'>; readonly images: ImageRepository | ImageStore; readonly browser: HeadlessBrowser }) {
   async function generateImage({ ownerId, prompt, width = 1024, height = 1024, seed, traceId = '', signal, onPhase }: { readonly ownerId: string; readonly prompt: unknown; readonly width?: unknown; readonly height?: unknown; readonly seed?: unknown; readonly traceId?: string; readonly signal?: AbortSignal | undefined; readonly onPhase?: ((phase: 'checking' | 'generating' | 'saving') => void) | undefined }) {
     const text = typeof prompt === 'string' ? prompt.replace(/\s+/g, ' ').trim() : '';
     if (!text || text.length > MEDIA_LIMITS.maxPrompt) throw new MediaToolError('INVALID_IMAGE_PROMPT');
@@ -115,8 +139,8 @@ export function createMediaTools({ models, images, browser }: { readonly models:
     const generated = Date.now();
     notify('saving');
     let stored: ReturnType<ImageStore['save']>;
-    try { stored = images.save({ ownerId, bytes: result.bytes, mime: result.mime, model: result.model, prompt: text, seed: result.seed }); }
-    catch { throw new MediaToolError('IMAGE_STORAGE_FAILED', 503); }
+    try { stored = await images.save({ ownerId, bytes: result.bytes, mime: result.mime, model: result.model, prompt: text, seed: result.seed }); }
+    catch (error) { const code=(error as {code?:string})?.code;throw new MediaToolError(code==='IMAGE_STORAGE_CAPACITY'?code:'IMAGE_STORAGE_FAILED',code==='IMAGE_STORAGE_CAPACITY'?507:503); }
     console.info(JSON.stringify({ event:'hafize.image.completed', traceId, safetyMs:checked-started, providerMs:generated-checked, storageMs:Date.now()-generated, bytes:result.bytes.length, safetyChecked:verdict.checked }));
     return { id: stored.id, url: stored.url, markdown: `![${text.slice(0, 80).replace(/[[\]]/g, '')}](${stored.url})`, revisedPrompt: text, seed: result.seed, model: result.model, safetyChecked: verdict.checked, note: 'Görseli kullanıcıya göstermek için yanıtına markdown satırını aynen ekle.' };
   }
@@ -124,7 +148,7 @@ export function createMediaTools({ models, images, browser }: { readonly models:
   async function analyze({ ownerId, imageIds, prompt, traceId = '', signal }: { readonly ownerId: string; readonly imageIds: unknown; readonly prompt?: unknown; readonly traceId?: string; readonly signal?: AbortSignal | undefined }) {
     const ids = Array.isArray(imageIds) ? imageIds.map(String).slice(0, MEDIA_LIMITS.maxVisionImages) : [];
     if (!ids.length) throw new MediaToolError('VISION_NO_IMAGES');
-    const loaded = ids.map((id) => images.read(id, ownerId));
+    const loaded = await Promise.all(ids.map((id) => images.read(id, ownerId)));
     if (loaded.some((item) => !item)) throw new MediaToolError('IMAGE_NOT_FOUND', 404);
     const usable = loaded.filter((item) => item!.mime !== 'image/svg+xml' && item!.mime !== 'image/gif') as Array<{ bytes: Buffer; mime: string }>;
     if (!usable.length) throw new MediaToolError('VISION_UNSUPPORTED_IMAGE');
@@ -158,8 +182,8 @@ export function createMediaTools({ models, images, browser }: { readonly models:
       if (!svg || !svg.includes('<svg')) throw new MediaToolError('DIAGRAM_RENDER_FAILED', 422);
       const box = await page.evaluate<{ x: number; y: number; width: number; height: number }>(`(() => { const r = document.getElementById('d').getBoundingClientRect(); return { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height) }; })()`);
       const shot = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...box, width: Math.max(1, Math.min(box.width, 4000)), height: Math.max(1, Math.min(box.height, 4000)), scale: 2 }, captureBeyondViewport: true }) as { data?: string };
-      const svgImage = images.save({ ownerId, bytes: Buffer.from(svg, 'utf8'), mime: 'image/svg+xml', model: `diagram:${type}`, prompt: text.slice(0, 2_000) });
-      const pngImage = shot.data ? images.save({ ownerId, bytes: Buffer.from(shot.data, 'base64'), mime: 'image/png', model: `diagram:${type}`, prompt: text.slice(0, 2_000) }) : null;
+      const svgImage = await images.save({ ownerId, bytes: Buffer.from(svg, 'utf8'), mime: 'image/svg+xml', model: `diagram:${type}`, prompt: text.slice(0, 2_000) });
+      const pngImage = shot.data ? await images.save({ ownerId, bytes: Buffer.from(shot.data, 'base64'), mime: 'image/png', model: `diagram:${type}`, prompt: text.slice(0, 2_000) }) : null;
       return { kind: type, svgUrl: svgImage.url, ...(pngImage ? { pngUrl: pngImage.url, markdown: `![Diyagram](${pngImage.url})` } : {}), note: 'Diyagramı göstermek için markdown satırını yanıtına ekle; SVG bağlantısı indirme içindir.' };
     } catch (error) {
       if (error instanceof MediaToolError) throw error;
@@ -182,7 +206,7 @@ export function createMediaTools({ models, images, browser }: { readonly models:
       let shot: { url: string } | null = null;
       if (screenshot === true) {
         const capture = await page.send('Page.captureScreenshot', { format: 'png' }) as { data?: string };
-        if (capture.data) shot = images.save({ ownerId, bytes: Buffer.from(capture.data, 'base64'), mime: 'image/png', model: 'web-render', prompt: target });
+        if (capture.data) shot = await images.save({ ownerId, bytes: Buffer.from(capture.data, 'base64'), mime: 'image/png', model: 'web-render', prompt: target });
       }
       const text = redactPlaintextCredentials(content.text.replace(/\n{3,}/g, '\n\n').trim());
       return { url: content.url, title: redactPlaintextCredentials(content.title).slice(0, 300), content: text.slice(0, 12_000), truncated: text.length > 12_000, ...(shot ? { screenshotUrl: shot.url, markdown: `![Ekran görüntüsü](${shot.url})` } : {}) };

@@ -57,6 +57,7 @@ function code(value:unknown){return value&&typeof value==='object'&&'message' in
 export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>void;onStatus:(status:Status,detail?:string)=>void;storage?:Storage;fetchImpl?:typeof fetch}){
  const storage=options.storage??localStorage,request=options.fetchImpl??fetch.bind(globalThis);
  let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0;
+ const blocked=new Map<string,{signature:string;until:number;code:string}>();
  const status=options.onStatus;
  function schedule(delay=700){if(disposed)return;if(timer!==undefined)clearTimeout(timer);timer=window.setTimeout(()=>{timer=undefined;void run();},delay);}
  async function json(path:string,init:RequestInit={}){
@@ -83,7 +84,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   const deletes=readDeletes(storage);
   const local=new Map(initial.rows.map(c=>[c.id,c]));
   const ids=new Set([...deletes,...local.keys(),...remote.keys(),...Object.keys(baseline.known)]);
-  let processed=0,changed=false,pending=false,missing=false;
+  let processed=0,changed=false,pending=false,missing=false,recordError='';
   const headers={'X-Hafize-Sync-Scope':scope,'X-Hafize-CSRF':String(session.data.csrf||''),'Content-Type':'application/json',Accept:'application/json'};
   function remember(entry:Entry,fingerprint:string){
    baseline.known[entry.id]={revision:entry.revision,deleted:entry.deleted,fingerprint};
@@ -125,9 +126,15 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     const action=chooseConversationSync(fingerprint,known,entry,deletes.has(id));
     if(action==='none')continue;
     if(action==='missing'){missing=true;continue;}
+    const signature=JSON.stringify([fingerprint,entry?.revision,action]);
+    const skip=blocked.get(id);
+    if(skip?.signature===signature&&skip.until>Date.now()){recordError=skip.code;continue;}
     if(processed>=LIMIT){pending=true;continue;}
     processed++;
+    try {
     if(action==='push'&&chat){
+     const latest=readHistory(storage).rows.find(c=>c.id===id);
+     if(!latest||await conversationFingerprint(latest)!==fingerprint){pending=true;continue;}
      const saved=await put(id,entry?.revision??null,chat);
      if(saved)remember(saved,fingerprint!);
     }else if(action==='delete'){
@@ -148,10 +155,16 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
      const copy=action==='conflict'&&chat?conflictConversation(chat,fingerprint!):undefined;
      if(await apply(id,fingerprint,incoming,copy)){remember(row,incomingHash);if(copy)pending=true;}
     }
+    blocked.delete(id);
+    }catch(error){
+      const reason=code(error);
+      if(!['CONVERSATION_TOO_LARGE','CONVERSATION_INVALID','CONVERSATION_INVALID_ID','BODY_TOO_LARGE','CONVERSATION_SYNC_CORRUPT','SYNC_ROW_INVALID','CONVERSATION_NOT_FOUND'].includes(reason))throw error;
+      blocked.set(id,{signature,until:Date.now()+120000,code:reason});recordError=reason;
+    }
    }
   }finally{if(changed)again=true;}
   if(missing)throw Error('SYNC_REMOTE_RECORD_MISSING');
-  failures=0;status(pending?'pending':'synced');
+  failures=0;if(recordError)status('error',recordError);else status(pending?'pending':'synced');
   if(pending)schedule(options.isBusy()?15000:1000);
  }
  async function run(){
@@ -173,5 +186,5 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
  document.addEventListener('visibilitychange',onVisible);
  const poll=window.setInterval(()=>{const interval=Date.now()-lastActivity<120000?12000:45000;if(!document.hidden&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
  schedule(250);
- return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();schedule(0);},destroy:()=>{disposed=true;clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
+ return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();blocked.clear();schedule(0);},destroy:()=>{disposed=true;clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
 }
