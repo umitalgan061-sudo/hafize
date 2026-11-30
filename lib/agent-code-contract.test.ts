@@ -26,3 +26,13 @@ describe('code proposal contract',()=>{
   expect(normalizeCodeProposal('hunks_json',raw,source)).toBeNull();
  });
 });
+
+it('uses bounded full source as a separate grammar and rejects incomplete envelopes',()=>{
+ expect(codeContract(2,'invalid_shape',8000)).toBe('full_text');
+ expect(codeContract(2,'invalid_shape',48000)).toBe('hunks_json');
+ expect(contractSource('full_text',source)).toBe(source);
+ const raw='SOURCE\nexport const x=3;\nexport const y=4;\n\nEND_SOURCE';
+ expect(JSON.parse(normalizeCodeProposal('full_text',raw,source)!)).toEqual({content:'export const x=3;\nexport const y=4;\n'});
+ expect(normalizeCodeProposal('full_text',raw.replace('\nEND_SOURCE',''),source)).toBeNull();
+ expect(normalizeCodeProposal('full_text',raw+'\nextra',source)).toBeNull();
+});
