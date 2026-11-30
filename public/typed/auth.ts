@@ -1,9 +1,9 @@
-interface AuthState { required:boolean; authenticated:boolean; csrf:string; loading:Promise<AuthState>|null; modal:AuthModal|null; }
+interface AuthState { required:boolean; authenticated:boolean; googleEnabled:boolean; keyEnabled:boolean; csrf:string; loading:Promise<AuthState>|null; modal:AuthModal|null; }
 interface AuthModal { backdrop:HTMLDivElement; form:HTMLFormElement; input:HTMLInputElement; error:HTMLElement; }
 type AuthFetch=(input:RequestInfo|URL,init?:RequestInit)=>Promise<Response>;
 interface AuthPublicApi { readonly ready:Promise<AuthState>; readonly login:()=>void; readonly ensureAuthenticated:()=>Promise<void>; readonly state:()=>{readonly required:boolean;readonly authenticated:boolean}; readonly fetch:AuthFetch; }
 const rawFetch:AuthFetch=globalThis.fetch.bind(globalThis);
-const state:AuthState={required:false,authenticated:false,csrf:'',loading:null,modal:null};
+const state:AuthState={required:false,authenticated:false,googleEnabled:false,keyEnabled:true,csrf:'',loading:null,modal:null};
 // A single promise waits for the user's explicit login; don't poll the session
 // every 200ms while the user is typing their access key.
 let loginWaiter:Promise<void>|null=null;
@@ -15,7 +15,7 @@ function waitForLogin():Promise<void>{
   });
   return loginWaiter;
 }
-const AUTH_PATHS=new Set(['/api/auth/session','/api/auth/login','/api/auth/logout']);
+const AUTH_PATHS=new Set(['/api/auth/session','/api/auth/login','/api/auth/logout','/api/auth/google/start','/api/auth/google/callback']);
 const SESSION_TIMEOUT_MS=5000;
 
 function apiPath(value:RequestInfo|URL):boolean{try{const u=new URL(typeof value==='string'?value:value instanceof URL?value.toString():value.url,location.href);return u.origin===location.origin&&u.pathname.startsWith('/api/');}catch{return false;}}
@@ -31,9 +31,19 @@ function openModal():AuthModal{
  const input=document.createElement('input');input.id='hafizeAuthToken';input.type='password';input.minLength=32;input.autocomplete='current-password';input.required=true;
  const error=document.createElement('div');error.className='hafize-auth-error';error.setAttribute('role','alert');
  const submit=document.createElement('button');submit.type='submit';submit.textContent='Giriş yap';
- form.append(heading,copy,label,input,error,submit);backdrop.append(form);document.body.append(backdrop);
+ const google=document.createElement('button');google.type='button';google.textContent='Google ile giriş yap';google.style.cssText='background:var(--premium-surface,#fff);color:inherit;border:1px solid var(--premium-line,#777);';
+ google.addEventListener('click',()=>location.assign('/api/auth/google/start'));
+ const keyPanel=document.createElement('div');keyPanel.append(label,input,submit);
+ if(state.googleEnabled){
+  copy.textContent='Yetkilendirilmiş Google hesabınla güvenli biçimde giriş yap.';
+  if(state.keyEnabled){const fallback=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Alternatif giriş';fallback.append(summary,keyPanel);form.append(heading,copy,google,error,fallback);}
+  else{input.required=false;form.append(heading,copy,google,error);}
+ }else form.append(heading,copy,keyPanel,error);
+ const query=new URL(location.href);const failure=query.searchParams.get('login_error');
+ if(failure){error.textContent=failure==='account'?'Bu Google hesabı Hafize için yetkilendirilmemiş.':'Google girişi tamamlanamadı. Yeniden dene.';query.searchParams.delete('login_error');history.replaceState(history.state,'',query.pathname+query.search+query.hash);}
+ backdrop.append(form);document.body.append(backdrop);
  const modal:AuthModal={backdrop,form,input,error};state.modal=modal;
- form.addEventListener('submit',async(event)=>{event.preventDefault();error.textContent='';form.setAttribute('aria-busy','true');try{
+ form.addEventListener('submit',async(event)=>{event.preventDefault();if(!state.keyEnabled)return;error.textContent='';form.setAttribute('aria-busy','true');try{
    const response=await rawFetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:input.value})});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok||payload.authenticated!==true)throw new Error(typeof payload.error==='string'?payload.error:'AUTH_REQUIRED');
@@ -42,12 +52,12 @@ function openModal():AuthModal{
  }finally{form.removeAttribute('aria-busy');if(state.modal)input.focus();}});
  return modal;
 }
-const openLogin=()=>{const value=openModal();if(!document.body.contains(value.backdrop))document.body.append(value.backdrop);value.input.focus();};
+const openLogin=()=>{const value=openModal();if(!document.body.contains(value.backdrop))document.body.append(value.backdrop);(state.googleEnabled?value.form.querySelector('button'):value.input)?.focus();};
 async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
  state.loading=pending;
  try{return await pending;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }
