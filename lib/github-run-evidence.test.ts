@@ -367,3 +367,28 @@ it('continues multi-file delivery after a proven local rejection even with an ea
   expect(shouldRecoverMissingFiles(request,[...reads,...written,...githubReceipt('github_develop',result)],[...calls,{name:'github_develop',operation:'file',...result}])).toBe(false);
  }
 });
+
+it('continues the six missing game files after diagnosed SHA rejection and a verified corrected commit',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-403fd121791f46ee85ed2af8b24a010d';
+ const paths=['ar/ARManager.js','ar/SurfaceTracker.js','physics/PhysicsWorld.js','input/InputManager.js','main.js','engine/GameEngine.js','ar/HandTracker.js'].map(p=>'kale-muhafizi-ar/src/'+p);
+ const request='GitHub deposu: '+repository+'\nMevcut '+branch+' dalında projeyi geliştir, dosyaları düzenle ve commit et.\nAşağıdaki dosyaları düzenle:\n'+paths.map((p,i)=>(i+1)+'. '+p).join('\n')+'\nMevcut PR #1151 üzerinden ilerle. Yeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
+ const reads=paths.flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path,sha:blob}}));
+ const refused={ok:false,error:'GITHUB_FILE_SHA_REQUIRED',status:409};
+ const rejected=githubReceipt('github_develop',refused);
+ const calls=[{name:'github_read_file',ok:true},{name:'github_develop',operation:'file',...refused}];
+ expect(rejected[0]?.writeRejected).toBe(true);
+ expect(rejected[0]?.preWriteRejected).toBeUndefined();
+ expect(preWriteArgumentRepairTarget(request,[...reads,...rejected],calls)).toEqual({repository,branch});
+ const written=githubReceipt('github_develop',{ok:true,value:{repository,branch,action:'file',path:paths[0],commitSha:commit,blobSha:blob,verified:true}});
+ const evidence=[...reads,...rejected,...written];
+ const history=[...calls,{name:'github_develop',operation:'file',ok:true}];
+ expect(missingRequestedFiles(request,evidence)).toEqual(paths.slice(1));
+ expect(shouldRecoverMissingFiles(request,evidence,history)).toBe(true);
+ expect(shouldRecoverMissingFiles(request+' Sadece oku.',evidence,history)).toBe(false);
+ expect(explicitPullRequested(request)).toBe(false);
+ expect(shouldRecoverMissingPull(request,evidence,history)).toBe(false);
+ for(const failure of [{error:'GITHUB_WRITE_FAILED',status:422},{error:'GITHUB_HEAD_MOVED',status:409},{error:'GITHUB_COMMIT_VERIFICATION_FAILED',status:502},{error:'GITHUB_FILE_SHA_REQUIRED',status:403}]){
+  const result={ok:false,...failure};
+  expect(shouldRecoverMissingFiles(request,[...evidence,...githubReceipt('github_develop',result)],[...history,{name:'github_develop',operation:'file',...result}])).toBe(false);
+ }
+});
