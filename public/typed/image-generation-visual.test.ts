@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { explicitImageIntent } from './image-intent.ts';
-import { hasGeneratedImage, imageVisualState, imageFailureText } from './image-generation-visual.ts';
+import { explicitImageIntent, extractImagePrompt } from './image-intent.ts';
+import { hasGeneratedImage, imageVisualState, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 describe('image studio contract', () => {
   it('recognizes standalone generation in Turkish and English', () => {
     expect(explicitImageIntent('Bana bir ofisin içinde kırmızı sandalye görseli üret')).toBe(true);
@@ -15,5 +15,25 @@ describe('image studio contract', () => {
     expect(hasGeneratedImage('Görsel hazır')).toBe(false);
     expect(hasGeneratedImage('![sandalye](/api/images/img_0123456789abcdef0123)')).toBe(true);
     expect(imageFailureText('STREAM_INTERRUPTED')).toContain('doğrulanamadı');
+  });
+});
+
+describe('image studio 3',()=>{
+  it('extracts the actual image prompt and does not hijack development or contextual turns',()=>{
+    expect(extractImagePrompt('Bana ofiste kırmızı renk sandalye olan bir görsel oluştur')).toBe('ofiste kırmızı renk sandalye olan');
+    expect(extractImagePrompt('Generate an image of a chair')).toBe('a chair');
+    expect(extractImagePrompt('Bir kedi görseli oluşturabilir misin?')).toBe('kedi');
+    expect(extractImagePrompt('Önceki görseli yeniden oluştur')).toBeNull();
+    expect(extractImagePrompt('Görsel üretme animasyonunu geliştir')).toBeNull();
+    expect(extractImagePrompt('Bana bir görsel oluştur')).toBeNull();
+  });
+  it('accepts only exact same-origin saved image markdown for the rich result',()=>{
+    const url='/api/images/img_0123456789abcdef0123';
+    expect(standaloneStudioImage('![Sandalye]('+url+')')).toEqual({url,alt:'Sandalye'});
+    expect(standaloneStudioImage('![x](https://example.com/image.png)')).toBeNull();
+    expect(standaloneStudioImage('Metin ![x]('+url+')')).toBeNull();
+    expect(standaloneStudioImage('![x]('+url+'?bad=1)')).toBeNull();
+    expect(imageVisualState({state:'running',label:'Güvenlik denetimi'})).toBe('checking');
+    expect(imageVisualState({state:'running',label:'Görsel kaydediliyor'})).toBe('saving');
   });
 });
