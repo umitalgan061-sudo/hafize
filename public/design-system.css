@@ -512,3 +512,16 @@ html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-prism-dot-p
  .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none!important}
  .main .utility-rail .voice-card .hz-prism-dot-poster{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;forced-color-adjust:none;animation:none!important}
 }
+
+/* Owner conversation sync: subtle, honest state, no extra panel. */
+.conversation-sync-status{display:flex;align-items:center;gap:7px;padding:3px 8px 6px;color:var(--premium-muted,var(--muted));font-size:11px;line-height:1.4;min-width:0}
+.conversation-sync-status::before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:currentColor;opacity:.7}
+.conversation-sync-status[data-state=synced]::before{background:var(--hz-success,#69ab80);opacity:1}
+.conversation-sync-status:is([data-state=syncing],[data-state=pending])::before{background:var(--premium-orange,#dd7a52);animation:hz-sync-pulse 1.8s ease-in-out infinite}
+.conversation-sync-status:is([data-state=error],[data-state=account])::before{background:var(--hz-danger,#bd665a);opacity:1}
+.conversation-sync-status span{flex:1;min-width:0;overflow-wrap:anywhere}
+.conversation-sync-status button{flex:0 0 auto;min-width:26px;min-height:26px;border:0;border-radius:7px;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:15px}
+.conversation-sync-status button:hover{background:var(--hz-subtle,var(--panel))}
+.conversation-sync-status button:focus-visible{outline:2px solid var(--premium-orange);outline-offset:2px}
+@keyframes hz-sync-pulse{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.conversation-sync-status::before{animation:none!important}}

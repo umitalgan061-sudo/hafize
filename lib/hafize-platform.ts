@@ -37,6 +37,7 @@ import { createTaskResults } from './task-results.ts';
 import { createAgentTurnCheckpoints, isAgentTurnId } from './agent-turn-checkpoints.ts';
 import {publicJobSnapshot} from './agent-scoped-job.ts';
 import { createUpstashAgentJournal } from './upstash-agent-journal.ts';
+import { createConversationSyncStore } from './conversation-sync-store.ts';
 import { createLocalhostServers } from './localhost-servers.ts';
 import { createScreenWatch, SCREEN_LIMITS } from './screen-watch.ts';
 import { createIdempotencyStore } from './skill-idempotency.ts';
@@ -160,6 +161,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
   const agentTurns = createAgentTurnCheckpoints({db,cipherFor:ownerId=>crypto.forOwner(ownerId),recoveryKey});
   const agentJournal = createUpstashAgentJournal({env,recoveryKey});
+  const conversationSync = createConversationSyncStore({env,recoveryKey});
   const workspaceWatcher = createWorkspaceWatcher({
     dir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace'),
     onChange: async (path) => {
@@ -626,6 +628,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   function capabilities() {
     return {
       memory: { encryptedAtRest: true, masterKeySource: master.source, embeddings: models.embeddingsAvailable, embedModel: models.models.embedModel },
+      conversationSync: {configured:conversationSync.configured,encryptedAtRest:true,storage:'upstash',conflictPolicy:'revision-cas',deletionTombstones:true},
       research: { engines: ['web', 'wikipedia', 'news', 'arxiv', 'crossref', 'pubmed'] },
       sandbox: { language: 'javascript' },
       vision: { models: models.models.visionModels },
@@ -646,13 +649,27 @@ export function createHafizePlatform(deps: PlatformDeps) {
   let videoFrameAnalysisActive=false;
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname;
-    if (!/^\/api\/(memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
+    if (!/^\/api\/(conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
     const principal = (req as { __hafizePrincipal?: Principal }).__hafizePrincipal;
     if (!principal?.ownerId) { sendJson(res, 401, { error: 'AUTH_REQUIRED' }); return true; }
     const ownerId = principal.ownerId;
     const method = req.method || 'GET';
     const segments = path.split('/').filter(Boolean).slice(1);
     try {
+      if (segments[0] === 'conversations') {
+        res.setHeader('Cache-Control','no-store');
+        if (!conversationSync.configured) {sendJson(res,503,{error:'CONVERSATION_SYNC_NOT_CONFIGURED'});return true;}
+        if (segments.length===1 && method==='GET') {sendJson(res,200,await conversationSync.index(ownerId));return true;}
+        if (segments.length===2 && ['GET','PUT'].includes(method)) {
+          if (req.headers['x-hafize-sync-scope']!==conversationSync.scope(ownerId)) {sendJson(res,409,{error:'CONVERSATION_SYNC_ACCOUNT_CHANGED'});return true;}
+          const id=segments[1]!;
+          if (method==='GET') {const row=await conversationSync.read(ownerId,id);sendJson(res,row?200:404,row??{error:'CONVERSATION_NOT_FOUND'});return true;}
+          const body=await readJson(req,6*1024*1024+8192);
+          const result=await conversationSync.write(ownerId,id,body);
+          sendJson(res,result.ok?200:409,result);return true;
+        }
+        sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
+      }
       if (segments[0] === 'nim-specialists') {
         if (!segments[1]&&method==='GET') {sendJson(res,200,{...nimSpecialists.status(),videoFrames:videoFramesEnabled});return true;}
         if(method==='POST'&&segments.length===2&&segments[1]==='video-frames'){

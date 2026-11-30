@@ -24,6 +24,7 @@ import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult }
 import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
+import { mountConversationSync } from './conversation-sync.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -132,6 +133,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   let installPrompt = null;
   let persistenceWarningShown = false;
   let storageWarningShown = false;
+  let conversationSync: ReturnType<typeof mountConversationSync> | null = null;
   const STORAGE_WARNING_CHARS = 4_000_000;
   let generationAbort: AbortController | null = null;
   let activeAgentCheckpoint = '';
@@ -346,6 +348,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
         showToast('Cihazın depolama alanı dolmak üzere. Hiçbir sohbet kendiliğinden silinmez; yer açmak için eskilerden silebilirsin.');
       }
       rememberPersisted(conversations);
+      conversationSync?.notify();
       persistenceWarningShown = false;
       return true;
     } catch {
@@ -388,19 +391,20 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (isStreaming) return showToast('Yanıt sürerken sohbet silinemez.');
     conversations = conversations.filter((item) => item.id !== id);
     if (activeConversationId === id) activeConversationId = conversations[0]?.id ?? null;
-    saveConversations();
+    if (saveConversations()) conversationSync?.markDeleted([id]);
     render();
   }
 
   async function clearHistory() {
     if (isStreaming) return showToast('Yanıt sürerken geçmiş temizlenemez.');
     if (!conversations.length) return;
-    if (!await askConfirm('Bu cihazdaki bütün sohbetler silinecek. Bu işlem geri alınamaz.', { title: 'Tüm sohbet geçmişi silinsin mi?', danger: true, ok: 'Hepsini sil' })) return;
+    if (!await askConfirm('Bu listedeki sohbetler silinecek. Hesap eşitlemesi açık olduğunda silme diğer cihazlara da yansır. Bu işlem geri alınamaz.', { title: 'Tüm sohbet geçmişi silinsin mi?', danger: true, ok: 'Hepsini sil' })) return;
     if (isStreaming) return;
+    const deletedIds = conversations.map(item=>item.id);
     conversations = [];
     activeConversationId = null;
     editingMessageId = null;
-    saveConversations();
+    if (saveConversations()) conversationSync?.markDeleted(deletedIds);
     render();
   }
 
@@ -1406,6 +1410,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   }
 
   function setGenerationUi(disabled) {
+    if (!disabled) conversationSync?.now();
     document.documentElement.dataset.hafizeGenerating = String(disabled);
     ui.messages.setAttribute('aria-busy', String(disabled));
     ui.messageInput.disabled = disabled;
@@ -1956,6 +1961,23 @@ interface JsonPayload { readonly [key: string]: unknown; }
     }
   });
 
+  // Native Render server sync uses the verified owner session. The legacy
+  // Firebase facade has its own Google-authenticated store and is not modified.
+  const syncBadge = document.querySelector('#conversationSyncStatus');
+  const syncText = syncBadge?.querySelector('span');
+  const syncButton = syncBadge?.querySelector('button');
+  const syncLabels = {waiting:'Bulut oturumu bekleniyor',offline:'Çevrimdışı · cihazda kayıtlı',syncing:'Sohbetler eşitleniyor…',synced:'Sohbetler eşitlendi',pending:'Eşitleme bekliyor',error:'Eşitleme bekliyor · yeniden denenecek',account:'Farklı hesap · eşitleme durduruldu'};
+  conversationSync = mountConversationSync({
+    isBusy:()=>isStreaming||sendingNow||Boolean(editingMessageId),
+    onChange:()=>window.dispatchEvent(new Event('hafize:state-synced')),
+    onStatus:(state,detail)=>{
+      if(!syncBadge||!syncText)return;
+      syncBadge.dataset.state=state;
+      if(syncText.textContent!==syncLabels[state])syncText.textContent=syncLabels[state];
+      if(detail)syncBadge.title=detail;else syncBadge.removeAttribute('title');
+    }
+  });
+  syncButton?.addEventListener('click',()=>conversationSync?.now());
   void loadProviders();
   loadAgents();
 })();
