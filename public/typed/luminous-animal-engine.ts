@@ -77,18 +77,20 @@ export function limbMotion(layer:Layer,p:LightPose,index:number){
 }
 /** Perspective projection in actual 3D coordinates, with an articulated
  * local hinge and independently curved material surfaces. */
-export function projectLightPoint(v:Point,p:LightPose,center:[number,number],joint:Layer['joint'],pivot:[number,number],index:number):Point{
- const [x,y,z]=v,[px,py]=pivot;
- const pose=limbMotion({joint} as Layer,p,index),side=joint.endsWith('L')?-1:1;
- const dx=(x-px)*pose.sx,dy=(y-py)*pose.sy,cos=Math.cos(pose.angle),sin=Math.sin(pose.angle);
- const lx=dx*cos-dy*sin,ly=dx*sin+dy*cos;
+function projection(p:LightPose,center:[number,number],joint:Layer['joint'],pivot:[number,number],index:number){
+ const [px,py]=pivot,pose=limbMotion({joint} as Layer,p,index),side=joint.endsWith('L')?-1:1;
+ const c=Math.cos(pose.angle),si=Math.sin(pose.angle);
  const hinge=p.motion*(joint==='wingL'||joint==='wingR'?side*(.22+.28*Math.sin(p.phase*1.7+side*.08))*(.7+.5*p.energy):joint==='head'?.14*Math.sin(p.phase*.55):joint==='tail'?.19*Math.sin(p.phase*.87):0);
- const X=px+lx*Math.cos(hinge)+z*Math.sin(hinge)+pose.dx-center[0],Y=py+ly+pose.dy-center[1],Z=-lx*Math.sin(hinge)+z*Math.cos(hinge);
- const yaw=.17*Math.sin(p.phase*.47)*p.motion,pitch=.075*Math.cos(p.phase*.61)*p.motion;
- const tx=X*Math.cos(yaw)+Z*Math.sin(yaw),tz=-X*Math.sin(yaw)+Z*Math.cos(yaw);
- const ty=Y*Math.cos(pitch)-tz*Math.sin(pitch),depth=Y*Math.sin(pitch)+tz*Math.cos(pitch);
- const perspective=550/(550-depth);
- return [center[0]+tx*perspective,center[1]+ty*perspective,depth];
+ const ch=Math.cos(hinge),sh=Math.sin(hinge),yaw=.17*Math.sin(p.phase*.47)*p.motion,pitch=.075*Math.cos(p.phase*.61)*p.motion,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ return ([x,y,z]:Point):Point=>{
+  const dx=(x-px)*pose.sx,dy=(y-py)*pose.sy,lx=dx*c-dy*si,ly=dx*si+dy*c;
+  const X=px+lx*ch+z*sh+pose.dx-center[0],Y=py+ly+pose.dy-center[1],Z=-lx*sh+z*ch;
+  const tx=X*cy+Z*sy,tz=-X*sy+Z*cy,ty=Y*cp-tz*sp,depth=Y*sp+tz*cp,scale=550/(550-depth);
+  return [center[0]+tx*scale,center[1]+ty*scale,depth];
+ };
+}
+export function projectLightPoint(v:Point,p:LightPose,center:[number,number],joint:Layer['joint'],pivot:[number,number],index:number):Point{
+ return projection(p,center,joint,pivot,index)(v);
 }
 export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dpr:number,compiled:Compiled,p:LightPose,light:boolean,framing:'full'|'close'='full',scene='premium'){
  const {model,surfaces}=compiled;
@@ -110,7 +112,7 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
  const order=surfaces.map((surface,i)=>({surface,i,depth:projectLightPoint(surface.center,p,model.center,surface.layer.joint,surface.layer.pivot,i)[2]})).sort((a,b)=>a.depth-b.depth);
  for(const {surface,i} of order){
   const {layer,edge,rings,veins,dots,features,center}=surface;
-  const transform=(v:Point)=>projectLightPoint(v,p,model.center,layer.joint,layer.pivot,i);
+  const transform=projection(p,model.center,layer.joint,layer.pivot,i);
   const outer=edge.map(transform),curves=rings.map(r=>r.map(transform)),root=transform(center);
   const far=outer.reduce((a,b)=>Math.hypot(b[0]-root[0],b[1]-root[1])>Math.hypot(a[0]-root[0],a[1]-root[1])?b:a,outer[0]!);
   const gradient=ctx.createLinearGradient(root[0],root[1],far[0],far[1]);
@@ -165,13 +167,13 @@ export function mountLuminousAnimal(host:HTMLElement,id:string,options:KineticOp
  if(!ctx)return null;
  let quality:Level=options.quality?.()??'high',data:ReturnType<typeof compileLightAtlas>;try{data=compileLightAtlas(ctx,id,quality);}catch{return null;}if(!data)return null;
  host.append(canvas);
- let disposed=false,visible=true,lost=false,fault=false,w=0,h=0,dpr=1,last=0,lastPaint=0,p=lightPose();
+ let disposed=false,visible=true,lost=false,fault=false,w=0,h=0,dpr=1,last=0,lastPaint=0,p=lightPose(),slowFrames=0,fastFrames=0,adaptive=false;
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
  const paused=()=>disposed||!visible||lost||fault||document.hidden||host.hidden||options.paused?.()===true||w<2||h<2;
  function fit(){const r=host.getBoundingClientRect(),nw=Math.round(r.width),nh=Math.round(r.height);if(nw<2||nh<2){w=h=0;return;}const nd=Math.max(1,Math.min(quality==='low'?1.25:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);delete host.dataset.luminousReady;}}
  function paint(){try{drawLightAtlas(ctx!,w,h,dpr,data!,p,document.documentElement.dataset.theme==='light',options.framing?.()??'full',options.scene?.()??'premium');if(host.dataset.luminousReady!=='true')host.dataset.luminousReady='true';return true;}catch{fault=true;delete host.dataset.luminousReady;return false;}}
- const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=quality==='low'?1000/30:1000/60;if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?(now-last)/1000:0;last=lastPaint=now;p=advanceLight(p,options.state(),dt,options.pulse(),options.intensity(),data!.model.tempo);return paint();}};
+ const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=quality==='low'||adaptive?1000/30:1000/60;if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?(now-last)/1000:0;last=lastPaint=now;p=advanceLight(p,options.state(),dt,options.pulse(),options.intensity(),data!.model.tempo);const begin=performance.now(),ok=paint(),elapsed=performance.now()-begin;if(elapsed>17){slowFrames++;fastFrames=0;}else if(elapsed<8){fastFrames++;slowFrames=0;}else{slowFrames=0;fastFrames=0;}if(slowFrames>=10)adaptive=true;if(fastFrames>=90)adaptive=false;return ok;}};
  function sync(){if(disposed)return;const next=options.quality?.()??'high';if(next!==quality){quality=next;try{data=compileLightAtlas(ctx!,id,quality);if(!data)throw Error();}catch{fault=true;delete host.dataset.luminousReady;}}fit();if(paused()){sleep(view);last=0;return;}if(still()){sleep(view);last=0;p={...lightPose(),motion:0};paint();return;}if(!host.dataset.luminousReady&&!paint())return;wake(view);}
  const onResize=()=>{fault=false;sync();},ro=typeof ResizeObserver==='function'?new ResizeObserver(onResize):null;ro?.observe(host);
  const io=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{visible=entries[entries.length-1]?.isIntersecting??false;sync();}):null;io?.observe(host);
