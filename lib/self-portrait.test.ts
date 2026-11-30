@@ -192,13 +192,13 @@ describe('Butterfly continuous deformation', () => {
     const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
     const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
     const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
-    const runtime = readFileSync(join(ROOT, 'public/butterfly-live.js'), 'utf8');
+    const runtime = host;
     const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
     expect(html).toContain('data-cinematic-version="13.0"');
     expect(html.match(/src="\/butterfly-frame-\d\.svg"/g)).toEqual(['src="/butterfly-frame-2.svg"']);
     expect(html).toContain('class="hz-butterfly-live"');
-    expect(html).toContain('/butterfly-live.js?v=1');
-    expect(sw).toContain('"/butterfly-live.js"');
+    expect(html).not.toContain('/butterfly-live.js');
+    expect(sw).not.toContain('"/butterfly-live.js"');
     expect(sw).toContain('"/butterfly-frame-2.svg"');
     expect(css).not.toContain('@keyframes hz-butterfly-rest');
     expect(css).toContain('background:transparent!important; border:0!important');
