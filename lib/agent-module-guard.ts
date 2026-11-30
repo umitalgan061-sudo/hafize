@@ -41,7 +41,7 @@ function classContract(node:Node):ClassContract{
  for(const item of node.body.body){
   if(item.computed||item.type==='StaticBlock'){closed=false;continue;}
   if(!item.static&&safeName(item.key?.name))methods.add(item.key.name);
-  if(item.kind==='constructor')walk(item.value,n=>{
+  if(item.value)walk(item.value,n=>{
    if(n.type==='AssignmentExpression'){
     const m=member(n.left);if(m?.startsWith('this.')&&m.split('.').length===2)methods.add(m.slice(5));
     if(n.left?.type==='MemberExpression'&&n.left.object?.type==='ThisExpression'&&n.left.computed)closed=false;
@@ -167,10 +167,26 @@ function issues(path:string,source:string,related:readonly Source[],knownImports
 /** Only new concrete diagnostics block. Existing defects, non-JS source,
  * dynamic/inherited APIs and unknown external packages are not proof of
  * failure. Unverified new explicit local imports fail closed. */
+function addedIssues(before:readonly Issue[],after:readonly Issue[]):Issue[]{
+ const old=new Map<string,number>();
+ for(const i of before){const k=i.code+':'+i.subject;old.set(k,(old.get(k)??0)+1);}
+ return after.filter(i=>{const k=i.code+':'+i.subject,n=old.get(k)??0;if(n){old.set(k,n-1);return false;}return true;});
+}
+export function currentModuleIssues(path:string,source:string,related:readonly Source[]):Issue[]{
+ return JS.test(path)?issues(path,source,related,new Set(localModuleDependencies(path,source))).slice(0,12):[];
+}
 export function newModuleIssues(path:string,before:string,after:string,related:readonly Source[]):Issue[]{
  if(!JS.test(path))return [];
  const known=new Set(localModuleDependencies(path,before));
- const old=new Map<string,number>();
- for(const i of issues(path,before,related,known)){const k=i.code+':'+i.subject;old.set(k,(old.get(k)??0)+1);}
- return issues(path,after,related,known).filter(i=>{const k=i.code+':'+i.subject,n=old.get(k)??0;if(n){old.set(k,n-1);return false;}return true;}).slice(0,12);
+ const out=addedIssues(issues(path,before,related,known),issues(path,after,related,known));
+ // Compare verified callers as well: removing a previously available
+ // export or method is a regression even when the edited file parses.
+ const peers=related.filter(r=>r.path!==path).slice(0,12);
+ const oldPeers=[...peers,{path,content:before}],newPeers=[...peers,{path,content:after}];
+ for(const row of peers){
+  const imports=new Set(localModuleDependencies(row.path,row.content));
+  if(!imports.has(path))continue;
+  for(const i of addedIssues(issues(row.path,row.content,oldPeers,imports),issues(row.path,row.content,newPeers,imports)))out.push({...i,subject:row.path+':'+i.subject});
+ }
+ return out.slice(0,12);
 }
