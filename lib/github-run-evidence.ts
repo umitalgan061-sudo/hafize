@@ -121,7 +121,7 @@ export function shouldRecoverReadOnlyWrite(request:unknown,receipts:readonly Git
  if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(currentDirectiveForRestrictions(s)))return false;
  return receipts.some(r=>r.tool==='github_read_file'&&r.kind==='read')&&
    !receipts.some(r=>(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH')&&!(r.tool==='github_develop'&&r.preWriteRejected===true))||['file','pull','merge','dispatch'].includes(r.kind))&&
-   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&!(c.operation==='file'&&c.ok===false&&c.error==='INVALID_GITHUB_ARGUMENTS'&&c.status===400&&c.reason==='GITHUB_ARGS_FILE_PRE_WRITE')));
+   !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&!(c.operation==='file'&&c.ok===false&&c.status===400&&((c.error==='INVALID_GITHUB_ARGUMENTS'&&c.reason==='GITHUB_ARGS_FILE_PRE_WRITE')||c.error==='GITHUB_SOURCE_SYNTAX_INVALID'))));
 }
 /** Exact-file proposal may retry a failed exploratory read, but must fetch
  * the owner-named file from the verified target branch again before writing.
@@ -181,7 +181,7 @@ export function missingRequestedFiles(request:unknown,receipts:readonly GitHubRe
  * pre-dispatch safety from a generic HTTP 400 or model text. */
 export function preWriteArgumentRepairTarget(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly {name:string;ok?:boolean;operation?:string;error?:string|null;reason?:string|null;status?:number|null}[]):{repository:string;branch:string}|null{
  const last=calls.filter(c=>c.name==='github_develop'||c.name==='github_release').at(-1);
- if(last?.name!=='github_develop'||last.operation!=='file'||last.ok!==false||last.error!=='INVALID_GITHUB_ARGUMENTS'||last.status!==400||last.reason!=='GITHUB_ARGS_FILE_PRE_WRITE'||!receipts.some(r=>r.preWriteRejected===true))return null;
+ if(last?.name!=='github_develop'||last.operation!=='file'||last.ok!==false||last.status!==400||!((last.error==='INVALID_GITHUB_ARGUMENTS'&&last.reason==='GITHUB_ARGS_FILE_PRE_WRITE')||last.error==='GITHUB_SOURCE_SYNTAX_INVALID')||!receipts.some(r=>r.preWriteRejected===true))return null;
  if(!shouldRecoverReadOnlyWrite(request,receipts,calls))return null;
  return verifiedCreatedFeatureBranch(receipts)??namedReadTarget(request,receipts);
 }
@@ -221,6 +221,8 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
    GITHUB_PR_PREFLIGHT_FAILED:'Mevcut PR durumu doğrulanamadı; yeni PR isteği gönderilmedi.',
    GITHUB_PR_VERIFICATION_FAILED:'PR yazma sonucu doğrulanamadı; aynı isteği tekrar göndermeden mevcut dalı kontrol et.',
    GITHUB_HEAD_MOVED:'Dalın son durumunu ve blob SHA değerini yeniden oku; önceki yazmayı kontrol et.',
+   GITHUB_SOURCE_SYNTAX_INVALID:'Kaynak kod sözdizimi geçersiz; commit gönderilmedi. Tüm dosyanın sözdizimini düzelt ve farklı bir çağrı oluştur.',
+   GITHUB_SOURCE_SYNTAX_UNAVAILABLE:'Sözdizimi denetleyicisi çalıştırılamadı; commit gönderilmedi. Başarılı test iddia etme.',
    GITHUB_FILE_SHA_REQUIRED:'Hedef dosya mevcut. Aynı dal ve dosyadan güncel blob SHA oku; existingSha ile mevcut dosyayı güncelle. Yeni dosya olarak tekrar gönderme.',
    GITHUB_PATCH_ANCHOR_NOT_UNIQUE:'Eski blok bulunamadı veya birden fazla eşleşti. Aynı dal ve dosyayı yeniden oku; tam benzersiz blok ya da güncel SHA ile tam dosya içeriği kullan.',
    GITHUB_WRITE_FAILED:'Yazma doğrulanmadı. HTTP 422 durumunda hedef dal/dosya ve blob SHA değerini yeniden kontrol et. Aynı isteği aynen tekrarlama.',
@@ -238,7 +240,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
   const detailHints:Record<string,string>={MISSING_REQUIRED:'Zorunlu depo/dal/yol/commit mesajı alanlarını kontrol et.',UNKNOWN_FIELD:'Yalnız seçilen işlemin alanlarını gönder.',AMBIGUOUS_WRITE_MODE:'content ile find/replace aynı anda kullanılamaz.',INVALID_CONTENT:'Tam, boş olmayan dosya içeriği gönder; boyut sınırını aşma.',INVALID_PATCH:'Tam eski blok, yeni blok ve gerçek 40 hex blob SHA gerekli.',INVALID_OPERATION:'Geçerli işlem seç.'};
   const detail=tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'&&outer.reason==='GITHUB_ARGS_FILE_PRE_WRITE'?detailHints[token(outer.detailCode,CODE)]:undefined;
   const errorReceipt=item('error',tool+': '+code+(typeof outer.status==='number'?' (HTTP '+outer.status+')':'')+(hint?' — '+hint:'')+(detail?' '+detail:''));
-  return [tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'&&outer.status===400&&outer.reason==='GITHUB_ARGS_FILE_PRE_WRITE'?{...errorReceipt,preWriteRejected:true}:errorReceipt];
+  return [tool==='github_develop'&&outer.status===400&&((code==='INVALID_GITHUB_ARGUMENTS'&&outer.reason==='GITHUB_ARGS_FILE_PRE_WRITE')||code==='GITHUB_SOURCE_SYNTAX_INVALID')?{...errorReceipt,preWriteRejected:true}:errorReceipt];
  }
  const repo=token(v.repository,REPO);
  if(!repo)return [item('error',tool+': doğrulanabilir depo bilgisi yok')];
