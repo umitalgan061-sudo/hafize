@@ -2,6 +2,7 @@
 // Runtime behavior remains compatible with the previous browser-global surface.
 // The module is bundled by Vite/Rolldown and loaded as a generated entrypoint.
 // @ts-nocheck
+import { createStudioImageResult } from './typed/image-generation-visual.ts';
 (function exposeHafizeMarkdown(root, factory) {
   'use strict';
   const api = factory();
@@ -1031,7 +1032,18 @@
 
     const source = normalizeSource(value);
     const placeholder = typeof options.placeholder === 'string' ? options.placeholder : '';
+    const previousSource = sourceByContainer.get(container);
     sourceByContainer.set(container, source);
+
+    if (options.imageStudio && source.trim()) {
+      if (previousSource === source && container.querySelector?.('.image-studio-result')) return { rendered: true, truncated: false, blocks: 1 };
+      const imageResult = createStudioImageResult(doc, source);
+      if (imageResult) {
+        container.replaceChildren(imageResult);
+        container.setAttribute('data-md', 'on');
+        return { rendered: true, truncated: false, blocks: 1 };
+      }
+    }
 
     if (!source.trim()) {
       container.replaceChildren(doc.createTextNode(placeholder));

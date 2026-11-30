@@ -22,7 +22,7 @@ import { decorateUserAttachments } from './user-attachments.ts';
 import { askChoice, askConfirm } from './theme-polish.ts';
 import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult } from './notice-target.ts';
 import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
-import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText } from './image-generation-visual.ts';
+import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
@@ -195,7 +195,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
   function tookLabel(message: ChatMessage): string {
     if (message.worked) return `${{ bulut: 'Bulutta', bilgisayar: 'Bilgisayarda', sayfa: 'Arka planda' }[message.worked.where]} ${spokenDuration(message.worked.ms)} ${message.worked.raw ? 'çalıştı' : 'düşündü'}${message.worked.failed ? ', bitiremedi' : ''}`;
     const ms = message.role === 'assistant' ? message.generation?.durationMs : null;
-    return typeof ms === 'number' && ms >= 1000 ? `${spokenDuration(ms)} düşündü` : '';
+    const image = message.role === 'assistant' && getMessageToolActivities(message).find(item => item.tool === 'image_generate');
+    return typeof ms === 'number' && ms >= 1000 ? `${spokenDuration(ms)} ${image ? image.state === 'success' && hasGeneratedImage(message.content) ? 'üretim' : 'işlem' : 'düşündü'}` : '';
   }
 
   function uid() {
@@ -211,7 +212,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const value = typeof text === 'string' ? text : '';
     const painter = window.HafizeChatMarkdown;
     if (painter?.paint) {
-      painter.paint(node, value, { placeholder: MESSAGE_PLACEHOLDER, plain: role !== 'assistant', streaming });
+      painter.paint(node, value, { placeholder: MESSAGE_PLACEHOLDER, plain: role !== 'assistant', streaming, imageStudio: node.dataset?.imageStudio === 'true' });
       return;
     }
     node.textContent = value || MESSAGE_PLACEHOLDER;
@@ -431,8 +432,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const node = ui.messages.querySelector(`[data-message-id="${CSS.escape(id)}"] .content`);
     if (content && content !== MESSAGE_PLACEHOLDER) node?.closest('.message')?.classList.remove('is-waiting');
     // Deltas paint on the next frame; the final, persisted update paints now.
-    if (node) paintContent(node, content, { role: message.role, streaming: !persist });
     const imageActivity = message.role === 'assistant' ? getMessageToolActivities(message).find((item) => item.tool === 'image_generate') : undefined;
+    if (node) {
+      node.dataset.imageStudio = String(Boolean(imageActivity && standaloneStudioImage(content)));
+      paintContent(node, content, { role: message.role, streaming: !persist && !standaloneStudioImage(content) });
+    }
     const imageStage = node?.closest('.message')?.querySelector('.image-generation-stage') as HTMLElement | null;
     if (imageActivity && imageStage) mountImageGenerationVisual(imageStage, imageActivity, content);
       // Re-decorate so an edited user message keeps its attachment chips.
@@ -524,15 +528,16 @@ interface JsonPayload { readonly [key: string]: unknown; }
   function renderToolActivities(container, activities) {
     container.replaceChildren();
     const compact = compactToolActivities(activities, MAX_TOOL_ACTIVITIES);
-    const visible = compact.slice(-VISIBLE_TOOL_ACTIVITIES);
+    const visible = compact.filter(item => item.tool !== 'image_generate' || item.state === 'success').slice(-VISIBLE_TOOL_ACTIVITIES);
     for (const activity of visible) {
       const badge = document.createElement('span');
       badge.className = `tool-activity${activity.state === 'failure' ? ' failed' : ''}`;
+      badge.dataset.state = activity.state;
       badge.textContent = activity.label;
        if (activity.error) {badge.title = activity.error; badge.setAttribute('aria-label', activity.label + ' · ' + activity.error);}
       container.append(badge);
     }
-    container.hidden = activities.length === 0;
+    container.hidden = visible.length === 0;
   }
 
   function appendToolActivity(messageId, value) {
@@ -548,6 +553,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (container) renderToolActivities(container, message.toolActivities);
     const imageActivity = message.toolActivities.find((item) => item.tool === 'image_generate');
     if (imageActivity) {
+      if (imageActivity.state === 'running') chatScroll?.setThinking(true, imageActivity.label);
       const article = ui.messages.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
       let stage = article?.querySelector('.image-generation-stage') as HTMLElement | null;
       if (!stage && article) {
@@ -637,6 +643,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
       const content = document.createElement('div');
       content.className = 'content';
+      content.dataset.imageStudio = String(Boolean(message.role === 'assistant' && getMessageToolActivities(message).some(item => item.tool === 'image_generate') && standaloneStudioImage(message.content)));
       paintContent(content, message.content, { role: message.role });
       // User messages are painted as plain text; turn stored markdown references into chips.
       if (message.role === 'user' && !message.worked) decorateUserAttachments(content, message.content);
@@ -1040,6 +1047,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if(row&&event.payload?.id===row.agentCheckpoint&&event.payload?.status==='running'){row.agentCheckpointConfirmed=true;row.content='GitHub görev kaydı sunucu tarafından doğrulandı.';const token=recoveryCapsule(event.payload?.recoveryToken);if(token)row.agentRecoveryToken=token;saveConversations();}
       return;
     }
+    if (event.type === 'hafize-image-phase') {
+      const phases = { checking: 'Güvenlik denetimi', generating: 'Görsel oluşturuluyor', saving: 'Görsel kaydediliyor' };
+      const phase = event.payload?.phase;
+      if (typeof phase === 'string' && Object.hasOwn(phases, phase)) appendToolActivity(assistantId, { tool: 'image_generate', state: 'running', label: phases[phase] });
+      return;
+    }
     if (handleAgentEvent(event.type, event.payload, { assistantId, showToast })) return;
     if (event.type === 'hafize-skill-consent-required') {
       const request = event.payload && typeof event.payload === 'object' ? event.payload as Record<string, any> : {};
@@ -1209,6 +1222,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     idleTimeoutMs?: number
   ): Promise<HafizeSseStats> {
     let content = '';
+    let confirmedImage = '';
     const stopper = new AbortController();
     generationAbort = stopper;
     const requestRows = Array.isArray(payload.messages) ? payload.messages : [];
@@ -1231,6 +1245,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
       maxEvents: 20_000,
         onEvent: async (event) => {
           streamState.chunk(0, 1);
+          if (imageTurn && event.type === 'hafize-image-result' && standaloneStudioImage(event.payload?.markdown)) {
+            confirmedImage = event.payload.markdown;
+            appendToolActivity(assistantId, {tool:'image_generate', state:'success', label:'Görsel oluşturuldu'});
+            updateMessage(assistantId, confirmedImage, {persist:true});
+            return;
+          }
           await handleAssistantStreamEvent(event, assistantId, (delta) => {
             content += delta;
             updateMessage(assistantId, content);
@@ -1249,6 +1269,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       renderStreamStatus();
       const row=getActiveConversation()?.messages.find(item=>item.id===assistantId);
       if(row){delete row.agentCheckpoint;delete row.agentCheckpointConfirmed;delete row.agentCheckpointEvidence;}
+      if (confirmedImage && !hasGeneratedImage(content)) content = confirmedImage;
       if (imageTurn && !hasGeneratedImage(content) && row) {
         const activity = getMessageToolActivities(row).find(item => item.tool === 'image_generate');
         if (activity?.state !== 'failure') appendToolActivity(assistantId, { tool: 'image_generate', state: 'failure', label: 'Görsel tamamlanamadı', error: 'IMAGE_RESULT_MISSING' });
@@ -1262,6 +1283,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (code === 'SSE_ABORTED' || code === 'AbortError') streamState.abort(error);
       else streamState.fail(error);
       renderStreamStatus();
+      // An acknowledged saved asset remains usable even if the final SSE frame is lost.
+      if (confirmedImage) {
+        updateMessage(assistantId, confirmedImage, {persist:true});
+        return {durationMs:0,done:false} as HafizeSseStats;
+      }
       // The owner's own stop is not a failure: what was written so far stays.
       if (stopper.signal.aborted) {
         if (imageTurn && !hasGeneratedImage(content)) appendToolActivity(assistantId, { tool: 'image_generate', state: 'failure', label: 'Görsel durduruldu', error: 'IMAGE_STOPPED' });
@@ -1520,7 +1546,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     isStreaming = true;
     sendingNow = false;
     setGenerationUi(true);
-    chatScroll?.setThinking(true);
+    chatScroll?.setThinking(true, explicitImageIntent(clean) ? 'Görsel hazırlanıyor' : undefined);
 
     const turn = currentTurn;
     try {
