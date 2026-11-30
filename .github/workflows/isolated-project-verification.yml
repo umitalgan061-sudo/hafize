@@ -1,0 +1,107 @@
+name: Isolated project verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'kale-muhafizi-ar/**'
+      - '.github/workflows/isolated-project-verification.yml'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact project commit SHA in this repository
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolated-project-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  kale-muhafizi-ar:
+    # Do not execute fork sources or expose deployment credentials.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+    steps:
+      - name: Validate immutable target
+        shell: bash
+        run: |
+          [[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{40}$ ]]
+      - name: Checkout exact source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Confirm checked-out commit
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "${EXPECTED_SHA,,}"
+          printf 'Project SHA: %s\n' "$EXPECTED_SHA"
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: Check project is present
+        id: project
+        shell: bash
+        run: |
+          if [[ -f kale-muhafizi-ar/package.json && ! -L kale-muhafizi-ar && ! -L kale-muhafizi-ar/package.json ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::This commit does not contain a regular project manifest; no project build or tests were executed.'
+            if [[ "${{ github.event_name }}" == 'workflow_dispatch' ]]; then exit 1; fi
+          fi
+      - name: Install project dependencies without lifecycle scripts
+        id: install
+        if: steps.project.outputs.present == 'true'
+        working-directory: kale-muhafizi-ar
+        shell: bash
+        run: |
+          if [[ -f package-lock.json ]]; then
+            npm ci --ignore-scripts --no-audit --no-fund
+          else
+            echo '::warning::No lockfile; dependency installation is not reproducible.'
+            npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+          fi
+      - name: Real project production build
+        id: build
+        if: steps.install.outcome == 'success'
+        working-directory: kale-muhafizi-ar
+        run: |
+          npm --ignore-scripts run build
+          test -f dist/index.html
+      - name: Real project regression tests (nonempty)
+        id: tests
+        if: always() && steps.install.outcome == 'success'
+        working-directory: kale-muhafizi-ar
+        shell: bash
+        run: |
+          mapfile -d '' files < <(find src -type f \( -name '*.test.js' -o -name '*.test.mjs' -o -name '*.test.cjs' \) -print0)
+          if [[ "${#files[@]}" -eq 0 ]]; then
+            echo '::error::No project regression tests found; root Hafize CI does not cover this project.'
+            exit 1
+          fi
+          node --test "${files[@]}"
+      - name: Verification summary
+        if: always()
+        shell: bash
+        env:
+          INSTALL: ${{ steps.install.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo '### Project verification'
+            if [[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{40}$ ]]; then printf 'Exact SHA: `%s`\n\n' "$EXPECTED_SHA"; else echo 'Invalid target SHA'; fi
+            printf 'Dependency install: %s\n\nProduction build: %s\n\nRegression tests: %s\n' "$INSTALL" "$BUILD" "$TESTS"
+            echo 'Browser camera/device behavior is not established by these checks.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -88,3 +88,34 @@ export function requiresScopedReview(paths:ReadonlySet<string>,tool:string,args:
  return !approved||approved.id!==callId||JSON.stringify(approved.payload)!==args;
 }
 export function functionalReviewSourcePath(path:string):boolean{return /\.(?:js|mjs|cjs|ts|mts|cts|jsx|tsx|py|css|html)$/i.test(path);}
+
+export const reviewFindings=['missing_behavior','placeholder','cosmetic_change','interface_mismatch','regression','dependency_mismatch','incomplete_lifecycle','insufficient_evidence'] as const;
+export type ReviewFinding=typeof reviewFindings[number];
+/** Structured feedback is deliberately a closed vocabulary. Reviewer prose
+ * cannot become instructions or leak credentials into the next model turn. */
+export function parseDetailedFunctionalReview(answer:unknown):{verdict:FunctionalReview;findings:readonly ReviewFinding[]}{
+ const invalid={verdict:'invalid' as const,findings:[]};
+ if(typeof answer!=='string'||answer.length>12000)return invalid;
+ let v:unknown;
+ try{v=JSON.parse(answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'').replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i,'$1'));}catch{return invalid;}
+ if(!v||typeof v!=='object'||Array.isArray(v))return invalid;
+ const r=v as Record<string,unknown>;
+ if(Object.keys(r).length!==4||!Array.isArray(r.findings)||r.findings.length>8||r.findings.some(x=>!reviewFindings.includes(x)))return invalid;
+ const verdict=parseFunctionalReview(JSON.stringify({addressesRequirement:r.addressesRequirement,substantive:r.substantive,preservesExistingBehavior:r.preservesExistingBehavior}));
+ const findings=[...new Set(r.findings)] as ReviewFinding[];
+ if(verdict==='invalid'||(verdict==='accepted'&&findings.length)||(verdict==='insufficient'&&!findings.length))return invalid;
+ return {verdict,findings};
+}
+export function reviewRepairHints(findings:readonly ReviewFinding[]):string{
+ const messages:Record<ReviewFinding,string>={
+ missing_behavior:'Implement the actual relevant missing behavior, not commentary about it.',
+ placeholder:'Replace stub or placeholder with executable implementation.',
+ cosmetic_change:'Change runtime behavior, not only wording or incidental tuning.',
+ interface_mismatch:'Align imports, exports, method names and parameters with related source.',
+ regression:'Preserve unrelated existing functionality.',
+ dependency_mismatch:'Use the declared dependency APIs and avoid invented packages.',
+ incomplete_lifecycle:'Handle initialization, updates, cancellation and cleanup consistently.',
+ insufficient_evidence:'Make the requested behavior directly evident in the source.'
+ };
+ return findings.map(f=>messages[f]).join(' ');
+}
