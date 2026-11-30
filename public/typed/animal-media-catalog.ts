@@ -6,7 +6,7 @@ type AnimalMedia={photo:MediaAsset;video?:MediaAsset};
 const photo=(file:string,author:string,license:MediaAsset['license'],rendition:MediaAsset['rendition']='960px'):MediaAsset=>({file,author,license,rendition});
 const video=(file:string,author:string,license:MediaAsset['license'],rendition:MediaAsset['rendition']='360p'):MediaAsset=>({file,author,license,rendition});
 export const animalMedia:Readonly<Record<string,AnimalMedia>>=Object.freeze({
- vulture:{photo:photo('Bearded Vulture flying.jpg','Lion Key','CC-BY-SA-4.0')},
+ vulture:{photo:photo('Bearded Vulture flying.jpg','Lion Key','CC-BY-SA-4.0'),video:video('Griffon Vulture. Gyps fulvus video.webm','Gailhampshire (gails_pictures)','CC-BY-2.0','original')},
  tiger:{photo:photo('Tiger strolling.jpg','Raosumitsuresh','CC-BY-SA-4.0'),video:video('Siberian tiger (Panthera tigris altaica) pacing around.webm','Uusijani','CC0-1.0')},
  frog:{photo:photo('A Frog.jpg','Msoto2930','CC-BY-SA-4.0'),video:video('Frog in the swamp.webm','Yosef Ben Melamed','CC-BY-SA-4.0','480p')},
  turtle:{photo:photo('Eastern box turtle walking through grass.jpg','Aaron Lucas','CC-BY-SA-4.0'),video:video('Tortoises walk.webm','Kasyap','CC0-1.0')},
