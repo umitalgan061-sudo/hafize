@@ -33,7 +33,9 @@ export function applyStructuredEdit(source:string,value:unknown):StructuredEditR
  }
  for(const hunk of hunks.reverse()){
   const replacement=hunk.replacement===''?[]:hunk.replacement.split('\n');
-  lines.splice(hunk.startLine-1,hunk.endLine-hunk.startLine+1,...replacement);
+  // Avoid spreading attacker-sized arrays onto the JS call stack.
+  lines.splice(hunk.startLine-1,hunk.endLine-hunk.startLine+1);
+  for(let i=replacement.length;i>0;i-=1024){const start=Math.max(0,i-1024);lines.splice(hunk.startLine-1,0,...replacement.slice(start,i));}
  }
  const content=lines.join('\n');
  if(!content.trim()||content===source||Buffer.byteLength(content)>MAX_SOURCE)return fail('invalid_block');
