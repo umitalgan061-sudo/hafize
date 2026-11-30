@@ -1,10 +1,11 @@
 import {developmentTaskDigest} from './agent-delivery-resume.ts';
 import {initialRequestedFileTarget,requestedFileList} from './github-run-evidence.ts';
 import {functionalReviewSourcePath} from './agent-functional-delta.ts';
+import {isPackageManifest,packageVersionRepairRequested} from './agent-package-repair.ts';
 import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 
 export const SCOPED_JOB_MAX_MS=3*60*60_000;
-export const SCOPED_JOB_MAX_RESTARTS=3;
+export const SCOPED_JOB_MAX_RESTARTS=8;
 export const SCOPED_JOB_POLL_MS=30_000;
 export type ScopedJob={request:string;model:string;sessionId:string;createdAt:number;deadline:number;restarts:number};
 type JobSnapshot={status:string;pending:readonly unknown[];taskDigest?:string;autoJob?:ScopedJob};
@@ -19,7 +20,7 @@ const normalize=(s:string)=>s.toLocaleLowerCase('tr-TR').normalize('NFD').replac
 export function scopedJobRequest(request:unknown):request is string{
  if(typeof request!=='string'||request.length>16000||containsPlaintextCredential(request)||!initialRequestedFileTarget(request,new Set()))return false;
  const paths=requestedFileList(request);
- if(paths.length<2||paths.length>16||!paths.every(functionalReviewSourcePath))return false;
+ if(paths.length<1||paths.length>16||!paths.every(path=>functionalReviewSourcePath(path)||(isPackageManifest(path)&&packageVersionRepairRequested(request))))return false;
  const s=normalize(request);
  return /\b(?:yeni dal veya pr olusturma|no new branch or pr|do not create (?:a )?new branch or pr)\b/.test(s)&&
   /\b(?:merge ve canli yayin yapma|merge ve canliya alma|do not merge or deploy)\b/.test(s)&&
