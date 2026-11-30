@@ -1,0 +1,90 @@
+name: Hafize model storage
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/hafize-model-storage.yml'
+permissions:
+  contents: read
+concurrency:
+  group: hafize-model-storage
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install pinned Hub client
+        run: python3 -m venv /tmp/hafize-storage-venv && /tmp/hafize-storage-venv/bin/pip install --disable-pip-version-check 'huggingface_hub==2.5.0'
+      - name: Verify and copy only approved Xet objects
+        env:
+          HF_TOKEN: ${{ secrets.HF_STORAGE_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: '1'
+        run: |
+          /tmp/hafize-storage-venv/bin/python - <<'PY'
+          import os, re, sys
+          from huggingface_hub import HfApi, hf_hub_url, get_hf_file_metadata
+
+          BUCKET = "umitalgan/hafize-models"
+          LIMIT = 40_000_000_000
+          REV = "1ca99aae748b4b01f609fa51eb23682ee5f00b85"
+          SOURCES = [
+              ("ggml-org/gemma-4-26B-A4B-it-GGUF", REV, "gemma-4-26B-A4B-it-Q4_0.gguf", "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"),
+              ("ggml-org/gemma-4-26B-A4B-it-GGUF", REV, "mtp-gemma-4-26B-A4B-it-Q4_0.gguf", "e00b0ce326d03d8f6f6972ad2320fe90b6ff25a3da5fc51bec15efe283052aa2"),
+              ("ggml-org/gemma-4-31B-it-GGUF", "main", "gemma-4-31B-it-Q4_0.gguf", None),
+              ("ggml-org/gemma-4-E4B-it-GGUF", "main", "gemma-4-E4B-it-Q4_0.gguf", None),
+          ]
+          def require(ok, label):
+              if not ok:
+                  raise RuntimeError(label)
+          def run():
+              token = os.environ.get("HF_TOKEN", "")
+              require(token.startswith("hf_"), "HF_STORAGE_TOKEN missing or invalid")
+              api = HfApi(token=token)
+              require(api.whoami()["name"] == "umitalgan", "Unexpected token owner")
+              info = api.bucket_info(BUCKET)
+              require(info.private and isinstance(info.size, int), "Private bucket or size check failed")
+              pending, expected = [], {}
+              for repo, rev, name, sha in SOURCES:
+                  meta = get_hf_file_metadata(hf_hub_url(repo, name, revision=rev), token=False)
+                  require(meta.xet_file_data and isinstance(meta.size, int) and meta.size > 0, "Source is not Xet-backed: "+name)
+                  require(re.fullmatch(r"[a-f0-9]{40}", meta.commit_hash or ""), "Source revision missing")
+                  require(re.fullmatch(r"[a-f0-9]{64}", meta.etag or ""), "Source SHA256 missing")
+                  require(not sha or meta.etag == sha, "Source SHA256 mismatch: "+name)
+                  xet = meta.xet_file_data.file_hash
+                  require(re.fullmatch(r"[a-f0-9]{64}", xet or ""), "Source Xet hash missing")
+                  dest = "gemma4/" + name
+                  expected[dest] = (meta.size, xet)
+                  print(f"SOURCE {name} bytes={meta.size} revision={meta.commit_hash} sha256={meta.etag}", flush=True)
+                  pending.append((repo, xet, dest, meta.size))
+              existing = {f.path:f for f in api.get_bucket_paths_info(BUCKET, list(expected))}
+              copies = []
+              new_bytes = 0
+              for repo, xet, dest, size in pending:
+                  if dest in existing:
+                      old = existing[dest]
+                      require(old.size == size and old.xet_hash == xet, "Existing object differs; refusing overwrite: "+dest)
+                  else:
+                      copies.append(("model", repo, xet, dest))
+                      new_bytes += size
+              require(info.size + new_bytes <= LIMIT, "40 GB archive safety ceiling exceeded")
+              if copies:
+                  # Server-side Xet copy exclusively; no download fallback, deletes or compute provisioning.
+                  api.batch_bucket_files(BUCKET, copy=copies)
+              verified = {f.path:f for f in api.get_bucket_paths_info(BUCKET, list(expected))}
+              for dest, (size, xet) in expected.items():
+                  require(dest in verified and verified[dest].size == size and verified[dest].xet_hash == xet, "Destination verification failed: "+dest)
+                  print(f"VERIFIED {dest} bytes={size} xet={xet}", flush=True)
+              print(f"ARCHIVE_COMPLETE files={len(expected)} bytes={sum(s for s,h in expected.values())}", flush=True)
+          try:
+              run()
+          except Exception as exc:
+              # Do not emit raw request headers, signed URLs or credentials.
+              if type(exc) is RuntimeError:
+                  print(str(exc), file=sys.stderr)
+              else:
+                  print("ARCHIVE_FAILED", type(exc).__name__, getattr(getattr(exc,"response",None),"status_code",None), file=sys.stderr)
+              sys.exit(1)
+          PY
