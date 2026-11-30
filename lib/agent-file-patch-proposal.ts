@@ -1,3 +1,4 @@
+import {inspectAgentSource} from './agent-source-quality.ts';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
 /**
@@ -26,7 +27,7 @@ export function exactFileSnapshot(target:Target,value:unknown):{sha:string;conte
  if(blob!==v.sha.toLowerCase())return null;
  return {sha:blob,content:v.content};
 }
-export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete';
+export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete'|'source_checker_unavailable';
 type PatchInspection={patch:Patch;reason:null}|{patch:null;reason:PatchRejection};
 const reject=(reason:PatchRejection):PatchInspection=>({patch:null,reason});
 function parsesScript(source:string):boolean{
@@ -70,6 +71,22 @@ export function inspectFileEdit(target:Target,snapshot:{sha:string;content:strin
  }
  return inspectFilePatch(target,snapshot,answer);
 }
+/** Materialize an exact verified edit locally. This prevents model-supplied
+ * patch parameters from failing the writer's smaller anchor-size limit.
+ * GitHub still enforces optimistic concurrency with the exact existingSha. */
+export async function prepareVerifiedFileProposal(target:Target,snapshot:{sha:string;content:string},answer:unknown):Promise<{patch:{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection|'source_checker_unavailable'}>{
+ const proposal=inspectFileEdit(target,snapshot,answer);
+ if(!proposal.patch)return {patch:null,reason:proposal.reason};
+ const patch=proposal.patch;
+ const content='content' in patch?patch.content:snapshot.content.replace(patch.find,()=>patch.replace);
+ if(!content.trim()||content===snapshot.content||content.length>96*1024||Buffer.byteLength(content,'utf8')>96*1024)return {patch:null,reason:'invalid_block'};
+ const quality=await inspectAgentSource(target.path,content);
+ if(quality==='invalid')return {patch:null,reason:'invalid_syntax'};
+ if(quality==='unavailable')return {patch:null,reason:'source_checker_unavailable'};
+ const prepared={operation:'file' as const,...target,existingSha:snapshot.sha,message:patch.message,content};
+ if(JSON.stringify(prepared).length>128*1024)return {patch:null,reason:'invalid_block'};
+ return {patch:prepared,reason:null};
+}
 export function validatedFilePatch(target:Target,snapshot:{sha:string;content:string},answer:unknown):Patch|null{
  return inspectFilePatch(target,snapshot,answer).patch;
 }
@@ -82,7 +99,8 @@ export function patchRepairInstruction(reason:PatchRejection):string{
   missing_anchor:'Copy the find block verbatim from the provided source; do not reconstruct or paraphrase it.',
   ambiguous_anchor:'Choose a longer exact find block that occurs only once in the provided source.',
   invalid_syntax:'The replacement made the complete JavaScript file syntactically invalid. Preserve balanced delimiters and valid statements.',
-  generation_incomplete:'Return a smaller self-contained edit that fits within the completion budget.'
+  generation_incomplete:'Return a smaller self-contained edit that fits within the completion budget.',
+  source_checker_unavailable:'The source checker was unavailable. Do not claim that the source passed validation.'
  };
  return instructions[reason];
 }
@@ -110,9 +128,21 @@ export function createFileProposalContext(){
    const k=key(target);rows.delete(k);rows.set(k,{target,...snapshot});
    while(rows.size>12)rows.delete(rows.keys().next().value!);
   },
-  observeWrite(value:unknown){
+  observeWrite(value:unknown,verifiedCandidate?:unknown){
    const v=obj(value);
-   if(v.action==='file'&&v.verified===true&&typeof v.repository==='string'&&typeof v.branch==='string'&&typeof v.path==='string')rows.delete(key({repository:v.repository,branch:v.branch,path:v.path}));
+   if(v.action!=='file'||v.verified!==true||typeof v.repository!=='string'||typeof v.branch!=='string'||typeof v.path!=='string')return;
+   const target={repository:v.repository,branch:v.branch,path:v.path};
+   const k=key(target);rows.delete(k);
+   // The scoped editor retains new content only when the immutable GitHub
+   // read-back proves its exact blob. A guessed or stale candidate never
+   // becomes context for the next file.
+   const candidate=obj(verifiedCandidate);
+   if(candidate.repository!==target.repository||candidate.branch!==target.branch||candidate.path!==target.path||typeof candidate.content!=='string')return;
+   const content=candidate.content;
+   const snapshot=exactFileSnapshot(target,{repository:target.repository,ref:target.branch,path:target.path,sha:v.blobSha,content,size:Buffer.byteLength(content,'utf8'),truncated:false});
+   if(!snapshot)return;
+   rows.set(k,{target,...snapshot});
+   while(rows.size>12)rows.delete(rows.keys().next().value!);
   },
   related(target:Target){
    const root=target.path.includes('/')?target.path.split('/')[0]:'';
