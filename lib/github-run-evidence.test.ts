@@ -331,3 +331,17 @@ it('repairs the actual local pre-write rejection independently from ordinary rea
  expect(formatGitHubRunEvidence(rejected)).toContain('content ile find/replace');
  expect(formatGitHubRunEvidence(githubReceipt('github_develop',{ok:false,error:'INVALID_GITHUB_ARGUMENTS',status:400,reason:'GITHUB_ARGS_FILE_PRE_WRITE',detailCode:'PRIVATE_DATA'}))).not.toContain('PRIVATE_DATA');
 });
+
+it('repairs proven pre-commit syntax rejection but not parser infrastructure failure',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-403fd121791f46ee85ed2af8b24a010d';
+ const request='GitHub '+repository+' mevcut '+branch+' dalında dosyaları düzenle ve commit et.';
+ const read=githubReceipt('github_read_file',{ok:true,value:{repository,path:'kale-muhafizi-ar/src/ar/ARManager.js',sha:blob}});
+ const error={ok:false,error:'GITHUB_SOURCE_SYNTAX_INVALID',status:400};
+ const rejected=githubReceipt('github_develop',error);
+ const calls=[{name:'github_read_file',ok:true},{name:'github_develop',operation:'file',...error}];
+ expect(rejected[0]?.preWriteRejected).toBe(true);
+ expect(preWriteArgumentRepairTarget(request,[...read,...rejected],calls)).toEqual({repository,branch});
+ expect(formatGitHubRunEvidence(rejected)).toContain('commit gönderilmedi');
+ const unavailable={ok:false,error:'GITHUB_SOURCE_SYNTAX_UNAVAILABLE',status:503};
+ expect(preWriteArgumentRepairTarget(request,[...read,...githubReceipt('github_develop',unavailable)],[calls[0]!,{name:'github_develop',operation:'file',...unavailable}])).toBeNull();
+});

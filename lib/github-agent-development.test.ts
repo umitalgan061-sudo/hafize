@@ -14,7 +14,7 @@ function fixture() {
     issueApproval: vi.fn(() => ({ ticket: 'single-use-ticket' })),
     createBranch: vi.fn(async () => ({ action: 'branch', branch: BRANCH })),
     commitFile: vi.fn(async () => ({ action: 'file', branch: BRANCH })),
-    prepareFilePatch: vi.fn(async (input: Record<string,unknown>) => ({...input, content:'complete preserved content'})),
+    prepareFilePatch: vi.fn(async (input: Record<string,unknown>) => ({...input, content:'// complete preserved content'})),
     verifyFileCommit: vi.fn(async (_input: unknown, result: object) => ({...result,verified:true})),
     createPullRequest: vi.fn(async () => ({ action: 'pull', draft: true }))
   };
@@ -183,7 +183,7 @@ it('routes patch through the trusted writer and verifies the commit', async()=>{
  const {tool,writer}=fixture();
  const result=await tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'app.js',existingSha:'a'.repeat(40),find:'old block',replace:'new block',message:'edit'},{safeAutonomy:true});
  expect(writer.prepareFilePatch).toHaveBeenCalledWith(expect.objectContaining({find:'old block',replace:'new block',existingSha:'a'.repeat(40)}));
- expect(writer.commitFile).toHaveBeenCalledWith('single-use-ticket',expect.objectContaining({content:'complete preserved content'}));
+ expect(writer.commitFile).toHaveBeenCalledWith('single-use-ticket',expect.objectContaining({content:'// complete preserved content'}));
  expect(writer.verifyFileCommit).toHaveBeenCalled();
  expect(result.verified).toBe(true);
  await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'app.js',find:'old',replace:'new',message:'edit'},{safeAutonomy:true})).rejects.toMatchObject({code:'INVALID_GITHUB_ARGUMENTS'});
@@ -226,7 +226,7 @@ it('keeps empty replacement meaningful for an explicit patch',async()=>{
 it('recovers a transient read-back failure without sending a second write',async()=>{const {tool,writer}=fixture();writer.verifyFileCommit.mockRejectedValueOnce(new Error('read lost'));const args={operation:'file',repository:REPOSITORY,branch:BRANCH,path:'docs/test.md',content:'safe',message:'test'};await expect(tool.execute(args,{safeAutonomy:true})).resolves.toMatchObject({verified:true});expect(writer.commitFile).toHaveBeenCalledTimes(1);expect(writer.verifyFileCommit).toHaveBeenCalledTimes(2);expect(writer.issueApproval).toHaveBeenCalledTimes(1);});
 it('keeps a completed write with failed verification uncertain even for a read-side HTTP 404',async()=>{const {tool,writer}=fixture();writer.verifyFileCommit.mockRejectedValue(Object.assign(new Error('read not found'),{status:404,code:'GITHUB_ENDPOINT_FAILED'}));await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'docs/test.md',content:'safe',message:'test'},{safeAutonomy:true})).rejects.toMatchObject({code:'GITHUB_COMMIT_VERIFICATION_FAILED',status:502});expect(writer.commitFile).toHaveBeenCalledTimes(1);expect(writer.verifyFileCommit).toHaveBeenCalledTimes(2);});
 
-it('journals the normalized file hash before writing, including prepared patches',async()=>{const {tool,writer}=fixture();const onPreparedFile=vi.fn(()=>{expect(writer.commitFile).not.toHaveBeenCalled();});await tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'docs/test.md',message:'test',find:'old',replace:'new',existingSha:'a'.repeat(40)},{safeAutonomy:true,onPreparedFile});const bytes=Buffer.from('complete preserved content');expect(onPreparedFile).toHaveBeenCalledWith({repository:REPOSITORY,branch:BRANCH,path:'docs/test.md',expectedBlob:createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')});});
+it('journals the normalized file hash before writing, including prepared patches',async()=>{const {tool,writer}=fixture();const onPreparedFile=vi.fn(()=>{expect(writer.commitFile).not.toHaveBeenCalled();});await tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'docs/test.md',message:'test',find:'old',replace:'new',existingSha:'a'.repeat(40)},{safeAutonomy:true,onPreparedFile});const bytes=Buffer.from('// complete preserved content');expect(onPreparedFile).toHaveBeenCalledWith({repository:REPOSITORY,branch:BRANCH,path:'docs/test.md',expectedBlob:createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')});});
 
 it('journals the actual generated branch before the first mutation',async()=>{const {tool,writer}=fixture();const onPreparedBranch=vi.fn(()=>{expect(writer.createBranch).not.toHaveBeenCalled();});await tool.execute({operation:'branch',repository:REPOSITORY},{safeAutonomy:true,onPreparedBranch});expect(onPreparedBranch).toHaveBeenCalledWith({repository:REPOSITORY,branch:expect.stringMatching(/^hafize\/auto-[a-f0-9]{32}$/)});});
 
@@ -274,4 +274,18 @@ it('classifies local failures without exposing source or weakening conflicting w
  }
  expect(writer.issueApproval).not.toHaveBeenCalled();
  expect(writer.commitFile).not.toHaveBeenCalled();
+});
+
+it('blocks the observed ARManager await syntax error before approval or commit, including full patch results',async()=>{
+ const {tool,writer,requestApproval}=fixture();
+ const args={operation:'file',repository:REPOSITORY,branch:BRANCH,path:'kale-muhafizi-ar/src/ar/ARManager.js',message:'update AR'};
+ const invalid='export class ARManager { setVideoStream(stream) { await stream.play(); } }';
+ await expect(tool.execute({...args,content:invalid},{requestApproval})).rejects.toMatchObject({code:'GITHUB_SOURCE_SYNTAX_INVALID',status:400});
+ writer.prepareFilePatch.mockResolvedValueOnce({path:args.path,content:invalid});
+ await expect(tool.execute({...args,existingSha:'a'.repeat(40),find:'old',replace:'new'},{safeAutonomy:true})).rejects.toMatchObject({code:'GITHUB_SOURCE_SYNTAX_INVALID',status:400});
+ expect(requestApproval).not.toHaveBeenCalled();
+ expect(writer.issueApproval).not.toHaveBeenCalled();
+ expect(writer.commitFile).not.toHaveBeenCalled();
+ await expect(tool.execute({...args,content:'export class ARManager { async setVideoStream(stream) { await stream.play(); } }'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
+ expect(writer.commitFile).toHaveBeenCalledTimes(1);
 });

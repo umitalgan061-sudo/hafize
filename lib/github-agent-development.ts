@@ -1,3 +1,4 @@
+import {inspectAgentSource} from './agent-source-quality.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { staticSitePathAllowed } from './static-site-workspace.ts';
 import { createGitHubWorkspaceWriter, GitHubWorkspaceWriteError } from './github-workspace-write.ts';
@@ -167,6 +168,11 @@ export function createGitHubAgentDevelopment(options: Options) {
     // Reuse all of the existing writer's secret, path, length, SHA and
     // default-branch checks BEFORE asking the user to approve.
     const normalized = writer.normalizeInput(operation, payload);
+    if(operation==='file'){
+      const quality=await inspectAgentSource(String(normalized.path),String(normalized.content));
+      if(quality==='invalid')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_INVALID',400);
+      if(quality==='unavailable')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_UNAVAILABLE',503);
+    }
     if (!safeAutonomy) {
       const approved = await context.requestApproval!({
         kind: 'github.development.' + operation,
