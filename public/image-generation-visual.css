@@ -1,28 +1,31 @@
-.image-generation-stage{width:min(100%,640px);margin:8px 0 12px}
+/* Shared display size, independent of the original image resolution. */
+.message.assistant{--ig-display-size:340px;--ig-display-size:clamp(220px,42svh,340px)}
+.image-generation-stage,.image-studio-result{width:min(100%,var(--ig-display-size,340px));max-width:100%;box-sizing:border-box}
+.image-generation-stage{margin:6px 0 10px}
 .image-generation-stage[hidden]{display:none!important}
 .message.is-waiting:has(.image-generation-stage) .content{display:none!important}
-.image-generation-visual{--ig-accent:var(--premium-orange,#dd7a52);--ig-line:var(--premium-line,#62534c);display:grid;gap:12px;color:inherit}
-.image-generation-preview{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1;border-radius:16px;border:1px solid color-mix(in srgb,var(--ig-line) 65%,transparent);background:color-mix(in srgb,var(--ig-accent) 5%,#292726);contain:paint}
+.image-generation-visual,.image-studio-result{--ig-accent:var(--premium-orange,#dd7a52);--ig-line:var(--premium-line,#41403d);--ig-surface:var(--premium-surface,#2e2d2b);--ig-radius:var(--hz-radius,14px);--ig-dot-base:color-mix(in srgb,var(--ig-accent) 32%,var(--premium-muted,#b8b1a8));--ig-dot-peak:var(--premium-orange-strong,#ee9b76);display:grid;gap:8px;color:inherit}
+.image-generation-preview{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1;border-radius:var(--ig-radius,14px);border:1px solid color-mix(in srgb,var(--ig-accent) 16%,var(--ig-line));background:var(--ig-surface);contain:paint;box-shadow:var(--hz-card-shadow,none)}
 .image-generation-haze,.image-generation-grain,.image-generation-wave{position:absolute;inset:0;pointer-events:none}
-.image-generation-haze{inset:-20%;background:radial-gradient(ellipse at 25% 68%,#827670 0,transparent 52%),radial-gradient(ellipse at 75% 20%,#c1ada0 0,transparent 49%),radial-gradient(ellipse at 52% 78%,#594d49 0,transparent 55%),linear-gradient(155deg,#b7b3b1,#514a47 65%,#8b7162);filter:blur(20px);opacity:.72;animation:ig-haze 8s ease-in-out infinite alternate}
+.image-generation-haze{inset:-20%;background:radial-gradient(ellipse at 25% 68%,color-mix(in srgb,var(--ig-accent) 17%,var(--ig-surface)) 0,transparent 52%),radial-gradient(ellipse at 75% 20%,color-mix(in srgb,var(--premium-text,#f2efea) 13%,var(--ig-surface)) 0,transparent 49%),linear-gradient(155deg,var(--ig-surface),var(--hz-subtle,#282725) 65%,color-mix(in srgb,var(--ig-accent) 13%,var(--ig-surface)));filter:blur(16px);opacity:.85;animation:ig-haze 8s ease-in-out infinite alternate}
 .image-generation-grain{background-image:radial-gradient(circle,rgba(255,255,255,.2) 0 .55px,transparent .9px);background-size:11px 11px;opacity:.27}
 /* A living dither field: each point has its own vector, radius and phase. */
 .image-generation-wave{inset:7%;display:grid;grid-template-columns:repeat(15,minmax(0,1fr));grid-template-rows:repeat(15,minmax(0,1fr));place-items:center;opacity:.96;mask-image:radial-gradient(ellipse at center,#000 43%,#000d 66%,transparent 100%)}
-.image-generation-particle{display:block;width:var(--ig-dot,4px);height:var(--ig-dot,4px);border-radius:50%;background:color-mix(in srgb,#211b18 82%,#e7b39a);opacity:.28;transform:scale(.75);animation:ig-particle-flow var(--ig-duration,3.6s) var(--ig-delay,0s) cubic-bezier(.45,0,.55,1) infinite}
+.image-generation-particle{display:block;width:calc(var(--ig-dot,4px) * .7);height:calc(var(--ig-dot,4px) * .7);border-radius:50%;background:var(--ig-dot-base);opacity:.28;transform:scale(.75);animation:ig-particle-flow var(--ig-duration,3.6s) var(--ig-delay,0s) cubic-bezier(.45,0,.55,1) infinite}
 @keyframes ig-particle-flow{
-  0%,100%{transform:translate3d(0,0,0) scale(.55);opacity:.24;background:#382a24}
-  23%{transform:translate3d(var(--ig-x),var(--ig-y),0) scale(1.65);opacity:.95;background:#f7d5bd}
-  48%{transform:translate3d(calc(var(--ig-x) * -.65),calc(var(--ig-y) * -.65),0) scale(1.1);opacity:.84;background:#cf7955}
-  72%{transform:translate3d(calc(var(--ig-y) * -.8),var(--ig-x),0) scale(.75);opacity:.52;background:#362a25}
+  0%,100%{transform:translate3d(0,0,0) scale(.55);opacity:.24;background:var(--ig-dot-base)}
+  23%{transform:translate3d(var(--ig-x),var(--ig-y),0) scale(1.65);opacity:.95;background:var(--ig-dot-peak)}
+  48%{transform:translate3d(calc(var(--ig-x) * -.65),calc(var(--ig-y) * -.65),0) scale(1.1);opacity:.84;background:var(--ig-accent)}
+  72%{transform:translate3d(calc(var(--ig-y) * -.8),var(--ig-x),0) scale(.75);opacity:.52;background:var(--ig-dot-base)}
 }
 .image-generation-visual[data-state=queued] .image-generation-particle,.image-generation-visual[data-state=checking] .image-generation-particle{animation-duration:calc(var(--ig-duration) * 1.18)}
 .image-generation-visual[data-state=saving] .image-generation-particle{animation-duration:calc(var(--ig-duration) * .72)}
 .image-generation-visual[data-state=error] .image-generation-particle,.image-generation-visual[data-state=complete] .image-generation-particle,.image-studio-result:not([data-load-state=loading]) .image-generation-particle{animation:none;opacity:0}
 html[data-theme=light] .image-generation-particle{filter:brightness(.77)}
-@media(max-width:600px){.image-generation-particle{width:calc(var(--ig-dot) * .78);height:calc(var(--ig-dot) * .78)}}
+@media(max-width:600px){.image-generation-particle{width:calc(var(--ig-dot) * .62);height:calc(var(--ig-dot) * .62)}}
 @media(prefers-reduced-motion:reduce){.image-generation-particle{animation:none!important;opacity:.45;transform:none!important}}
 @media(forced-colors:active){.image-generation-particle{background:CanvasText!important;animation:none!important;opacity:.65}}
-.image-generation-size{position:absolute;right:10px;top:10px;padding:4px 8px;border-radius:999px;background:rgba(35,30,28,.45);color:#fff9f3;font:500 10px/1.4 ui-monospace,monospace;letter-spacing:.03em}
+.image-generation-size{position:absolute;right:10px;top:10px;padding:4px 8px;border-radius:999px;background:color-mix(in srgb,var(--ig-surface) 88%,transparent);color:var(--premium-muted,#b8b1a8);border:1px solid var(--ig-line);font:500 10px/1.4 ui-monospace,monospace;letter-spacing:.03em}
 .image-generation-caption{display:flex;gap:10px;align-items:flex-start;font:inherit}
 .image-generation-caption strong{display:block;font-size:13px;font-weight:600;line-height:1.4}
 .image-generation-detail{display:block;margin-top:3px;font-size:11px;line-height:1.5;opacity:.68;overflow-wrap:anywhere}
@@ -38,24 +41,26 @@ html[data-theme=light] .image-generation-particle{filter:brightness(.77)}
 @media(prefers-reduced-motion:reduce){.image-generation-haze,.image-generation-wave,.image-generation-mark i{animation:none!important}}
 @media(forced-colors:active){.image-generation-preview{border:1px solid CanvasText}.image-generation-mark i{background:CanvasText}}
 /* The preview and decoded result reserve exactly the same square, preventing a jump. */
-.image-studio-result{width:min(100%,640px);margin:8px 0 12px!important;display:grid;gap:12px}
-.image-studio-frame{aspect-ratio:1;border-radius:16px}
+.image-studio-result{margin:6px 0 10px!important}
+.image-studio-frame{aspect-ratio:1;border-radius:var(--ig-radius,14px)}
 .image-studio-open{position:absolute;inset:0;z-index:2;display:block;opacity:0;pointer-events:none;transition:opacity .55s cubic-bezier(.2,.65,.25,1)}
 .image-studio-open img{display:block;width:100%;height:100%;object-fit:contain;margin:0!important}
 .image-studio-result[data-load-state=ready] .image-studio-open{opacity:1;pointer-events:auto}
 .image-studio-result[data-load-state=ready] :is(.image-generation-haze,.image-generation-grain,.image-generation-wave),.image-studio-result[data-load-state=error] :is(.image-generation-haze,.image-generation-wave){animation:none;opacity:0}
 .image-studio-result[data-load-state=error] .image-studio-frame{aspect-ratio:auto;min-height:64px;background:transparent;border-style:dashed}
 .image-studio-result[data-load-state=error] .image-generation-grain{opacity:.16}
-.image-studio-caption{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px}
+.image-studio-caption{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--premium-muted,inherit)}
 .image-studio-status{opacity:.76;line-height:1.5}
 .image-studio-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.image-studio-actions a,.image-studio-actions button{color:inherit!important;background:transparent;border:1px solid var(--premium-line,#62534c);border-radius:8px;padding:6px 10px;text-decoration:none!important;font:inherit;cursor:pointer}
+.image-studio-actions a,.image-studio-actions button{color:inherit!important;background:transparent;border:1px solid var(--premium-line,#62534c);border-radius:8px;padding:5px 8px;text-decoration:none!important;font:inherit;cursor:pointer}
 .image-studio-actions [hidden]{display:none!important}
 .image-studio-actions a:hover,.image-studio-actions button:hover{border-color:var(--premium-orange,#dd7a52)}
 .image-studio-actions :focus-visible,.image-studio-open:focus-visible{outline:2px solid var(--premium-orange,#dd7a52);outline-offset:3px}
 .image-generation-visual[data-state=complete] .image-generation-preview{display:block}
 .image-generation-visual[data-state=complete] .image-generation-wave{animation:none}
-html[data-theme=light] .image-generation-preview{background:#e5e1de}
-html[data-theme=light] .image-generation-haze{opacity:.43}
+html[data-theme=light] .image-generation-haze{opacity:.72}
 @media(prefers-reduced-motion:reduce){.image-studio-open{transition:none!important}}
-@media(max-width:600px){.image-generation-stage,.image-studio-result{width:100%}.image-generation-preview{border-radius:12px}}
+/* Also constrain older generated-image markdown without touching user attachments or diagrams. */
+.message.assistant:has(.image-generation-stage) .md-image-link{display:block;width:min(100%,var(--ig-display-size,340px));max-width:100%}
+.message.assistant:has(.image-generation-stage) .md-image-link .md-image{width:100%;max-width:100%;height:auto;border-radius:var(--hz-radius,14px)}
+@media(max-width:600px){.message.assistant{--ig-display-size:300px;--ig-display-size:clamp(200px,42svh,300px)}.image-generation-preview{border-radius:12px}}
