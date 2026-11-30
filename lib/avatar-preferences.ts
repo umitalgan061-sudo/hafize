@@ -1,12 +1,12 @@
 import {createHmac,randomBytes,hkdfSync} from 'node:crypto';
 export const AVATAR_IDS=['butterfly','vulture','tiger','frog','turtle','british_cat','doberman','owl','fox'] as const;
-export type AvatarPreferences={avatar:typeof AVATAR_IDS[number];rotation:'fixed'|'daily'|'session';intensity:'low'|'normal'|'high'|'still';hero:boolean;framing?:'full'|'close';quality?:'low'|'normal'|'high'|'ultra';scene?:'clean'|'premium'|'cinematic';appearance?:'photo'|'footage'|'3d'};
+export type AvatarPreferences={avatar:typeof AVATAR_IDS[number];rotation:'fixed'|'daily'|'session';intensity:'low'|'normal'|'high'|'still';hero:boolean;framing?:'full'|'close';quality?:'low'|'normal'|'high'|'ultra';scene?:'clean'|'premium'|'cinematic';appearance?:'photo'|'footage'|'3d'|'luminous'};
 const fail=(code:string,status=503):never=>{throw Object.assign(new Error(code),{code,status});};
 const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export function validateAvatarPreferences(v:unknown):AvatarPreferences{
  if(!isObject(v)||Object.keys(v).some(k=>!['avatar','rotation','intensity','hero','framing','quality','scene','appearance'].includes(k))||!AVATAR_IDS.includes(v.avatar as AvatarPreferences['avatar'])||typeof v.rotation!=='string'||!['fixed','daily','session'].includes(v.rotation)||typeof v.intensity!=='string'||!['low','normal','high','still'].includes(v.intensity)||typeof v.hero!=='boolean')return fail('AVATAR_PREFERENCES_INVALID',400);
  if((v.framing!==undefined&&(typeof v.framing!=='string'||!['full','close'].includes(v.framing)))||(v.quality!==undefined&&(typeof v.quality!=='string'||!['low','normal','high','ultra'].includes(v.quality)))||(v.scene!==undefined&&(typeof v.scene!=='string'||!['clean','premium','cinematic'].includes(v.scene))))return fail('AVATAR_PREFERENCES_INVALID',400);
- if(v.appearance!==undefined&&(typeof v.appearance!=='string'||!['photo','footage','3d'].includes(v.appearance)))return fail('AVATAR_PREFERENCES_INVALID',400);
+ if(v.appearance!==undefined&&(typeof v.appearance!=='string'||!['photo','footage','3d','luminous'].includes(v.appearance)))return fail('AVATAR_PREFERENCES_INVALID',400);
  return {avatar:v.avatar,rotation:v.rotation,intensity:v.intensity,hero:v.hero,...(v.framing!==undefined?{framing:v.framing}:{}),...(v.quality!==undefined?{quality:v.quality}:{}),...(v.scene!==undefined?{scene:v.scene}:{}),...(v.appearance!==undefined?{appearance:v.appearance}:{})} as AvatarPreferences;
 }
 const CAS="local old=redis.call('GET',KEYS[1]); if (not old and ARGV[1]~='') or (old and old~=ARGV[1]) then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1";
