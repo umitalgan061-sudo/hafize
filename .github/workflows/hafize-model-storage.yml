@@ -33,9 +33,9 @@ jobs:
           SOURCES = [
               ("ggml-org/gemma-4-26B-A4B-it-GGUF", REV, "gemma-4-26B-A4B-it-Q4_0.gguf", "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"),
               ("ggml-org/gemma-4-26B-A4B-it-GGUF", REV, "mtp-gemma-4-26B-A4B-it-Q4_0.gguf", "e00b0ce326d03d8f6f6972ad2320fe90b6ff25a3da5fc51bec15efe283052aa2"),
-              ("ggml-org/gemma-4-31B-it-GGUF", "main", "gemma-4-31B-it-Q4_0.gguf", None),
-              ("ggml-org/gemma-4-E4B-it-GGUF", "main", "gemma-4-E4B-it-Q4_0.gguf", None),
-              ("bartowski/Qwen_Qwen3-Next-80B-A3B-Instruct-GGUF", "c9613f8bb8c7d43137f6b4fdf0ded76ab5ab62b2", "Qwen_Qwen3-Next-80B-A3B-Instruct-Q4_K_M.gguf", "0823a763fca050fce52e7b9180449bf1c2cc25778eabc501dd3fcf4a799f83d2"),
+              ("ggml-org/gemma-4-31B-it-GGUF", "f39d380138390ea246513ff0f087352f3cfc3a1b", "gemma-4-31B-it-Q4_0.gguf", "031dc1c5fa9c5a0abbf3c39c5173fb2af65f5ac2dc2a090268561d3c72dcd834"),
+              ("ggml-org/gemma-4-E4B-it-GGUF", "8903cb408c7df39cde2ed15fac397e6d7be92951", "gemma-4-E4B-it-Q4_0.gguf", "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"),
+              ("unsloth/Qwen3-Next-80B-A3B-Instruct-GGUF", "82deff9b2835905bf54935b91e71ea071803af81", "Qwen3-Next-80B-A3B-Instruct-Q4_K_M.gguf", "f73551b55e3796526c37772c96227151fa11af328802b8f9865d635104e280fd"),
           ]
           def require(ok, label):
               if not ok:
@@ -56,7 +56,9 @@ jobs:
                   require(not sha or meta.etag == sha, "Source SHA256 mismatch: "+name)
                   xet = meta.xet_file_data.file_hash
                   require(re.fullmatch(r"[a-f0-9]{64}", xet or ""), "Source Xet hash missing")
-                  dest = ("qwen3-next/" if repo.startswith("bartowski/Qwen_") else "gemma4/") + name
+                  if repo.startswith("unsloth/"):
+                      require(xet == "cfd1e841d13bc6ee381c1836108248bd604628fdd939d0978279db5e2d09b6cd", "Qwen Xet hash mismatch")
+                  dest = ("qwen3-next/" if repo.startswith("unsloth/Qwen3-Next-") else "gemma4/") + name
                   expected[dest] = (meta.size, xet)
                   print(f"SOURCE {name} bytes={meta.size} revision={meta.commit_hash} sha256={meta.etag}", flush=True)
                   pending.append((repo, xet, dest, meta.size))
