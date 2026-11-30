@@ -6,7 +6,7 @@
     const canvas = host.querySelector('.hz-butterfly-live');
     const ctx = canvas?.getContext('2d', {alpha:true});
     if (!image || !ctx) return {sync(){}};
-    const N = 144, C = (N-1)/2;
+    const N = 160, C = (N-1)/2;
     canvas.width = canvas.height = N;
     let source, output, map, frame = 0, prev = 0, phase = 0, rate = 1, energy = 0.14, ready = false;
     const speeds = {idle:1, listening:1.25, thinking:1.55, speaking:1.8};
@@ -17,7 +17,7 @@
       tmp.width = tmp.height = N;
       const tc = tmp.getContext('2d', {willReadFrequently:true});
       if (!tc) return;
-      tc.drawImage(image,0,0,N,N);
+      tc.drawImage(image,14,14,N-28,N-28);
       const bytes = tc.getImageData(0,0,N,N).data;
       source = new Float32Array(bytes.length);
       for(let j=0;j<bytes.length;j+=4){
