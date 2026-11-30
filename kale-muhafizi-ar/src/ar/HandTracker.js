@@ -1,6 +1,6 @@
+import * as THREE from 'three';
 import { Hands } from '@mediapipe/hands';
 import { Camera } from '@mediapipe/camera_utils';
-import * as THREE from 'three';
 
 export class HandTracker {
   constructor(game) {
@@ -9,43 +9,44 @@ export class HandTracker {
     this.camera = null;
     this.isInitialized = false;
     this.isTracking = false;
+    this.videoElement = null;
     
-    // Hand data
-    this.handsData = [];
-    this.leftHand = null;
-    this.rightHand = null;
-    
-    // Gesture recognition
-    this.gestures = {
-      pinch: { left: false, right: false, leftStrength: 0, rightStrength: 0 },
-      fist: { left: false, right: false },
-      point: { left: false, right: false },
-      openPalm: { left: false, right: false },
-      shield: false
+    // Hand landmarks (21 per hand)
+    this.handKeypoints = {
+      left: null,
+      right: null
     };
     
-    // 3D hand positions in world space
+    // World-space hand positions
     this.handWorldPositions = {
       left: new THREE.Vector3(),
       right: new THREE.Vector3()
     };
     
-    // Hand keypoints in world space
-    this.handKeypoints = {
-      left: [],
-      right: []
-    };
+    // Previous positions for velocity calculation
+    this.prevLeftWrist = new THREE.Vector3();
+    this.prevRightWrist = new THREE.Vector3();
+    
+    // Handedness
+    this.handedness = { left: 'Left', right: 'Right' };
+    
+    // Pinch detection
+    this.pinchThreshold = 0.05; // Distance threshold for pinch
+    this.isPinching = { left: false, right: false };
+    this.pinchStrength = { left: 0, right: 0 };
+    
+    // Open palm detection
+    this.isOpenPalm = { left: false, right: false };
+    
+    // Shield gesture
+    this.isShieldGesture = false;
     
     // Smoothing
-    this.smoothingFactor = 0.3;
-    this.prevPositions = {
-      left: new THREE.Vector3(),
-      right: new THREE.Vector3()
-    };
+    this.positionSmoothing = 0.3;
     
-    // Camera calibration
-    this.cameraIntrinsics = null;
-    this.cameraExtrinsics = null;
+    // Debug visualization
+    this.handMeshes = { left: null, right: null };
+    this.debugMode = false;
   }
   
   async init() {
@@ -60,21 +61,60 @@ export class HandTracker {
       maxNumHands: 2,
       modelComplexity: 1,
       minDetectionConfidence: 0.7,
-      minTrackingConfidence: 0.7
+      minTrackingConfidence: 0.7,
+      selfieMode: true
     });
     
     this.hands.onResults((results) => this.onHandResults(results));
     
+    // Create debug visualization
+    this.createDebugVisualization();
+    
     this.isInitialized = true;
+    console.log('[HandTracker] Initialized with MediaPipe Hands.');
+  }
+  
+  createDebugVisualization() {
+    const jointGeometry = new THREE.SphereGeometry(0.015, 8, 8);
+    const jointMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+    const boneMaterial = new THREE.LineBasicMaterial({ color: 0x00ffff });
+    
+    for (const hand of ['left', 'right']) {
+      const group = new THREE.Group();
+      
+      // Create 21 joint spheres
+      for (let i = 0; i < 21; i++) {
+        const sphere = new THREE.Mesh(jointGeometry, jointMaterial);
+        sphere.userData = { jointIndex: i };
+        group.add(sphere);
+      }
+      
+      // Create bones (lines connecting joints)
+      const bones = [
+        [0, 1, 2, 3, 4], // Thumb
+        [0, 5, 6, 7, 8], // Index
+        [0, 9, 10, 11, 12], // Middle
+        [0, 13, 14, 15, 16], // Ring
+        [0, 17, 18, 19, 20] // Pinky
+      ];
+      
+      for (const bone of bones) {
+        const points = bone.map(() => new THREE.Vector3(0, 0, 0));
+        const geometry = new THREE.BufferGeometry().setFromPoints(points);
+        const line = new THREE.Line(geometry, boneMaterial);
+        line.userData = { boneIndices: bone };
+        group.add(line);
+      }
+      
+      this.handMeshes[hand] = group;
+      this.game.scene.add(group);
+    }
   }
   
   async startTracking(videoElement) {
     if (this.camera) return;
     
-    // Get camera intrinsics from ARManager
-    if (this.game.arManager) {
-      this.cameraIntrinsics = this.game.arManager.getCameraIntrinsics() || { width: 640, height: 480, fx: 500, fy: 500, cx: 320, cy: 240 };
-    }
+    this.videoElement = videoElement;
     
     this.camera = new Camera(videoElement, {
       onFrame: async () => {
@@ -97,269 +137,219 @@ export class HandTracker {
   }
   
   onHandResults(results) {
-    this.handsData = results.multiHandLandmarks || [];
-    this.handedness = results.multiHandedness || [];
+    // Store previous wrist positions for velocity calculation
+    if (this.handKeypoints.left) {
+      this.prevLeftWrist.copy(this.handWorldPositions.left);
+    }
+    if (this.handKeypoints.right) {
+      this.prevRightWrist.copy(this.handWorldPositions.right);
+    }
     
-    // Reset hand data
-    this.leftHand = null;
-    this.rightHand = null;
+    // Clear keypoints
+    this.handKeypoints.left = null;
+    this.handKeypoints.right = null;
+    this.isPinching.left = false;
+    this.isPinching.right = false;
+    this.pinchStrength.left = 0;
+    this.pinchStrength.right = 0;
+    this.isOpenPalm.left = false;
+    this.isOpenPalm.right = false;
+    this.isShieldGesture = false;
+    
+    if (!results.multiHandLandmarks || !results.multiHandedness) {
+      this.updateDebugVisualization();
+      return;
+    }
     
     // Process each detected hand
-    for (let i = 0; i < this.handsData.length; i++) {
-      const landmarks = this.handsData[i];
-      const handedness = this.handedness[i];
+    for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+      const landmarks = results.multiHandLandmarks[i];
+      const handedness = results.multiHandedness[i]?.label || 'Right';
       
-      if (!landmarks || landmarks.length !== 21) continue;
+      // Determine left/right based on handedness
+      const handLabel = handedness.toLowerCase() === 'left' ? 'left' : 'right';
       
-      const isLeft = handedness.label === 'Left';
-      const handData = {
-        landmarks: landmarks,
-        handedness: handedness.label,
-        confidence: handedness.score,
-        keypoints3D: this.convertTo3D(landmarks)
-      };
+      // Convert normalized landmarks to world coordinates
+      const worldKeypoints = this.normalizedToWorld(landmarks);
+      this.handKeypoints[handLabel] = worldKeypoints;
       
-      if (isLeft) {
-        this.leftHand = handData;
-      } else {
-        this.rightHand = handData;
-      }
+      // Calculate pinch (thumb tip to index tip distance)
+      const thumbTip = worldKeypoints[4];
+      const indexTip = worldKeypoints[8];
+      const pinchDistance = thumbTip.distanceTo(indexTip);
+      this.pinchStrength[handLabel] = 1 - Math.min(pinchDistance / this.pinchThreshold, 1);
+      this.isPinching[handLabel] = pinchDistance < this.pinchThreshold;
+      
+      // Calculate open palm (all fingers extended)
+      this.isOpenPalm[handLabel] = this.detectOpenPalm(worldKeypoints);
+      
+      // Calculate hand center (wrist)
+      const wrist = worldKeypoints[0];
+      this.handWorldPositions[handLabel].lerp(wrist, this.positionSmoothing);
     }
     
-    // Recognize gestures
-    this.recognizeGestures();
+    // Detect shield gesture (both hands open, palms facing each other)
+    this.isShieldGesture = this.isOpenPalm.left && this.isOpenPalm.right &&
+      this.handWorldPositions.left.distanceTo(this.handWorldPositions.right) < 0.3;
     
-    // Update world positions
-    this.updateWorldPositions();
+    this.updateDebugVisualization();
   }
   
-  convertTo3D(landmarks) {
-    // Convert normalized 2D landmarks to 3D camera-space coordinates
-    // Using camera intrinsics for proper projection
-    const keypoints3D = [];
-    const intrinsics = this.cameraIntrinsics || { fx: 500, fy: 500, cx: 320, cy: 240 };
+  normalizedToWorld(landmarks) {
+    const worldPoints = [];
+    const camera = this.game.camera;
+    const surfaceTracker = this.game.surfaceTracker;
     
+    if (!camera || !surfaceTracker || !surfaceTracker.isCalibrated) {
+      // Fallback: use normalized coordinates
+      for (const lm of landmarks) {
+        worldPoints.push(new THREE.Vector3(
+          (lm.x - 0.5) * 2,
+          -(lm.y - 0.5) * 2,
+          -lm.z * 2
+        ));
+      }
+      return worldPoints;
+    }
+    
+    // Convert to world space using surface tracker's table plane
     for (const lm of landmarks) {
-      // Convert from normalized [0,1] to pixel coordinates
-      const px = lm.x * intrinsics.width;
-      const py = lm.y * intrinsics.height;
+      // Create ray from camera through landmark
+      const ndc = new THREE.Vector3(
+        (lm.x - 0.5) * 2,
+        -(lm.y - 0.5) * 2,
+        0.5
+      );
+      ndc.unproject(camera);
+      const ray = new THREE.Ray(camera.position, ndc.sub(camera.position).normalize());
       
-      // Convert to camera space (z is relative depth from MediaPipe)
-      // MediaPipe z is in meters relative to wrist
-      const x = (px - intrinsics.cx) / intrinsics.fx;
-      const y = -(py - intrinsics.cy) / intrinsics.fy; // Flip Y
-      const z = lm.z; // Relative depth
+      // Intersect with table plane
+      const plane = new THREE.Plane(
+        surfaceTracker.tableNormal,
+        -surfaceTracker.tableNormal.dot(surfaceTracker.tableCenter)
+      );
       
-      keypoints3D.push({
-        x: x,
-        y: y,
-        z: z,
-        visibility: lm.visibility || 1
-      });
-    }
-    return keypoints3D;
-  }
-  
-  recognizeGestures() {
-    // Left hand gestures
-    if (this.leftHand) {
-      this.gestures.pinch.left = this.detectPinch(this.leftHand.landmarks);
-      this.gestures.pinch.leftStrength = this.calculatePinchStrength(this.leftHand.landmarks);
-      this.gestures.fist.left = this.detectFist(this.leftHand.landmarks);
-      this.gestures.point.left = this.detectPoint(this.leftHand.landmarks);
-      this.gestures.openPalm.left = this.detectOpenPalm(this.leftHand.landmarks);
-    } else {
-      this.gestures.pinch.left = false;
-      this.gestures.pinch.leftStrength = 0;
-      this.gestures.fist.left = false;
-      this.gestures.point.left = false;
-      this.gestures.openPalm.left = false;
+      const intersection = new THREE.Vector3();
+      ray.intersectPlane(plane, intersection);
+      
+      // Adjust Z based on landmark depth
+      intersection.z += lm.z * 0.1;
+      
+      worldPoints.push(intersection);
     }
     
-    // Right hand gestures
-    if (this.rightHand) {
-      this.gestures.pinch.right = this.detectPinch(this.rightHand.landmarks);
-      this.gestures.pinch.rightStrength = this.calculatePinchStrength(this.rightHand.landmarks);
-      this.gestures.fist.right = this.detectFist(this.rightHand.landmarks);
-      this.gestures.point.right = this.detectPoint(this.rightHand.landmarks);
-      this.gestures.openPalm.right = this.detectOpenPalm(this.rightHand.landmarks);
-    } else {
-      this.gestures.pinch.right = false;
-      this.gestures.pinch.rightStrength = 0;
-      this.gestures.fist.right = false;
-      this.gestures.point.right = false;
-      this.gestures.openPalm.right = false;
-    }
-    
-    // Shield gesture (both hands open, close together)
-    this.gestures.shield = this.detectShield();
+    return worldPoints;
   }
   
-  detectPinch(landmarks) {
-    const thumbTip = landmarks[4];
-    const indexTip = landmarks[8];
-    const dist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
-    return dist < 0.05;
-  }
-  
-  calculatePinchStrength(landmarks) {
-    const thumbTip = landmarks[4];
-    const indexTip = landmarks[8];
-    const dist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
-    return Math.max(0, 1 - dist / 0.08);
-  }
-  
-  detectFist(landmarks) {
-    const fingertips = [8, 12, 16, 20];
-    const palmCenter = landmarks[9];
+  detectOpenPalm(keypoints) {
+    if (!keypoints || keypoints.length < 21) return false;
     
-    let closedCount = 0;
-    for (const tipIdx of fingertips) {
-      const tip = landmarks[tipIdx];
-      const dist = Math.hypot(tip.x - palmCenter.x, tip.y - palmCenter.y);
-      if (dist < 0.15) closedCount++;
-    }
-    return closedCount >= 3;
-  }
-  
-  detectPoint(landmarks) {
-    const indexTip = landmarks[8];
-    const indexMCP = landmarks[5];
-    const middleTip = landmarks[12];
-    const ringTip = landmarks[16];
-    const pinkyTip = landmarks[20];
+    const wrist = keypoints[0];
+    const fingertips = [4, 8, 12, 16, 20]; // Thumb, Index, Middle, Ring, Pinky tips
+    const pipJoints = [3, 7, 11, 15, 19]; // PIP joints
     
-    const indexExtended = indexTip.y < indexMCP.y - 0.05;
-    const othersCurled = (
-      middleTip.y > landmarks[9].y &&
-      ringTip.y > landmarks[13].y &&
-      pinkyTip.y > landmarks[17].y
-    );
-    
-    return indexExtended && othersCurled;
-  }
-  
-  detectOpenPalm(landmarks) {
-    const fingertips = [8, 12, 16, 20];
-    const mcps = [5, 9, 13, 17];
-    
+    // Check if all fingertips are further from wrist than PIP joints
     let extendedCount = 0;
-    for (let i = 0; i < fingertips.length; i++) {
-      if (landmarks[fingertips[i]].y < landmarks[mcps[i]].y - 0.02) {
-        extendedCount++;
-      }
+    for (let i = 0; i < 5; i++) {
+      const tipDist = wrist.distanceTo(keypoints[fingertips[i]]);
+      const pipDist = wrist.distanceTo(keypoints[pipJoints[i]]);
+      if (tipDist > pipDist * 1.1) extendedCount++;
     }
-    return extendedCount >= 3;
+    
+    // Also check thumb orientation (should point sideways)
+    const thumbTip = keypoints[4];
+    const thumbIP = keypoints[3];
+    const thumbMCP = keypoints[2];
+    const thumbExtended = wrist.distanceTo(thumbTip) > wrist.distanceTo(thumbMCP) * 1.2;
+    
+    return extendedCount >= 4 && thumbExtended;
   }
   
-  detectShield() {
-    if (!this.leftHand || !this.rightHand) return false;
+  updateDebugVisualization() {
+    if (!this.debugMode) {
+      this.handMeshes.left.visible = false;
+      this.handMeshes.right.visible = false;
+      return;
+    }
     
-    if (!this.gestures.openPalm.left || !this.gestures.openPalm.right) return false;
-    
-    const leftWrist = this.leftHand.landmarks[0];
-    const rightWrist = this.rightHand.landmarks[0];
-    const dist = Math.hypot(leftWrist.x - rightWrist.x, leftWrist.y - rightWrist.y);
-    
-    return dist < 0.15;
-  }
-  
-  updateWorldPositions() {
-    // Convert hand positions from camera space to world space using SurfaceTracker
-    if (this.leftHand) {
-      const wrist = this.leftHand.keypoints3D[0];
-      const cameraSpacePos = new THREE.Vector3(wrist.x, wrist.y, wrist.z);
+    for (const hand of ['left', 'right']) {
+      const keypoints = this.handKeypoints[hand];
+      const meshGroup = this.handMeshes[hand];
       
-      // Use SurfaceTracker to convert to world space
-      let worldPos;
-      if (this.game.surfaceTracker && this.game.surfaceTracker.isCalibrated) {
-        worldPos = this.game.surfaceTracker.cameraToWorld(cameraSpacePos);
-      } else {
-        // Fallback: use camera-relative position
-        worldPos = cameraSpacePos.clone().applyQuaternion(this.game.camera.quaternion).add(this.game.camera.position);
+      if (!keypoints || !meshGroup) {
+        meshGroup.visible = false;
+        continue;
       }
       
-      // Apply smoothing
-      this.prevPositions.left.lerp(worldPos, this.smoothingFactor);
-      this.handWorldPositions.left.copy(this.prevPositions.left);
+      meshGroup.visible = true;
       
-      // Store keypoints in world space
-      this.handKeypoints.left = this.leftHand.keypoints3D.map(kp => {
-        const camPos = new THREE.Vector3(kp.x, kp.y, kp.z);
-        if (this.game.surfaceTracker && this.game.surfaceTracker.isCalibrated) {
-          return this.game.surfaceTracker.cameraToWorld(camPos);
+      // Update joint positions
+      for (let i = 0; i < 21; i++) {
+        const sphere = meshGroup.children[i];
+        if (sphere && sphere.isMesh) {
+          sphere.position.copy(keypoints[i]);
         }
-        return camPos.clone().applyQuaternion(this.game.camera.quaternion).add(this.game.camera.position);
-      });
-    }
-    
-    if (this.rightHand) {
-      const wrist = this.rightHand.keypoints3D[0];
-      const cameraSpacePos = new THREE.Vector3(wrist.x, wrist.y, wrist.z);
-      
-      let worldPos;
-      if (this.game.surfaceTracker && this.game.surfaceTracker.isCalibrated) {
-        worldPos = this.game.surfaceTracker.cameraToWorld(cameraSpacePos);
-      } else {
-        worldPos = cameraSpacePos.clone().applyQuaternion(this.game.camera.quaternion).add(this.game.camera.position);
       }
       
-      this.prevPositions.right.lerp(worldPos, this.smoothingFactor);
-      this.handWorldPositions.right.copy(this.prevPositions.right);
+      // Update bone lines
+      const bones = [
+        [0, 1, 2, 3, 4],
+        [0, 5, 6, 7, 8],
+        [0, 9, 10, 11, 12],
+        [0, 13, 14, 15, 16],
+        [0, 17, 18, 19, 20]
+      ];
       
-      this.handKeypoints.right = this.rightHand.keypoints3D.map(kp => {
-        const camPos = new THREE.Vector3(kp.x, kp.y, kp.z);
-        if (this.game.surfaceTracker && this.game.surfaceTracker.isCalibrated) {
-          return this.game.surfaceTracker.cameraToWorld(camPos);
+      let lineIndex = 21; // After 21 spheres
+      for (const bone of bones) {
+        const line = meshGroup.children[lineIndex++];
+        if (line && line.isLine) {
+          const positions = bone.map(i => keypoints[i]);
+          line.geometry.setFromPoints(positions);
+          line.geometry.attributes.position.needsUpdate = true;
         }
-        return camPos.clone().applyQuaternion(this.game.camera.quaternion).add(this.game.camera.position);
-      });
+      }
     }
   }
   
-  getHandWorldPosition(handedness) {
-    return this.handWorldPositions[handedness]?.clone() || new THREE.Vector3();
+  // Public API
+  
+  isPinching(hand) {
+    return this.isPinching[hand] || false;
   }
   
-  getFingerTipPosition(handedness, fingerIndex) {
-    const tipIndices = [4, 8, 12, 16, 20];
-    const idx = tipIndices[fingerIndex];
-    
-    if (handedness === 'left' && this.leftHand) {
-      return this.handKeypoints.left[idx]?.clone() || null;
-    }
-    if (handedness === 'right' && this.rightHand) {
-      return this.handKeypoints.right[idx]?.clone() || null;
-    }
-    return null;
+  getPinchStrength(hand) {
+    return this.pinchStrength[hand] || 0;
   }
   
-  isPinching(handedness) {
-    return this.gestures.pinch[handedness];
+  getHandWorldPosition(hand) {
+    return this.handWorldPositions[hand]?.clone() || new THREE.Vector3();
   }
   
-  getPinchStrength(handedness) {
-    return this.gestures.pinch[handedness + 'Strength'] || 0;
-  }
-  
-  isFist(handedness) {
-    return this.gestures.fist[handedness];
-  }
-  
-  isPointing(handedness) {
-    return this.gestures.point[handedness];
-  }
-  
-  isOpenPalm(handedness) {
-    return this.gestures.openPalm[handedness];
+  getHandKeypoints(hand) {
+    return this.handKeypoints[hand];
   }
   
   isShieldActive() {
-    return this.gestures.shield;
+    return this.isShieldGesture;
+  }
+  
+  getHandVelocity(hand) {
+    if (hand === 'left') {
+      return this.prevLeftWrist ? this.handWorldPositions.left.clone().sub(this.prevLeftWrist) : new THREE.Vector3();
+    } else {
+      return this.prevRightWrist ? this.handWorldPositions.right.clone().sub(this.prevRightWrist) : new THREE.Vector3();
+    }
+  }
+  
+  setDebugMode(enabled) {
+    this.debugMode = enabled;
+    this.handMeshes.left.visible = enabled;
+    this.handMeshes.right.visible = enabled;
   }
   
   update(deltaTime) {
-    // Update gesture cooldowns, etc.
+    // Main update loop - results come from MediaPipe callback
   }
   
   cleanup() {
@@ -367,6 +357,20 @@ export class HandTracker {
     if (this.hands) {
       this.hands.close();
       this.hands = null;
+    }
+    if (this.handMeshes.left) {
+      this.game.scene.remove(this.handMeshes.left);
+      this.handMeshes.left.children.forEach(child => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+    }
+    if (this.handMeshes.right) {
+      this.game.scene.remove(this.handMeshes.right);
+      this.handMeshes.right.children.forEach(child => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
     }
     this.isInitialized = false;
   }
