@@ -449,3 +449,13 @@ node scripts/test-prompt-library-repair-checkpoint.mjs
 node scripts/test-prompt-library-quarantine.mjs
 
 İçe aktarma önizlemesi normal JSON yedeklerinin yanında recovery snapshot içindeki prompts alanını da tanır. Diagnostics paneli repair öncesi etki özeti gösterir; güvenli repair checkpoint üretir, geçersiz kayıtları karantinaya taşıyabilir ve son repair'i geri alabilir. Rapor ve repair planı prompt metinlerini içermeyen özet biçimde panoya kopyalanabilir.
+
+### USB modeliyle yazılı ve sesli sohbet
+
+Windows x64 ve NVIDIA RTX için [Hafize-USB.cmd](ops/portable/Hafize-USB.cmd) dosyasını USB’de boş bir klasöre kaydedip aç. İlk kullanımda doğrulanmış CUDA 12.4 motoru ve Qwen3-8B indirilir. Sonraki açılışlarda hazır dosyalar kullanılır. Pencere açık kalmalıdır. USB zaten hazırsa aşağıdaki genel başlatıcı da kullanılabilir.
+
+Windows bilgisayarda [Portable AI USB](https://github.com/KskRoyal/portable-ai-usb) projesindeki setup.bat ile USB’yi hazırla. Mevcut dosyalarını korumak için biçimlendirmeyi atla. GGUF modelini AI_USB/models klasörüne kopyala. Örneğin [Qwen3-8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/main/Qwen3-8B-Q4_K_M.gguf) 5,03 GB yer kaplar ve exFAT veya NTFS gerektirir. AI_USB/scripts/startserver.bat ile modeli başlat.
+
+Aynı bilgisayarda Hafize’yi aç. Gelişmiş görünümde sağlayıcı olarak **USB · llama.cpp** seç. Tarayıcı yerel ağ izni sorarsa izin ver. Model listesi bilgisayarındaki 127.0.0.1:8080 adresinden gelir. Sesli mod aynı modeli kullanır. Araç gerektiren görevler için NVIDIA sağlayıcısını seç. Hafize hesabı, sohbet arayüzü ve ses tanıma kendi bağlantı gereksinimlerini korur.
+
+Çevrimdışı bağımsız sohbet için, ilk indirmeler tamamlandıktan sonra aynı klasörde `Hafize-USB.cmd offline` komutunu çalıştır. Yerel llama.cpp sohbet ekranı açılır; bu ekran Hafize'nin bulut hesabını, ajanlarını veya sesli arayüzünü içermez. Her iki modda sunucu yalnızca 127.0.0.1 üzerinde dinler. Tarayıcı izinlerini değiştirmek için güvenlik özelliklerini devre dışı bırakma.
