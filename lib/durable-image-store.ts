@@ -6,7 +6,7 @@ type Input={ownerId:string;bytes:Buffer;mime:string;model:string;prompt?:string;
 const fail=(code:string,status=503):never=>{throw Object.assign(new Error(code),{code,status});};
 // Temporary chunks expire if a deploy interrupts a write. Only commit publishes
 // an image ID; all quota, metadata and chunk persistence changes are atomic.
-const COMMIT="local n=tonumber(ARGV[4]); if redis.call('EXISTS',KEYS[1])==1 then return 0 end; for i=4,#KEYS do if redis.call('EXISTS',KEYS[i])==0 then return -1 end end; local used=tonumber(redis.call('GET',KEYS[3]) or '0'); if used+n>tonumber(ARGV[5]) then return -2 end; redis.call('SET',KEYS[1],ARGV[1]); redis.call('ZADD',KEYS[2],ARGV[2],ARGV[3]); redis.call('INCRBY',KEYS[3],n); for i=4,#KEYS do redis.call('PERSIST',KEYS[i]) end; return 1";
+const COMMIT="local n=tonumber(ARGV[4]); if redis.call('EXISTS',KEYS[1])==1 then return 0 end; for i=4,#KEYS do if redis.call('EXISTS',KEYS[i])==0 then return -1 end end; local used=tonumber(redis.call('GET',KEYS[3]) or '0'); if used+n>tonumber(ARGV[5]) then return -2 end; if tonumber(ARGV[6])>0 and redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[6]) then return -2 end; redis.call('SET',KEYS[1],ARGV[1]); redis.call('ZADD',KEYS[2],ARGV[2],ARGV[3]); redis.call('INCRBY',KEYS[3],n); for i=4,#KEYS do redis.call('PERSIST',KEYS[i]) end; return 1";
 const REMOVE="if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end; redis.call('DEL',KEYS[1]); redis.call('ZREM',KEYS[2],ARGV[2]); redis.call('DECRBY',KEYS[3],ARGV[3]); for i=4,#KEYS do redis.call('DEL',KEYS[i]) end; return 1";
 export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fetch,kind='image'}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch;kind?:'image'|'document'}){
  const document=kind==='document';
@@ -40,7 +40,7 @@ export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fe
   const names=parts(p,id,m.parts),mn=metaName(p,id);
   // Each request is below Upstash's 10 MB REST limit even with base64.
   for(let i=0;i<names.length;i++){const name=names[i]!;const result=await cmd(['SET',name,seal(name,input.bytes.subarray(i*CHUNK,(i+1)*CHUNK)),'EX',3600,'NX']);if(result!=='OK')return fail('IMAGE_STORAGE_UNAVAILABLE');}
-  const result=await cmd(['EVAL',COMMIT,3+names.length,mn,p+'index',p+'bytes',...names,seal(mn,Buffer.from(JSON.stringify(m))),m.createdAt,id,m.size,ACCOUNT_MAX]);
+  const result=await cmd(['EVAL',COMMIT,3+names.length,mn,p+'index',p+'bytes',...names,seal(mn,Buffer.from(JSON.stringify(m))),m.createdAt,id,m.size,ACCOUNT_MAX,document?200:0]);
   if(result===-2)return fail('IMAGE_STORAGE_CAPACITY',507);
   if(result!==1)return fail('IMAGE_STORAGE_UNAVAILABLE');
   return {id,url:(document?'/api/documents/':'/api/images/')+id,mime:m.mime};
