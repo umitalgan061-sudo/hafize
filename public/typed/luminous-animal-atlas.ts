@@ -105,5 +105,5 @@ const gaze:Record<string,[number,number][]>={
  vulture:[[172,69]],tiger:[[65,91]],british_cat:[[110,104],[160,104]],doberman:[[81,84]],frog:[[109,83],[211,83]],turtle:[[149,50],[171,50]],owl:[[133,85],[187,85]],fox:[[75,87]]
 };
 const base:Record<string,Atlas>={vulture,tiger,frog,turtle,british_cat:cat,doberman:dog,owl,fox};
-export const atlas:Readonly<Record<string,Atlas>>=Object.freeze(Object.fromEntries(Object.entries(base).map(([id,model])=>[id,{...model,eyes:gaze[id],layers:model.layers.map((layer,index)=>({...layer,fine:etching[id]?.[index]||[]}))}])));
+export const atlas:Readonly<Record<string,Atlas>>=Object.freeze(Object.fromEntries(Object.entries(base).map(([id,model])=>[id,{...model,eyes:gaze[id]||[],layers:model.layers.map((layer,index)=>({...layer,fine:etching[id]?.[index]||[]}))}])));
 
