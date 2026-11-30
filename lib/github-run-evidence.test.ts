@@ -288,6 +288,8 @@ describe('explicit multi-file delivery evidence',()=>{
  const calls=[{name:'github_read_file',ok:true},{name:'github_develop',operation:'file',ok:true}];
  it('tracks only verified file writes in the exact requested branch and repository',()=>{
   expect(requestedFileList(request)).toEqual(paths);
+  expect(requestedFileList(request.replace('Aşağıdaki dosyaları','Ardından github_develop aracının operation=file işlemini kullanarak aşağıdaki dosyaları'))).toEqual(paths);
+  expect(requestedFileList(request.replace('Aşağıdaki dosyaları','```text\nAşağıdaki dosyaları')+'\n```')).toEqual([]);
   expect(missingRequestedFiles(request,read)).toEqual(paths);
   const partial=[...read,...write(paths[0]!)];
   expect(missingRequestedFiles(request,partial)).toEqual(paths.slice(1));
