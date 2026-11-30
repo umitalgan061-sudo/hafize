@@ -46,3 +46,15 @@ it('detects the observed comment-only edit even before unchanged template and di
  const p='src/app.js';
  expect(requiresScopedReview(new Set([p]),'github_develop',JSON.stringify({operation:'file',path:' '+p+' '}),'unreviewed',null)).toBe(true);
 });
+
+it('does not disable functional review when the owner forbids superficial edits, including the actual game request',()=>{
+ const request='GitHub deposu: umitalgan061-sudo/hafize\nMevcut hafize/auto-403fd121791f46ee85ed2af8b24a010d dalında projeyi kapsamlı şekilde geliştir, dosyaları düzenle ve commit et.\nAşağıdaki dosyaları düzenle:\n1. kale-muhafizi-ar/src/ar/SurfaceTracker.js\n2. kale-muhafizi-ar/src/physics/PhysicsWorld.js\n3. kale-muhafizi-ar/src/input/InputManager.js\n4. kale-muhafizi-ar/src/main.js\n5. kale-muhafizi-ar/src/engine/GameEngine.js\n6. kale-muhafizi-ar/src/ar/HandTracker.js\n7. kale-muhafizi-ar/src/ar/ARManager.js\nYeni V5 geliştirme motorunu, otomatik görev kuyruğunu, bağımsız model denetimini ve hata kurtarma mekanizmalarını kullan.\nGerçek masa algılama, dört köşe kalibrasyonu, mekânsal sabitleme, Rapier fizik motoru, el hareketleri, kamera perspektifi ve oyun mekaniklerini işlevsel olarak geliştir.\nYalnızca yorum satırı veya parametre değişiklikleriyle yetinme. Gerçek özellikler geliştir. Modüller arası uyumluluğu sağla.\nÖnceki 27 commit’i koru. Kullanılabilir uzman ajanlarından yararlan. Oyuna özel testleri oluştur ve çalıştır.\nMevcut PR #1151 üzerinden devam et. Yeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
+ expect(functionalChangeRequired(request)).toBe(true);
+ expect(functionalChangeRequired(request,true)).toBe(true);
+ for(const task of ['Özellik geliştir, yorumları da güncelle.','Kodun hatasını düzelt, dokümantasyonu da güncelle.','Implement the feature; do not just change comments.','Improve functionality and documentation.','Biçimlendirmeyle yetinme, gerçek işlevsel kod yaz.'])expect(functionalChangeRequired(task)).toBe(true);
+ expect(functionalChangeRequired('Yalnızca yorum satırlarını düzenle.',true)).toBe(false);
+ expect(functionalChangeRequired('Yorumları düzelt.',true)).toBe(false);
+ expect(functionalChangeRequired('Sadece oku.',true)).toBe(false);
+ expect(functionalChangeRequired('Mevcut dosyaları düzenle ve commit et.',true)).toBe(true);
+ expect(functionalChangeRequired('Mevcut dosyaları düzenle ve commit et.')).toBe(false);
+});
