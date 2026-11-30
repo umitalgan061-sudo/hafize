@@ -1,0 +1,38 @@
+import {createHmac,randomBytes,hkdfSync} from 'node:crypto';
+export const AVATAR_IDS=['butterfly','vulture','tiger','frog','turtle','british_cat','doberman','owl','fox'] as const;
+export type AvatarPreferences={avatar:typeof AVATAR_IDS[number];rotation:'fixed'|'daily'|'session';intensity:'low'|'normal'|'high'|'still';hero:boolean};
+const fail=(code:string,status=503):never=>{throw Object.assign(new Error(code),{code,status});};
+const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+export function validateAvatarPreferences(v:unknown):AvatarPreferences{
+ if(!isObject(v)||Object.keys(v).length!==4||!AVATAR_IDS.includes(v.avatar as AvatarPreferences['avatar'])||typeof v.rotation!=='string'||!['fixed','daily','session'].includes(v.rotation)||typeof v.intensity!=='string'||!['low','normal','high','still'].includes(v.intensity)||typeof v.hero!=='boolean')return fail('AVATAR_PREFERENCES_INVALID',400);
+ return {avatar:v.avatar,rotation:v.rotation,intensity:v.intensity,hero:v.hero} as AvatarPreferences;
+}
+const CAS="local old=redis.call('GET',KEYS[1]); if (not old and ARGV[1]~='') or (old and old~=ARGV[1]) then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1";
+export function createAvatarPreferencesStore({env,recoveryKey,fetchImpl=globalThis.fetch}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch}){
+ let endpoint:URL|null=null;try{const u=new URL(env.UPSTASH_REDIS_REST_URL||'');if(u.protocol==='https:'&&/^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)&&!u.port&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash)endpoint=u;}catch{}
+ const token=env.UPSTASH_REDIS_REST_TOKEN?.trim()||'';
+ const key=recoveryKey&&recoveryKey.length>=32?Buffer.from(hkdfSync('sha256',recoveryKey,Buffer.alloc(0),'hafize-avatar-preferences-v1',32)):null;
+ const configured=Boolean(endpoint&&token&&token.length<=4096&&key);
+ function scope(owner:string){if(!configured||!key||!owner)return fail('AVATAR_SYNC_NOT_CONFIGURED');return createHmac('sha256',key).update(owner).digest('hex');}
+ const redisKey=(owner:string)=>'hafize:avatar:v1:'+scope(owner);
+ async function cmd(args:(string|number)[]){
+  if(!configured||!endpoint)return fail('AVATAR_SYNC_NOT_CONFIGURED');
+  try{const r=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
+   if(!r.ok)return fail('AVATAR_SYNC_UNAVAILABLE');const body=await r.json();if(!isObject(body)||body.error||!Object.hasOwn(body,'result'))return fail('AVATAR_SYNC_UNAVAILABLE');return body.result;
+  }catch{return fail('AVATAR_SYNC_UNAVAILABLE');}
+ }
+ function decode(raw:unknown){
+  if(raw===null)return {revision:null,preferences:null};
+  try{if(typeof raw!=='string'||raw.length>512)throw Error();const value=JSON.parse(raw);if(!isObject(value)||typeof value.revision!=='string'||!/^[a-f0-9]{32}$/.test(value.revision))throw Error();return {revision:value.revision,preferences:validateAvatarPreferences(value.preferences)};}catch{return fail('AVATAR_SYNC_CORRUPT');}
+ }
+ async function read(owner:string){return {scope:scope(owner),...decode(await cmd(['GET',redisKey(owner)]))};}
+ async function write(owner:string,input:unknown){
+  if(!isObject(input)||input.scope!==scope(owner)||!(input.base===null||typeof input.base==='string'&&/^[a-f0-9]{32}$/.test(input.base)))return fail('AVATAR_SCOPE_OR_REVISION_INVALID',409);
+  const preferences=validateAvatarPreferences(input.preferences),k=redisKey(owner),raw=await cmd(['GET',k]),previous=decode(raw);
+  if(previous.revision!==input.base)return {ok:false};
+  const revision=randomBytes(16).toString('hex'),next=JSON.stringify({revision,preferences});
+  const result=await cmd(['EVAL',CAS,1,k,raw===null?'':String(raw),next]);
+  return result===1?{ok:true,scope:scope(owner),revision,preferences}:{ok:false};
+ }
+ return Object.freeze({configured,read,write});
+}

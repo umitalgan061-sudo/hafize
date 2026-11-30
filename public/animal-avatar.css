@@ -1,0 +1,71 @@
+/* Animal collection: scoped, GPU-friendly vector movement; no layout animation. */
+.hz-animal-stage{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;overflow:hidden;color:var(--premium-orange,#dd7a52);--av-speed:1;--av-motion:1;--av-glow:.65}
+.hz-animal-stage[hidden],.hz-avatar-hero[hidden]{display:none!important}
+.hz-animal-svg{display:block;width:100%;height:100%;max-width:100%;overflow:visible;color:inherit}
+.hz-animal-svg .av-fine{fill:none;stroke-width:.85;opacity:.72}
+.hz-animal-svg .av-stripes{fill:currentColor;stroke-width:1.2;fill-opacity:.23}
+.hz-animal-svg .av-eye,.hz-animal-svg .av-solid{fill:currentColor;stroke:none}
+.hz-animal-svg .av-dark{fill:none;stroke:var(--panel,#262524);stroke-width:2}
+.hz-animal-svg .av-texture{opacity:.62;pointer-events:none}
+.hz-animal-svg mask .av-dark{stroke:white}
+.hz-animal-svg mask .av-eye,.hz-animal-svg mask .av-solid,.hz-animal-svg mask .av-stripes{fill:white}
+.hz-animal-stage .av-body,.hz-avatar-hero .av-body{transform-origin:50% 52%;animation:av-breathe calc(5s / var(--av-speed)) ease-in-out infinite}
+.hz-animal-stage .av-orbit,.hz-avatar-hero .av-orbit{transform-origin:50% 50%;animation:av-orbit calc(16s / var(--av-speed)) linear infinite}
+.hz-animal-stage .av-scan,.hz-avatar-hero .av-scan{animation:av-scan calc(4.8s / var(--av-speed)) linear infinite}
+.hz-animal-stage :is(.av-wing-left,.av-limb-left,.av-ear-left),.hz-avatar-hero :is(.av-wing-left,.av-limb-left,.av-ear-left){transform-box:view-box;transform-origin:48% 52%;animation:av-left calc(4s / var(--av-speed)) ease-in-out infinite}
+.hz-animal-stage :is(.av-wing-right,.av-limb-right,.av-ear-right),.hz-avatar-hero :is(.av-wing-right,.av-limb-right,.av-ear-right){transform-box:view-box;transform-origin:52% 52%;animation:av-right calc(4s / var(--av-speed)) ease-in-out infinite}
+.hz-animal-stage .av-eyes,.hz-avatar-hero .av-eyes{transform-box:fill-box;transform-origin:center;animation:av-blink 6.8s ease-in-out infinite}
+.hz-animal-stage .av-throat,.hz-avatar-hero .av-throat{transform-box:fill-box;transform-origin:center;animation:av-throat calc(3.5s / var(--av-speed)) ease-in-out infinite}
+.hz-animal-stage .av-shell,.hz-avatar-hero .av-shell{animation:av-shell calc(4s / var(--av-speed)) ease-in-out infinite}
+.hz-animal-stage .av-whiskers,.hz-avatar-hero .av-whiskers{transform-origin:center;animation:av-whisker calc(4s / var(--av-speed)) ease-in-out infinite}
+.hz-animal-stage .av-head,.hz-avatar-hero .av-head{transform-box:fill-box;transform-origin:center bottom;animation:av-nod calc(5s / var(--av-speed)) ease-in-out infinite}
+@keyframes av-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(calc(-2px * var(--av-motion))) scale(calc(1 + .025 * var(--av-motion)))}}
+@keyframes av-left{0%,100%{transform:rotate(0)}50%{transform:rotate(calc(5deg * var(--av-motion)))}}
+@keyframes av-right{0%,100%{transform:rotate(0)}50%{transform:rotate(calc(-5deg * var(--av-motion)))}}
+@keyframes av-orbit{to{transform:rotate(360deg)}}
+@keyframes av-scan{0%{transform:translateY(-140px)}100%{transform:translateY(160px)}}
+@keyframes av-blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
+@keyframes av-throat{0%,100%{transform:scale(1)}50%{transform:scale(calc(1 + .16 * var(--av-motion)));opacity:.9}}
+@keyframes av-shell{0%,100%{opacity:.42}50%{opacity:1}}
+@keyframes av-whisker{0%,100%{transform:scaleX(1)}50%{transform:scaleX(calc(1 + .045 * var(--av-motion)))}}
+@keyframes av-nod{0%,100%{transform:rotate(0)}50%{transform:rotate(calc(3deg * var(--av-motion)))}}
+@keyframes av-jaw{0%,100%{transform:translateY(0)}50%{transform:translateY(calc(3px * var(--av-motion)))}}
+.voice-card[data-dialogue-state=listening] .hz-animal-stage{--av-speed:1.4;--av-motion:1.2;--av-glow:.9;color:var(--premium-orange-strong,#f0a071)}
+.voice-card[data-dialogue-state=thinking] .hz-animal-stage{--av-speed:1.65;--av-motion:.85;--av-glow:1}
+.voice-card[data-dialogue-state=speaking] .hz-animal-stage{--av-speed:1.9;--av-motion:1.4;--av-glow:1;color:var(--premium-orange-strong,#f0a071)}
+.voice-card[data-dialogue-state=speaking] .av-jaw{animation:av-jaw .28s ease-in-out infinite}
+.voice-card[data-dialogue-state=speaking] .av-throat{animation-duration:.45s}
+.voice-card[data-dialogue-state=thinking] .av-scan{animation-duration:1.6s}
+.voice-card[data-dialogue-state=listening] .av-eyes{animation-duration:4s}
+.voice-card[data-avatar-intensity=low] .hz-animal-stage,.hz-avatar-hero[data-intensity=low]{--av-speed:.65;--av-motion:.48}
+.voice-card[data-avatar-intensity=high] .hz-animal-stage,.hz-avatar-hero[data-intensity=high]{--av-speed:1.55;--av-motion:1.6}
+.hz-animal-stage[data-paused=true] *,.hz-avatar-hero[data-paused=true] *{animation-play-state:paused!important}
+.voice-card[data-avatar-intensity=still] .hz-animal-stage *,.hz-avatar-hero[data-intensity=still] *,html[data-reduced-motion=true] :is(.hz-animal-stage,.hz-avatar-hero) *{animation:none!important}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.hz-animal-stage *,.hz-avatar-hero *{animation:none!important}}
+.main .utility-rail .voice-card[data-avatar-selection]:not([data-avatar-selection=butterfly]):not([data-cinematic-renderer=webgl]) .hz-butterfly-stage-inner{display:none!important}
+.main .utility-rail .voice-card[data-cinematic-renderer=webgl] .hz-animal-stage{display:none!important}
+.hz-avatar-hero{width:min(210px,50vw);aspect-ratio:240/188;margin:0 auto 12px;color:var(--premium-orange,#dd7a52);--av-speed:.85;--av-motion:.8}
+.hz-avatar-hero-on .hz-hero,.hz-avatar-hero-on .hero-logo{display:none!important}
+@media(max-height:760px){.hz-avatar-hero{width:min(150px,40vw);margin-bottom:8px}}
+@media(max-height:500px){.hz-avatar-hero{display:none!important}}
+.hz-avatar-shortcut{margin-inline-start:auto;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);padding:3px 8px;font:inherit;font-size:10px;cursor:pointer}
+.hz-avatar-shortcut:hover,.hz-avatar-shortcut:focus-visible{color:var(--premium-orange,#dd7a52);border-color:currentColor}
+.hz-avatar-settings{display:grid;gap:12px}
+.hz-avatar-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:9px}
+.hz-avatar-option{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--hz-subtle,var(--panel));color:var(--ink);cursor:pointer;text-align:center;transition:border-color .2s,background .2s}
+.hz-avatar-option[aria-pressed=true]{border-color:var(--premium-orange,#dd7a52);background:color-mix(in srgb,var(--premium-orange,#dd7a52) 9%,var(--panel));box-shadow:inset 0 0 0 1px var(--premium-orange,#dd7a52)}
+.hz-avatar-option:focus-visible,.hz-avatar-reset:focus-visible{outline:2px solid var(--premium-orange,#dd7a52);outline-offset:3px}
+.hz-avatar-option strong{font-size:12px}
+.hz-avatar-option small{font-size:10px;color:var(--muted);line-height:1.4}
+.hz-avatar-thumbnail{height:86px;width:100%;color:var(--premium-orange,#dd7a52)}
+.hz-avatar-active{color:var(--premium-orange,#dd7a52);font-weight:650;margin:0!important}
+.hz-avatar-field{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.hz-avatar-field select{max-width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit}
+.hz-avatar-reset{justify-self:start;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;padding:6px 10px;cursor:pointer}
+.hz-avatar-sync{font-size:11px;color:var(--muted)}
+@media(max-width:480px){.hz-avatar-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.hz-avatar-thumbnail{height:65px}}
+
+html[data-theme=light] :is(.hz-animal-stage,.hz-avatar-thumbnail,.hz-avatar-hero){color:#b65125}
+html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dialogue-state=speaking]) .hz-animal-stage{color:#c45d2a}
+.hz-animal-stage .av-texture{opacity:var(--av-glow,.65)}
+@media(forced-colors:active){:is(.hz-animal-stage,.hz-avatar-thumbnail,.hz-avatar-hero){color:CanvasText;forced-color-adjust:none}}

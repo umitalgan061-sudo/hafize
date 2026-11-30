@@ -39,6 +39,7 @@ import { createAgentTurnCheckpoints, isAgentTurnId } from './agent-turn-checkpoi
 import {publicJobSnapshot} from './agent-scoped-job.ts';
 import { createUpstashAgentJournal } from './upstash-agent-journal.ts';
 import { createConversationSyncStore } from './conversation-sync-store.ts';
+import { createAvatarPreferencesStore } from './avatar-preferences.ts';
 import { createLocalhostServers } from './localhost-servers.ts';
 import { createScreenWatch, SCREEN_LIMITS } from './screen-watch.ts';
 import { createIdempotencyStore } from './skill-idempotency.ts';
@@ -165,6 +166,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const agentTurns = createAgentTurnCheckpoints({db,cipherFor:ownerId=>crypto.forOwner(ownerId),recoveryKey});
   const agentJournal = createUpstashAgentJournal({env,recoveryKey});
   const conversationSync = createConversationSyncStore({env,recoveryKey});
+  const avatarPreferences=createAvatarPreferencesStore({env,recoveryKey});
   const workspaceWatcher = createWorkspaceWatcher({
     dir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace'),
     onChange: async (path) => {
@@ -655,13 +657,20 @@ export function createHafizePlatform(deps: PlatformDeps) {
   let videoFrameAnalysisActive=false;
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname;
-    if (!/^\/api\/(conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
+    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
     const principal = (req as { __hafizePrincipal?: Principal }).__hafizePrincipal;
     if (!principal?.ownerId) { sendJson(res, 401, { error: 'AUTH_REQUIRED' }); return true; }
     const ownerId = principal.ownerId;
     const method = req.method || 'GET';
     const segments = path.split('/').filter(Boolean).slice(1);
     try {
+      if (segments[0] === 'preferences') {
+        res.setHeader('Cache-Control','no-store');
+        if(segments.length!==2||segments[1]!=='voice-avatar'){sendJson(res,404,{error:'NOT_FOUND'});return true;}
+        if(method==='GET'){sendJson(res,200,await avatarPreferences.read(ownerId));return true;}
+        if(method==='PUT'){const result=await avatarPreferences.write(ownerId,await readJson(req,4096));sendJson(res,result.ok?200:409,result);return true;}
+        sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
+      }
       if (segments[0] === 'conversations') {
         res.setHeader('Cache-Control','no-store');
         if (!conversationSync.configured) {sendJson(res,503,{error:'CONVERSATION_SYNC_NOT_CONFIGURED'});return true;}

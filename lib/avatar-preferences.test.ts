@@ -1,0 +1,61 @@
+import {describe,it,expect,vi} from 'vitest';
+import {readFileSync} from 'node:fs';
+import * as animalArt from '../public/typed/animal-avatar-art.ts';
+import {AVATAR_IDS,createAvatarPreferencesStore,validateAvatarPreferences} from './avatar-preferences.ts';
+const prefs={avatar:'tiger',rotation:'fixed',intensity:'high',hero:true};
+const env={UPSTASH_REDIS_REST_URL:'https://test.upstash.io',UPSTASH_REDIS_REST_TOKEN:'test'};
+const recoveryKey=Buffer.alloc(32,5);
+function fixture(){
+ const data=new Map<string,string>();
+ const fetchImpl=vi.fn(async(_url:unknown,init?:RequestInit)=>{
+  const a=JSON.parse(String(init?.body));let result:unknown;
+  if(a[0]==='GET')result=data.get(a[1])??null;
+  else if(a[0]==='EVAL'){const previous=data.get(a[3])||'';if(previous===a[4]){data.set(a[3],a[5]);result=1;}else result=0;}
+  else throw Error('unexpected command');
+  return Response.json({result});
+ });
+ return {make:()=>createAvatarPreferencesStore({env,recoveryKey,fetchImpl:fetchImpl as typeof fetch}),data};
+}
+describe('voice avatar account settings',()=>{
+ it('persists isolated settings and rejects stale writes',async()=>{
+  const f=fixture(),s=f.make(),initial=await s.read('a');
+  const saved=await s.write('a',{scope:initial.scope,base:null,preferences:prefs});
+  expect(saved.ok).toBe(true);
+  expect((await f.make().read('a')).preferences).toEqual(prefs);
+  expect((await s.read('b')).preferences).toBeNull();
+  await expect(s.write('b',{scope:initial.scope,base:null,preferences:prefs})).rejects.toMatchObject({status:409});
+  expect(await s.write('a',{scope:initial.scope,base:null,preferences:{...prefs,avatar:'owl'}})).toEqual({ok:false});
+  expect((await s.read('a')).preferences).toEqual(prefs);
+ });
+ it('validates the complete preference shape and fails closed without storage',async()=>{
+  expect(validateAvatarPreferences(prefs)).toEqual(prefs);
+  for(const invalid of [{...prefs,avatar:'unknown'},{...prefs,rotation:['fixed']},{...prefs,hero:'true'},{...prefs,secret:'extra'}])expect(()=>validateAvatarPreferences(invalid)).toThrow('AVATAR_PREFERENCES_INVALID');
+  await expect(createAvatarPreferencesStore({env:{},recoveryKey}).read('a')).rejects.toMatchObject({code:'AVATAR_SYNC_NOT_CONFIGURED'});
+ });
+});
+describe('native avatar artwork',()=>{
+ const load=()=>animalArt;
+ it('contains every requested animal plus two extras, distinct art and collision-free defs',()=>{
+  const a=load();expect(a.ids).toEqual([...AVATAR_IDS]);
+  const svgs=a.ids.map((id:string)=>a.art(id));
+  expect(new Set(svgs.map((s:string)=>s.replace(/hz-av-\d+/g,'id'))).size).toBe(9);
+  for(const svg of svgs){expect(svg).toContain('viewBox="0 0 240 188"');expect(svg).toContain('av-body');expect(svg).toContain('av-texture');expect(svg).not.toMatch(/<script|<image|https?:|onload=/i);}
+  expect(a.art('tiger')).not.toEqual(a.art('tiger'));
+ });
+ it('handles invalid preferences and deterministic daily/session rotation',()=>{
+  const a=load();expect(a.normalize({avatar:'bad',rotation:'bad',hero:'yes'})).toEqual(a.defaults);
+  expect(a.active(prefs)).toBe('tiger');
+  expect(a.active({...prefs,rotation:'daily'},new Date(2026,10,30))).toBe(a.active({...prefs,rotation:'daily'},new Date(2026,10,30,21)));
+  expect(a.active({...prefs,rotation:'daily'},new Date(2026,10,30))).not.toBe(a.active({...prefs,rotation:'daily'},new Date(2026,11,1)));
+  expect(a.active({...prefs,rotation:'session'},new Date(),2)).toBe('tiger');
+ });
+ it('connects real dialogue states, preserves the existing butterfly and preloads offline assets',()=>{
+  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../public/animal-avatar.css',import.meta.url),'utf8'),host=readFileSync(new URL('../public/home-voice-luminous-core.js',import.meta.url),'utf8'),sw=readFileSync(new URL('../public/sw-policy.ts',import.meta.url),'utf8');
+  expect(html).toContain('/typed-build/animal-avatar-settings.js');
+  expect(readFileSync(new URL('../public/typed/animal-avatar-settings.ts',import.meta.url),'utf8')).toContain("import * as A from './animal-avatar-art.ts'");
+  for(const state of ['listening','thinking','speaking'])expect(css).toContain('data-dialogue-state='+state);
+  expect(css).toContain('prefers-reduced-motion');expect(css).toContain('data-paused=true');
+  expect(host).toContain('window.HafizeButterfly?.mount');expect(host).toContain("card.dataset.avatarSelection!=='butterfly'");
+  for(const file of ['typed-build/animal-avatar-settings.js','animal-avatar.css'])expect(sw).toContain('"/'+file+'"');
+ });
+});
