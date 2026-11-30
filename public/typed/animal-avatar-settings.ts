@@ -2,6 +2,8 @@
 /* Classic DOM integration migrated into the existing TypeScript frontend build. */
 import * as A from './animal-avatar-art.ts';
 import {mountKineticAnimal} from './kinetic-animal-engine.ts';
+import {mountPhotographicAnimal,setAnimalCredits} from './photographic-animal-view.ts';
+import {getAnimalMedia} from './animal-media-catalog.ts';
 (()=>{'use strict';
 
 const card=document.querySelector('.main .utility-rail .voice-card'),orb=card?.querySelector('.hz-aurel-host');if(!card||!orb)return;
@@ -21,8 +23,8 @@ const motion=()=>prefs.intensity;
 const syncViews=()=>{stageView?.sync();heroView?.sync();previewView?.sync();};
 const cardObserver=new MutationObserver(syncViews);cardObserver.observe(card,{attributes:true,attributeFilter:['data-dialogue-state','data-cinematic-renderer']});
 document.addEventListener('hafize:voice-output-progress',event=>{if(event.detail?.source==='voice-output'&&Number(event.detail.charIndex)>=0)voiceBoundary=performance.now();});
-function swap(host,id,old,options){old?.dispose();host.innerHTML=A.art(id);host.dataset.avatarScene=prefs.scene;host.dataset.avatarFraming=prefs.framing;return id==='butterfly'?null:mountKineticAnimal(host,id,{...options,framing:()=>prefs.framing,quality:()=>prefs.quality,scene:()=>prefs.scene});}
-function preview(id){if(!controls)return;if(previewId!==id){previewId=id;previewView=swap(controls.preview,id,previewView,{state:()=>previewState,intensity:motion,pulse:()=>previewState==='speaking'?.45:0});}previewView?.sync();}
+function swap(host,id,old,options){old?.dispose();host.innerHTML=A.art(id);host.dataset.avatarScene=prefs.scene;host.dataset.avatarFraming=prefs.framing;if(id==='butterfly')return null;const shared={...options,framing:()=>prefs.framing,quality:()=>prefs.quality,scene:()=>prefs.scene};return mountPhotographicAnimal(host,id,{...shared,appearance:()=>prefs.appearance},()=>mountKineticAnimal(host,id,shared));}
+function preview(id){if(!controls)return;if(previewId!==id){previewId=id;setAnimalCredits(controls.credits,id);previewView=swap(controls.preview,id,previewView,{state:()=>previewState,intensity:motion,pulse:()=>previewState==='speaking'?.45:0});}previewView?.sync();}
 
 function pause(host){if(!host)return;host.dataset.paused=String(document.hidden||host.dataset.offscreen==='true');syncViews();}
 if(typeof IntersectionObserver==='function'){const io=new IntersectionObserver(entries=>{for(const e of entries){e.target.dataset.offscreen=String(!e.isIntersecting);pause(e.target);}});io.observe(stage);if(welcome)io.observe(hero);}
@@ -40,7 +42,7 @@ function apply(){
  welcome?.classList.toggle('hz-avatar-hero-on',prefs.hero);
  hero.dataset.intensity=prefs.intensity;
  quick.setAttribute('aria-label','Avatar ayarları · '+animal.name);
- if(controls){for(const [key,button] of controls.buttons)button.setAttribute('aria-pressed',String(prefs.avatar===key&&prefs.rotation==='fixed'));controls.rotation.value=prefs.rotation;controls.intensity.value=prefs.intensity;controls.hero.checked=prefs.hero;controls.framing.value=prefs.framing;controls.quality.value=prefs.quality;controls.scene.value=prefs.scene;controls.active.textContent='Şu anda: '+animal.name;preview(id);}
+ if(controls){for(const [key,button] of controls.buttons)button.setAttribute('aria-pressed',String(prefs.avatar===key&&prefs.rotation==='fixed'));controls.rotation.value=prefs.rotation;controls.intensity.value=prefs.intensity;controls.hero.checked=prefs.hero;controls.framing.value=prefs.framing;controls.quality.value=prefs.quality;controls.scene.value=prefs.scene;controls.appearance.value=prefs.appearance;controls.active.textContent='Şu anda: '+animal.name;preview(id);}
  syncViews();
 }
 function status(message){if(controls)controls.status.textContent=message;}
@@ -76,12 +78,15 @@ async function sync(){
 function attach(){
  const host=document.querySelector('.settings-workspace');if(!host)return false;if(host.querySelector('#voiceAvatarSettings'))return true;
  const el=(tag,cls='',txt='')=>{const n=document.createElement(tag);n.className=cls;if(txt)n.textContent=txt;return n;};
- const panel=el('section','settings-panel hz-avatar-settings');panel.id='voiceAvatarSettings';panel.append(el('h2','','Sesli asistan görünümü'),el('p','','Hafize’nin avatarını seç. Her hayvan dinleme, düşünme ve konuşma durumlarına göre hareket eder.'));
+ const panel=el('section','settings-panel hz-avatar-settings');panel.id='voiceAvatarSettings';panel.append(el('h2','','Sesli asistan görünümü'),el('p','','Hafize’nin avatarını seç. Gerçek fotoğraflar ve uygun olan gerçek hayvan videoları; 3D animasyon ayrıca seçilebilir. Video hayvanın gerçek hareketidir, konuşmaya ait dudak senkronu değildir.'));
  const active=el('p','hz-avatar-active'),previewPanel=el('div','hz-avatar-live-preview'),previewHost=el('div','hz-avatar-preview-stage'),previewControls=el('div','hz-avatar-preview-controls');
  previewPanel.append(previewHost,previewControls);
+ const credits=el('div','hz-photo-sources');
  for(const [key,label] of [['idle','Bekleme'],['listening','Dinleme'],['thinking','Düşünme'],['speaking','Konuşma']]){const button=el('button','hz-avatar-state-test',label);button.type='button';button.dataset.previewState=key;button.setAttribute('aria-pressed',String(key===previewState));button.addEventListener('click',()=>{previewState=key;for(const b of previewControls.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.previewState===key));previewView?.sync();});previewControls.append(button);}
  const gallery=el('div','hz-avatar-gallery');gallery.setAttribute('role','group');gallery.setAttribute('aria-label','Hayvan avatarları');const buttons=new Map();
  for(const id of A.ids){const b=el('button','hz-avatar-option');b.type='button';const pic=el('div','hz-avatar-thumbnail');pic.innerHTML=A.art(id);b.append(pic,el('strong','',A.animals[id].name),el('small','',A.animals[id].description));b.addEventListener('click',()=>update({avatar:id,rotation:'fixed'}));buttons.set(id,b);gallery.append(b);}
+ const queue=[];let thumbBusy=false;const runThumb=()=>{if(thumbBusy||!queue.length)return;const {pic,id}=queue.shift();if(!pic.isConnected){runThumb();return;}thumbBusy=true;const img=el('img','hz-photo-thumbnail');img.alt='';img.decoding='async';img.onload=()=>{pic.append(img);pic.dataset.photoReady='true';thumbBusy=false;runThumb();};img.onerror=()=>{thumbBusy=false;runThumb();};img.src='/api/preferences/animal-media/'+encodeURIComponent(id)+'/photo';};
+ if(typeof IntersectionObserver==='function'){const thumbObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){thumbObserver.unobserve(entry.target);queue.push({pic:entry.target,id:entry.target.dataset.animal});}runThumb();});for(const [id,b] of buttons)if(getAnimalMedia(id)){const pic=b.querySelector('.hz-avatar-thumbnail');pic.dataset.animal=id;thumbObserver.observe(pic);}}
  const row=(title,node)=>{const label=el('label','hz-avatar-field');label.append(el('span','',title),node);return label;};
  const select=(options)=>{const n=el('select');for(const [id,label] of options){const o=el('option','',label);o.value=id;n.append(o);}return n;};
  const rotation=select([['fixed','Sabit seçim'],['daily','Her gün farklı'],['session','Her oturum farklı']]);rotation.addEventListener('change',()=>update({rotation:rotation.value}));
@@ -89,12 +94,13 @@ function attach(){
  const framing=select([['full','Tam vücut'],['close','Yakın plan']]);framing.addEventListener('change',()=>update({framing:framing.value}));
  const quality=select([['low','Hafif'],['normal','Dengeli'],['high','Yüksek'],['ultra','Ultra detay']]);quality.addEventListener('change',()=>update({quality:quality.value}));
  const scene=select([['clean','Sade'],['premium','Premium'],['cinematic','Sinematik']]);scene.addEventListener('change',()=>update({scene:scene.value}));
+ const appearance=select([['footage','Gerçek görüntü + doğal video'],['photo','Gerçek fotoğraf'],['3d','Üç boyutlu animasyon']]);appearance.addEventListener('change',()=>update({appearance:appearance.value}));
  const heroToggle=el('input');heroToggle.type='checkbox';heroToggle.addEventListener('change',()=>update({hero:heroToggle.checked}));
  const reset=el('button','hz-avatar-reset','Varsayılana dön');reset.type='button';reset.addEventListener('click',()=>update(A.defaults));
  const info=el('small','hz-avatar-sync','Cihazda kayıtlı');info.setAttribute('role','status');
- panel.append(active,previewPanel,gallery,row('Avatar dönüşümü',rotation),row('Hareket yoğunluğu',intensity),row('Kadraj',framing),row('Çizim kalitesi',quality),row('Sahne ışığı',scene),row('Ana karşılama görselinde de göster',heroToggle),reset,info);
+ panel.append(active,previewPanel,credits,gallery,row('Görsel türü',appearance),row('Avatar dönüşümü',rotation),row('Hareket yoğunluğu',intensity),row('Kadraj',framing),row('Çizim kalitesi',quality),row('Sahne ışığı',scene),row('Ana karşılama görselinde de göster',heroToggle),reset,info);
  const first=host.querySelector('.settings-panel');if(first)first.after(panel);else host.append(panel);
- controls={buttons,rotation,intensity,framing,quality,scene,hero:heroToggle,active,status:info,preview:previewHost};apply();schedule(100);return true;
+ controls={buttons,rotation,intensity,framing,quality,scene,appearance,credits,hero:heroToggle,active,status:info,preview:previewHost};apply();schedule(100);return true;
 }
 if(!attach()){const watcher=new MutationObserver(()=>{if(attach())watcher.disconnect();});watcher.observe(document.documentElement,{childList:true,subtree:true});}
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC){prefs=A.normalize(read(KEY));meta=read(SYNC)||{};dirty=meta.dirty===true;scope=meta.scope||'';revision=meta.revision||null;epoch++;apply();schedule();}});
