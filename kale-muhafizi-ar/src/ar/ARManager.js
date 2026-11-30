@@ -63,9 +63,11 @@ export class ARManager {
   async setVideoStream(stream) {
     this.stream = stream;
     this.videoElement.srcObject = stream;
-    await this.videoElement.play().catch(err => {
+    try {
+      await this.videoElement.play();
+    } catch (err) {
       console.warn('Video play failed:', err);
-    });
+    }
 
     // Wait for video metadata to get actual dimensions
     await new Promise(resolve => {
