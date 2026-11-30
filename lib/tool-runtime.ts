@@ -850,6 +850,7 @@ export async function executeNvidiaToolCall(
       ...(safe.status !== null ? { status: safe.status } : {}),
       ...(normalized.function.name==='github_develop'&&safe.code==='INVALID_GITHUB_ARGUMENTS'?
         {reason:args.operation==='branch'?'GITHUB_ARGS_BRANCH':args.operation==='file'?(error instanceof GitHubDevelopmentInputError&&!abortError?'GITHUB_ARGS_FILE_PRE_WRITE':'GITHUB_ARGS_FILE'):args.operation==='pull'?'GITHUB_ARGS_PULL':'GITHUB_ARGS_OPERATION'}:{}),
+      ...(normalized.function.name==='github_develop'&&error instanceof GitHubDevelopmentInputError&&!abortError?{detailCode:error.detailCode}:{}),
       ...(normalized.function.name==='github_inspect'&&safe.code==='INVALID_GITHUB_ARGUMENTS'?
         {reason:'Use only fields for the selected action: project:path/ref; repo:none; directory:path/ref; branches:limit; commits:ref/limit; pulls:state/limit; commit:sha; pull:number; issue:number; compare:base/head; checks:sha; wait_checks:sha/waitSeconds/workflowPath; jobs:runId; site_check:sha. Always include action and repository; omit other fields.'}:{}),
       durationMs: Date.now() - startedAt
