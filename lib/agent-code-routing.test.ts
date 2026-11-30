@@ -26,3 +26,15 @@ describe('structured coding model routing',()=>{
   expect(payload.chat_template_kwargs.enable_thinking).toBe(true);
  });
 });
+
+it('prioritizes capable models for complex files and recognizes repeated timeouts without globally banning a model',()=>{
+ const router=createCodeRouting();
+ const chain=[{model:'nvidia/nemotron-3.5-bolt-e4b',ready:true},{model:'nvidia/nemotron-3-ultra-550b-a55b',ready:true},{model:'mistralai/mistral-large-4-1t-a52b',ready:true}];
+ expect(router.choose(chain,new Set(),'editor','complex')).toBe(chain[1]!.model);
+ router.record(chain[1]!.model,'timeout');router.record(chain[1]!.model,'timeout');
+ expect(router.shouldAvoid(chain[1]!.model)).toBe(true);
+ expect(router.choose(chain,new Set(),'editor','complex')).toBe(chain[2]!.model);
+ router.record(chain[1]!.model,'accepted');
+ expect(router.shouldAvoid(chain[1]!.model)).toBe(false);
+ expect(createCodeRouting().shouldAvoid(chain[1]!.model)).toBe(false);
+});
