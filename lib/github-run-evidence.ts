@@ -91,7 +91,11 @@ export function namedReadTarget(request:unknown,receipts:readonly GitHubReceipt[
  * restriction matching. All actual restrictions and runtime fences remain.
  */
 function currentDirectiveForRestrictions(s:string):string{
- return s.replace(/^(?:hafize\s*,\s*)?salt okunur kurtarma turunu tamamladin[.!]\s+simdi\s+/, '');
+ // Match only complete, unquoted standalone directives that explicitly
+ // reject stopping after inspection. Do not remove a bare "salt okunur",
+ // quoted examples, actual read-only restrictions, or commit prohibitions.
+ return s.replace(/^(?:hafize\s*,\s*)?salt okunur kurtarma turunu tamamladin[.!]\s+simdi\s+/, '')
+   .replace(/(^|[.!?]\s+|\n[ \t]*)salt okunur (?:inceleme ile (?:gorevi|oturumu) sonlandirma|incelemeyle yetinme|inceleme ile yetinme)[.!](?=\s|$)/g,'$1');
 }
 /** Only deterministic read-only call rejections are recoverable here.
  * A malformed inspection cannot mutate GitHub. Retain its error receipt,

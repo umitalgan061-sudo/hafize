@@ -248,3 +248,33 @@ it('preserves the explicit existing branch across compound Turkish follow-ups',(
   expect(continuationDevelopmentRequest(value,[prior])).toBe(value);
  }
 });
+
+describe('Kale Muhafızı existing branch delivery regression',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-403fd121791f46ee85ed2af8b24a010d';
+ const request='GitHub deposu: '+repository+'\nMevcut '+branch+' dalında kale-muhafizi-ar projesini geliştir, kaynak dosyalarını düzenle, eksik dosyaları oluştur ve commit et.\nÖncelikle runtime_status aracını kullan.\nSalt okunur inceleme ile görevi sonlandırma. Kullanılabilir uzman ajanlarını çalıştır.\nGerçek kod değişiklikleri gerçekleştir, commit oluştur. Testler başarılı olduğunda PR oluştur.';
+ const reads=['src/main.js','package.json','src/ar/ARManager.js','src/ar/HandTracker.js','src/ar/SurfaceTracker.js'].flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path:'kale-muhafizi-ar/'+path,sha:blob}}));
+ const calls=reads.map(()=>({name:'github_read_file',ok:true}));
+ const written=githubReceipt('github_develop',{ok:true,value:{repository,branch,action:'file',path:'kale-muhafizi-ar/src/engine/GameEngine.js',commitSha:commit,blobSha:blob,verified:true}});
+ it('recovers from the reported five reads and recognizes the affirmative PR request',()=>{
+   expect(requestedExistingFeatureBranch(request)).toBe(branch);
+   expect(namedReadTarget(request,reads)).toEqual({repository,branch});
+   expect(shouldRecoverReadOnlyWrite(request,reads,calls)).toBe(true);
+   expect(explicitPullRequested(request)).toBe(true);
+   expect(shouldRecoverMissingPull(request,[...reads,...written],[...calls,{name:'github_develop',operation:'file',ok:true}])).toBe(true);
+ });
+ it.each(['Salt okunur çalış.','Sadece oku.','Commit etme.','Kod yazma.','Yalnızca incele.','Dosyaları değiştirme.'])('retains real write prohibitions: %s',restriction=>{
+   expect(shouldRecoverReadOnlyWrite(request+'\n'+restriction,reads,calls)).toBe(false);
+ });
+ it('retains actual read-only restrictions for PR and does not treat quoted examples as commands',()=>{
+   expect(explicitPullRequested(request+' Salt okunur çalış.')).toBe(false);
+   expect(explicitPullRequested(request+' PR oluşturma.')).toBe(false);
+   const quoted=request.replace('Salt okunur inceleme ile görevi sonlandırma.','Örnek: "Salt okunur inceleme ile görevi sonlandırma."');
+   expect(shouldRecoverReadOnlyWrite(quoted,reads,calls)).toBe(false);
+ });
+ it('does not infer write intent from a negative stop sentence or repeat ambiguous writes',()=>{
+   expect(shouldRecoverReadOnlyWrite('GitHub '+branch+' dalında salt okunur inceleme ile görevi sonlandırma.',reads,calls)).toBe(false);
+   expect(shouldRecoverReadOnlyWrite(request,[],calls)).toBe(false);
+   expect(shouldRecoverReadOnlyWrite(request,reads,[...calls,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_WRITE_FAILED'}])).toBe(false);
+   expect(shouldRecoverReadOnlyWrite(request,[...reads,...githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:403})],calls)).toBe(false);
+ });
+});
