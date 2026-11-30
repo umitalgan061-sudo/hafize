@@ -345,3 +345,25 @@ it('repairs proven pre-commit syntax rejection but not parser infrastructure fai
  const unavailable={ok:false,error:'GITHUB_SOURCE_SYNTAX_UNAVAILABLE',status:503};
  expect(preWriteArgumentRepairTarget(request,[...read,...githubReceipt('github_develop',unavailable)],[calls[0]!,{name:'github_develop',operation:'file',...unavailable}])).toBeNull();
 });
+
+it('continues multi-file delivery after a proven local rejection even with an earlier successful commit',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-example';
+ const paths=['src/main.js','src/ar/ARManager.js','src/ar/HandTracker.js'];
+ const request='GitHub '+repository+' mevcut '+branch+' dalında dosyaları düzenle ve commit et.\nAşağıdaki dosyaları düzenle:\n'+paths.map((p,i)=>(i+1)+'. '+p).join('\n');
+ const reads=githubReceipt('github_read_file',{ok:true,value:{repository,path:paths[0],sha:blob}});
+ const written=githubReceipt('github_develop',{ok:true,value:{repository,branch,action:'file',path:paths[0],commitSha:commit,blobSha:blob,verified:true}});
+ const calls=[{name:'github_read_file',ok:true},{name:'github_develop',operation:'file',ok:true}];
+ for(const failure of [{error:'GITHUB_PATCH_ANCHOR_NOT_UNIQUE',status:409},{error:'GITHUB_SOURCE_SYNTAX_INVALID',status:400},{error:'GITHUB_FILE_UNCHANGED',status:400},{error:'INVALID_GITHUB_ARGUMENTS',status:400,reason:'GITHUB_ARGS_FILE_PRE_WRITE'}]){
+  const result={ok:false,...failure};
+  const receipts=[...reads,...written,...githubReceipt('github_develop',result)];
+  const history=[...calls,{name:'github_develop',operation:'file',...result}];
+  expect(shouldRecoverMissingFiles(request,receipts,history)).toBe(true);
+  expect(preWriteArgumentRepairTarget(request,receipts,history)).toEqual({repository,branch});
+  expect(preWriteArgumentRepairTarget(request+'\nSadece oku.',receipts,history)).toBeNull();
+  expect(preWriteArgumentRepairTarget(request,receipts,[...history,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_WRITE_FAILED',status:422}])).toBeNull();
+ }
+ for(const failure of [{error:'GITHUB_WRITE_FAILED',status:422},{error:'GITHUB_HEAD_MOVED',status:409},{error:'GITHUB_SOURCE_SYNTAX_UNAVAILABLE',status:503},{error:'GITHUB_COMMIT_VERIFICATION_FAILED',status:502}]){
+  const result={ok:false,...failure};
+  expect(shouldRecoverMissingFiles(request,[...reads,...written,...githubReceipt('github_develop',result)],[...calls,{name:'github_develop',operation:'file',...result}])).toBe(false);
+ }
+});
