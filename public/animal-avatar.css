@@ -125,3 +125,13 @@ html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dial
 .hz-avatar-thumbnail{position:relative}
 .hz-photo-thumbnail{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:8px}
 .hz-avatar-thumbnail[data-photo-ready=true]>.hz-animal-svg{visibility:hidden}
+
+/* Luminous atelier: the original Butterfly stage stays untouched. */
+.hz-luminous-animal{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;visibility:hidden;opacity:0}
+[data-luminous-ready=true]>.hz-luminous-animal{visibility:visible;opacity:1;animation:hz-luminous-reveal .32s ease-out both}
+[data-luminous-ready=true]>.hz-animal-svg,[data-luminous-thumbnail=true]>.hz-animal-svg{visibility:hidden!important}
+[data-luminous-ready=true]>.hz-animal-svg *{animation:none!important}
+.hz-luminous-thumbnail{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+@keyframes hz-luminous-reveal{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){[data-luminous-ready=true]>.hz-luminous-animal{animation:none!important}}
+@media(forced-colors:active){[data-luminous-ready=true]>.hz-luminous-animal,.hz-luminous-thumbnail{visibility:hidden!important}[data-luminous-ready=true]>.hz-animal-svg,[data-luminous-thumbnail=true]>.hz-animal-svg{visibility:visible!important}}
