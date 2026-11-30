@@ -13,7 +13,7 @@ export function advanceLight(p:LightPose,state:string,dt:number,pulse:number,int
 }
 type Point=[number,number,number];
 type Dot={x:number;y:number;offset:number;z:number};
-type Surface={layer:Layer;outline:Path2D;detail:Path2D[];dots:Dot[];edge:Point[];rings:Point[][];veins:Point[][];features:Point[][];center:Point;depth:number};
+type Surface={layer:Layer;outline:Path2D;detail:Path2D[];dots:Dot[];edge:Point[];rings:Point[][];veins:Point[][];features:Point[][];fine:Point[][];eyes:Point[];center:Point;depth:number};
 const spacing=(q:Level)=>q==='low'?9:q==='ultra'?4.8:q==='high'?6:7.5;
 /** Sample the actual authored Bezier/arc geometry, not its bounding box. SVG
  * measurement never inserts a DOM element, loads a resource, or rasterizes art. */
@@ -54,8 +54,10 @@ export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality
   const stride=quality==='low'?10:quality==='ultra'?5:7;
   for(let i=0;i<edge.length-1;i+=stride)veins.push([center,...rings.map(r=>r[i]!)]);
   const features=layer.detail.flatMap(d=>d.match(/[Mm][^Mm]*/g)||[]).map(d=>samplePath(d,3).map(([x,y]):Point=>[x,y,zAt(x,y)+.8])).filter(a=>a.length>1);
+  const fine=(layer.fine||[]).flatMap(d=>d.match(/[Mm][^Mm]*/g)||[]).map(d=>samplePath(d,3.5).map(([x,y]):Point=>[x,y,zAt(x,y)+.45])).filter(a=>a.length>1);
+  const eyes:Point[]=layer.joint==='head'?(model.eyes||[]).filter(([x,y])=>ctx.isPointInPath(outline,x,y)).map(([x,y])=>[x,y,zAt(x,y)+1.8]):[];
   ctx.restore();
-  return {layer,outline,detail,dots,edge:outer,rings,veins,features,center,depth:base};
+  return {layer,outline,detail,dots,edge:outer,rings,veins,features,fine,eyes,center,depth:base};
  });
  return {model,surfaces};
 }
@@ -111,7 +113,7 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
  if(scene!=='clean')orbit(false);
  const order=surfaces.map((surface,i)=>({surface,i,depth:projectLightPoint(surface.center,p,model.center,surface.layer.joint,surface.layer.pivot,i)[2]})).sort((a,b)=>a.depth-b.depth);
  for(const {surface,i} of order){
-  const {layer,edge,rings,veins,dots,features,center}=surface;
+  const {layer,edge,rings,veins,dots,features,fine,eyes,center}=surface;
   const transform=projection(p,model.center,layer.joint,layer.pivot,i);
   const outer=edge.map(transform),curves=rings.map(r=>r.map(transform)),root=transform(center);
   const far=outer.reduce((a,b)=>Math.hypot(b[0]-root[0],b[1]-root[1])>Math.hypot(a[0]-root[0],a[1]-root[1])?b:a,outer[0]!);
@@ -137,11 +139,14 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
   const travel=((p.phase*(.21+.17*p.think)+i*.113)%1)*(outer.length-2),index=Math.floor(travel),mix=travel-index;
   const ray:Point[]=[root,...curves.map(r=>{const a=r[index]!,b=r[index+1]!;return [a[0]+(b[0]-a[0])*mix,a[1]+(b[1]-a[1])*mix,a[2]+(b[2]-a[2])*mix] as Point;})];
   stroke(ray,rgba(255,171,81,.19+.12*p.energy),3.2);stroke(ray,light?rgba(186,78,18,.80):rgba(255,182,91,.87),.95);
+  for(let j=0;j<fine.length;j++){stroke(fine[j]!.map(transform),j%3===0?rgba(255,179,99,.32*gain):light?rgba(54,115,160,.40):rgba(147,204,247,.37*gain),.68);}
   ctx.restore();
   stroke(outer,light?rgba(61,136,191,.21):rgba(105,184,245,.31*gain),2.5,true);
   stroke(outer,light?rgba(52,114,158,.81):rgba(191,226,255,.91),.88,true);
   // Authored anatomy, including whiskers that may extend outside the surface.
   for(let j=0;j<features.length;j++){const line=features[j]!.map(transform);stroke(line,j%3===0?rgba(255,171,85,.17):rgba(124,190,241,.12),2.2);stroke(line,j%3===0?amber:ice,j%3===0?1.15:.79);}
+  // Tiny gaze highlights and eyelid motion stay attached to the head.
+  for(const eye of eyes){const [ex,ey]=transform(eye),blink=Math.pow(Math.max(0,Math.cos(p.phase*.23+2.4)),48)*p.motion,open=1-.92*blink;const glint=ctx.createRadialGradient(ex,ey,0,ex,ey,5.2);glint.addColorStop(0,rgba(255,197,119,.45*open));glint.addColorStop(1,'rgba(255,155,66,0)');ctx.fillStyle=glint;ctx.beginPath();ctx.arc(ex,ey,5.2,0,TAU);ctx.fill();ctx.save();ctx.translate(ex,ey);ctx.scale(1,Math.max(.12,open));ctx.beginPath();ctx.arc(0,0,1.55+p.listen*.35,0,TAU);ctx.fillStyle=light?'#b54c18':'#ffe5b8';ctx.fill();ctx.restore();}
   const accent=1.4+p.energy*.60+p.pulse*.68;
   ctx.beginPath();ctx.arc(root[0],root[1],accent,0,TAU);ctx.fillStyle=amber;ctx.fill();
  }
