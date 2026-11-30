@@ -194,7 +194,7 @@ describe('Butterfly articulated geometry', () => {
     const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
     const runtime = host.slice(0, host.indexOf('/* Hafize portrait stage:'));
     const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
-    expect(html).toContain('data-cinematic-version="14.0"');
+    expect(html).toContain('data-cinematic-version="14.1"');
     expect(html).toContain('<svg class="hz-butterfly-poster"');
     expect(html).toContain('class="hz-butterfly-live"');
     expect(html).not.toContain('src="/butterfly-frame-');
@@ -211,5 +211,71 @@ describe('Butterfly articulated geometry', () => {
     expect(runtime).toContain('requestAnimationFrame(tick)');
     expect(runtime).toContain('cancelAnimationFrame(frame)');
     expect(runtime).toContain('Math.exp(-dt*7)');
+  });
+});
+
+describe('Butterfly failure recovery', () => {
+  it('retains the static fallback until a successful draw and handles zero-size and lost contexts', () => {
+    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
+    expect(host).toContain("unavailable('draw-failed')");
+    expect(host).toContain("unavailable('zero-size')");
+    expect(host).toContain("canvas.addEventListener('contextlost'");
+    expect(host).toContain("canvas.addEventListener('contextrestored'");
+    expect(host).toContain("card.dataset.butterflyReady = 'false'");
+    expect(host).toContain('if(!ready&&!paint())return');
+    expect(css).toContain('position:relative; display:block; width:100%;height:100%');
+    expect(css).toContain(':not([data-cinematic-renderer="webgl"]) .hz-butterfly-live');
+  });
+});
+
+describe('Butterfly renderer runtime recovery', () => {
+  it('recovers from hidden layouts, drawing failures and context loss with one active loop', () => {
+    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    const runtime = host.slice(0, host.indexOf('/* Hafize portrait stage:'));
+    const frames = new Map<number, (time: number) => void>();
+    const events = new Map<string, () => void>();
+    let next = 0, width = 0, height = 0, visible = false, fail = false, paused = false, reduced = false;
+    let resize = () => {};
+    const noop = () => {};
+    const context = {
+      setTransform() { if (fail) throw new Error('test draw failure'); },
+      clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, closePath: noop,
+      stroke: noop, fill: noop, arc: noop,
+      createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
+    };
+    const canvas = { getContext: () => context, addEventListener: (name: string, callback: () => void) => events.set(name, callback) };
+    const node = { querySelector: () => canvas, getBoundingClientRect: () => ({ width, height }) };
+    type Renderer = { sync(): void };
+    const win = { devicePixelRatio: 2, addEventListener: noop } as { devicePixelRatio: number; addEventListener: () => void; HafizeButterfly?: { mount(host: unknown, options: unknown): Renderer } };
+    new Function('window', 'requestAnimationFrame', 'cancelAnimationFrame', 'ResizeObserver', runtime)(
+      win, (callback: (time: number) => void) => { frames.set(++next, callback); return next; },
+      (id: number) => frames.delete(id), class { constructor(cb: () => void) { resize = cb; } observe() {} }
+    );
+    const api = win.HafizeButterfly!.mount(node, {
+      state: () => 'idle', paused: () => paused, motionOff: () => reduced, pulse: () => 0,
+      onReady: () => { visible = true; }, onUnavailable: () => { visible = false; },
+    });
+    expect(frames.size).toBe(0);
+    width = 240; height = 190; resize();
+    expect(visible).toBe(true); expect(frames.size).toBe(1);
+    fail = true;
+    const pending = [...frames.values()]; frames.clear(); pending.forEach(cb => cb(16.7));
+    expect(visible).toBe(false); expect(frames.size).toBe(0);
+    fail = false; resize();
+    expect(visible).toBe(true); expect(frames.size).toBe(1);
+    events.get('contextlost')!();
+    expect(visible).toBe(false); expect(frames.size).toBe(0);
+    events.get('contextrestored')!();
+    expect(visible).toBe(true); expect(frames.size).toBe(1);
+    width = height = 0; resize();
+    expect(visible).toBe(false); expect(frames.size).toBe(0);
+    paused = true; width = 240; height = 190; resize();
+    expect(frames.size).toBe(0); expect(visible).toBe(false);
+    paused = false; api.sync(); api.sync();
+    expect(visible).toBe(true); expect(frames.size).toBe(1);
+    reduced = true; api.sync();
+    expect(visible).toBe(true); expect(frames.size).toBe(0);
   });
 });
