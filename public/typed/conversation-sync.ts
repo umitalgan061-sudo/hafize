@@ -3,7 +3,7 @@ type Entry={id:string;revision:string;deleted:boolean};
 type Known={revision:string;fingerprint:string;deleted:boolean};
 type Meta={scope:string;known:Record<string,Known>};
 type Status='waiting'|'offline'|'syncing'|'synced'|'pending'|'error'|'account';
-const HISTORY='hafize.conversations.v1', META='hafize.conversation-sync.v1';
+const HISTORY='hafize.conversations.v1', META='hafize.conversation-sync.v1', DELETES='hafize.conversation-sync.deletes.v1';
 const ID=/^[A-Za-z0-9_-]{1,120}$/, REV=/^[a-f0-9]{32}$/, SCOPE=/^[a-f0-9]{64}$/;
 const LIMIT=12;
 function isChat(v:unknown):v is Chat {return !!v&&typeof v==='object'&&ID.test(String((v as Chat).id))&&typeof (v as Chat).title==='string'&&Array.isArray((v as Chat).messages);}
@@ -17,10 +17,11 @@ export async function conversationFingerprint(v:unknown):Promise<string>{
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stable(v)));
  return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
 }
-export function chooseConversationSync(local:string|null,known:Known|undefined,remote:Entry|undefined,storagePresent=true):'none'|'push'|'pull'|'delete'|'conflict'|'tombstone'|'missing'{
- if(remote?.deleted)return local!==null||known?.revision!==remote.revision?'tombstone':'none';
+export function chooseConversationSync(local:string|null,known:Known|undefined,remote:Entry|undefined,deleteRequested=false):'none'|'push'|'pull'|'delete'|'conflict'|'tombstone'|'missing'{
+ if(remote?.deleted)return local!==null||known?.revision!==remote.revision||deleteRequested?'tombstone':'none';
+ if(deleteRequested&&local===null)return 'delete';
  if(!remote){if(known&&!known.deleted)return 'missing';return local!==null&&!known?.deleted?'push':'none';}
- if(local===null){if(storagePresent&&known&&!known.deleted&&known.fingerprint)return 'delete';return 'pull';}
+ if(local===null)return 'pull';
  if(!known||known.deleted)return 'conflict';
  const localChanged=known.fingerprint!==local, remoteChanged=known.revision!==remote.revision;
  return localChanged&&remoteChanged?'conflict':localChanged?'push':remoteChanged?'pull':'none';
@@ -46,6 +47,11 @@ function readMeta(storage:Storage):Meta|null{
  }
  return {scope:data.scope,known};
 }
+function readDeletes(storage:Storage):Set<string>{
+ const raw=storage.getItem(DELETES);if(!raw)return new Set();const value:unknown=JSON.parse(raw);
+ if(!Array.isArray(value)||!value.every(x=>typeof x==='string'&&ID.test(x)))throw Error('SYNC_DELETE_QUEUE_INVALID');return new Set(value);
+}
+function removeDelete(storage:Storage,id:string){const queue=readDeletes(storage);queue.delete(id);storage.setItem(DELETES,JSON.stringify([...queue]));}
 function code(value:unknown){return value&&typeof value==='object'&&'message' in value?String(value.message):'SYNC_FAILED';}
 
 export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>void;onStatus:(status:Status,detail?:string)=>void;storage?:Storage;fetchImpl?:typeof fetch}){
@@ -74,9 +80,9 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   const remote=new Map<string,Entry>(index.entries.map((e:Entry)=>[e.id,e]));
   const initial=readHistory(storage);
   // An absent cache is a restore, never a request to delete the cloud history.
-  const storagePresent=initial.raw!==null;
+  const deletes=readDeletes(storage);
   const local=new Map(initial.rows.map(c=>[c.id,c]));
-  const ids=new Set([...local.keys(),...remote.keys(),...Object.keys(baseline.known)]);
+  const ids=new Set([...deletes,...local.keys(),...remote.keys(),...Object.keys(baseline.known)]);
   let processed=0,changed=false,pending=false,missing=false;
   const headers={'X-Hafize-Sync-Scope':scope,'X-Hafize-CSRF':String(session.data.csrf||''),'Content-Type':'application/json',Accept:'application/json'};
   function remember(entry:Entry,fingerprint:string){
@@ -106,7 +112,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
    if(copy&&!rows.some(c=>c.id===copy.id))rows.push(copy);
    rows.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
    storage.setItem(HISTORY,JSON.stringify(rows));
-   changed=true;return true;
+   changed=true;options.onChange();return true;
   }
   try{
    for(const id of ids){
@@ -115,7 +121,8 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     // An untouched blank composer is local UI state, not cloud history.
     if(chat&&!chat.messages.length&&!entry&&!known)continue;
     const fingerprint=chat?await conversationFingerprint(chat):null;
-    const action=chooseConversationSync(fingerprint,known,entry,storagePresent);
+    if(chat&&deletes.has(id)){removeDelete(storage,id);deletes.delete(id);}
+    const action=chooseConversationSync(fingerprint,known,entry,deletes.has(id));
     if(action==='none')continue;
     if(action==='missing'){missing=true;continue;}
     if(processed>=LIMIT){pending=true;continue;}
@@ -123,16 +130,16 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     if(action==='push'&&chat){
      const saved=await put(id,entry?.revision??null,chat);
      if(saved)remember(saved,fingerprint!);
-    }else if(action==='delete'&&entry){
+    }else if(action==='delete'){
      // Recheck absence after the network read; deletion is never inferred from a failed parse.
      const latest=readHistory(storage);
-     if(latest.raw===null||latest.rows.some(c=>c.id===id)||options.isBusy()){pending=true;continue;}
-     const saved=await put(id,entry.revision,null);if(saved)remember(saved,'');
+     if(latest.rows.some(c=>c.id===id)||!readDeletes(storage).has(id)||options.isBusy()){pending=true;continue;}
+     const saved=await put(id,entry?.revision??null,null);if(saved){remember(saved,'');removeDelete(storage,id);}
     }else if(action==='tombstone'&&entry){
      // Never resurrect a deleted ID. Preserve only a genuinely new edit as a
      // separate conflict copy, not every stale copy from an old device.
      const copy=chat&&known&&!known.deleted&&fingerprint!==known.fingerprint?conflictConversation(chat,fingerprint!):undefined;
-     if(!chat||await apply(id,fingerprint,null,copy)){remember(entry,'');if(copy)pending=true;}
+     if(!chat||await apply(id,fingerprint,null,copy)){remember(entry,'');if(deletes.has(id))removeDelete(storage,id);if(copy)pending=true;}
     }else if(entry){
      const row=await getRow(entry);
      if(row.deleted){pending=true;continue;}
@@ -142,7 +149,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
      if(await apply(id,fingerprint,incoming,copy)){remember(row,incomingHash);if(copy)pending=true;}
     }
    }
-  }finally{if(changed)options.onChange();}
+  }finally{if(changed)again=true;}
   if(missing)throw Error('SYNC_REMOTE_RECORD_MISSING');
   failures=0;status(pending?'pending':'synced');
   if(pending)schedule(options.isBusy()?4000:1000);
@@ -158,7 +165,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   }catch(error){failures++;status('error',code(error));schedule(Math.min(120000,3000*2**Math.min(5,failures)));}
   finally{running=false;if(again){again=false;schedule();}}
  }
- const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===null)schedule();};
+ const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===DELETES||event.key===null)schedule();};
  const onVisible=()=>{if(!document.hidden)schedule(100);};
  const onOnline=()=>schedule(100);
  const onOffline=()=>status('offline');
@@ -166,5 +173,5 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
  document.addEventListener('visibilitychange',onVisible);
  const poll=window.setInterval(()=>{if(!document.hidden&&!running&&timer===undefined)void run();},15000);
  schedule(250);
- return Object.freeze({notify:()=>schedule(),now:()=>schedule(0),destroy:()=>{disposed=true;clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
+ return Object.freeze({notify:()=>schedule(),markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>schedule(0),destroy:()=>{disposed=true;clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
 }
