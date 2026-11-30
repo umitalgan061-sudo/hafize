@@ -1,5 +1,6 @@
 import {createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes} from 'node:crypto';
 import type {AgentTurnCheckpoints} from './agent-turn-checkpoints.ts';
+import {jobMayResume,jobQueueScore,publicJobSnapshot,validScopedJob} from './agent-scoped-job.ts';
 
 type Snapshot=NonNullable<ReturnType<AgentTurnCheckpoints['get']>>;
 type RecordValue={snapshot:Snapshot;leaseUntil:number};
@@ -10,6 +11,7 @@ const RETAIN_SECONDS=30*24*60*60;
 const MAX_RAW=800_000;
 const ID=/^[a-zA-Z0-9_-]{1,120}$/;
 function validDeliveryMetadata(snapshot:Snapshot):boolean{
+ if(snapshot.autoJob!==undefined&&!validScopedJob(snapshot.autoJob,snapshot.taskDigest))return false;
  if(snapshot.taskDigest!==undefined&&!/^[a-f0-9]{64}$/.test(snapshot.taskDigest))return false;
  if(snapshot.resumeFiles===undefined)return true;
  return Boolean(snapshot.taskDigest)&&Array.isArray(snapshot.resumeFiles)&&snapshot.resumeFiles.length<=32&&snapshot.resumeFiles.every(row=>row&&typeof row.path==='string'&&/^[A-Za-z0-9_.\/-]{1,400}$/.test(row.path)&&!row.path.split('/').some(p=>p==='.'||p==='..')&&typeof row.blobSha==='string'&&/^[a-f0-9]{40}$/.test(row.blobSha)&&typeof row.commitSha==='string'&&/^[a-f0-9]{40}$/.test(row.commitSha));
@@ -17,6 +19,9 @@ function validDeliveryMetadata(snapshot:Snapshot):boolean{
 
 // One atomic compare-and-set per conversation. Never expire unresolved work.
 const CAS="local current=redis.call('GET',KEYS[1]); if (ARGV[1]=='' and current) or (ARGV[1]~='' and current~=ARGV[1]) then return 0 end; if tonumber(ARGV[3])>0 then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) else redis.call('SET',KEYS[1],ARGV[2]) end; return 1";
+// The job index and encrypted checkpoint are updated atomically. Never index pending external mutations.
+const QUEUE_CAS="local current=redis.call('GET',KEYS[1]); if (ARGV[1]=='' and current) or (ARGV[1]~='' and current~=ARGV[1]) then return 0 end; if tonumber(ARGV[3])>0 then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) else redis.call('SET',KEYS[1],ARGV[2]) end; if tonumber(ARGV[4])>=0 then redis.call('ZADD',KEYS[2],ARGV[4],KEYS[1]) else redis.call('ZREM',KEYS[2],KEYS[1]) end; return 1";
+const PRUNE_QUEUE="local current=redis.call('GET',KEYS[1]); if (ARGV[1]=='' and not current) or current==ARGV[1] then return redis.call('ZREM',KEYS[2],KEYS[1]) end; return 0";
 const fail=(code:string):never=>{throw Object.assign(new Error(code),{code});};
 
 /** Optional remote latest-turn journal. No source, credentials, or raw owner
@@ -34,6 +39,10 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
  function storageKey(owner:string,conversation:string){
   if(!configured||!key||!owner||!ID.test(conversation))return fail('AGENT_JOURNAL_CONFIG_INVALID');
   return 'hafize:agent:v1:'+createHmac('sha256',key).update(JSON.stringify([owner,conversation])).digest('hex');
+ }
+ function queueKey(owner:string){
+  if(!configured||!key||!owner)return fail('AGENT_JOURNAL_CONFIG_INVALID');
+  return 'hafize:agent:queue:v1:'+createHmac('sha256',key).update(JSON.stringify([owner,'scoped-jobs'])).digest('hex');
  }
  async function command(args:(string|number)[]){
   if(!configured||!endpoint)return fail('AGENT_JOURNAL_CONFIG_INVALID');
@@ -55,7 +64,7 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
   const data=Buffer.concat([cipher.update(raw),cipher.final()]);
   return ['v1',iv.toString('base64url'),cipher.getAuthTag().toString('base64url'),data.toString('base64url')].join('.');
  }
- function open(name:string,conversation:string,raw:string):RecordValue{
+ function open(name:string,conversation:string|null,raw:string):RecordValue{
   try{
    if(!key||raw.length>MAX_RAW)throw Error();
    const [version,iv,tag,body,...rest]=raw.split('.');
@@ -64,7 +73,7 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
    decipher.setAAD(Buffer.from(name));decipher.setAuthTag(Buffer.from(tag,'base64url'));
    const result=JSON.parse(Buffer.concat([decipher.update(Buffer.from(body,'base64url')),decipher.final()]).toString('utf8')) as RecordValue;
    const s=result.snapshot;
-   if(!s||!ID.test(s.id)||s.conversationId!==conversation||!['running','answered','incomplete','interrupted','cancelled'].includes(s.status)||!Array.isArray(s.receipts)||s.receipts.length>100||!Array.isArray(s.pending)||s.pending.length>20||typeof s.answer!=='string'||typeof s.updatedAt!=='string'||!Number.isSafeInteger(result.leaseUntil)||!validDeliveryMetadata(s))throw Error();
+   if(!s||!ID.test(s.id)||!ID.test(s.conversationId)||(conversation!==null&&s.conversationId!==conversation)||!['running','answered','incomplete','interrupted','cancelled'].includes(s.status)||!Array.isArray(s.receipts)||s.receipts.length>100||!Array.isArray(s.pending)||s.pending.length>20||typeof s.answer!=='string'||typeof s.updatedAt!=='string'||!Number.isSafeInteger(result.leaseUntil)||!validDeliveryMetadata(s))throw Error();
    return result;
   }catch{return fail('AGENT_JOURNAL_CORRUPT');}
  }
@@ -79,6 +88,14 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
   let expected=loaded.raw;
   let tail:Promise<void>=Promise.resolve();
   let lastSaved:RecordValue|null=null;
+  let indexed=Boolean(loaded.record?.snapshot.autoJob);
+  async function write(record:RecordValue,ttl:number){
+   const next=seal(name,record);
+   const queue=Boolean(indexed||record.snapshot.autoJob);
+   const ok=await command(queue?['EVAL',QUEUE_CAS,2,name,queueKey(owner),expected||'',next,ttl,jobQueueScore(record.snapshot,record.leaseUntil,now())]:['EVAL',CAS,1,name,expected||'',next,ttl]);
+   if(ok!==1)return fail('AGENT_JOURNAL_CONFLICT');
+   expected=next;lastSaved=record;indexed=Boolean(record.snapshot.autoJob);
+  }
   // Serialize concurrent tool receipts. A failed CAS poisons the session:
   // no fallback to SQLite-only writes and no speculative retry.
   function save(read:()=>Snapshot|null){
@@ -87,12 +104,8 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
     if(!snapshot||snapshot.conversationId!==conversation)return fail('AGENT_JOURNAL_STATE_INVALID');
     const running=snapshot.status==='running';
     const record={snapshot,leaseUntil:running?now()+ACTIVE_MS:0};
-    const next=seal(name,record);
     const ttl=running||snapshot.pending.length?0:RETAIN_SECONDS;
-    const ok=await command(['EVAL',CAS,1,name,expected||'',next,ttl]);
-    if(ok!==1)return fail('AGENT_JOURNAL_CONFLICT');
-    expected=next;
-    lastSaved=record;
+    await write(record,ttl);
    });
    tail=work;
    return work;
@@ -104,16 +117,38 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
     if(!lastSaved||lastSaved.snapshot.status!=='running')return;
     if(lastSaved.leaseUntil-now()>ACTIVE_MS-AGENT_JOURNAL_HEARTBEAT_MS)return;
     const record={...lastSaved,leaseUntil:now()+ACTIVE_MS};
-    const next=seal(name,record);
-    const ok=await command(['EVAL',CAS,1,name,expected||'',next,0]);
-    if(ok!==1)return fail('AGENT_JOURNAL_CONFLICT');
-    expected=next;lastSaved=record;
+    await write(record,0);
    });
    tail=work;return work;
   }
   return {save,renew};
  }
  const isBusy=(loaded:Loaded)=>loaded.record?.snapshot.status==='running'&&loaded.record.leaseUntil>now();
+ const isQueued=(loaded:Loaded)=>!isBusy(loaded)&&jobMayResume(loaded.record?.snapshot,now());
+ /** Owner index contains only opaque journal keys. Verify ciphertext, owner binding, deadline and lease again before claiming. */
+ async function dueJobs(owner:string,limit=8){
+  const index=queueKey(owner),members=await command(['ZRANGEBYSCORE',index,0,now(),'LIMIT',0,Math.max(1,Math.min(16,limit))]);
+  if(!Array.isArray(members))return fail('AGENT_JOURNAL_UNAVAILABLE');
+  const due:Snapshot[]=[];
+  for(const name of members){
+   if(typeof name!=='string'||!/^hafize:agent:v1:[a-f0-9]{64}$/.test(name))continue;
+   const raw=await command(['GET',name]);
+   if(raw!==null&&typeof raw!=='string')return fail('AGENT_JOURNAL_CORRUPT');
+   const record=typeof raw==='string'?open(name,null,raw):null;
+   if(record&&storageKey(owner,record.snapshot.conversationId)!==name)return fail('AGENT_JOURNAL_CORRUPT');
+   const loaded={raw:raw as string|null,record};
+   if(record&&isQueued(loaded))due.push(record.snapshot);
+   else if(!record||!jobMayResume(record.snapshot,now()))await command(['EVAL',PRUNE_QUEUE,2,name,index,raw||'']);
+  }
+  return due;
+ }
+ async function cancelJob(owner:string,conversation:string,id:string){
+  const loaded=await load(owner,conversation),snapshot=loaded.record?.snapshot;
+  if(!snapshot||snapshot.id!==id||!snapshot.autoJob||!['running','interrupted'].includes(snapshot.status))return false;
+  const {autoJob,...rest}=snapshot;
+  await session(owner,conversation,loaded).save(()=>({...rest,status:'cancelled',answer:snapshot.answer+'\\n\\nGörev durduruldu. '+(snapshot.pending.length?'Sonucu belirsiz yazma hedefleri korunuyor; tekrar çalıştırmadan önce doğrula.':'Yeni otomatik devam planlanmadı.'),updatedAt:new Date(now()).toISOString()}));
+  return true;
+ }
  /** Read-only result recovery scoped to the authenticated owner, exact
   * conversation and turn. Never renew a lease or restore executable state. */
  async function preview(owner:string,conversation:string,id:string){
@@ -122,7 +157,7 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
   const snapshot=loaded.record?.snapshot;
   if(!snapshot||snapshot.id!==id)return null;
   const status=snapshot.status==='running'&&!isBusy(loaded)?'interrupted' as const:snapshot.status;
-  return {...snapshot,status,recovered:false as const,source:'redis' as const};
+  return {...publicJobSnapshot({...snapshot,status},isQueued(loaded)),recovered:false as const,source:'redis' as const};
  }
- return {configured,load,session,isBusy,preview};
+ return {configured,load,session,isBusy,isQueued,dueJobs,cancelJob,preview};
 }
