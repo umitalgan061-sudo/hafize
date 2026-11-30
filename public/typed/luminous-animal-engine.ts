@@ -1,4 +1,4 @@
-import {atlas,type Atlas,type Layer} from './luminous-animal-atlas.ts';
+import {atlas,type Layer} from './luminous-animal-atlas.ts';
 import type {KineticOptions} from './kinetic-animal-engine.ts';
 type Level='low'|'normal'|'high'|'ultra'|'still';
 export type LightPose={phase:number;energy:number;listen:number;think:number;speak:number;pulse:number;motion:number};
@@ -15,7 +15,7 @@ type Dot={x:number;y:number;offset:number};
 type Surface={layer:Layer;outline:Path2D;detail:Path2D[];contours:Path2D;dots:Dot[]};
 const spacing=(q:Level)=>q==='low'?10:q==='ultra'?5:q==='high'?6.5:8;
 export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality:Level){
- const model=atlas[id];if(!model)return null;
+ const model=Object.hasOwn(atlas,id)?atlas[id]:undefined;if(!model)return null;
  const step=spacing(quality),surfaces:Surface[]=model.layers.map(layer=>{
   const outline=new Path2D(layer.outline),detail=layer.detail.map(d=>new Path2D(d)),contours=new Path2D(),dots:Dot[]=[];
   ctx.save();ctx.setTransform(1,0,0,1,0,0);
@@ -95,12 +95,12 @@ function tick(now:number){raf=0;for(const view of [...activeViews])if(!view.tick
 function wake(v:View){activeViews.add(v);if(!raf)raf=requestAnimationFrame(tick);}
 function sleep(v:View){activeViews.delete(v);if(!activeViews.size&&raf){cancelAnimationFrame(raf);raf=0;}}
 export function drawLuminousThumbnail(host:HTMLElement,id:string){
- if(!atlas[id])return false;
+ if(!Object.hasOwn(atlas,id))return false;
  const c=host.ownerDocument.createElement('canvas');c.width=320;c.height=240;c.className='hz-luminous-thumbnail';c.setAttribute('aria-hidden','true');
  try{const ctx=c.getContext('2d');if(!ctx)return false;const data=compileLightAtlas(ctx,id,'normal');if(!data)return false;drawLightAtlas(ctx,320,240,1,data,{...lightPose(),motion:0},document.documentElement.dataset.theme==='light');host.append(c);host.dataset.luminousThumbnail='true';return true;}catch{return false;}
 }
 export function mountLuminousAnimal(host:HTMLElement,id:string,options:KineticOptions){
- if(!atlas[id])return null;
+ if(!Object.hasOwn(atlas,id))return null;
  const canvas=host.ownerDocument.createElement('canvas');canvas.className='hz-luminous-animal';canvas.setAttribute('aria-hidden','true');
  let ctx:CanvasRenderingContext2D|null=null;try{ctx=canvas.getContext('2d',{alpha:true});}catch{}
  if(!ctx)return null;
@@ -112,7 +112,7 @@ export function mountLuminousAnimal(host:HTMLElement,id:string,options:KineticOp
  const paused=()=>disposed||!visible||lost||fault||document.hidden||host.hidden||options.paused?.()===true||w<2||h<2;
  function fit(){const r=host.getBoundingClientRect(),nw=Math.round(r.width),nh=Math.round(r.height);if(nw<2||nh<2){w=h=0;return;}const nd=Math.max(1,Math.min(quality==='low'?1.25:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);delete host.dataset.luminousReady;}}
  function paint(){try{drawLightAtlas(ctx!,w,h,dpr,data!,p,document.documentElement.dataset.theme==='light',options.framing?.()??'full',options.scene?.()??'premium');if(host.dataset.luminousReady!=='true')host.dataset.luminousReady='true';return true;}catch{fault=true;delete host.dataset.luminousReady;return false;}}
- const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=quality==='low'?1000/24:1000/45;if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?(now-last)/1000:0;last=lastPaint=now;p=advanceLight(p,options.state(),dt,options.pulse(),options.intensity(),data!.model.tempo);return paint();}};
+ const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=quality==='low'?1000/30:1000/60;if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?(now-last)/1000:0;last=lastPaint=now;p=advanceLight(p,options.state(),dt,options.pulse(),options.intensity(),data!.model.tempo);return paint();}};
  function sync(){if(disposed)return;const next=options.quality?.()??'high';if(next!==quality){quality=next;try{data=compileLightAtlas(ctx!,id,quality);if(!data)throw Error();}catch{fault=true;delete host.dataset.luminousReady;}}fit();if(paused()){sleep(view);last=0;return;}if(still()){sleep(view);last=0;p={...lightPose(),motion:0};paint();return;}if(!host.dataset.luminousReady&&!paint())return;wake(view);}
  const onResize=()=>{fault=false;sync();},ro=typeof ResizeObserver==='function'?new ResizeObserver(onResize):null;ro?.observe(host);
  const io=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{visible=entries[entries.length-1]?.isIntersecting??false;sync();}):null;io?.observe(host);
