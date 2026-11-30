@@ -693,16 +693,33 @@ interface JsonPayload { readonly [key: string]: unknown; }
         regenerate.className = 'message-action';
         regenerate.textContent = 'Yeniden üret';
         regenerate.setAttribute('aria-label', 'Bu asistan yanıtını yeniden üret');
-        regenerate.disabled = isStreaming || message.id !== messages.at(-1)?.id;
+        regenerate.disabled = isStreaming || Boolean(message.agentCheckpoint) || message.id !== messages.at(-1)?.id;
         regenerate.title = message.id === messages.at(-1)?.id ? 'Bu yanıt için yeni bir varyant üret' : 'Yalnızca son yanıt yeniden üretilebilir';
         regenerate.addEventListener('click', () => regenerateAssistantMessage(message.id));
         actions.append(regenerate);
+        if(message.agentCheckpoint){
+          const stop=document.createElement('button');
+          stop.type='button';stop.className='message-action';stop.textContent='Görevi durdur';
+          stop.addEventListener('click',async()=>{
+            const id=message.agentCheckpoint,conversationId=getActiveConversation()?.id;
+            if(!id||!conversationId)return;
+            stop.disabled=true;
+            try{
+              const result=await hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId}),retry:0,timeoutMs:12000});
+              if(!result.cancelled)showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.');
+              else {if(activeAgentCheckpoint===id)generationAbort?.abort();showToast('Görev durdurma isteği doğrulandı.');}
+              void recoverAgentCheckpoints();
+            }catch{showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.');}
+            finally{stop.disabled=false;}
+          });
+          actions.append(stop);
+        }
         const options = document.createElement('button');
         options.type = 'button';
         options.className = 'message-action';
         options.textContent = 'Yönergeyle yeniden üret';
         options.setAttribute('aria-label', 'Özel yönergeyle bu asistan yanıtını yeniden üret');
-        options.disabled = isStreaming || message.id !== messages.at(-1)?.id;
+        options.disabled = isStreaming || Boolean(message.agentCheckpoint) || message.id !== messages.at(-1)?.id;
         options.title = options.disabled ? 'Yalnızca son yanıt için kullanılabilir' : 'Yeni yanıtın yönünü seç';
         options.addEventListener('click', () => {
           openRegenerationOptions({
@@ -1153,7 +1170,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
             if(!message.agentCheckpointConfirmed){message.agentCheckpointConfirmed=true;changed=true;}
             const lines=Array.isArray(result.receipts)?result.receipts.slice(-30).map(row=>'- '+String(row.line||'')).join('\n'):'';
             if(lines&&lines!==message.agentCheckpointEvidence){message.agentCheckpointEvidence=checkpointEvidence(lines);changed=true;}
-            const text=withCheckpointEvidence('GitHub görevi sunucuda devam ediyor. Bağlantı kesilse bile mevcut görev kaydı izleniyor; yeni görev gönderilmedi.',message.agentCheckpointEvidence);
+            const text=withCheckpointEvidence(result.queued===true?'GitHub görevi kalıcı kuyrukta. Sunucu değişiminden sonra aynı görev kimliği ile otomatik kurtarma bekleniyor; henüz yeni işlem doğrulanmadı.':'GitHub görevi sunucuda devam ediyor. Bağlantı kesilse bile mevcut görev kaydı izleniyor; yeni görev gönderilmedi.',message.agentCheckpointEvidence);
             if(message.content!==text){message.content=text;changed=true;}
             continue;
           }
@@ -1637,7 +1654,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (isStreaming) {
       if(activeAgentCheckpoint){
         const id=activeAgentCheckpoint;
-        void hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',retry:0,timeoutMs:8000}).catch(()=>showToast('Sunucuda durdurma doğrulanamadı; görev durumu kontrol edilecek.'));
+        void hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId:getActiveConversation()?.id||''}),retry:0,timeoutMs:8000}).catch(()=>showToast('Sunucuda durdurma doğrulanamadı; görev durumu kontrol edilecek.'));
       }
       generationAbort?.abort();return;
     }

@@ -35,6 +35,7 @@ import { createRuleEngine, type Rule, type RuleEngine } from './rule-engine.ts';
 import { createWorkspaceWatcher } from './workspace-watcher.ts';
 import { createTaskResults } from './task-results.ts';
 import { createAgentTurnCheckpoints, isAgentTurnId } from './agent-turn-checkpoints.ts';
+import {publicJobSnapshot} from './agent-scoped-job.ts';
 import { createUpstashAgentJournal } from './upstash-agent-journal.ts';
 import { createLocalhostServers } from './localhost-servers.ts';
 import { createScreenWatch, SCREEN_LIMITS } from './screen-watch.ts';
@@ -689,12 +690,31 @@ export function createHafizePlatform(deps: PlatformDeps) {
           }
           const preview=agentTurns.recoveryPreview(ownerId,conversation,segments[2],body.recoveryToken);
           if(!preview){sendJson(res,404,{error:'AGENT_TURN_RECOVERY_NOT_FOUND'});return true;}
-          sendJson(res,200,preview);return true;
+          sendJson(res,200,publicJobSnapshot(preview,false));return true;
         }
         const turn=agentTurns.get(ownerId,segments[2]);
+        if(method==='POST'&&segments.length===4&&segments[3]==='cancel'){
+          const body=await readJson(req,4096);
+          const conversation=turn?.conversationId??(typeof body.conversationId==='string'?body.conversationId:'');
+          let remoteCancelled=false;
+          if(agentJournal&&isAgentTurnId(conversation)){
+            try{remoteCancelled=await agentJournal.cancelJob(ownerId,conversation,segments[2]);}
+            catch{sendJson(res,503,{error:'AGENT_JOURNAL_UNAVAILABLE'});return true;}
+          }
+          const localCancelled=agentTurns.cancel(ownerId,segments[2]);
+          if(!turn&&!remoteCancelled){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
+          sendJson(res,200,{cancelled:remoteCancelled||localCancelled});return true;
+        }
         if(!turn){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
-        if(method==='GET'&&segments.length===3){sendJson(res,200,{...turn,recoveryToken:agentTurns.exportRecovery(ownerId,turn.id)});return true;}
-        if(method==='POST'&&segments.length===4&&segments[3]==='cancel'){sendJson(res,200,{cancelled:agentTurns.cancel(ownerId,segments[2])});return true;}
+        if(method==='GET'&&segments.length===3){
+          if(agentJournal){
+            try{
+              const remote=await agentJournal.preview(ownerId,turn.conversationId,turn.id);
+              if(remote){sendJson(res,200,remote);return true;}
+            }catch{sendJson(res,503,{error:'AGENT_JOURNAL_UNAVAILABLE'});return true;}
+          }
+          sendJson(res,200,{...publicJobSnapshot(turn,false),recoveryToken:agentTurns.exportRecovery(ownerId,turn.id)});return true;
+        }
         sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
       }
       if (segments[0] === 'task-results') {
