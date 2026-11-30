@@ -364,7 +364,8 @@
   });
   const showRenderer = (ok, reason = '') => {
     card.dataset.cinematicRenderer = ok ? 'webgl' : 'native';
-    orb.dataset.luminousRenderer = ok ? 'portrait' : 'svg';
+    orb.dataset.luminousRenderer = ok ? 'portrait' : 'canvas2d';
+    updateButterflyRate();
     if (reason) card.dataset.cinematicReason = reason; else delete card.dataset.cinematicReason;
     if (published && !previewActive && (ok || published.id === DEFAULT_ID)) orb.dataset.portrait = published.id;
     else delete orb.dataset.portrait;
@@ -387,33 +388,19 @@
   window.addEventListener('resize', () => home?.resize(), {passive:true});
   window.addEventListener('pageshow', () => { renderDialogue(); home?.resize(); home?.sync(); });
   renderDialogue();
-  const frames = Array.from(orb.querySelectorAll('.hz-butterfly-frame'));
-  const flight = orb.querySelector('.hz-butterfly-frames');
-  const rates = {idle:1, listening:1.25, thinking:1.5, speaking:1.65};
-  // Keep CSS durations fixed. Changing playbackRate preserves the current phase,
-  // unlike changing animation-duration when voice state changes.
-  updateButterflyRate = () => {
-    const rate = rates[card.dataset.dialogueState] || 1;
-    for (const node of [flight, ...frames]) {
-      for (const animation of node?.getAnimations?.() || []) {
-        if (!animation.animationName?.startsWith('hz-butterfly-') || animation.playbackRate === rate) continue;
-        if (typeof animation.updatePlaybackRate === 'function') animation.updatePlaybackRate(rate);
-        else animation.playbackRate = rate;
-      }
-    }
-  };
-  const decoded = frame => typeof frame.decode === 'function' ? frame.decode() : Promise.resolve();
-  Promise.all(frames.map(decoded)).then(() => {
-    if (frames.length === 3) {
-      card.dataset.butterflyReady = 'true';
-      updateButterflyRate();
-    }
-  }).catch(() => { card.dataset.butterflyReady = 'false'; });
   let inView = true;
+  const butterfly = window.HafizeButterfly?.mount(orb, {
+    state: dialogueState,
+    paused: () => document.hidden || !inView || card.dataset.cinematicRenderer === 'webgl',
+    motionOff: () => motionOff() || matchMedia('(forced-colors: active)').matches,
+    pulse: () => Math.max(0, 1 - (performance.now() - lastVoiceBoundary) / 240),
+    onReady: () => { card.dataset.butterflyReady = 'true'; }
+  });
   const syncButterfly = () => {
     card.dataset.butterflyPaused = String(document.hidden || !inView);
-    if (!document.hidden && inView) updateButterflyRate();
+    butterfly?.sync();
   };
+  updateButterflyRate = syncButterfly;
   if (typeof IntersectionObserver === 'function') {
     const watcher = new IntersectionObserver(entries => {
       if (!entries.length) return;
@@ -423,10 +410,10 @@
     watcher.observe(card);
   }
   document.addEventListener('visibilitychange', syncButterfly);
-  reduced.addEventListener?.('change', updateButterflyRate);
+  reduced.addEventListener?.('change', syncButterfly);
   window.addEventListener('pageshow', syncButterfly);
   syncButterfly();
-  const ready = fetch('/hafize-self-portrait.json?v=butterfly-fluid-20261130', {cache:'no-store',credentials:'same-origin'})
+  const ready = fetch('/hafize-self-portrait.json?v=butterfly-live-20261130', {cache:'no-store',credentials:'same-origin'})
     .then(response => response.ok ? response.json() : null)
     .catch(() => null)
     .then(doc => {
