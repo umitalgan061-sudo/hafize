@@ -194,7 +194,7 @@ describe('Butterfly articulated geometry', () => {
     const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
     const runtime = host.slice(0, host.indexOf('/* Hafize portrait stage:'));
     const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
-    expect(html).toContain('data-cinematic-version="14.0"');
+    expect(html).toContain('data-cinematic-version="14.1"');
     expect(html).toContain('<svg class="hz-butterfly-poster"');
     expect(html).toContain('class="hz-butterfly-live"');
     expect(html).not.toContain('src="/butterfly-frame-');
@@ -211,5 +211,20 @@ describe('Butterfly articulated geometry', () => {
     expect(runtime).toContain('requestAnimationFrame(tick)');
     expect(runtime).toContain('cancelAnimationFrame(frame)');
     expect(runtime).toContain('Math.exp(-dt*7)');
+  });
+});
+
+describe('Butterfly failure recovery', () => {
+  it('retains the static fallback until a successful draw and handles zero-size and lost contexts', () => {
+    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
+    expect(host).toContain("unavailable('draw-failed')");
+    expect(host).toContain("unavailable('zero-size')");
+    expect(host).toContain("canvas.addEventListener('contextlost'");
+    expect(host).toContain("canvas.addEventListener('contextrestored'");
+    expect(host).toContain("card.dataset.butterflyReady = 'false'");
+    expect(host).toContain('if(!ready&&!paint())return');
+    expect(css).toContain('position:relative; display:block; width:100%;height:100%');
+    expect(css).toContain(':not([data-cinematic-renderer="webgl"]) .hz-butterfly-live');
   });
 });
