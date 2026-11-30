@@ -505,6 +505,6 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
 @media(prefers-reduced-motion:reduce){.main .utility-rail .voice-card .hz-lumen-poster{animation:none!important}}
 html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-lumen-poster{animation:none!important}
 @media(forced-colors:active){
- .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none}
+ .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none!important}
  .main .utility-rail .voice-card .hz-lumen-poster{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;forced-color-adjust:none;animation:none!important}
 }
