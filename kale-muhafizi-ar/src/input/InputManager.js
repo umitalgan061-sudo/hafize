@@ -24,9 +24,9 @@ export class InputManager {
     
     // Cooldowns
     this.lastThrowTime = 0;
-    this.throwCooldown = 300; // ms
+    this.throwCooldown = 250; // ms: Reduced for better feel
     this.lastSwipeTime = 0;
-    this.swipeCooldown = 500; // ms
+    this.swipeCooldown = 400; // ms: Reduced for better responsiveness
     
     // Sensitivity
     this.mouseSensitivity = 0.002;
