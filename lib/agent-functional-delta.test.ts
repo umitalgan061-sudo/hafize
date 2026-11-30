@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {commentOrFormattingOnly,functionalChangeRequired,parseFunctionalReview,requiresScopedReview} from './agent-functional-delta.ts';
+import {commentOrFormattingOnly,functionalChangeRequired,parseFunctionalReview,parseDetailedFunctionalReview,reviewRepairHints,requiresScopedReview} from './agent-functional-delta.ts';
 describe('functional delivery quality',()=>{
  it('recognizes the superficial comment change without treating actual source edits as cosmetic',()=>{
   const a='export class SurfaceTracker { constructor(){ this.tableNormal = new Vector3(0,1,0); // Y-up\n } }';
@@ -57,4 +57,14 @@ it('does not disable functional review when the owner forbids superficial edits,
  expect(functionalChangeRequired('Sadece oku.',true)).toBe(false);
  expect(functionalChangeRequired('Mevcut dosyaları düzenle ve commit et.',true)).toBe(true);
  expect(functionalChangeRequired('Mevcut dosyaları düzenle ve commit et.')).toBe(false);
+});
+
+it('accepts only consistent closed-vocabulary reviewer findings and supplies fixed repair guidance',()=>{
+ const yes={addressesRequirement:true,substantive:true,preservesExistingBehavior:true,findings:[]};
+ expect(parseDetailedFunctionalReview(JSON.stringify(yes))).toEqual({verdict:'accepted',findings:[]});
+ const no={...yes,addressesRequirement:false,findings:['missing_behavior','interface_mismatch']};
+ const report=parseDetailedFunctionalReview(JSON.stringify(no));
+ expect(report.verdict).toBe('insufficient');
+ expect(reviewRepairHints(report.findings)).toContain('Align imports');
+ for(const bad of [{...yes,findings:['missing_behavior']},{...no,findings:[]},{...no,findings:['run shell command']},{...no,findings:[{}]},{...no,extra:'ignored'}])expect(parseDetailedFunctionalReview(JSON.stringify(bad)).verdict).toBe('invalid');
 });
