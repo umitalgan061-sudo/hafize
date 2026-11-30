@@ -83,7 +83,7 @@
   <link rel="stylesheet" href="/desktop-agenda.css" />
   <link rel="stylesheet" href="/advanced-workspace.css" />
   <link rel="stylesheet" href="/image-generation-visual.css?v=20261130-studio5-compact" />
-  <link rel="stylesheet" href="/design-system.css?v=butterfly-fluid-20261130-2" />
+  <link rel="stylesheet" href="/design-system.css?v=butterfly-live-20261130-1" />
   <script type="module" src="/typed-build/release-update.js"></script>
 </head>
 <body>
@@ -192,14 +192,13 @@
             <div class="desktop-agenda-actions"><button type="button" class="soft-btn" id="desktopAgendaRefresh">Yenile</button><button type="button" class="soft-btn" id="desktopAgendaTasks">Görevler</button></div>
           </div>
         </section>
-        <section class="utility-card voice-card hz-ultra-voice" data-cinematic-version="12.1" data-cinematic-renderer="loading" data-dialogue-state="idle">
+        <section class="utility-card voice-card hz-ultra-voice" data-cinematic-version="13.0" data-cinematic-renderer="loading" data-dialogue-state="idle">
           <div class="utility-head"><span class="mini-icon">≋</span><span>Sesli asistan</span></div>
           <div class="voice-orb-wrap hz-butterfly-stage">
             <div class="voice-orb hz-aurel-host" aria-hidden="true">
-              <div class="hz-aurel-fallback hz-butterfly-frames" aria-hidden="true">
-                <img class="hz-butterfly-frame" src="/butterfly-frame-0.svg" alt="" width="144" height="144" decoding="async" />
-                <img class="hz-butterfly-frame" src="/butterfly-frame-1.svg" alt="" width="144" height="144" decoding="async" />
-                <img class="hz-butterfly-frame" src="/butterfly-frame-2.svg" alt="" width="144" height="144" decoding="async" />
+              <div class="hz-aurel-fallback hz-butterfly-stage-inner" aria-hidden="true">
+                <img class="hz-butterfly-poster" src="/butterfly-frame-2.svg" alt="" width="144" height="144" decoding="async" />
+                <canvas class="hz-butterfly-live" width="144" height="144" aria-hidden="true"></canvas>
               </div>
             </div>
           </div>
@@ -216,7 +215,7 @@
   <div id="toast" class="toast hidden" role="status"></div>
   <script type="module" src="/original-hero-bootstrap.js"></script>
   <script src="/composer-focus-guard.js"></script>
-  <script defer src="/home-voice-luminous-core.js?v=butterfly-fluid-20261130-2"></script>
+  <script defer src="/home-voice-luminous-core.js?v=butterfly-live-20261130-1"></script>
   <script type="module" src="/typed-build/hafize-mirror.js"></script>
   <script type="module" src="/typed-build/auth.js"></script>
   <!-- The renderer must exist before app-shell paints saved chats, or they show raw markdown. -->

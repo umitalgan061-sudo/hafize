@@ -128,8 +128,6 @@ export const SHELL_ASSETS = Object.freeze([
   "/home-voice-ultra.js",
   "/hafize-ultra-portrait.json",
   "/hafize-self-portrait.json",
-  "/butterfly-frame-0.svg",
-  "/butterfly-frame-1.svg",
   "/butterfly-frame-2.svg",
   "/hero-donus.bin"
 ]);
