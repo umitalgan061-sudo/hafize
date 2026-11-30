@@ -4,7 +4,7 @@ export type AvatarPreferences={avatar:typeof AVATAR_IDS[number];rotation:'fixed'
 const fail=(code:string,status=503):never=>{throw Object.assign(new Error(code),{code,status});};
 const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export function validateAvatarPreferences(v:unknown):AvatarPreferences{
- if(!isObject(v)||Object.keys(v).length!==4||!AVATAR_IDS.includes(v.avatar as AvatarPreferences['avatar'])||!['fixed','daily','session'].includes(String(v.rotation))||!['low','normal','high','still'].includes(String(v.intensity))||typeof v.hero!=='boolean')return fail('AVATAR_PREFERENCES_INVALID',400);
+ if(!isObject(v)||Object.keys(v).length!==4||!AVATAR_IDS.includes(v.avatar as AvatarPreferences['avatar'])||typeof v.rotation!=='string'||!['fixed','daily','session'].includes(v.rotation)||typeof v.intensity!=='string'||!['low','normal','high','still'].includes(v.intensity)||typeof v.hero!=='boolean')return fail('AVATAR_PREFERENCES_INVALID',400);
  return {avatar:v.avatar,rotation:v.rotation,intensity:v.intensity,hero:v.hero} as AvatarPreferences;
 }
 const CAS="local old=redis.call('GET',KEYS[1]); if (not old and ARGV[1]~='') or (old and old~=ARGV[1]) then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1";
