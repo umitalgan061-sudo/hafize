@@ -169,3 +169,19 @@ describe('self-portrait document', () => {
     expect(validatePortraitDocument(doc)).toEqual({ ok: true, errors: [] });
   });
 });
+
+describe('single home portrait startup', () => {
+  it('uses one canonical loader and no legacy orb layers in the initial HTML', () => {
+    const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
+    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    expect(html.match(/<script[^>]+home-voice-/g)).toHaveLength(1);
+    expect(html).not.toContain('class="voice-orb-aura"');
+    expect(html).toContain('data-cinematic-renderer="loading"');
+    expect(html).toContain('hz-aurel-fallback');
+    expect(host.match(/fetch\('\/hafize-(?:self|ultra)-portrait\.json/g)).toHaveLength(1);
+    expect(host).toContain('allowFallback: false');
+    expect(host).toContain('if (!previewActive) return;');
+    const portrait = JSON.parse(readFileSync(join(ROOT, SELF_PORTRAIT_PATH), 'utf8'));
+    expect(validatePortraitDocument(portrait).ok).toBe(true);
+  });
+});
