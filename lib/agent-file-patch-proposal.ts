@@ -53,6 +53,23 @@ export function inspectFilePatch(target:Target,snapshot:{sha:string;content:stri
  if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(candidate))return reject('invalid_syntax');
  return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',find,replace},reason:null};
 }
+/** Complete file replacements are useful when a unique patch is too hard
+ * for a provider to generate. Scope and SHA are supplied by the server,
+ * not the candidate. The writer still validates the complete source. */
+export function inspectFileEdit(target:Target,snapshot:{sha:string;content:string},answer:unknown):{patch:Patch|{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection}{
+ if(typeof answer!=='string'||answer.length>120000)return reject('invalid_json');
+ let raw=answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'').replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
+ let parsed:unknown;
+ try{parsed=JSON.parse(raw);}catch{return reject('invalid_json');}
+ const v=obj(parsed);
+ if(Object.keys(v).length===1&&typeof v.content==='string'){
+  const content=v.content;
+  if(!content.trim()||content===snapshot.content||content.length>96000||content.includes('\0'))return reject('invalid_block');
+  if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(content))return reject('invalid_syntax');
+  return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',content},reason:null};
+ }
+ return inspectFilePatch(target,snapshot,answer);
+}
 export function validatedFilePatch(target:Target,snapshot:{sha:string;content:string},answer:unknown):Patch|null{
  return inspectFilePatch(target,snapshot,answer).patch;
 }
