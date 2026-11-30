@@ -80,9 +80,21 @@ export function verifiedCreatedFeatureBranch(receipts:readonly GitHubReceipt[]):
  * The writer still must verify the same branch and current blob itself. */
 /** Extract only a standalone, explicit repository declaration; branch and
  * source paths elsewhere in prose are not repository identifiers. */
+function unfencedRequestLines(request:string):string[]{
+ const lines:string[]=[];let fence:string|null=null;
+ for(const line of request.split(/\r?\n/)){
+  const marker=line.match(/^\s*(```+|~~~+)/)?.[1];
+  if(marker){if(!fence)fence=marker[0]!;else if(fence===marker[0])fence=null;continue;}
+  if(!fence&&!/^\s*>/.test(line))lines.push(line);
+ }
+ return lines;
+}
 export function explicitDevelopmentRepository(request:unknown):string|null{
  if(typeof request!=='string')return null;
- const matches=[...new Set([...request.matchAll(/^\s*(?:GitHub deposu|GitHub repository|Repository|Depo)\s*:\s*`?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)`?\s*$/gim)].map(m=>m[1]!))];
+ const matches=[...new Set(unfencedRequestLines(request).flatMap(line=>{
+  const match=line.match(/^\s*(?:GitHub deposu|GitHub repository|Repository|Depo)\s*:\s*`?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)`?\s*$/i);
+  return match?[match[1]!]:[];
+ }))];
  return matches.length===1&&REPO.test(matches[0]!)?matches[0]!:null;
 }
 export function namedReadTarget(request:unknown,receipts:readonly GitHubReceipt[]):{repository:string;branch:string}|null{
@@ -152,29 +164,33 @@ export function explicitPatchRecoveryTarget(request:unknown,receipts:readonly Gi
  * A file name elsewhere in prose, a code block, or a tool response is not a
  * required deliverable. Require an explicit creation/edit header and one
  * named branch; preserve actual restrictions. */
-export function requestedFileList(request:unknown):readonly string[]{
- if(typeof request!=='string'||!requestedExistingFeatureBranch(request)||!githubWorkRequested(request))return [];
+function explicitFilePlan(request:unknown):{mode:'edit'|'create';paths:readonly string[]}|null{
+ if(typeof request!=='string'||!requestedExistingFeatureBranch(request)||!githubWorkRequested(request))return null;
  const s=currentDirectiveForRestrictions(normal(request));
- if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(s))return [];
- const lines=request.split(/\r?\n/);
+ if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(s))return null;
  const paths:string[]=[];
- let active=false,fenced=false;
- for(const line of lines){
-   if(/^\s*(?:```|~~~)/.test(line)){if(active)break;fenced=!fenced;continue;}
-   if(fenced)continue;
-   if(!active){
-     if(/^\s*(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(?:olustur|duzenle|guncelle|degistir)\s*:\s*$/.test(normal(line)))active=true;
+ let mode:'edit'|'create'|null=null,fenced=false;
+ for(const line of request.split(/\r?\n/)){
+   if(/^\s*(?:```|~~~)/.test(line)){if(mode)break;fenced=!fenced;continue;}
+   if(fenced||/^\s*>/.test(line))continue;
+   if(!mode){
+     const header=normal(line).trim().replace(/^\*\*|\*\*$/g,'');
+     const match=header.match(/^(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(olustur|duzenle|guncelle|degistir)\s*:\s*$/);
+     if(match)mode=match[1]==='olustur'?'create':'edit';
      continue;
    }
    if(!line.trim())continue;
-   const match=line.match(/^\s*\d{1,2}[.)]\s+`?([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)+\.(?:js|mjs|cjs|ts|tsx|jsx|css|html|py|md|json))`?\s*$/);
-   if(!match)break;
-   const path=match[1]!;
-   if(!PATH.test(path)||path.split('/').some(part=>part==='.'||part==='..'||part.startsWith('.')))return [];
+   const item=line.match(/^\s*(?:\d{1,2}[.)]|[-*])\s+(.+?)\s*$/);
+   if(!item)break;
+   const path=item[1]!.replace(/^\*\*|\*\*$/g,'').replace(/^`|`$/g,'');
+   if(!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|cjs|ts|mts|cts|tsx|jsx|css|html|py|md|json)$/.test(path)||!PATH.test(path)||path.split('/').some(part=>part==='.'||part==='..'||part.startsWith('.')))return null;
    if(!paths.includes(path))paths.push(path);
-   if(paths.length>32)return [];
+   if(paths.length>32)return null;
  }
- return paths.length>=2?paths:[];
+ return mode&&paths.length>=2?{mode,paths}:null;
+}
+export function requestedFileList(request:unknown):readonly string[]{
+ return explicitFilePlan(request)?.paths??[];
 }
 export function missingRequestedFiles(request:unknown,receipts:readonly GitHubReceipt[]):readonly string[]{
  const paths=requestedFileList(request);
@@ -222,7 +238,7 @@ export function nextRequestedFileRecovery(request:unknown,receipts:readonly GitH
  if(!target)return null;
  // The scoped editor requires an existing file snapshot. Creation lists
  // remain with the normal developer tool, where absence can be verified.
- if(typeof request!=='string'||!request.split(/\r?\n/).some(line=>/^\s*(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(?:duzenle|guncelle|degistir)\s*:\s*$/.test(normal(line))))return null;
+ if(explicitFilePlan(request)?.mode!=='edit')return null;
  const path=missingRequestedFiles(request,receipts).find(p=>!attempted.has(p));
  return path?{...target,path}:null;
 }
@@ -231,7 +247,7 @@ export function nextRequestedFileRecovery(request:unknown,receipts:readonly GitH
  * digest and existing write authorization must still succeed. */
 export function initialRequestedFileTarget(request:unknown,attempted:ReadonlySet<string>):{repository:string;branch:string;path:string}|null{
  const repository=explicitDevelopmentRepository(request),branch=requestedExistingFeatureBranch(request);
- if(!repository||!branch||typeof request!=='string'||!request.split(/\r?\n/).some(line=>/^\s*(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(?:duzenle|guncelle|degistir)\s*:\s*$/.test(normal(line))))return null;
+ if(!repository||!branch||explicitFilePlan(request)?.mode!=='edit')return null;
  const path=requestedFileList(request).find(p=>!attempted.has(p));
  return path?{repository,branch,path}:null;
 }
