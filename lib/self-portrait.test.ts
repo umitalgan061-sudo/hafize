@@ -185,3 +185,18 @@ describe('single home portrait startup', () => {
     expect(validatePortraitDocument(portrait).ok).toBe(true);
   });
 });
+
+describe('transparent home portrait integration', () => {
+  it('ships a same-origin fallback and keeps the visual stage transparent', () => {
+    const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
+    const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
+    const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
+    const poster = html.match(/<img class="hz-aurel-fallback [^"]+" src="(\/[^"]+\.svg)"/)?.[1];
+    expect(poster).toBeTruthy();
+    expect(existsSync(join(ROOT, 'public', poster!.slice(1)))).toBe(true);
+    expect(sw).toContain(JSON.stringify(poster));
+    expect(css).toContain('background:transparent!important; border:0!important');
+    expect(css).toContain('box-shadow:none!important; overflow:visible');
+    expect(css).toContain('content:none!important; display:none!important; animation:none!important');
+  });
+});
