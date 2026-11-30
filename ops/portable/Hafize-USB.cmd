@@ -16,9 +16,12 @@ if not exist "%model%" (
 set "server="
 for /r "%engine%" %%F in (llama-server.exe) do if exist "%%F" set "server=%%F"
 if not defined server goto failed
-echo Hafize'de Saglayici menusu: USB - llama.cpp
-start "" "https://hafize-free.onrender.com/"
-"%server%" --host 127.0.0.1 --port 8080 --cors-origins https://hafize-free.onrender.com --no-cors-credentials --alias Hafize-Qwen3 -m "%model%" -c 4096 -ngl 99
+set "browser=https://hafize-free.onrender.com/"
+if /i "%~1"=="offline" set "browser=http://127.0.0.1:8080/"
+echo Hafize: %browser%
+echo Model hazir olana kadar bekleyin; pencereyi kapatmayin.
+start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "$url=$env:browser; for ($i=0; $i -lt 180; $i++) { try { $r=Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:8080/health -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process $url; exit 0 } } catch {} Start-Sleep -Seconds 1 }"
+"%server%" --host 127.0.0.1 --port 8080 --cors-origins https://hafize-free.onrender.com,http://127.0.0.1:8080 --no-cors-credentials --alias Hafize-Qwen3 -m "%model%" -c 4096 -ngl 99
 if errorlevel 1 goto failed
 popd
 exit /b 0

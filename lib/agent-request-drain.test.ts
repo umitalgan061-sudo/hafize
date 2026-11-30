@@ -41,3 +41,38 @@ describe('agent request drain',()=>{
   }finally{vi.useRealTimers();}
  });
 });
+
+it('lets a nearly finished task persist without cancellation, and cancels only after grace expires',async()=>{
+ vi.useFakeTimers();
+ try{
+  const early=createAgentRequestDrain();const cancel=vi.fn();
+  let release!:()=>void;
+  const task=early.start(()=>new Promise<void>(r=>{release=r;}))!;
+  const finished=early.settle(cancel,80,120);
+  await vi.advanceTimersByTimeAsync(10);release();await task;
+  expect(await finished).toEqual({drained:true,cancelled:false});
+  expect(cancel).not.toHaveBeenCalled();
+  const late=createAgentRequestDrain();let finish!:()=>void;
+  const second=late.start(()=>new Promise<void>(r=>{finish=r;}))!;
+  const stop=vi.fn(()=>finish());
+  const result=late.settle(stop,80,120);
+  await vi.advanceTimersByTimeAsync(79);expect(stop).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);await second;
+  expect(await result).toEqual({drained:true,cancelled:true});
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(late.start(async()=>{})).toBeNull();
+ }finally{vi.useRealTimers();}
+});
+it('bounds graceful wait plus final flush even if a handler does not settle',async()=>{
+ vi.useFakeTimers();
+ try{
+  const drain=createAgentRequestDrain();let release!:()=>void;
+  const task=drain.start(()=>new Promise<void>(r=>{release=r;}))!;
+  const cancel=vi.fn();
+  const result=drain.settle(cancel,80,120);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(await result).toEqual({drained:false,cancelled:true});
+  expect(cancel).toHaveBeenCalledTimes(1);
+  release();await task;
+ }finally{vi.useRealTimers();}
+});
