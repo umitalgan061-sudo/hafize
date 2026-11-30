@@ -1,5 +1,5 @@
-import {describe,it,expect} from 'vitest';
-import {chooseConversationSync,conflictConversation,conversationFingerprint} from './conversation-sync.ts';
+import {describe,it,expect,vi,afterEach} from 'vitest';
+import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync} from './conversation-sync.ts';
 const revision='a'.repeat(32),next='b'.repeat(32);
 const remote={id:'chat-1',revision,deleted:false},newRemote={...remote,revision:next};
 const known={revision,fingerprint:'old',deleted:false};
@@ -35,5 +35,68 @@ describe('cross-device sync decisions',()=>{
   expect(copy.id).not.toBe(chat.id);expect(copy.title).toContain('Çakışma kopyası');
   expect(conflictConversation(chat,hash)).toEqual(copy);
   expect(copy.messages).toEqual(chat.messages);
+ });
+});
+describe('cross-device sync lifecycle and fairness',()=>{
+ afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
+ it('resumes after a saturated batch rather than starving later records',()=>{
+  const ids=Array.from({length:30},(_,i)=>'chat-'+i);
+  expect(rotateSyncIds(ids,null)).toEqual(ids);
+  expect(rotateSyncIds(ids,'chat-11').slice(0,12)).toEqual(ids.slice(12,24));
+  expect(rotateSyncIds(ids,'chat-23').slice(0,6)).toEqual(ids.slice(24));
+  expect(rotateSyncIds(ids,'chat-29')).toEqual(ids);
+  expect(rotateSyncIds(ids,'removed')).toEqual(ids);
+ });
+ function browser(){
+  vi.useFakeTimers();
+  const map=new Map<string,string>();
+  const storage={getItem:(key:string)=>map.get(key)??null,setItem:(key:string,value:string)=>{map.set(key,value);},removeItem:(key:string)=>{map.delete(key);}} as Storage;
+  const win=Object.assign(new EventTarget(),{setTimeout:globalThis.setTimeout,setInterval:globalThis.setInterval});
+  vi.stubGlobal('window',win);
+  vi.stubGlobal('document',Object.assign(new EventTarget(),{hidden:false}));
+  vi.stubGlobal('navigator',{onLine:true});
+  return storage;
+ }
+ it('aborts an in-flight request on disposal and suppresses late state writes',async()=>{
+  const storage=browser(),onStatus=vi.fn(),onChange=vi.fn();
+  let resolve!: (r:Response)=>void;
+  let signal:AbortSignal|null|undefined;
+  const fetchImpl=vi.fn((_path:unknown,init?:RequestInit)=>{
+   signal=init?.signal;return new Promise<Response>(r=>{resolve=r;});
+  });
+  const sync=mountConversationSync({storage,fetchImpl:fetchImpl as typeof fetch,onStatus,onChange,isBusy:()=>false});
+  try{
+   await vi.advanceTimersByTimeAsync(250);
+   expect(fetchImpl).toHaveBeenCalledTimes(1);
+   const statusCount=onStatus.mock.calls.length;
+   sync.destroy();
+   expect(signal?.aborted).toBe(true);
+   resolve(Response.json({required:true,authenticated:true,csrf:'test'}));
+   await vi.advanceTimersByTimeAsync(100);
+   expect(fetchImpl).toHaveBeenCalledTimes(1);
+   expect(onStatus).toHaveBeenCalledTimes(statusCount);
+   expect(onChange).not.toHaveBeenCalled();
+   expect(storage.getItem('hafize.conversation-sync.v1')).toBeNull();
+  }finally{sync.destroy();}
+ });
+ it('never applies a delayed pull after the local account scope changes',async()=>{
+  const storage=browser(),onStatus=vi.fn(),onChange=vi.fn(),scope='a'.repeat(64),other='b'.repeat(64);
+  let resolve!: (r:Response)=>void;
+  const fetchImpl=vi.fn(async(path:unknown)=>{
+   if(path==='/api/auth/session')return Response.json({required:true,authenticated:true,csrf:'test'});
+   if(path==='/api/conversations')return Response.json({scope,entries:[remote]});
+   return new Promise<Response>(r=>{resolve=r;});
+  });
+  const sync=mountConversationSync({storage,fetchImpl:fetchImpl as typeof fetch,onStatus,onChange,isBusy:()=>false});
+  try{
+   await vi.advanceTimersByTimeAsync(250);
+   expect(fetchImpl).toHaveBeenCalledTimes(3);
+   storage.setItem('hafize.conversation-sync.v1',JSON.stringify({scope:other,known:{}}));
+   resolve(Response.json({...remote,conversation:{id:remote.id,title:'Previous account',messages:[]}}));
+   await vi.waitFor(()=>expect(onStatus).toHaveBeenCalledWith('error','CONVERSATION_SYNC_ACCOUNT_CHANGED'));
+   expect(storage.getItem('hafize.conversations.v1')).toBeNull();
+   expect(JSON.parse(storage.getItem('hafize.conversation-sync.v1')!).scope).toBe(other);
+   expect(onChange).not.toHaveBeenCalled();
+  }finally{sync.destroy();}
  });
 });
