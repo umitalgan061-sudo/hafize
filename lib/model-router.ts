@@ -3,15 +3,15 @@ import {waitForFirstVoiceText} from './voice-first-text.ts';
 // Which model answers. Requests start at the top of the chain and fall one step whenever a model is
 // out of quota, rate limited, unavailable, failing or too slow to start. A model that failed sits
 // out for a while and is then tried first again, so the top model is always used when it works.
-// Measured with scripts/rank-models.mjs; override with HAFIZE_MODEL_CHAIN.
+// Cloud capacity-first baseline; measured expert preferences and HAFIZE_MODEL_CHAIN may override.
 
 export const DEFAULT_MODEL_CHAIN = Object.freeze([
+  'mistralai/mistral-large-4-1t-a52b',
   'nvidia/nemotron-3-ultra-550b-a55b',
   'nvidia/nemotron-3.5-bolt-e4b',
   'nvidia/nemotron-3.5-lightning-30b-a3b',
   'stepfun-ai/step-5-preview',
   'minimaxai/minimax-m3.1-flash',
-  'mistralai/mistral-large-4-1t-a52b',
   'meta/muse-glimmer-30b'
 ]);
 
@@ -99,7 +99,8 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     const streaming = payload.stream === true;
     const voice = voiceFast && streaming;
     // Prefer configured quick candidates over the large general reasoning models, without inventing model IDs.
-    const fast = allAttempts.filter(id=>id===payload.model||/lightning|bolt|flash/i.test(id));
+    const fast = allAttempts.filter(id=>/lightning|bolt|flash/i.test(id));
+    if (!fast.length && allAttempts.includes(String(payload.model))) fast.push(String(payload.model));
     let learned=fast; if(voice){try{const ranked=preferVoice(fast);if(ranked.length===fast.length&&new Set(ranked).size===fast.length&&ranked.every(id=>fast.includes(id)))learned=[...ranked];}catch{/* default order */}}
     const attempts = voice ? [...learned,...allAttempts.filter(id=>!fast.includes(id))].slice(0,3) : allAttempts;
     const lane=voice?{lane:'voice' as const}:{};
