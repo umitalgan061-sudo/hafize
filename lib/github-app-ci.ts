@@ -78,7 +78,7 @@ export function createGitHubAppCiReader(options: GitHubAppCiOptions) {
     }
   }
 
-  async function runs(input: { repository: unknown; branch?: unknown; limit?: unknown }) {
+  async function runs(input: { repository: unknown; branch?: unknown; limit?: unknown; sha?: unknown }) {
     const repo = allowedRepository(input.repository);
     const branch = input.branch == null ? '' : String(input.branch).trim();
     if (branch && (!SAFE_REF_PATTERN.test(branch) || branch.includes('..') || branch.includes('//') || branch.endsWith('/'))) {
@@ -87,11 +87,14 @@ export function createGitHubAppCiReader(options: GitHubAppCiOptions) {
     const limit = Math.min(20, Math.max(1, Number.isInteger(input.limit) ? Number(input.limit) : 10));
     const search = new URLSearchParams({ per_page: String(limit) });
     if (branch) search.set('branch', branch);
+    const sha=input.sha==null?'':String(input.sha).trim().toLowerCase();
+    if(sha&&!COMMIT_SHA_PATTERN.test(sha))throw new GitHubAppCiError('GITHUB_CI_INVALID_SHA');
+    if(sha)search.set('head_sha',sha);
     const payload = await read(repo, '/repos/' + repo + '/actions/runs', search);
     if (!Array.isArray(payload.workflow_runs)) throw new GitHubAppCiError('GITHUB_CI_INVALID_RESPONSE', 502);
     return {
       repository: repo, branch,
-      runs: payload.workflow_runs.slice(0, limit).map((r: unknown) => {
+      runs: payload.workflow_runs.filter((r: unknown)=>!sha||obj(r).head_sha===sha).slice(0, limit).map((r: unknown) => {
         const item = obj(r);
         const id = positiveId(item.id);
         return {
@@ -105,7 +108,7 @@ export function createGitHubAppCiReader(options: GitHubAppCiOptions) {
     };
   }
 
-  async function jobs(input: { repository: unknown; runId: unknown }) {
+  async function jobs(input: { repository: unknown; runId: unknown; includeSteps?: boolean }) {
     const repo = allowedRepository(input.repository);
     const runId = positiveId(input.runId);
     const payload = await read(repo, '/repos/' + repo + '/actions/runs/' + runId + '/jobs', new URLSearchParams({ per_page: '30' }));
@@ -116,7 +119,8 @@ export function createGitHubAppCiReader(options: GitHubAppCiOptions) {
         const item = obj(j);
         return {
           id: positiveId(item.id), name: stringValue(item.name, 120),
-          status: stringValue(item.status, 30), conclusion: stringValue(item.conclusion, 30)
+          status: stringValue(item.status, 30), conclusion: stringValue(item.conclusion, 30),
+          ...(input.includeSteps?{steps:Array.isArray(item.steps)?item.steps.slice(0,60).map((s:unknown)=>{const row=obj(s);return {name:stringValue(row.name,160),status:stringValue(row.status,30),conclusion:stringValue(row.conclusion,30)};}):[]}: {})
         };
       })
     };

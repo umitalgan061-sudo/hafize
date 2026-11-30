@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {developmentTaskDigest} from './agent-delivery-resume.ts';
-import {createScopedJob,jobMayResume,jobQueueScore,nextJobAttempt,publicJobSnapshot,scopedJobRequest,scopedWorkerMode} from './agent-scoped-job.ts';
+import {createScopedJob,jobMayResume,jobQueueScore,nextJobAttempt,publicJobSnapshot,scopedJobRequest,scopedWorkerMode,SCOPED_JOB_MAX_RESTARTS} from './agent-scoped-job.ts';
 import {initialRequestedFileTarget,requestedFileList} from './github-run-evidence.ts';
 import {createScopedWorker,scopedWorkerTransport} from './agent-scoped-worker.ts';
 const request='GitHub deposu: owner/game\nMevcut hafize/auto-game dalında projeyi geliştir.\nAşağıdaki dosyaları düzenle ve commit et:\n1. game/a.js\n2. game/b.js\nYeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
@@ -28,7 +28,7 @@ describe('bounded durable job',()=>{
   expect(jobMayResume({...snapshot,status:'incomplete'},start)).toBe(false);
   expect(jobMayResume({...snapshot,taskDigest:'b'.repeat(64)},start)).toBe(false);
   expect(nextJobAttempt(snapshot,start)?.restarts).toBe(1);
-  expect(nextJobAttempt({...snapshot,autoJob:{...job,restarts:3}},start)).toBeNull();
+  expect(nextJobAttempt({...snapshot,autoJob:{...job,restarts:SCOPED_JOB_MAX_RESTARTS}},start)).toBeNull();
   expect(nextJobAttempt(snapshot,job.deadline)).toBeNull();
   const view=publicJobSnapshot({...snapshot,status:'interrupted'},true);
   expect(view).toMatchObject({status:'running',queued:true,workerRestarts:0});
@@ -59,4 +59,15 @@ it('discards internal responses and exposes no public auth header',async()=>{
  expect(res.getHeader('x-test')).toBe('yes');expect(res.headersSent).toBe(true);expect(res.statusCode).toBe(202);
  const done=new Promise<void>(r=>res.once('finish',r));res.end('discard');await done;expect(res.writableEnded).toBe(true);
  expect(scopedWorkerMode(undefined)).toBe('embedded');expect(scopedWorkerMode('worker')).toBe('worker');
+});
+
+it('allows explicit version-only package repair and a one-file scoped job, not arbitrary configuration',()=>{
+ const manifest=request.replace('game/b.js','game/package.json')+'\nMediaPipe bağımlılıklarının yayımlanmış sürümlerini doğrula. ETARGET hatasını gider.';
+ expect(createScopedJob(manifest,model,sessionId,start)).not.toBeNull();
+ expect(createScopedJob(request.replace('\n2. game/b.js',''),model,sessionId,start)).not.toBeNull();
+ expect(createScopedJob(manifest.replace('game/package.json','game/config.json'),model,sessionId,start)).toBeNull();
+ expect(createScopedJob(manifest.replace('game/package.json','game/package-lock.json'),model,sessionId,start)).toBeNull();
+ const old={...snapshot,autoJob:{...job,restarts:3}};
+ expect(jobMayResume(old,start)).toBe(true);
+ expect(jobMayResume({...old,autoJob:{...job,restarts:8}},start)).toBe(false);
 });
