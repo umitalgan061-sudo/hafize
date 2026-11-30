@@ -240,3 +240,19 @@ it('observes provider fallback, actual stream errors and excludes caller cancell
  await expect(router.send(request(),async()=>{controller.abort();throw new DOMException('abort','AbortError');},controller.signal)).rejects.toThrow();
  expect(events).toHaveLength(3);
 });
+
+it('prioritizes the largest programmatically documented cloud candidate and keeps preview-only Kimi out', () => {
+  expect(DEFAULT_MODEL_CHAIN.slice(0,2)).toEqual(['mistralai/mistral-large-4-1t-a52b','nvidia/nemotron-3-ultra-550b-a55b']);
+  expect(DEFAULT_MODEL_CHAIN).not.toContain('moonshotai/kimi-k3.1-pro');
+});
+it('prefers fast voice candidates even when the requested model is a large default', async () => {
+  const calls:string[]=[];
+  const router=createModelRouter({chain:['huge','quick-lightning','quick-flash'],log:()=>{}});
+  const result=await router.send(request({model:'huge'}),async body=>{
+    const model=JSON.parse(body).model;calls.push(model);
+    return new Response('data: {"choices":[{"delta":{"content":"Merhaba"}}]}\n\ndata: [DONE]\n\n');
+  },undefined,undefined,true);
+  expect(calls).toEqual(['quick-lightning']);
+  expect(router.modelFor(result)).toBe('quick-lightning');
+  await result.body?.cancel();
+});
