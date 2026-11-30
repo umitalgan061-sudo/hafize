@@ -472,10 +472,10 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   .hz-mirror-log { max-height: 180px; }
 }
 
-/* Lumen: transparent optical sculpture, without its own scene or card theme. */
+/* Vitra: transparent liquid-glass object, no independent background. */
 .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap {
   position:relative; display:grid; place-items:center; min-width:0;
-  height:clamp(150px,19vw,198px); padding:0; margin:4px 0 8px;
+  height:clamp(164px,20vw,208px); padding:0; margin:4px 0 8px;
   background:transparent!important; border:0!important; border-radius:0;
   box-shadow:none!important; overflow:visible;
 }
@@ -496,15 +496,18 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
 }
 .main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-aurel-host > .hz-luminous-core {visibility:visible}
 .main .utility-rail .voice-card .hz-aurel-fallback {display:none}
-.main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-lumen-poster {
+.main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-vitra-poster {
   display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
-  animation:hz-lumen-breathe 7s ease-in-out infinite;
+  animation:hz-vitra-breathe 7s ease-in-out infinite;
 }
-.main .utility-rail .voice-card[data-cinematic-renderer="fallback"]:is(.listening,.speaking,.thinking) .hz-lumen-poster {animation-duration:2.8s}
-@keyframes hz-lumen-breathe {0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.035);opacity:1}}
-@media(prefers-reduced-motion:reduce){.main .utility-rail .voice-card .hz-lumen-poster{animation:none!important}}
-html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-lumen-poster{animation:none!important}
+.main .utility-rail .voice-card[data-cinematic-renderer="fallback"]:is(.listening,.speaking,.thinking) .hz-vitra-poster {animation-duration:2.8s}
+@keyframes hz-vitra-breathe {0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.035);opacity:1}}
+@media(prefers-reduced-motion:reduce){.main .utility-rail .voice-card .hz-vitra-poster{animation:none!important}}
+html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-vitra-poster{animation:none!important}
 @media(forced-colors:active){
  .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none!important}
- .main .utility-rail .voice-card .hz-lumen-poster{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;forced-color-adjust:none;animation:none!important}
+ .main .utility-rail .voice-card .hz-vitra-poster{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;forced-color-adjust:none;animation:none!important}
 }
+
+/* State-driven breathing only when using the matching transparent poster. */
+.main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-vitra-poster {object-fit:contain; image-rendering:auto}
