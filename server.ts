@@ -90,7 +90,7 @@ import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, 
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.ts';
-import {localModuleDependencies,newModuleIssues} from './lib/agent-module-guard.ts';
+import {localModuleDependencies,currentModuleIssues,newModuleIssues} from './lib/agent-module-guard.ts';
 import {raceCandidates} from './lib/agent-candidate-race.ts';
 import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
@@ -1795,6 +1795,8 @@ async function handleAgentRun(req, res, internalResume=null) {
           let rejection:PatchRejection|null=null;
           let reviewFeedback='';
           let repairDraft:{content:string;model:string}|null=null;
+          const baselineIssues=autoJob?currentModuleIssues(target.path,snapshot.content,[...directModules.values(),...proposalContext.interfaces(target).filter(row=>!directModules.has(row.path))]):[];
+          const baselineFeedback=baselineIssues.length?' Existing concrete issues in the source (repair when relevant): '+JSON.stringify(baselineIssues):'';
           let moduleFeedback='';
           const complexity=autoJob&&snapshot.content.length>=3500?'complex':'normal';
           for(let attempt=0;attempt<(functionalReviewRequired?5:3);attempt++){
@@ -1814,7 +1816,7 @@ async function handleAgentRun(req, res, internalResume=null) {
               const contract=complexity==='complex'&&attempt===0?(proposalSnapshot.content.length<=12000?'full_text':'hunks_text'):codeContract(attempt,rejection,proposalSnapshot.content.length);
               const formatFailure=rejection&&['invalid_json','invalid_shape','generation_incomplete','overlapping_edits'].includes(rejection);
               const generate=async(candidateModel:string,candidateSignal:AbortSignal)=>{
-                const payload=structuredCodePayload({model:candidateModel,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(draft?'The supplied source is an UNCOMMITTED candidate with a syntax error. Repair its syntax while keeping the requested implementation. It is not the current GitHub blob. All changes will be checked against the original verified source. ':'')+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+moduleFeedback+' '+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,proposalSnapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},candidateModel);
+                const payload=structuredCodePayload({model:candidateModel,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(draft?'The supplied source is an UNCOMMITTED candidate with a syntax error. Repair its syntax while keeping the requested implementation. It is not the current GitHub blob. All changes will be checked against the original verified source. ':'')+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+baselineFeedback+' '+moduleFeedback+' '+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,proposalSnapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},candidateModel);
                 const proposal=await nvidiaStreamText(payload,candidateSignal,undefined,undefined,true);
                 const normalized=patchCompletionAccepted(proposal.finishReason)?normalizeCodeProposal(contract,proposal.text,proposalSnapshot.content):null;
                 const inspection=!patchCompletionAccepted(proposal.finishReason)?{patch:null,reason:'generation_incomplete' as const}:normalized===null?{patch:null,reason:'invalid_shape' as const}:await prepareVerifiedFileProposal(target,proposalSnapshot,normalized);
@@ -1828,7 +1830,7 @@ async function handleAgentRun(req, res, internalResume=null) {
                 for(const failure of race.failures)if(!requestAbort.signal.aborted)codeRouting.record(failure,'timeout');
                 for(const row of race.results)if(row.model!==race.winner?.model&&!row.result.inspection.patch)codeRouting.record(row.model,row.result.inspection.reason==='generation_incomplete'?'truncated':'invalid');
                 console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'parallel_candidates',models:2,validated:Boolean(race.winner?.result.inspection.patch),failures:race.failures.length}));
-                if(!race.winner)continue;
+                if(!race.winner){if(!requestAbort.signal.aborted)for(const failed of [alternate,second])if(!race.failures.includes(failed))codeRouting.record(failed,'timeout');continue;}
                 alternate=race.winner.model;generated=race.winner.result;
               }else generated=await generate(alternate,signal);
               const proposal=generated.proposal;
