@@ -284,7 +284,9 @@ export function createModelServices(config: ModelServicesConfig) {
   async function generateImage({ prompt, width = 1024, height = 1024, seed, steps = 4, signal }: { readonly prompt: string; readonly width?: number; readonly height?: number; readonly seed?: number | undefined; readonly steps?: number; readonly signal?: AbortSignal | undefined }): Promise<{ bytes: Buffer; mime: string; seed: number; model: string }> {
     if (!config.apiKey) throw new ModelServiceError('NVIDIA_NOT_CONFIGURED', 503);
     const usedSeed = Number.isInteger(seed) ? Number(seed) : Math.floor(Math.random() * 2_147_483_647);
-    const response = await fetchImpl(`${genaiBase}/${imageModel}`, {
+    let response: Response;
+    try {
+      response = await fetchImpl(`${genaiBase}/${imageModel}`, {
       method: 'POST',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
       headers: authHeaders(),
@@ -292,7 +294,14 @@ export function createModelServices(config: ModelServicesConfig) {
       // examples: mode and seed are rejected, while cfg_scale must be >= 1.
       // Keep the locally generated seed for traceability of the returned asset.
       body: JSON.stringify({ prompt, width, height, cfg_scale: 1, image: null, samples: 1, steps })
-    });
+      });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      const code = timedOut ? 'IMAGE_PROVIDER_TIMEOUT' : 'IMAGE_PROVIDER_UNAVAILABLE';
+      console.warn(JSON.stringify({event:'hafize.image.transport_error',code}));
+      throw new ModelServiceError(code,timedOut?504:503);
+    }
     if (!response.ok) {
       const raw = await response.text().catch(() => '');
       let payload: unknown = raw;
@@ -302,13 +311,14 @@ export function createModelServices(config: ModelServicesConfig) {
       // A 400/422 is usually a provider contract error, not a rejected prompt.
       // Record only the provider's redacted validation text: this makes a live
       // contract mismatch diagnosable without logging the API key or prompt.
-      console.warn(JSON.stringify({ event: 'hafize.image.provider_error', status: response.status, code: filtered ? 'IMAGE_CONTENT_FILTERED' : response.status === 422 || response.status === 400 ? 'IMAGE_REQUEST_INVALID' : 'IMAGE_GENERATION_FAILED', detail: detail || 'no_provider_detail' }));
-      throw new ModelServiceError(filtered ? 'IMAGE_CONTENT_FILTERED' : response.status === 422 || response.status === 400 ? 'IMAGE_REQUEST_INVALID' : 'IMAGE_GENERATION_FAILED', response.status, detail);
+      const code = response.status === 429 ? 'IMAGE_PROVIDER_RATE_LIMITED' : response.status === 401 || response.status === 403 ? 'IMAGE_PROVIDER_AUTH_FAILED' : response.status >= 500 ? 'IMAGE_PROVIDER_UNAVAILABLE' : filtered ? 'IMAGE_CONTENT_FILTERED' : response.status === 422 || response.status === 400 ? 'IMAGE_REQUEST_INVALID' : 'IMAGE_GENERATION_FAILED';
+      console.warn(JSON.stringify({ event: 'hafize.image.provider_error', status: response.status, code, detail: detail || 'no_provider_detail' }));
+      throw new ModelServiceError(code, response.status, detail);
     }
     const data = await response.json() as { artifacts?: Array<{ base64?: string; finishReason?: string; seed?: number }> };
     const artifact = data.artifacts?.[0];
-    if (!artifact?.base64) throw new ModelServiceError('IMAGE_GENERATION_FAILED');
-    if (artifact.finishReason && /CONTENT_FILTERED|ERROR/i.test(artifact.finishReason)) throw new ModelServiceError('IMAGE_CONTENT_FILTERED', 422);
+    if (artifact?.finishReason && /CONTENT_FILTERED/i.test(artifact.finishReason)) throw new ModelServiceError('IMAGE_CONTENT_FILTERED', 422);
+    if (!artifact?.base64 || (artifact.finishReason && /ERROR/i.test(artifact.finishReason))) throw new ModelServiceError('IMAGE_GENERATION_FAILED');
     const bytes = Buffer.from(artifact.base64, 'base64');
     const png=bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
     const jpeg=bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
