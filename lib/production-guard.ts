@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createGoogleOwnerAuth } from './google-owner-auth.ts';
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createSessionAuth } from './session-auth.ts';
@@ -23,8 +24,9 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
 
   const config=parseRuntimeConfig(process.env);
   const { host, authRequired: required, authToken: secret, connectorAuthToken: connectorToken, connectorAuthSubject: connectorSubject } = config;
+  const google=createGoogleOwnerAuth({env:process.env,sessionSecret:secret});
   const auth = secret ? createSessionAuth({
-    secret,
+    secret:google.googleOnly?createHmac('sha256',process.env.HAFIZE_GOOGLE_CLIENT_SECRET!.trim()).update('hafize-google-session-v1:'+secret).digest('hex'):secret,
     subject: config.authSubject,
     ttlSeconds: config.sessionTtlSeconds,
     secureCookie: config.cookieSecure
@@ -59,6 +61,8 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         res.setHeader('X-Hafize-Request-Id', event.requestId);
       } catch {}
 
+      if (path === '/api/auth/google/start' && req.method === 'GET') return googleStart(req,res);
+      if (path === '/api/auth/google/callback' && req.method === 'GET') return googleCallback(req,res);
       if (path === '/api/auth/session' && req.method === 'GET') return session(req, res);
       if (path === '/api/auth/login' && req.method === 'POST') return login(req, res);
       if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, res);
@@ -158,7 +162,30 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   function rate(res: ServerResponse, seconds: number): void { res.setHeader('Retry-After',String(seconds)); send(res,429,{error:'RATE_LIMITED',retryAfterSeconds:seconds}); }
   function send(res: ServerResponse,status:number,body:unknown):void{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
   async function readBody(req:IncomingMessage,max=8192):Promise<Record<string,unknown>>{const chunks:Buffer[]=[];let size=0;for await(const chunk of req){const data=Buffer.isBuffer(chunk)?chunk:Buffer.from(String(chunk));size+=data.length;if(size>max)throw new Error('BODY_TOO_LARGE');chunks.push(data);}const value=Buffer.concat(chunks).toString('utf8');return(value?JSON.parse(value):{}) as Record<string,unknown>;}
-  function session(_req:IncomingMessage,res:ServerResponse):void{if(!required)return send(res,200,{required:false,authenticated:true,csrf:''});const current=auth?.authenticate(_req.headers);send(res,200,{required:true,authenticated:Boolean(current?.ok),csrf:current?.ok?current.csrf:''});}
-  async function login(req:IncomingMessage,res:ServerResponse):Promise<void>{if(!auth)return send(res,503,{error:'AUTH_NOT_CONFIGURED'});const decision=loginLimit.check('login:'+remoteKey(req));if(!decision.ok)return rate(res,decision.retryAfterSeconds);res.once('close',decision.release);res.once('finish',decision.release);try{const body=await readBody(req);const header=Array.isArray(req.headers.authorization)?'':req.headers.authorization||'';const credential=typeof body.token==='string'?body.token:header.replace(/^Bearer\s+/i,'');if(!auth.verifyCredential(credential))return deny(res);const value=auth.issueSession();const current=auth.verifySessionCookie(value);res.setHeader('Set-Cookie',auth.sessionCookieHeader(value));send(res,200,{authenticated:true,csrf:current.ok?current.csrf:''});}catch(error){const tooLarge=error instanceof Error&&error.message==='BODY_TOO_LARGE';send(res,tooLarge?413:400,{error:tooLarge?'BODY_TOO_LARGE':'INVALID_JSON'});}}
+  function session(_req:IncomingMessage,res:ServerResponse):void{if(!required)return send(res,200,{required:false,authenticated:true,csrf:''});const current=auth?.authenticate(_req.headers);send(res,200,{required:true,authenticated:Boolean(current?.ok),csrf:current?.ok?current.csrf:'',googleEnabled:google.configured,keyEnabled:!google.googleOnly});}
+  function redirect(res:ServerResponse,location:string,cookies:string[]){
+    res.writeHead(303,{'Location':location,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});res.end();
+  }
+  function googleStart(req:IncomingMessage,res:ServerResponse){
+    if(!required||!auth||!google.configured)return send(res,503,{error:'GOOGLE_NOT_CONFIGURED'});
+    const decision=loginLimit.check('google-start:'+remoteKey(req));if(!decision.ok)return rate(res,decision.retryAfterSeconds);
+    res.once('close',decision.release);res.once('finish',decision.release);
+    try{const flow=google.start();redirect(res,flow.url,[flow.cookie]);}catch{send(res,503,{error:'GOOGLE_NOT_CONFIGURED'});}
+  }
+  async function googleCallback(req:IncomingMessage,res:ServerResponse){
+    if(!required||!auth||!google.configured)return send(res,503,{error:'GOOGLE_NOT_CONFIGURED'});
+    const decision=loginLimit.check('google-callback:'+remoteKey(req));if(!decision.ok)return rate(res,decision.retryAfterSeconds);
+    res.once('close',decision.release);res.once('finish',decision.release);
+    try{
+      const query=new URL(req.url||'/', 'https://hafize.invalid').searchParams;
+      if(query.has('error')||query.getAll('code').length!==1||query.getAll('state').length!==1)throw Error('GOOGLE_STATE_INVALID');
+      await google.complete({cookie:typeof req.headers.cookie==='string'?req.headers.cookie:'',code:query.get('code')||'',state:query.get('state')||''});
+      redirect(res,'/',[google.clearCookie(),auth.sessionCookieHeader(auth.issueSession())]);
+    }catch(error){
+      const denied=error instanceof Error&&error.message==='GOOGLE_ACCOUNT_DENIED';
+      redirect(res,denied?'/?login_error=account':'/?login_error=google',[google.clearCookie()]);
+    }
+  }
+  async function login(req:IncomingMessage,res:ServerResponse):Promise<void>{if(google.googleOnly)return send(res,403,{error:'GOOGLE_LOGIN_REQUIRED'});if(!auth)return send(res,503,{error:'AUTH_NOT_CONFIGURED'});const decision=loginLimit.check('login:'+remoteKey(req));if(!decision.ok)return rate(res,decision.retryAfterSeconds);res.once('close',decision.release);res.once('finish',decision.release);try{const body=await readBody(req);const header=Array.isArray(req.headers.authorization)?'':req.headers.authorization||'';const credential=typeof body.token==='string'?body.token:header.replace(/^Bearer\s+/i,'');if(!auth.verifyCredential(credential))return deny(res);const value=auth.issueSession();const current=auth.verifySessionCookie(value);res.setHeader('Set-Cookie',auth.sessionCookieHeader(value));send(res,200,{authenticated:true,csrf:current.ok?current.csrf:''});}catch(error){const tooLarge=error instanceof Error&&error.message==='BODY_TOO_LARGE';send(res,tooLarge?413:400,{error:tooLarge?'BODY_TOO_LARGE':'INVALID_JSON'});}}
   function logout(req:IncomingMessage,res:ServerResponse):void{const current=auth?.authenticate(req.headers);if(required&&!current?.ok)return deny(res);if(current?.ok&&!checkCsrf(req,current.csrf))return send(res,403,{error:'CSRF_REQUIRED'});res.setHeader('Set-Cookie',auth?.clearCookieHeader()||'');send(res,200,{ok:true});}
 }
