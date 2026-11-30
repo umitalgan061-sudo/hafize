@@ -37,3 +37,12 @@ it('requires exact server-approved candidate for scoped edits, never a model-sup
 it('preserves ASI-sensitive line breaks',()=>{
  expect(commentOrFormattingOnly('app.js','function f(){return 1;}','function f(){return\n1;}')).toBe(false);
 });
+
+it('detects the observed comment-only edit even before unchanged template and division expressions',()=>{
+ const original='export class SurfaceTracker { constructor(){ this.tableNormal = new Vector3(0,1,0); // Y-up\n const url = `https://cdn.example/${file}`; const half = 1/2; } }';
+ expect(commentOrFormattingOnly('SurfaceTracker.js',original,original.replace('Y-up','Assumes vertical surfaces are up'))).toBe(true);
+ expect(commentOrFormattingOnly('SurfaceTracker.js',original,original.replace('Y-up','new comment').replace('1/2','1/3'))).toBe(false);
+ expect(commentOrFormattingOnly('main.js','const s = "// abc";','const s = "// xyz";')).toBe(false);
+ const p='src/app.js';
+ expect(requiresScopedReview(new Set([p]),'github_develop',JSON.stringify({operation:'file',path:' '+p+' '}),'unreviewed',null)).toBe(true);
+});
