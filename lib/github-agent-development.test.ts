@@ -289,3 +289,12 @@ it('blocks the observed ARManager await syntax error before approval or commit, 
  await expect(tool.execute({...args,content:'export class ARManager { async setVideoStream(stream) { await stream.play(); } }'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
  expect(writer.commitFile).toHaveBeenCalledTimes(1);
 });
+
+it('does not count identical existing file content as delivery',async()=>{
+ const {tool,writer,requestApproval}=fixture();
+ const content='export const value = 1;';
+ const bytes=Buffer.from(content);
+ const existingSha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+ await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'src/game.js',message:'edit',content,existingSha},{requestApproval})).rejects.toMatchObject({code:'GITHUB_FILE_UNCHANGED',status:400});
+ expect(requestApproval).not.toHaveBeenCalled();expect(writer.issueApproval).not.toHaveBeenCalled();expect(writer.commitFile).not.toHaveBeenCalled();
+});
