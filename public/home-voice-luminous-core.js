@@ -322,10 +322,10 @@
     return { ok: Boolean(made.ok), log: made.ok ? '' : made.log };
   }
 
-  // The home card: one point-cloud portrait; the matching poster appears only on failure.
+  // Default home identity uses the approved butterfly frames; Ayna previews stay WebGL.
   orb.dataset.luminousCore = 'ready';
-  const DEFAULT_ID = 'hafize-prism-flow-20261130';
-  const RETIRED = new Set(['hafize-prism-dot-20261130','hafize-dialogue-identity-20261130','hafize-atelier-sculptural-20261130', 'hafize-vitra-liquid-glass-20261130', 'hafize-lumen-optical-20261130', 'hafize-eidolon-volumetric-20261130', 'hafize-aurel-ribbon-20261130', 'hafize-quantum-bloom-2026']);
+  const DEFAULT_ID = 'hafize-butterfly-presence-20261130';
+  const RETIRED = new Set(['hafize-prism-flow-20261130','hafize-prism-dot-20261130','hafize-dialogue-identity-20261130','hafize-atelier-sculptural-20261130', 'hafize-vitra-liquid-glass-20261130', 'hafize-lumen-optical-20261130', 'hafize-eidolon-volumetric-20261130', 'hafize-aurel-ribbon-20261130', 'hafize-quantum-bloom-2026']);
   const status = card.querySelector('.hz-dialogue-status');
   const labels = {idle:'Seninle konuşmaya hazır', listening:'Seni dinliyorum', thinking:'Yanıtını hazırlıyorum', speaking:'Hafize konuşuyor'};
   let published = null;
@@ -376,7 +376,7 @@
     showRenderer(home.ok, home.ok ? '' : home.log);
     return {ok:home.ok,log:home.log};
   };
-  const restorePublished = () => startHome(published && !RETIRED.has(published.id) ? published.glsl : null);
+  const restorePublished = () => startHome(published && published.id !== DEFAULT_ID && !RETIRED.has(published.id) ? published.glsl : null);
   const observer = new MutationObserver(() => { renderDialogue(); home?.sync(); });
   observer.observe(card, {attributes:true,attributeFilter:['class']});
   observer.observe(root, {attributes:true,attributeFilter:['data-theme','data-reduced-motion','data-voice-mode']});
@@ -385,7 +385,15 @@
   window.addEventListener('resize', () => home?.resize(), {passive:true});
   window.addEventListener('pageshow', () => { renderDialogue(); home?.resize(); home?.sync(); });
   renderDialogue();
-  const ready = fetch('/hafize-self-portrait.json?v=prism-flow-20261130', {cache:'no-store',credentials:'same-origin'})
+  const frames = Array.from(orb.querySelectorAll('.hz-butterfly-frame'));
+  const decoded = frame => typeof frame.decode === 'function' ? frame.decode() : Promise.resolve();
+  Promise.all(frames.map(decoded)).then(() => {
+    if (frames.length === 3) card.dataset.butterflyReady = 'true';
+  }).catch(() => { card.dataset.butterflyReady = 'false'; });
+  const syncButterfly = () => { card.dataset.butterflyPaused = String(document.hidden); };
+  document.addEventListener('visibilitychange', syncButterfly);
+  syncButterfly();
+  const ready = fetch('/hafize-self-portrait.json?v=butterfly-20261130', {cache:'no-store',credentials:'same-origin'})
     .then(response => response.ok ? response.json() : null)
     .catch(() => null)
     .then(doc => {
