@@ -5,7 +5,7 @@ const mediaPath=(id:string,kind:'photo'|'video')=>'/api/preferences/animal-media
 function credit(asset:MediaAsset){return asset.author+' · '+asset.license;}
 export function setAnimalCredits(host:HTMLElement,id:string){
  host.replaceChildren();const entry=getAnimalMedia(id);if(!entry)return;
- for(const kind of ['photo','video'] as const){const asset=entry[kind];if(!asset)continue;const row=document.createElement('span');row.textContent=(kind==='photo'?'Fotoğraf: ':'Video: ');const source=document.createElement('a');source.href=sourcePage(asset);source.target='_blank';source.rel='noopener noreferrer';source.textContent=asset.author;const license=document.createElement('a');license.href=licensePage(asset);license.target='_blank';license.rel='noopener noreferrer';license.textContent=asset.license;row.append(source,document.createTextNode(' · '),license);host.append(row);}
+ for(const kind of ['photo','video'] as const){const asset=entry[kind];if(!asset)continue;const row=document.createElement('span');row.textContent=(kind==='photo'?'Fotoğraf: ':'Video: ');const source=document.createElement('a');source.href=sourcePage(asset);source.target='_blank';source.rel='noopener noreferrer';source.textContent=asset.author;const license=document.createElement('a');license.href=licensePage(asset);license.target='_blank';license.rel='noopener noreferrer';license.textContent=asset.license;row.append(source,document.createTextNode(' · '),license,document.createTextNode(' · Hafize: sıcak renk, kadraj; video sessiz döngü'));host.append(row);}
 }
 export function mountPhotographicAnimal(host:HTMLElement,id:string,options:KineticOptions&{appearance:()=>Appearance},fallback:()=>{sync():void;dispose():void}|null){
  const entry=getAnimalMedia(id);if(!entry)return fallback();
@@ -35,7 +35,7 @@ export function mountPhotographicAnimal(host:HTMLElement,id:string,options:Kinet
   const controller=new AbortController();photoRequest=controller;
   try{const url=await getBlob('photo',controller);if(disposed||controller.signal.aborted){URL.revokeObjectURL(url);return;}
    photoUrl=url;image.src=url;await image.decode();if(disposed||controller.signal.aborted)return;
-   photoReady=true;reveal();sync();
+   photoReady=true;if(options.appearance()!=='3d')reveal();sync();
   }catch{if(!disposed&&!controller.signal.aborted){if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl='';image.removeAttribute('src');failedUntil=Date.now()+60000;restoreFallback();}}
   finally{if(photoRequest===controller)photoRequest=null;}
  }
