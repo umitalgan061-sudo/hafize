@@ -8,9 +8,12 @@ function lexicalTokens(source:string):string[]|null{
  let i=0;
  while(i<source.length){
   const ch=source[i]!;
-  if(/\s/u.test(ch)){i++;continue;}
-  if(source.startsWith('//',i)){const end=source.indexOf('\n',i);i=end<0?source.length:end+1;continue;}
-  if(source.startsWith('/*',i)){const end=source.indexOf('*/',i+2);if(end<0)return null;i=end+2;continue;}
+  // Preserve line terminators: automatic semicolon insertion can change
+  // behavior even when all non-whitespace tokens are identical.
+  const newline=()=>{if(out.at(-1)!=='\n')out.push('\n');};
+  if(/\s/u.test(ch)){if(/[\r\n\u2028\u2029]/u.test(ch))newline();i++;continue;}
+  if(source.startsWith('//',i)){while(i<source.length&&!/[\r\n\u2028\u2029]/u.test(source[i]!))i++;continue;}
+  if(source.startsWith('/*',i)){const end=source.indexOf('*/',i+2);if(end<0)return null;if(/[\r\n\u2028\u2029]/u.test(source.slice(i,end+2)))newline();i=end+2;continue;}
   if(ch==='/'||ch==='`'||ch==='\\')return null;
   if(ch==='"'||ch==="'"){
    const start=i++;let closed=false;
