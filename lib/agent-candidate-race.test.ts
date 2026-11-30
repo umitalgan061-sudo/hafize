@@ -1,0 +1,17 @@
+import {it,expect,vi} from 'vitest';
+import {raceCandidates} from './agent-candidate-race.ts';
+it('selects the first valid distinct proposal and aborts the slower generation',async()=>{
+ let losingSignal:AbortSignal|undefined;
+ const generate=vi.fn((model:string,signal:AbortSignal)=>model==='fast'?Promise.resolve({valid:true}):new Promise<{valid:boolean}>((_,reject)=>{losingSignal=signal;signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});}));
+ const result=await raceCandidates(['slow','fast','ignored'],new AbortController().signal,generate,x=>x.valid);
+ expect(result.winner?.model).toBe('fast');expect(generate).toHaveBeenCalledTimes(2);expect(losingSignal?.aborted).toBe(true);
+});
+it('retains invalid output for bounded repair and distinguishes model failures',async()=>{
+ const result=await raceCandidates(['a','b'],new AbortController().signal,async model=>{if(model==='b')throw Error('failed');return {valid:false};},x=>x.valid);
+ expect(result.winner?.model).toBe('a');expect(result.failures).toEqual(['b']);expect(result.winner?.result.valid).toBe(false);
+});
+it('does not select a valid-looking output after cancellation',async()=>{
+ const controller=new AbortController();
+ const result=await raceCandidates(['a'],controller.signal,async()=>{controller.abort();return {valid:true};},x=>x.valid);
+ expect(result.winner).toBeNull();
+});
