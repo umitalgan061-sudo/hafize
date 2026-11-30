@@ -89,6 +89,7 @@ import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, 
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.ts';
+import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt} from './lib/agent-delivery-resume.ts';
 import {codeContract,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
 import {relatedModuleInterfaces,editDelta,redundantAwaitOnly,newPlaceholderMarkers,numericTuningOnly,prohibitsParameterOnly} from './lib/agent-edit-context.ts';
 import {commentOrFormattingOnly,functionalChangeRequired,parseDetailedFunctionalReview,reviewRepairHints,requiresScopedReview,functionalReviewSourcePath} from './lib/agent-functional-delta.ts';
@@ -1060,16 +1061,19 @@ async function handleAgentRun(req, res) {
   const remoteInterrupted=remotePrior?.status==='running';
   const serverPrior = durable ? (remotePrior??PLATFORM.agentTurns.previous(ownerId,conversationId)) : null;
   const continuing = durable && continuationRequested(lastUserText);
+  const developmentRequest=continuationDevelopmentRequest(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
+  const taskDigest=developmentTaskDigest(developmentRequest);
   const restoredPrior=durable&&!serverPrior?PLATFORM.agentTurns.importRecovery(ownerId,conversationId,body.agentRecoveryToken):null;
   const prior=serverPrior??restoredPrior;
   // A terminal capsule can be stale as well. First recovered turn is always
   // inspection-only; retain uncertain writes even if the next request is reworded.
   const recoveryReadOnly=Boolean(restoredPrior||remoteInterrupted||prior?.pending.length);
   let inheritedPending = durable ? prior?.pending ?? [] : [];
+  const resumeFiles=durable&&!recoveryReadOnly?resumeFileCandidates(developmentRequest,serverPrior,Boolean(continuing)):[];
   // Admission may have awaited Redis while shutdown began. Do not create a
   // new checkpoint after the shutdown cancellation sweep.
   if(AGENT_REQUEST_DRAIN.closing()){sendJson(res,503,{error:'AGENT_TURN_SERVER_SHUTDOWN'});return;}
-  const checkpoint = durable ? PLATFORM.agentTurns.begin(ownerId,conversationId,requestedTurnId,inheritedPending) : null;
+  const checkpoint = durable ? PLATFORM.agentTurns.begin(ownerId,conversationId,requestedTurnId,inheritedPending,taskDigest?{taskDigest,resumeFiles}:undefined) : null;
   if(checkpoint && !checkpoint.accepted){
     sendJson(res,409,{error:checkpoint.reason});return;
   }
@@ -1237,7 +1241,6 @@ async function handleAgentRun(req, res) {
       reconciliationReceipts.push(...checked.receipts);emitCheckpointProgress();
     }
   }
-  const developmentRequest=continuationDevelopmentRequest(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
   const requestedBranch=requestedExistingFeatureBranch(developmentRequest);
   const requestedRepository=explicitDevelopmentRepository(developmentRequest);
   let recoveryBranch:ReturnType<typeof verifiedCreatedFeatureBranch>=null;
@@ -1568,6 +1571,31 @@ async function handleAgentRun(req, res) {
   let lastMissingFileCount=Infinity;
 
   interruptionStage='execution';
+  // Previous commits are historical evidence until a fresh authorized exact
+  // branch/blob read succeeds. Revalidate before counting a file as delivered.
+  if(durableId&&resumeFiles.length&&!recoveryReadOnly&&tools.some(t=>t.function.name==='github_read_file')&&tools.some(t=>t.function.name==='github_develop')&&requestedRepository&&requestedBranch){
+    for(const file of resumeFiles){
+      if(requestAbort.signal.aborted)break;
+      const target={repository:requestedRepository,branch:requestedBranch,path:file.path};
+      const call={id:'resume-read-'+randomUUID(),function:{name:'github_read_file',arguments:JSON.stringify({repository:target.repository,path:target.path,ref:target.branch})}};
+      const task=runLedger.recordToolStart('github_read_file');
+      const result=await executeNvidiaToolCall(agent,call,toolContext);
+      runLedger.recordToolFinish(task.taskId,result);completedCalls++;
+      const snapshot=result.ok?exactFileSnapshot(target,result.value):null;
+      const verified=verifiedResumeReceipt(developmentRequest,file,snapshot);
+      if(result.ok)proposalContext.observeRead(result.value);
+      if(verified){
+        const receipts=[...githubReceipt('github_read_file',result),verified];
+        githubReceipts.push(...receipts);
+        PLATFORM.agentTurns.checkpoint(ownerId,durableId,receipts,[]);await persistAgentTurn();emitCheckpointProgress();
+        attemptedQueuedFiles.add(file.path);
+      }
+      console.info(JSON.stringify({event:'hafize.github.resume',verified:Boolean(verified),readOk:result.ok}));
+    }
+    if(githubReceipts.some(r=>r.resumed===true)){
+      workingMessages.push({role:'system',content:'Aynı görevin önceki doğrulanmış dosyaları güncel blob SHA ile yeniden kontrol edildi. Bunlar yeni commit değildir. Yalnız kalan dosyalara geç; yeni yayın yetkisi verilmedi.'});
+    }
+  }
   for (let round = 0; round < MAX_AGENT_TOOL_ROUNDS; round += 1) {
     if (requestAbort.signal.aborted) { incompleteReason = 'interrupted'; break; }
     roundsStarted = round + 1;
