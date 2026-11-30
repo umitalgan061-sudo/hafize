@@ -1,92 +1,160 @@
-/* Continuous texture deformation, not an image slideshow. */
+/* Butterfly Kinetic: articulated 3D vector geometry. No raster deformation. */
 (() => {
   'use strict';
-  function mount(host, {state, paused, motionOff, pulse, onReady}) {
-    const image = host.querySelector('.hz-butterfly-poster');
-    const canvas = host.querySelector('.hz-butterfly-live');
-    const ctx = canvas?.getContext('2d', {alpha:true});
-    if (!image || !ctx) return {sync(){}};
-    const N = 160, C = (N-1)/2;
-    canvas.width = canvas.height = N;
-    let source, output, map, frame = 0, prev = 0, phase = 0, rate = 1, energy = 0.14, ready = false;
-    const speeds = {idle:1, listening:1.25, thinking:1.55, speaking:1.8};
-    const energies = {idle:.14, listening:.55, thinking:.7, speaking:.95};
-    function init() {
-      if (!image.naturalWidth) return;
-      const tmp = document.createElement('canvas');
-      tmp.width = tmp.height = N;
-      const tc = tmp.getContext('2d', {willReadFrequently:true});
-      if (!tc) return;
-      tc.drawImage(image,14,14,N-28,N-28);
-      const bytes = tc.getImageData(0,0,N,N).data;
-      source = new Float32Array(bytes.length);
-      for(let j=0;j<bytes.length;j+=4){
-        const a=bytes[j+3]/255;
-        source[j]=bytes[j]*a;source[j+1]=bytes[j+1]*a;source[j+2]=bytes[j+2]*a;source[j+3]=bytes[j+3];
+  const TAU = Math.PI * 2;
+  const rates = {idle:1, listening:1.18, thinking:1.38, speaking:1.52};
+  const energies = {idle:.16, listening:.48, thinking:.66, speaking:.83};
+  function outline(lower) {
+    const start = lower ? [.035,.04] : [.035,-.025];
+    const curves = lower
+      ? [[.28,-.015,.74,-.025,.86,.16],[.96,.39,.66,.69,.40,.64],[.20,.59,.10,.25,.035,.04]]
+      : [[.19,-.36,.61,-.80,.98,-.82],[1.12,-.69,1.01,-.36,.78,-.23],[.56,-.065,.20,.035,.035,-.025]];
+    const points = [start];
+    let [x,y]=start;
+    for(const [ax,ay,bx,by,cx,cy] of curves){
+      for(let i=1;i<=12;i++){
+        const t=i/12,u=1-t;
+        points.push([u*u*u*x+3*u*u*t*ax+3*u*t*t*bx+t*t*t*cx,u*u*u*y+3*u*u*t*ay+3*u*t*t*by+t*t*t*cy]);
       }
-      output=ctx.createImageData(N,N);
-      map=new Float32Array(N*N*8);
-      for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-        const u=(x-C)/C,v=(y-C)/C,r=Math.hypot(u,v),a=Math.atan2(v,u);
-        const wing=Math.pow(Math.max(0,Math.abs(Math.sin(2*a))),1.3);
-        const w=Math.min(1,r*r*2.5)*(.36+.64*wing);
-        const side=u<0?-1:1,upper=v<0?1:-1;
-        const k=(y*N+x)*8;
-        // Opposing wings flex around the fixed central hinge.
-        map[k]=u*C*.18*w; map[k+1]=u*C*.085*w*upper;
-        map[k+2]=v*C*.13*w; map[k+3]=u*C*.065*w*side*upper;
-        map[k+4]=v*C*.07*w; map[k+5]=u*C*.045*w;
-        map[k+6]=Math.cos(a*2+r*5);map[k+7]=Math.sin(a*2+r*5);
-      }
-      ready=true; draw(); onReady(); sync();
+      x=cx;y=cy;
     }
-    function draw(){
-      const s=Math.sin(phase),c=Math.cos(phase),s2=Math.sin(phase*2),c2=Math.cos(phase*2);
-      const flex=.65+energy*.6;
-      const p=pulse();
-      const dst=output.data;
-      for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-        const k=(y*N+x)*8,j=(y*N+x)*4;
-        const sx=x+flex*(map[k]*s+map[k+1]*c+map[k+4]*s2);
-        const sy=y+flex*(map[k+2]*c+map[k+3]*s+map[k+5]*c2);
-        if(sx<0||sy<0||sx>=N-1||sy>=N-1){dst[j]=dst[j+1]=dst[j+2]=dst[j+3]=0;continue;}
-        const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy;
-        const a=(iy*N+ix)*4,b=a+4,d=a+N*4,e=d+4;
-        const w0=(1-fx)*(1-fy),w1=fx*(1-fy),w2=(1-fx)*fy,w3=fx*fy;
-        const alpha=source[a+3]*w0+source[b+3]*w1+source[d+3]*w2+source[e+3]*w3;
-        dst[j+3]=alpha;
-        if(alpha<.5){dst[j]=dst[j+1]=dst[j+2]=0;continue;}
-        const shine=1+.12*(map[k+6]*c+map[k+7]*s)+.12*p;
-        const gain=255/alpha*shine;
-        for(let n=0;n<3;n++)dst[j+n]=(source[a+n]*w0+source[b+n]*w1+source[d+n]*w2+source[e+n]*w3)*gain;
+    return points;
+  }
+  const meshes = [false,true].flatMap(lower => [-1,1].map(side => {
+    const edge=outline(lower), anchor=lower?[.34,.25]:[.43,-.34];
+    const rings=Array.from({length:7},(_,i)=>edge.map(([x,y])=>[anchor[0]+(x-anchor[0])*(i+1)/7,anchor[1]+(y-anchor[1])*(i+1)/7]));
+    return {lower,side,edge,rings};
+  }));
+  function mount(host,{state,paused,motionOff,pulse,onReady}) {
+    const canvas=host.querySelector('.hz-butterfly-live');
+    const ctx=canvas?.getContext('2d',{alpha:true});
+    if(!ctx)return {sync(){}};
+    let frame=0,prev=0,phase=0,rate=1,energy=.16,w=0,h=0,dpr=1,ready=false;
+    const resize=()=>{
+      const rect=host.getBoundingClientRect();
+      const nw=Math.round(rect.width),nh=Math.round(rect.height);
+      if(nw<2||nh<2)return false;
+      const nd=Math.min(1.5,window.devicePixelRatio||1);
+      if(nw!==w||nh!==h||nd!==dpr){
+        w=nw;h=nh;dpr=nd;
+        canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
       }
-      ctx.putImageData(output,0,0);
+      return true;
+    };
+    function draw(){
+      if(!resize())return false;
+      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+      const unit=Math.min(w/2.40,h/1.88),cx=w/2,cy=h/2+unit*.04;
+      const yaw=.19*Math.sin(phase*.47),pitch=.09*Math.cos(phase*.61);
+      const sy=Math.sin(yaw),cY=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
+      const project=(x,y,z)=>{
+        const X=x*cY+z*sy,Z=-x*sy+z*cY;
+        const Y=y*cp-Z*sp,depth=y*sp+Z*cp;
+        const perspective=3.8/(3.8-depth);
+        return [cx+X*unit*perspective,cy+Y*unit*perspective,depth];
+      };
+      const path=(points,close=false)=>{
+        ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);
+        for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);
+        if(close)ctx.closePath();
+      };
+      const stroke=(points,color,width,close=false)=>{
+        path(points,close);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+      };
+      ctx.lineCap='round';ctx.lineJoin='round';
+      const orbit=(front)=>{
+        const points=[];
+        for(let i=0;i<=44;i++){
+          const a=(front?0:Math.PI)+i*Math.PI/44;
+          points.push(project(1.10*Math.cos(a),.23*Math.sin(a)-.04,.38*Math.sin(a)));
+        }
+        stroke(points,front?'rgba(107,181,236,.31)':'rgba(107,181,236,.16)',.75);
+        ctx.fillStyle=front?'#ffc078':'#7bbcf4';
+        for(let i=0;i<4;i++){
+          const a=(front?0:Math.PI)+((phase*.19+i*.25)%1)*Math.PI;
+          const [x,y]=project(1.10*Math.cos(a),.23*Math.sin(a)-.04,.38*Math.sin(a));
+          ctx.beginPath();ctx.arc(x,y,1.15,0,TAU);ctx.fill();
+        }
+      };
+      orbit(false);
+      const surfaces=meshes.map(mesh=>{
+        // The wings are rigid surfaces rotating about their root, not stretched pixels.
+        const beat=Math.sin(phase+(mesh.lower?.42:0)+mesh.side*.08);
+        const hinge=(mesh.lower?.23:.33)+(.27+energy*.26)*beat;
+        const co=Math.cos(hinge),si=Math.sin(hinge);
+        const transform=([x,y])=>project(mesh.side*x*co,y,x*si+(mesh.lower?-.035:.035));
+        return {mesh,transform,depth:transform([.55,mesh.lower?.25:-.3])[2]};
+      }).sort((a,b)=>a.depth-b.depth);
+      for(const {mesh,transform} of surfaces){
+        const edge=mesh.edge.map(transform),rings=mesh.rings.map(r=>r.map(transform));
+        const root=transform([.035,0]),tip=transform(mesh.lower?[.68,.48]:[.98,-.82]);
+        const gradient=ctx.createLinearGradient(root[0],root[1],tip[0],tip[1]);
+        gradient.addColorStop(0,'rgba(255,137,45,.22)');
+        gradient.addColorStop(.34,'rgba(45,124,205,.19)');
+        gradient.addColorStop(1,'rgba(139,206,255,.055)');
+        path(edge,true);ctx.fillStyle=gradient;ctx.fill();
+        stroke(edge,'rgba(105,184,245,.36)',2.2,true);
+        stroke(edge,'rgba(191,226,255,.92)',.85,true);
+        for(let i=0;i<rings.length-1;i++){
+          stroke(rings[i],i%2?'rgba(84,158,226,.20)':'rgba(119,191,244,.32)',.6,true);
+        }
+        for(let i=2;i<36;i+=3){
+          stroke(rings.map(r=>r[i]),'rgba(116,184,238,.23)',.65);
+          if(i%2===0)stroke([root,edge[i]],'rgba(255,174,87,.24)',.65);
+        }
+        // Stable surface-bound lattice; a light wave travels through its nodes.
+        for(let band=0;band<3;band++){
+          ctx.beginPath();
+          for(let r=0;r<rings.length;r++){
+            for(let i=1;i<36;i+=2){
+              const wave=.5+.5*Math.cos(phase*1.7-r*.85+i*.29+(mesh.lower?.8:0));
+              if(Math.min(2,Math.floor(wave*3))!==band)continue;
+              const [x,y]=rings[r][i];
+              const radius=(band===2?1.04:.65)*(mesh.lower?.85:1);
+              ctx.moveTo(x+radius,y);ctx.arc(x,y,radius,0,TAU);
+            }
+          }
+          ctx.fillStyle=['rgba(100,170,234,.46)','rgba(170,218,255,.80)','rgba(255,215,163,.94)'][band];ctx.fill();
+        }
+        const travel=(phase*.32+(mesh.lower?.27:0))%1;
+        const index=Math.min(35,Math.floor(travel*36));
+        stroke(rings.map(r=>r[index]),'rgba(255,175,85,.86)',1.05);
+      }
+      orbit(true);
+      const [bx,by]=project(0,0,.14);
+      const glow=ctx.createRadialGradient(bx,by,0,bx,by,unit*.18);
+      glow.addColorStop(0,'rgba(255,178,92,.65)');glow.addColorStop(1,'rgba(255,130,37,0)');
+      ctx.fillStyle=glow;ctx.beginPath();ctx.arc(bx,by,unit*.18,0,TAU);ctx.fill();
+      stroke([project(0,-.17,.12),project(0,.22,.12)],'#e78b3f',2.2);
+      const accent=1.5+energy*.8+Math.max(0,pulse())*.8;
+      for(let i=0;i<5;i++){
+        const [x,y]=project(0,-.13+i*.077,.14);
+        ctx.fillStyle=i===2?'#fff0cc':'#ffb05e';ctx.beginPath();ctx.arc(x,y,i===2?accent:1.1,0,TAU);ctx.fill();
+      }
+      return true;
     }
     function tick(now){
       frame=0;
-      if(paused()||motionOff()) {prev=0;return;}
-      const dt=prev?Math.min(.05,(now-prev)/1000):0;prev=now;
-      const next=state();
-      const smooth=1-Math.exp(-dt*7);
-      rate+=( (speeds[next]||1)-rate)*smooth;
-      energy+=((energies[next]||.14)-energy)*smooth;
-      phase=(phase+dt*4.7*rate)%(Math.PI*2);
-      draw();
+      if(paused()||motionOff()){prev=0;return;}
+      const dt=prev?Math.min(.05,Math.max(0,(now-prev)/1000)):0;prev=now;
+      const next=state(),smooth=1-Math.exp(-dt*7);
+      rate+=((rates[next]||1)-rate)*smooth;
+      energy+=((energies[next]||.16)-energy)*smooth;
+      phase=(phase+dt*5.4*rate)% (TAU*100);
+      if(draw()&&!ready){ready=true;onReady();}
       frame=requestAnimationFrame(tick);
     }
     function sync(){
-      if(!ready)return;
       if(paused()||motionOff()){
         if(frame)cancelAnimationFrame(frame);
         frame=0;prev=0;
-        if(motionOff()){phase=0;energy=.14;draw();}
+        if(motionOff()&&!paused()&&draw()&&!ready){ready=true;onReady();}
         return;
       }
       if(!frame)frame=requestAnimationFrame(tick);
     }
-    const decoded=typeof image.decode==='function'?image.decode():Promise.resolve();
-    decoded.then(init).catch(()=>{});
-    return {sync};
+    if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(host);
+    sync();return {sync};
   }
   window.HafizeButterfly=Object.freeze({mount});
 })();
@@ -415,7 +483,7 @@
     return { ok: Boolean(made.ok), log: made.ok ? '' : made.log };
   }
 
-  // Default home identity uses the approved butterfly frames; Ayna previews stay WebGL.
+  // Default home identity uses articulated geometry; Ayna previews stay WebGL.
   orb.dataset.luminousCore = 'ready';
   const DEFAULT_ID = 'hafize-butterfly-presence-20261130';
   const RETIRED = new Set(['hafize-prism-flow-20261130','hafize-prism-dot-20261130','hafize-dialogue-identity-20261130','hafize-atelier-sculptural-20261130', 'hafize-vitra-liquid-glass-20261130', 'hafize-lumen-optical-20261130', 'hafize-eidolon-volumetric-20261130', 'hafize-aurel-ribbon-20261130', 'hafize-quantum-bloom-2026']);
@@ -506,7 +574,7 @@
   reduced.addEventListener?.('change', syncButterfly);
   window.addEventListener('pageshow', syncButterfly);
   syncButterfly();
-  const ready = fetch('/hafize-self-portrait.json?v=butterfly-live-20261130', {cache:'no-store',credentials:'same-origin'})
+  const ready = fetch('/hafize-self-portrait.json?v=butterfly-kinetic-20261130', {cache:'no-store',credentials:'same-origin'})
     .then(response => response.ok ? response.json() : null)
     .catch(() => null)
     .then(doc => {
