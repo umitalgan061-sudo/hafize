@@ -187,25 +187,27 @@ describe('single home portrait startup', () => {
 });
 
 
-describe('Butterfly continuous deformation', () => {
-  it('uses a single approved texture and live canvas instead of slideshow frames', () => {
+describe('Butterfly articulated geometry', () => {
+  it('uses rigid procedural wing surfaces without raster frames or pixel deformation', () => {
     const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
     const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
     const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
-    const runtime = host;
+    const runtime = host.slice(0, host.indexOf('/* Hafize portrait stage:'));
     const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
-    expect(html).toContain('data-cinematic-version="13.0"');
-    expect(html.match(/src="\/butterfly-frame-\d\.svg"/g)).toEqual(['src="/butterfly-frame-2.svg"']);
+    expect(html).toContain('data-cinematic-version="14.0"');
+    expect(html).toContain('<svg class="hz-butterfly-poster"');
     expect(html).toContain('class="hz-butterfly-live"');
-    expect(html).not.toContain('/butterfly-live.js');
-    expect(sw).not.toContain('"/butterfly-live.js"');
-    expect(sw).toContain('"/butterfly-frame-2.svg"');
+    expect(html).not.toContain('src="/butterfly-frame-');
+    expect(sw).not.toContain('"/butterfly-frame-');
     expect(css).not.toContain('@keyframes hz-butterfly-rest');
     expect(css).toContain('background:transparent!important; border:0!important');
     expect(host).toContain('window.HafizeButterfly?.mount');
     expect(host).toContain('document.hidden || !inView');
     expect(host).toContain('published.id !== DEFAULT_ID');
-    expect(runtime).toContain('ctx.putImageData(output,0,0)');
+    expect(runtime).not.toContain('putImageData');
+    expect(runtime).not.toContain('getImageData');
+    expect(runtime).not.toContain('drawImage');
+    expect(runtime).toContain('mesh.side*x*co,y,x*si');
     expect(runtime).toContain('requestAnimationFrame(tick)');
     expect(runtime).toContain('cancelAnimationFrame(frame)');
     expect(runtime).toContain('Math.exp(-dt*7)');
