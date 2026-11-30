@@ -1,0 +1,49 @@
+name: Hafize Modal connection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/hafize-modal-connection.yml'
+permissions:
+  contents: read
+concurrency:
+  group: hafize-modal-connection
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install fixed Modal CLI without credentials
+        run: |
+          python3 -m venv /tmp/hafize-modal
+          /tmp/hafize-modal/bin/pip install --disable-pip-version-check --only-binary=:all: modal==1.6.4
+      - name: Verify credentials by read-only app listing
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          [[ "$MODAL_TOKEN_ID" == ak-* && "$MODAL_TOKEN_SECRET" == as-* ]] || { echo 'MODAL_CREDENTIALS_MISSING_OR_INVALID_FORMAT'; exit 1; }
+          # No checkout, no deployment, no remote function, no model API, no compute allocation.
+          if timeout 60s /tmp/hafize-modal/bin/modal app list --env main --json >/tmp/hafize-modal-result 2>/tmp/hafize-modal-error; then
+            /tmp/hafize-modal/bin/python - <<'PY'
+          import json
+          with open('/tmp/hafize-modal-result') as f:
+              data=json.load(f)
+          if not isinstance(data, list):
+              raise SystemExit('MODAL_UNEXPECTED_RESPONSE')
+          print('MODAL_AUTH_OK environment=main read_only=true')
+          print('MODAL_APP_COUNT='+str(len(data)))
+          PY
+          else
+            echo 'MODAL_AUTH_OR_LIST_FAILED (details withheld to protect credentials)'
+            exit 1
+          fi
+      - name: Remove temporary response
+        if: always()
+        run: rm -f /tmp/hafize-modal-result /tmp/hafize-modal-error
