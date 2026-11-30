@@ -1,3 +1,4 @@
+import {inspectAgentSource} from './agent-source-quality.ts';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
 /**
@@ -70,6 +71,20 @@ export function inspectFileEdit(target:Target,snapshot:{sha:string;content:strin
  }
  return inspectFilePatch(target,snapshot,answer);
 }
+/** Materialize an exact verified edit locally. This prevents model-supplied
+ * patch parameters from failing the writer's smaller anchor-size limit.
+ * GitHub still enforces optimistic concurrency with the exact existingSha. */
+export async function prepareVerifiedFileProposal(target:Target,snapshot:{sha:string;content:string},answer:unknown):Promise<{patch:{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection|'source_checker_unavailable'}>{
+ const proposal=inspectFileEdit(target,snapshot,answer);
+ if(!proposal.patch)return {patch:null,reason:proposal.reason};
+ const patch=proposal.patch;
+ const content='content' in patch?patch.content:snapshot.content.replace(patch.find,()=>patch.replace);
+ if(!content.trim()||content===snapshot.content||content.length>96*1024||Buffer.byteLength(content,'utf8')>96*1024)return {patch:null,reason:'invalid_block'};
+ const quality=await inspectAgentSource(target.path,content);
+ if(quality==='invalid')return {patch:null,reason:'invalid_syntax'};
+ if(quality==='unavailable')return {patch:null,reason:'source_checker_unavailable'};
+ return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:patch.message,content},reason:null};
+}
 export function validatedFilePatch(target:Target,snapshot:{sha:string;content:string},answer:unknown):Patch|null{
  return inspectFilePatch(target,snapshot,answer).patch;
 }
@@ -110,9 +125,21 @@ export function createFileProposalContext(){
    const k=key(target);rows.delete(k);rows.set(k,{target,...snapshot});
    while(rows.size>12)rows.delete(rows.keys().next().value!);
   },
-  observeWrite(value:unknown){
+  observeWrite(value:unknown,verifiedCandidate?:unknown){
    const v=obj(value);
-   if(v.action==='file'&&v.verified===true&&typeof v.repository==='string'&&typeof v.branch==='string'&&typeof v.path==='string')rows.delete(key({repository:v.repository,branch:v.branch,path:v.path}));
+   if(v.action!=='file'||v.verified!==true||typeof v.repository!=='string'||typeof v.branch!=='string'||typeof v.path!=='string')return;
+   const target={repository:v.repository,branch:v.branch,path:v.path};
+   const k=key(target);rows.delete(k);
+   // The scoped editor retains new content only when the immutable GitHub
+   // read-back proves its exact blob. A guessed or stale candidate never
+   // becomes context for the next file.
+   const candidate=obj(verifiedCandidate);
+   if(candidate.repository!==target.repository||candidate.branch!==target.branch||candidate.path!==target.path||typeof candidate.content!=='string')return;
+   const content=candidate.content;
+   const snapshot=exactFileSnapshot(target,{repository:target.repository,ref:target.branch,path:target.path,sha:v.blobSha,content,size:Buffer.byteLength(content,'utf8'),truncated:false});
+   if(!snapshot)return;
+   rows.set(k,{target,...snapshot});
+   while(rows.size>12)rows.delete(rows.keys().next().value!);
   },
   related(target:Target){
    const root=target.path.includes('/')?target.path.split('/')[0]:'';
