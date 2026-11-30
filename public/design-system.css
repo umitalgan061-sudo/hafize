@@ -472,10 +472,10 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   .hz-mirror-log { max-height: 180px; }
 }
 
-/* Prism Dot — transparent point-cloud orbital identity. */
+/* Butterfly — approved transparent holographic keyframes. */
 .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap {
   position:relative; display:grid; place-items:center; min-width:0;
-  height:clamp(158px,20vw,208px); padding:0; margin:8px 0 0;
+  height:clamp(170px,21vw,216px); padding:0; margin:8px 0 0;
   background:transparent!important; border:0!important; border-radius:0;
   box-shadow:none!important; overflow:visible;
 }
@@ -495,22 +495,48 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   transform:none;visibility:hidden;
 }
 .main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-aurel-host > .hz-luminous-core {visibility:visible}
-/* Transparent GPU point surface, with one matching fallback. */
-.main .utility-rail .voice-card .hz-prism-dot-poster {display:none}
-.main .utility-rail .voice-card[data-cinematic-renderer="native"] .hz-prism-dot-poster {
- display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;
- animation:hz-prism-dot-breathe 6s ease-in-out infinite;
+/* Approved holographic butterfly, sampled keyframes with gentle crossfades. */
+.main .utility-rail .voice-card .hz-butterfly-frames {
+ position:absolute;inset:0;pointer-events:none;isolation:isolate;
+ --hz-butterfly-cycle:3.6s;
 }
-@keyframes hz-prism-dot-breathe {0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.035);opacity:1}}
+.main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-butterfly-frames {visibility:hidden}
+.main .utility-rail .voice-card .hz-butterfly-frame {
+ position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;display:block;
+}
+.main .utility-rail .voice-card .hz-butterfly-frame:first-child {opacity:1}
+.main .utility-rail .voice-card[data-butterfly-ready="true"] .hz-butterfly-frame {
+ animation:hz-butterfly-rest var(--hz-butterfly-cycle) linear infinite;
+}
+.main .utility-rail .voice-card[data-butterfly-ready="true"] .hz-butterfly-frame:nth-child(2) {
+ animation-name:hz-butterfly-middle;
+}
+.main .utility-rail .voice-card[data-butterfly-ready="true"] .hz-butterfly-frame:nth-child(3) {
+ animation-name:hz-butterfly-open;
+}
+@keyframes hz-butterfly-rest {0%,12%,88%,100%{opacity:1}32%,68%{opacity:0}}
+@keyframes hz-butterfly-middle {0%,12%,50%,88%,100%{opacity:0}32%,68%{opacity:1}}
+@keyframes hz-butterfly-open {0%,32%,68%,100%{opacity:0}50%{opacity:1}}
+.main .utility-rail .voice-card[data-dialogue-state="listening"] .hz-butterfly-frames {--hz-butterfly-cycle:2.7s}
+.main .utility-rail .voice-card[data-dialogue-state="thinking"] .hz-butterfly-frames {--hz-butterfly-cycle:1.8s}
+.main .utility-rail .voice-card[data-dialogue-state="speaking"] .hz-butterfly-frames {--hz-butterfly-cycle:1.45s}
+.main .utility-rail .voice-card[data-butterfly-paused="true"] .hz-butterfly-frame,
+.main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-butterfly-frame {animation-play-state:paused!important}
 .main .utility-rail .voice-card .hz-dialogue-copy {display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 0 15px;text-align:center}
 .main .utility-rail .voice-card .hz-dialogue-name {font-size:19px;line-height:1.15;font-weight:650;letter-spacing:-.045em;color:var(--ink)}
 .main .utility-rail .voice-card .hz-dialogue-status {font-size:11px;line-height:1.45;color:var(--muted);min-height:16px}
 .main .utility-rail .voice-card:not([data-dialogue-state="idle"]) .hz-dialogue-status {color:var(--premium-orange,#d9773f)}
-@media(prefers-reduced-motion:reduce){.main .utility-rail .voice-card .hz-prism-dot-poster{animation:none!important}}
-html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-prism-dot-poster{animation:none!important}
+@media(prefers-reduced-motion:reduce){
+ .main .utility-rail .voice-card .hz-butterfly-frame {animation:none!important;opacity:0}
+ .main .utility-rail .voice-card .hz-butterfly-frame:first-child {opacity:1}
+}
+html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-butterfly-frame {animation:none!important;opacity:0}
+html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-butterfly-frame:first-child {opacity:1}
 @media(forced-colors:active){
  .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none!important}
- .main .utility-rail .voice-card .hz-prism-dot-poster{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;forced-color-adjust:none;animation:none!important}
+ .main .utility-rail .voice-card .hz-butterfly-frames{visibility:visible!important;forced-color-adjust:none}
+ .main .utility-rail .voice-card .hz-butterfly-frame{animation:none!important;opacity:0}
+ .main .utility-rail .voice-card .hz-butterfly-frame:first-child{opacity:1}
 }
 
 /* Owner conversation sync: subtle, honest state, no extra panel. */

@@ -1,26 +1,26 @@
 {
   "schema": "hafize.self-portrait.v1",
-  "id": "hafize-prism-flow-20261130",
+  "id": "hafize-butterfly-presence-20261130",
   "createdAt": "2026-11-30T08:49:00Z",
-  "name": "Hafize Prism Flow",
-  "essence": "Mavi-gumus ve turuncu noktalardan olusan, karsi yonlerde akan ve her noktanin ayri hareket ettigi dinamik ses kimligi.",
-  "why": "Kullanıcının onayladığı küresel tasarımın daha noktalı ve şeffaf yorumu.",
-  "form": "Dönen küresel nokta alanı, üç bağımsız eğimli yörünge, katmana göre ters yönlü akış, nokta başına konum ve parlaklık değişimi, ön-arka derinlik kompozisyonu.",
+  "name": "Hafize Butterfly",
+  "essence": "Mavi holografik kanatlar, amber ışık merkezi ve hareketli ışık yörüngeleri.",
+  "why": "Onaylanan kelebek animasyonunun gerçek görsel karelerini ana kartta korumak.",
+  "form": "Ana kartta onaylanan animasyondan üç şeffaf WebP ana karesi ve CSS geçişleri; Ayna için benzer fakat ayrı bir GLSL portresi.",
   "palette": [
-    "#406eb0",
-    "#c4e0ff",
-    "#f23806",
-    "#ffad4a"
+    "#55aaff",
+    "#bde5ff",
+    "#ff9a26",
+    "#fff0d3"
   ],
   "states": {
-    "idle": "Sürekli sakin nokta akışı ve üç boyutlu dönüş.",
-    "listening": "Yörüngeler içe yaklaşır, merkez genişler.",
-    "thinking": "Akış saati hızlanır ve karşılıklı akışlar belirginleşir.",
-    "speaking": "Mevcut konuşma ritmine bağlı merkez ve yörünge hareketleri."
+    "idle": "Yavaş kanat hareketi.",
+    "listening": "Genişleyen kanat formu.",
+    "thinking": "Daha hızlı ışık ve geçiş ritmi.",
+    "speaking": "Hızlanan kanat geçişleri."
   },
   "reflection": {
     "score": null,
-    "verdict": "Mesa EGL/OpenGL ES 2 üzerinde sekiz tema/durum örneği ve 72 ardışık kare, sıfır GL hatası. Tarayıcı cihaz testi bekliyor.",
+    "verdict": "Onaylanan görselden üç ana kare kullanılır; tarayıcı ve cihaz doğrulaması bekliyor.",
     "rounds": 0
   },
   "models": {
@@ -28,5 +28,5 @@
     "code": "ChatGPT",
     "critic": ""
   },
-  "glsl": "// Prism Flow: counter-flowing point streams, depth and independent particle drift.\nmat2 pfRot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}\nfloat pfHash(vec2 id){return fract(sin(dot(id,vec2(127.1,311.7)))*4375.17);}\nfloat pfDot(vec2 d,float s){return 1.-smoothstep(s,s+max(.0015,uPx*.36),length(d));}\nvec3 pfColor(float heat,float light){return mix(mix(vec3(.20,.38,.65),vec3(.77,.90,1.),light),mix(vec3(.93,.19,.025),vec3(1.,.72,.32),light),heat);}\nvec4 hafizePortrait(vec2 p){\n float t=uFlow*1.40;float e=clamp(uEnergy+.18*uListen+.22*uSpeak*uVoice,0.,1.4);\n vec2 q=p*.94;float r=length(q);float R=.51+.022*sin(t*.9)+.024*uListen+.035*uSpeak*uVoice;\n vec3 core=vec3(0.),front=vec3(0.),back=vec3(0.);float ca=0.,fa=0.,ba=0.;\n if(r<R){\n  vec2 xy=q/R;float z=sqrt(max(0.,1.-dot(xy,xy)));vec3 n=vec3(xy,z);\n  n.xz=pfRot(t*.58)*n.xz;n.yz=pfRot(.24*sin(t*.54))*n.yz;\n  float lat=asin(clamp(n.y,-1.,1.));float lon=atan(n.x,n.z+.000001);\n  float gy=lat*19.+.46*sin(lon*4.-t*1.7)+.25*sin(lon*7.+t*.8);\n  float row=floor(gy+.5);float seg=max(8.,floor(39.*cos(row/19.)+.5));\n  float gx=lon*seg/3.14159265+mod(row,2.)*.5+t*(.68+.52*sin(row*.49))+.54*sin(lat*5.+t*1.2);\n  vec2 id=vec2(floor(gx+.5),row);float h=pfHash(id);float h2=pfHash(id+17.);\n  vec2 drift=.24*vec2(sin(t*(1.2+.5*h)+h*6.28),cos(t*(.9+.7*h2)+h2*6.28));\n  vec2 d=(vec2(gx,gy)-id-drift)*.042;d.x*=max(.42,z);\n  float ridge=.115*sin(6.2*q.x-t*2.4)+.047*sin(12.*q.x+t*1.1);\n  ridge*=.75+1.10*uSpeak*uVoice+.42*uListen;\n  float voice=exp(-abs(q.y-ridge)*12.);float line=exp(-abs(q.y-ridge)*34.);\n  float flick=.72+.28*sin(t*(1.6+h)+h2*6.28);float size=(.005+.0032*voice+.0012*z)*(.78+.40*flick);\n  float mask=pfDot(d,size);float halo=exp(-length(d)*165.)*.10;\n  float lum=(mask+halo)*(.38+1.1*voice+.7*line)*(.58+.42*z)*flick*(.84+.30*e);\n  core=pfColor(clamp(voice*.94+line*.28,0.,1.),.3+.65*line)*lum;ca=clamp(lum,0.,1.);\n }\n for(int i=0;i<3;i++){\n  float k=float(i);float rot=.48+k*1.04+.24*sin(t*.46+k*1.7);\n  float tilt=.49+.105*k+.10*sin(t*.58+k*2.);\n  vec2 v=pfRot(rot)*q;v.y/=tilt;float ang=atan(v.y,v.x+.000001);float rr=length(v);\n  float rad=.675+.035*k+.041*sin(ang*3.+t*.94+k*2.)+.021*sin(ang*5.-t*1.25)+.014*uSpeak*uVoice-.023*uListen;\n  float width=.126+.018*sin(ang*2.+k+t*.65);float cross=(rr-rad)/width;\n  if(abs(cross)<1.12){\n   float gy=cross*5.2+.38*sin(ang*4.+t*1.7+k)+.19*sin(ang*9.-t*1.2);\n   float row=floor(gy+.5);float count=82.+k*8.;float direction=1.-2.*mod(k,2.);\n   float gx=ang*count/6.2831853+mod(row,2.)*.5-t*direction*(2.1+.25*k+.62*sin(row*.7+k))+.68*sin(ang*5.-t*1.1+row*.3);\n   vec2 id=vec2(floor(gx+.5),row);float h=pfHash(id+vec2(k*91.,0.));float h2=pfHash(id+vec2(31.,k*13.));\n   vec2 drift=.24*vec2(sin(t*(1.1+h*.8)+h*6.28),cos(t*(1.3+h2*.65)+h2*6.28));\n   vec2 d=vec2((gx-id.x-drift.x)*rad*6.2831853/count,(gy-id.y-drift.y)*width/5.2);\n   float foreshort=sqrt(sin(ang)*sin(ang)+tilt*tilt*cos(ang)*cos(ang));d*=vec2(foreshort,tilt);\n   float depth=.5+.5*sin(ang);float edge=1.-smoothstep(.71,1.08,abs(cross));\n   float sweep=pow(.5+.5*cos(ang-t*(.9+.16*k)+k*2.+row*.1),6.);\n   float flick=.67+.33*sin(t*(1.5+h*.8)+h2*6.28);\n   float size=(.0038+.0013*depth+.0017*sweep)*(.76+.40*flick);\n   float mask=pfDot(d,size);float halo=exp(-length(d)*165.)*.11;\n   float lum=(mask+halo)*edge*(.40+.36*depth+.70*sweep)*(.68+.32*flick)*(.86+.26*e);\n   vec3 tint=pfColor(clamp(.10+.90*sweep,0.,1.),clamp(.34+.40*depth+.24*flick,0.,1.));\n   float f=smoothstep(.38,.62,depth);front+=tint*lum*f;back+=tint*lum*(1.-f);fa=max(fa,lum*f);ba=max(ba,lum*(1.-f));\n  }\n }\n float hide=1.-.84*(1.-smoothstep(R-.045,R+.025,r));\n vec3 sum=front+core+back*hide;float a=clamp(max(max(fa,ca),ba*hide),0.,1.);\n vec3 col=clamp(sum/max(a,.025),0.,1.);col=mix(col,col*vec3(.75,.72,.70),uLight*.42);\n return vec4(col,a*(1.-smoothstep(.92,.99,r)));\n}"
+  "glsl": "// Butterfly: procedural companion for Ayna; home uses the approved raster keyframes.\nmat2 bfRot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}\nvec4 hafizePortrait(vec2 p){\n float t=uFlow*.8;vec2 q=p*.98;float r=length(q);float open=.88+.09*sin(t)+.07*uListen+.06*uSpeak*uVoice;\n vec3 rgb=vec3(0.);float alpha=0.;\n for(int i=0;i<4;i++){\n  float k=float(i);float a=.785398+k*1.570796;\n  vec2 v=bfRot(-a)*q;v.x/=open;float h=(v.x-.40)/.44;float w=v.y/(.24+.035*sin(t+k));\n  float edge=length(vec2(h,w));float shape=1.-smoothstep(.94,1.02,edge);\n  float rim=exp(-abs(edge-.94)*34.)*shape;\n  vec2 g=vec2(v.x,v.y)*64.;float dots=1.-smoothstep(.12,.25,length(fract(g+.5)-.5));\n  float seam=exp(-abs(v.y)*45.)*shape*exp(-abs(v.x-.32)*2.);\n  float blue=shape*(.13+.45*dots)+rim*.8;\n  float warm=seam*(.65+.25*sin(t*1.6+k));\n  rgb+=vec3(.23,.55,1.)*blue+vec3(1.,.45,.08)*warm;alpha=max(alpha,clamp(blue+warm,0.,1.));\n }\n for(int i=0;i<2;i++){\n  float k=float(i);vec2 v=bfRot(.55+k*1.48+.13*sin(t))*q;v.y/= .68+k*.08;\n  float angle=atan(v.y,v.x+.00001);float d=abs(length(v)-(.76+k*.06));\n  float dotLight=pow(.5+.5*cos(angle*42.-t*(2.+k)),8.);\n  float pulse=pow(.5+.5*cos(angle*2.-t),6.);\n  float lum=exp(-d*90.)*dotLight*(.42+.58*pulse);\n  rgb+=mix(vec3(.20,.62,1.),vec3(1.,.46,.07),pulse)*lum;alpha=max(alpha,lum);\n }\n float center=exp(-r*25.)*(.76+.24*uEnergy);\n rgb+=vec3(1.,.58,.18)*center;alpha=max(alpha,center);\n return vec4(clamp(rgb/max(alpha,.02),0.,1.),alpha*(1.-smoothstep(.94,1.,r)));\n}"
 }
