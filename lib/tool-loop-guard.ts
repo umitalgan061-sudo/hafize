@@ -51,12 +51,29 @@ function retryableRead(name:unknown,result:unknown):boolean {
   if(typeof r.status==='number')return [408,429,500,502,503,504].includes(r.status);
   return ['WEB_TIMEOUT','WEB_FETCH_FAILED','WEB_SERVICE_UNAVAILABLE','WEB_SERVICE_RATE_LIMITED','WEB_SEARCH_BLOCKED','TOOL_TIMEOUT'].includes(r.error);
 }
+// The target must be a single mutable feature-branch file. No repo-wide
+// epoch advance on a failed write; only a bounded read of that exact target.
+function conflictTarget(name:unknown,args:unknown):string{
+ let a:Record<string,unknown>;
+ try{a=record(typeof args==='string'?JSON.parse(args):args);}catch{return '';}
+ const repository=repoOf(a.repository);
+ const ref=name==='github_develop'&&a.operation==='file'?a.branch:name==='github_read_file'?a.ref:null;
+ const path=a.path;
+ if(!repository||typeof ref!=='string'||!/^hafize\/auto-[a-z0-9][a-z0-9._-]{0,100}$/.test(ref)||ref.includes('..')||ref.endsWith('.lock')||typeof path!=='string'||!path||path.length>400||! /^[A-Za-z0-9_.\/-]+$/.test(path)||path.split('/').some(p=>!p||p==='.'||p==='..'))return '';
+ return JSON.stringify([repository,ref,path]);
+}
+function refreshAfterWriteRejection(result:unknown):boolean{
+ const r=record(result);
+ return r.ok===false&&((r.status===409&&['GITHUB_PATCH_ANCHOR_NOT_UNIQUE','GITHUB_HEAD_MOVED'].includes(String(r.error)))||(r.status===422&&r.error==='GITHUB_WRITE_FAILED'));
+}
 export function createToolLoopGuard(maxIdenticalCalls = 1) {
   const seen = new Map<string, number>();
   const epochs=new Map<string,number>();
   const mutationReceipts = new Set<string>();
   const retrySlots = new Set<string>();
   const usedRetrySlots = new Set<string>();
+  const conflictReadSlots = new Set<string>();
+  const conflictReadsUsed = new Set<string>();
   const key = (name: unknown, args: unknown): string =>
     `${typeof name === 'string' ? name : ''}\u0000${canonicalArguments(args)}\u0000${epochs.get(refreshableRead(name,args))||0}`;
   return Object.freeze({
@@ -88,6 +105,10 @@ export function createToolLoopGuard(maxIdenticalCalls = 1) {
     observeOutcome(name:unknown,args:unknown,result:unknown){
       const callKey=key(name,args);
       if(!seen.has(callKey)||usedRetrySlots.has(callKey))return;
+      if(name==='github_develop'&&refreshAfterWriteRejection(result)){
+        const target=conflictTarget(name,args);
+        if(target&&!conflictReadsUsed.has(target))conflictReadSlots.add(target);
+      }
       if(retryableRead(name,result))retrySlots.add(callKey);
       else if(record(result).ok===true)retrySlots.delete(callKey);
     },
@@ -96,6 +117,10 @@ export function createToolLoopGuard(maxIdenticalCalls = 1) {
       const count = seen.get(callKey) || 0;
       seen.set(callKey, count + 1);
       if(count<maxIdenticalCalls)return true;
+      const target=name==='github_read_file'?conflictTarget(name,args):'';
+      if(target&&conflictReadSlots.delete(target)&&!conflictReadsUsed.has(target)){
+        conflictReadsUsed.add(target);return true;
+      }
       if(retrySlots.delete(callKey)&&!usedRetrySlots.has(callKey)){
         usedRetrySlots.add(callKey);
         return true;
