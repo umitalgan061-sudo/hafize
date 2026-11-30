@@ -337,7 +337,7 @@
     home?.dispose();
     home = null;
     if (!source) { showRenderer(false, 'portrait-unavailable'); return; }
-    home = createView(orb, source, { className: 'hz-luminous-core', maxDpr: 1.35, allowFallback: false,
+    home = createView(orb, source, { className: 'hz-luminous-core', maxDpr: 1.6, allowFallback: false,
       onLost: () => showRenderer(false, 'context-lost') });
     showRenderer(home.ok, home.log);
   };
@@ -349,7 +349,7 @@
   window.addEventListener('resize', () => home?.resize(), { passive: true });
   window.addEventListener('pageshow', () => { home?.resize(); home?.sync(); });
 
-  const ready = fetch('/hafize-self-portrait.json?v=vitra-20261130', { cache: 'no-store', credentials: 'same-origin' })
+  const ready = fetch('/hafize-self-portrait.json?v=atelier-20261130', { cache: 'no-store', credentials: 'same-origin' })
     .then((response) => response.ok ? response.json() : null)
     .catch(() => null)
     .then((doc) => {
