@@ -44,7 +44,12 @@ export function createImageStore({ db, dir, now = () => Date.now() }: { readonly
     if (!extension) throw new MediaToolError('UNSUPPORTED_IMAGE_TYPE', 415);
     const id = `img_${randomBytes(10).toString('hex')}`;
     writeFileSync(join(dir, `${id}.${extension}`), bytes, { flag: 'wx' });
-    db.prepare('INSERT INTO images (id, owner_id, model, prompt, seed, mime, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, ownerId, model.slice(0, 120), prompt.slice(0, 2_000), Math.trunc(seed) || 0, mime, now());
+    try {
+      db.prepare('INSERT INTO images (id, owner_id, model, prompt, seed, mime, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, ownerId, model.slice(0, 120), prompt.slice(0, 2_000), Math.trunc(seed) || 0, mime, now());
+    } catch (error) {
+      try { unlinkSync(join(dir, `${id}.${extension}`)); } catch {}
+      throw error;
+    }
     return { id, url: `/api/images/${id}`, mime };
   }
 
@@ -92,13 +97,27 @@ function libraries() {
 }
 
 export function createMediaTools({ models, images, browser }: { readonly models: Pick<ModelServices, 'generateImage' | 'safetyCheck' | 'vision'>; readonly images: ImageStore; readonly browser: HeadlessBrowser }) {
-  async function generateImage({ ownerId, prompt, width = 1024, height = 1024, seed, traceId = '', signal }: { readonly ownerId: string; readonly prompt: unknown; readonly width?: unknown; readonly height?: unknown; readonly seed?: unknown; readonly traceId?: string; readonly signal?: AbortSignal | undefined }) {
+  async function generateImage({ ownerId, prompt, width = 1024, height = 1024, seed, traceId = '', signal, onPhase }: { readonly ownerId: string; readonly prompt: unknown; readonly width?: unknown; readonly height?: unknown; readonly seed?: unknown; readonly traceId?: string; readonly signal?: AbortSignal | undefined; readonly onPhase?: ((phase: 'checking' | 'generating' | 'saving') => void) | undefined }) {
     const text = typeof prompt === 'string' ? prompt.replace(/\s+/g, ' ').trim() : '';
     if (!text || text.length > MEDIA_LIMITS.maxPrompt) throw new MediaToolError('INVALID_IMAGE_PROMPT');
+    const started = Date.now();
+    const notify = (phase: 'checking' | 'generating' | 'saving') => { try { onPhase?.(phase); } catch {} };
+    signal?.throwIfAborted();
+    notify('checking');
     const verdict = await models.safetyCheck(`Bu açıklamaya göre bir görsel üret: ${text}`, { traceId, signal });
+    signal?.throwIfAborted();
     if (!verdict.safe) throw Object.assign(new MediaToolError('IMAGE_PROMPT_UNSAFE', 422), { detail: verdict.categories });
+    const checked = Date.now();
+    notify('generating');
     const result = await models.generateImage({ prompt: text, width: normalizeImageDimension(width), height: normalizeImageDimension(height), seed: Number.isInteger(seed) ? Number(seed) : undefined, signal });
-    const stored = images.save({ ownerId, bytes: result.bytes, mime: result.mime, model: result.model, prompt: text, seed: result.seed });
+    signal?.throwIfAborted();
+    if (result.bytes.length > MEDIA_LIMITS.maxUploadBytes || sniffImageType(result.bytes) !== result.mime || !['image/png','image/jpeg'].includes(result.mime)) throw new MediaToolError('IMAGE_GENERATION_INVALID_FORMAT', 502);
+    const generated = Date.now();
+    notify('saving');
+    let stored: ReturnType<ImageStore['save']>;
+    try { stored = images.save({ ownerId, bytes: result.bytes, mime: result.mime, model: result.model, prompt: text, seed: result.seed }); }
+    catch { throw new MediaToolError('IMAGE_STORAGE_FAILED', 503); }
+    console.info(JSON.stringify({ event:'hafize.image.completed', traceId, safetyMs:checked-started, providerMs:generated-checked, storageMs:Date.now()-generated, bytes:result.bytes.length, safetyChecked:verdict.checked }));
     return { id: stored.id, url: stored.url, markdown: `![${text.slice(0, 80).replace(/[[\]]/g, '')}](${stored.url})`, revisedPrompt: text, seed: result.seed, model: result.model, safetyChecked: verdict.checked, note: 'Görseli kullanıcıya göstermek için yanıtına markdown satırını aynen ekle.' };
   }
 
