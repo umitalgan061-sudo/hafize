@@ -28,7 +28,7 @@ export function exactFileSnapshot(target:Target,value:unknown):{sha:string;conte
  if(blob!==v.sha.toLowerCase())return null;
  return {sha:blob,content:v.content};
 }
-export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete'|'source_checker_unavailable'|'non_functional_edit'|'requirement_not_met'|'review_unavailable'|'overlapping_edits';
+export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete'|'source_checker_unavailable'|'non_functional_edit'|'requirement_not_met'|'review_unavailable'|'overlapping_edits'|'redundant_edit'|'parameter_only'|'new_placeholder';
 type PatchInspection={patch:Patch;reason:null}|{patch:null;reason:PatchRejection};
 const reject=(reason:PatchRejection):PatchInspection=>({patch:null,reason});
 function parsesScript(source:string):boolean{
@@ -111,7 +111,10 @@ export function patchRepairInstruction(reason:PatchRejection):string{
   non_functional_edit:'Do not change only comments or formatting. Implement the actual requested behavior in this file.',
   requirement_not_met:'The independent review found that the proposal does not implement the requested behavior or removes unrelated functionality. Produce a complete meaningful implementation, not placeholder comments or incidental tuning.',
   review_unavailable:'The review could not be completed. Try a different available model and do not claim verified functionality.',
-  overlapping_edits:'Return non-overlapping edits using the original numbered source coordinates; combine overlapping changes into one hunk.'
+  overlapping_edits:'Return non-overlapping edits using the original numbered source coordinates; combine overlapping changes into one hunk.',
+  redundant_edit:'Do not add redundant syntax. Implement the requested missing behavior.',
+  parameter_only:'The owner explicitly disallows parameter-only changes. Implement the relevant missing feature, not incidental tuning.',
+  new_placeholder:'Do not introduce placeholder or TODO implementation markers in place of the requested behavior.'
  };
  return instructions[reason];
 }
@@ -154,6 +157,10 @@ export function createFileProposalContext(){
    if(!snapshot)return;
    rows.set(k,{target,...snapshot});
    while(rows.size>12)rows.delete(rows.keys().next().value!);
+  },
+  interfaces(target:Target){
+   const root=target.path.includes('/')?target.path.split('/')[0]:'';
+   return [...rows.values()].filter(row=>row.target.repository===target.repository&&row.target.branch===target.branch&&row.target.path!==target.path&&(!root||row.target.path.startsWith(root+'/'))).map(row=>({path:row.target.path,sha:row.sha,content:row.content}));
   },
   related(target:Target){
    const root=target.path.includes('/')?target.path.split('/')[0]:'';
