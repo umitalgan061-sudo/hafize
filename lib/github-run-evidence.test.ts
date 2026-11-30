@@ -438,3 +438,13 @@ it('defers premature PR and release calls and allows verified file delivery to r
  expect(incompleteFileReleaseGate(request,[...evidence,...written],'github_develop',pull)).toBe(false);
  expect(shouldRecoverMissingPull(request,[...evidence,...written],[...calls,{name:'github_develop',operation:'file',ok:true}])).toBe(true);
 });
+
+it('uses the same explicit plan parser for Markdown, root files and edit-versus-create intent',()=>{
+ const request='GitHub deposu: owner/game\nMevcut hafize/auto-game dalında dosyaları düzenle ve commit et.\n**Aşağıdaki dosyaları düzenle:**\n- `package.json`\n- **src/main.mts**';
+ expect(requestedFileList(request)).toEqual(['package.json','src/main.mts']);
+ expect(initialRequestedFileTarget(request,new Set())).toEqual({repository:'owner/game',branch:'hafize/auto-game',path:'package.json'});
+ expect(explicitDevelopmentRepository('~~~text\nGitHub deposu: other/repo\n~~~\n'+request)).toBe('owner/game');
+ expect(initialRequestedFileTarget(request.replace('GitHub deposu: owner/game','```text\nGitHub deposu: owner/game\n```'),new Set())).toBeNull();
+ expect(requestedFileList(request+'\n- ../outside.js')).toEqual([]);
+ expect(initialRequestedFileTarget(request.replace('düzenle:**','oluştur:**')+'\n\n```text\nAşağıdaki dosyaları düzenle:\n```',new Set())).toBeNull();
+});
