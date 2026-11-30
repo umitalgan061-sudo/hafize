@@ -68,6 +68,9 @@ assert.equal(maxSaveInFlight, 1);
 
 const beforeFailure = restarted.snapshot();
 failSave = true;
+// Idle polls must not depend on the ability to rewrite persistent storage.
+assert.deepEqual(await restarted.claimDue(), []);
+assert.deepEqual(restarted.snapshot(), beforeFailure);
 await assert.rejects(
   restarted.add({ ownerId: 'user-1', traceId: 'trace-fail', agentId: 'hafize-general', task: 'Kaydedilmemeli', runAt: '2026-08-12T16:00:00.000Z' }),
   /SCHEDULE_PERSISTENCE_SAVE_FAILED/
