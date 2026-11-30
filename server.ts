@@ -2664,12 +2664,12 @@ function closeHttpServer() {
 }
 
 const SHUTDOWN = createShutdownCoordinator({
-  stopWorker: () => { AGENT_REQUEST_DRAIN.stop(); PLATFORM.agentTurns.cancelAll(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); },
+  stopWorker: () => { AGENT_REQUEST_DRAIN.stop(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); },
   waitForTick: () => scheduleTickPromise ?? Promise.resolve(),
   closeLease: async () => {
     await DAILY_IMPROVEMENT.stop().catch(() => {});
-    const drained=await AGENT_REQUEST_DRAIN.drain(12_000);
-    console.info(JSON.stringify({event:'hafize.agent.shutdown_drain',drained,remaining:AGENT_REQUEST_DRAIN.activeCount()}));
+    const drain=await AGENT_REQUEST_DRAIN.settle(()=>PLATFORM.agentTurns.cancelAll(),8_000,12_000);
+    console.info(JSON.stringify({event:'hafize.agent.shutdown_drain',...drain,remaining:AGENT_REQUEST_DRAIN.activeCount()}));
     await PLATFORM.shutdown().catch(() => {});
     return SCHEDULE_LEASE_RUNTIME.close();
   },
