@@ -1,31 +1,33 @@
 {
   "schema": "hafize.self-portrait.v1",
-  "id": "hafize-quantum-bloom-2026",
-  "name": "Kuantum İmza",
-  "essence": "Hafize'nin sesiyle açılıp kapanan, cam değil canlı ışık hissi veren katmanlı bir kuantum çiçeği.",
-  "glsl": "float hzHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat hzLine(float d,float w){return 1.0-smoothstep(w,w+uPx*1.4,abs(d));}\nmat2 hzRot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}\nvec3 hzPalette(float t){return mix(vec3(1.0,0.25,0.08),vec3(1.0,0.82,0.54),smoothstep(0.0,1.0,t));}\nvec4 hafizePortrait(vec2 p){\n  float time=uFlow*0.42;\n  float energy=clamp(uEnergy+uSpeak*uVoice*0.3,0.0,1.3);\n  vec2 q=p;\n  q*=hzRot(0.08*sin(time*0.37));\n  float r=length(q);\n  float a=atan(q.y,q.x);\n  float alpha=0.0;\n  vec3 col=vec3(0.0);\n  float breath=1.0+0.035*sin(time*1.7)+0.07*energy;\n  q/=breath; r=length(q); a=atan(q.y,q.x);\n  for(int i=0;i<7;i++){\n    float fi=float(i);\n    float phase=a*3.0+time*(0.24+fi*0.017)+fi*0.897;\n    float petal=0.31+0.075*sin(phase)+0.028*sin(a*9.0-time*0.7+fi);\n    float ribbon=hzLine(r-petal,0.006+0.002*energy);\n    float gate=0.35+0.65*pow(0.5+0.5*cos(a-fi*0.897-time*0.045),3.0);\n    float glow=exp(-abs(r-petal)*(46.0-9.0*energy))*0.17*gate;\n    vec3 tint=hzPalette(fract(fi*0.19+r+0.18*sin(time)));\n    col+=tint*(ribbon*(0.55+0.45*gate)+glow);\n    alpha=max(alpha,ribbon*gate+glow);\n  }\n  float iris=hzLine(r-(0.17+0.012*sin(time*2.1)),0.005);\n  float iris2=hzLine(r-(0.12+0.018*energy),0.0035);\n  col+=vec3(1.0,0.48,0.2)*iris*0.8+vec3(1.0,0.88,0.7)*iris2;\n  alpha=max(alpha,max(iris*0.9,iris2));\n  float voidGlow=exp(-r*15.0)*(0.32+0.55*energy);\n  col+=vec3(1.0,0.36,0.12)*voidGlow;\n  alpha=max(alpha,voidGlow*0.82);\n  for(int j=0;j<24;j++){\n    float fj=float(j);\n    float seed=hzHash(vec2(fj,4.7));\n    float pa=fj*2.39996+time*(0.035+0.09*seed);\n    float pr=0.19+0.30*seed+0.025*sin(time*(0.7+seed)+fj);\n    vec2 star=vec2(cos(pa),sin(pa))*pr;\n    float d=length(q-star);\n    float pulse=0.55+0.45*sin(time*2.0+fj*1.71);\n    float dotv=(1.0-smoothstep(0.004,0.011+0.004*energy,d))*pulse;\n    col+=hzPalette(seed)*dotv*(0.65+0.55*energy);\n    alpha=max(alpha,dotv);\n  }\n  float arcAngle=a+0.16*sin(time*0.6);\n  float broken=step(0.42,fract(arcAngle*1.43+time*0.035));\n  float orbit=hzLine(r-0.51,0.0028)*broken*(0.4+0.6*energy);\n  col+=vec3(1.0,0.65,0.4)*orbit;\n  alpha=max(alpha,orbit*0.72);\n  float horizon=exp(-abs(q.y+0.015*sin(q.x*9.0-time))*72.0)*smoothstep(0.53,0.1,abs(q.x))*0.15;\n  col+=vec3(1.0,0.31,0.1)*horizon;\n  alpha=max(alpha,horizon);\n  float vignette=1.0-smoothstep(0.50,0.61,r);\n  col*=vignette*(0.92+0.08*uLight);\n  alpha*=vignette;\n  col=1.0-exp(-col*(1.35+0.5*energy));\n  return vec4(col,clamp(alpha,0.0,1.0));\n}",
-  "createdAt": "2026-11-27T13:25:37.000Z",
-  "why": "",
-  "form": "Turuncu tonlarda iç içe ışık şeritleri, iki merkez halkası, hareketli noktalar ve kesintili dış yörünge.",
+  "id": "hafize-aurel-ribbon-20261130",
+  "createdAt": "2026-11-30T06:47:00Z",
+  "name": "Hafize Aurel",
+  "essence": "Küre yerine üç boyutlu kıvrılan, altın ve bakır ışık damarları taşıyan tek bir sürekli sonsuzluk şeridi.",
+  "why": "Eski küre ve geçici modeller yerine tek, tutarlı bir ışık heykeli.",
+  "form": "Üç boyutlu kıvrılan sonsuzluk şeridi; bakır gölgeler, şampanya altını yansımalar ve akışkan ışık damarları.",
   "palette": [
-    "#ff4014",
-    "#ffd18a",
-    "#ff7a33"
+    "#a65328",
+    "#ef9253",
+    "#fff1d6",
+    "#c76536",
+    "#100d11"
   ],
   "states": {
-    "idle": "Akış saatine bağlı hafif hareket.",
-    "listening": "Ortak enerji ve akış değerlerine bağlı hareket.",
-    "thinking": "Ortak enerji ve akış değerlerine bağlı hareket.",
-    "speaking": "Ses enerjisiyle genişleme ve parlaklık artışı."
+    "idle": "Yumuşak kıvrılma ve yavaş ışık akışı.",
+    "listening": "Şerit genişler ve dışarı doğru enerji dalgası belirir.",
+    "thinking": "Işık damarları daha hızlı ve yoğun akar.",
+    "speaking": "Ses durumuna bağlı enerji ve şerit genişliği değişir."
   },
   "reflection": {
     "score": null,
-    "verdict": "Önceki portre kaydında jüri puanı ve tur bilgisi bulunmuyor.",
+    "verdict": "OpenGL ES 2.0 üzerinde dört durumun kareleri üretildi; grafik hatası yok. Tam tarayıcı arayüzü görsel doğrulaması bekliyor.",
     "rounds": 0
   },
   "models": {
-    "concept": "",
-    "code": "",
+    "concept": "ChatGPT",
+    "code": "ChatGPT",
     "critic": ""
-  }
+  },
+  "glsl": "// AUREL: a sculptural, continuously twisting light ribbon.\nmat2 arRot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}\nvec3 arCurve(float a,float t,float energy){\n  float x=0.73*sin(a);\n  float y=(0.31+energy*0.065)*sin(2.0*a)+0.11*cos(a+t*0.6);\n  float z=0.63*cos(a)+0.09*sin(3.0*a+t*0.7);\n  vec2 xy=arRot(0.19*sin(t*0.29)-0.16)*vec2(x,y);\n  return vec3(xy,z);\n}\nvec3 arGold(float v){\n  return mix(vec3(0.65,0.12,0.045),mix(vec3(1.0,0.55,0.24),vec3(1.0,0.96,0.82),smoothstep(0.48,1.0,v)),smoothstep(0.0,0.67,v));\n}\nvec4 hafizePortrait(vec2 p){\n  float t=uFlow*0.68;\n  float energy=clamp(uEnergy+uSpeak*uVoice*0.3+uListen*0.15,0.0,1.4);\n  vec2 q=p*0.93;\n  float best=9.0;\n  float bestZ=-2.0;\n  float across=0.0;\n  float along=0.0;\n  float width=0.04;\n  float glow=0.0;\n  vec3 previous=arCurve(0.0,t,energy);\n  for(int i=0;i<40;i++){\n    float a=float(i+1)*0.15707963;\n    vec3 next=arCurve(a,t,energy);\n    vec2 edge=next.xy-previous.xy;\n    float k=clamp(dot(q-previous.xy,edge)/max(0.00001,dot(edge,edge)),0.0,1.0);\n    vec3 v=mix(previous,next,k);\n    float phase=a-(1.0-k)*0.15707963;\n    float twist=0.5+0.5*sin(phase*3.0-t*1.2);\n    float w=(0.027+0.055*twist+energy*0.013)*(0.84+0.22*v.z);\n    float d=length(q-v.xy);\n    float sd=d-w;\n    float side=(edge.x*(q.y-v.y)-edge.y*(q.x-v.x))/max(0.0001,length(edge));\n    glow=max(glow,exp(-max(0.0,sd)*27.0)*(0.25+0.13*v.z));\n    float gap=abs(phase-along);\n    gap=min(gap,6.2831853-gap);\n    bool adjacent=gap<0.60;\n    bool overlap=sd<0.0 && best<0.0;\n    bool choose=overlap && !adjacent ? v.z>bestZ : sd<best;\n    if(choose){best=sd;bestZ=v.z;across=side;along=phase;width=w;}\n    previous=next;\n  }\n  float aa=max(0.002,uPx*0.64);\n  float ribbon=1.0-smoothstep(-aa,aa,best);\n  float x=clamp(across/max(0.001,width),-1.0,1.0);\n  float bevel=sqrt(max(0.0,1.0-x*x));\n  float stripe=pow(0.5+0.5*cos(x*17.0+along*6.0-t*2.0),8.0);\n  float pulse=pow(0.5+0.5*cos(along*(2.0+uThink*2.0)-t*2.8),7.0);\n  float shimmer=pow(max(0.0,cos(x*2.9+along*1.8-t*0.8)),9.0);\n  float rim=pow(abs(x),6.0);\n  float light=clamp(0.22+bevel*0.32+bestZ*0.18+stripe*0.24+pulse*0.27+shimmer*0.25,0.0,1.0);\n  vec3 metal=arGold(light)*(0.75+0.35*energy);\n  metal+=vec3(1.0,0.78,0.53)*(rim*0.20+shimmer*0.22+pulse*0.22);\n  metal+=vec3(0.65,0.20,0.30)*(1.0-bevel)*0.15;\n  float r=length(q);\n  float aura=exp(-r*r*5.5)*(0.08+energy*0.055);\n  float wavePhase=fract(t*0.38);\n  float wave=exp(-abs(r-(0.25+wavePhase*0.63))*38.0)*(1.0-wavePhase)*(uListen+uSpeak*uVoice)*0.21;\n  float alpha=clamp(ribbon*0.98+glow*0.53+aura+wave,0.0,1.0);\n  vec3 color=metal*ribbon+vec3(1.0,0.25,0.07)*(glow*0.68+aura*0.5)+vec3(1.0,0.65,0.38)*wave;\n  color=1.0-exp(-color*1.65);\n  return vec4(color,alpha*(1.0-smoothstep(0.88,0.94,r)));\n}"
 }

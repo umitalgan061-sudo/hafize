@@ -127,6 +127,7 @@ export const SHELL_ASSETS = Object.freeze([
   "/home-voice-luminous-core.js",
   "/home-voice-ultra.js",
   "/hafize-ultra-portrait.json",
+  "/hafize-self-portrait.json",
   "/hero-donus.bin"
 ]);
 const SHELL_PATHS = new Set(SHELL_ASSETS);
