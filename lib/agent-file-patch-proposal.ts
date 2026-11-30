@@ -93,3 +93,39 @@ export function patchRepairInstruction(reason:PatchRejection):string{
 export function patchCompletionAccepted(reason:unknown):boolean{
  return reason===''||reason==='stop'||reason==='end_turn';
 }
+
+/** Small request-local context from trusted, complete read results. Sources
+ * remain untrusted data; never include other repos, refs, or unrelated trees.
+ * A verified write invalidates the previous snapshot of that path. */
+export function createFileProposalContext(){
+ const rows=new Map<string,{target:Target;sha:string;content:string}>();
+ const key=(t:Target)=>JSON.stringify([t.repository,t.branch,t.path]);
+ return {
+  observeRead(value:unknown){
+   const v=obj(value);
+   if(typeof v.repository!=='string'||typeof v.ref!=='string'||typeof v.path!=='string')return;
+   const target={repository:v.repository,branch:v.ref,path:v.path};
+   const snapshot=exactFileSnapshot(target,value);
+   if(!snapshot)return;
+   const k=key(target);rows.delete(k);rows.set(k,{target,...snapshot});
+   while(rows.size>12)rows.delete(rows.keys().next().value!);
+  },
+  observeWrite(value:unknown){
+   const v=obj(value);
+   if(v.action==='file'&&v.verified===true&&typeof v.repository==='string'&&typeof v.branch==='string'&&typeof v.path==='string')rows.delete(key({repository:v.repository,branch:v.branch,path:v.path}));
+  },
+  related(target:Target){
+   const root=target.path.includes('/')?target.path.split('/')[0]:'';
+   if(!root)return [];
+   const selected:{path:string;sha:string;content:string}[]=[];
+   let remaining=24000;
+   for(const row of [...rows.values()].reverse()){
+    if(row.target.repository!==target.repository||row.target.branch!==target.branch||row.target.path===target.path||!row.target.path.startsWith(root+'/'))continue;
+    if(row.content.length>remaining)continue;
+    selected.push({path:row.target.path,sha:row.sha,content:row.content});remaining-=row.content.length;
+    if(selected.length>=4)break;
+   }
+   return selected;
+  }
+ };
+}
