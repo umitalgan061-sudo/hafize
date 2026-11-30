@@ -1686,7 +1686,7 @@ async function handleAgentRun(req, res) {
           preWriteRepairRounds++;lastPreWriteRepairCallCount=toolSummary.length;recoveryBranch=target;
           if(completion.routedModel)stalledDeliveryModels.add(completion.routedModel);
           bufferedRepairNext=true;
-          workingMessages.push({role:'system',content:'Son dosya çağrısı yerel parametre doğrulamasında reddedildi; GitHub yazması gönderilmedi. Son araç hatasındaki detailCode bilgisini kullan. Yeni dosya için yalnız operation=file, repository, branch, path, message, content (tam kaynak) gönder; existingSha/find/replace/title/body alanlarını çıkar. Mevcut dosya için gerçek blob SHA ve tek yazma biçimi kullan. Hedef: '+target.repository+' / '+target.branch+'. Parametreyi düzelt, önceki hatalı çağrıyı aynen tekrarlama. İzinleri genişletme. Belirsiz veya gönderilmiş yazmayı tekrar etme.'});
+          workingMessages.push({role:'system',content:'Son dosya çağrısı yerel parametre veya kaynak sözdizimi doğrulamasında reddedildi; GitHub yazması gönderilmedi. Son araç hatasındaki kodu ve varsa detailCode bilgisini kullan. Sözdizimi hatasında tüm dosyayı düzelt; doğrulanmamış derleme veya test başarısı iddia etme. Yeni dosya için yalnız operation=file, repository, branch, path, message, content (tam kaynak) gönder; existingSha/find/replace/title/body alanlarını çıkar. Mevcut dosya için gerçek blob SHA ve tek yazma biçimi kullan. Hedef: '+target.repository+' / '+target.branch+'. Parametreyi düzelt, önceki hatalı çağrıyı aynen tekrarlama. İzinleri genişletme. Belirsiz veya gönderilmiş yazmayı tekrar etme.'});
           console.info(JSON.stringify({event:'hafize.github.delivery_repair',stage:'prewrite_arguments',attempt:preWriteRepairRounds}));
           continue;
         }
