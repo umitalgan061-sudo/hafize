@@ -37,3 +37,17 @@ describe('image studio 3',()=>{
     expect(imageVisualState({state:'running',label:'Görsel kaydediliyor'})).toBe('saving');
   });
 });
+
+describe('independent image particles',()=>{
+  it('creates bounded, deterministic, spatially varied motion vectors and phases',async()=>{
+    const {imageParticleField}=await import('./image-generation-visual.ts');
+    const field=imageParticleField();
+    expect(field).toHaveLength(225);
+    expect(imageParticleField()).toEqual(field);
+    expect(new Set(field.map(p=>p.delay)).size).toBeGreaterThan(100);
+    expect(new Set(field.map(p=>p.dx)).size).toBeGreaterThan(20);
+    expect(field.every(p=>Number.isFinite(p.delay)&&p.duration>=3.2&&Math.abs(p.dx)<=9&&Math.abs(p.dy)<=9)).toBe(true);
+    expect(imageParticleField(100)).toHaveLength(361);
+    expect(imageParticleField(NaN)).toHaveLength(225);
+  });
+});
