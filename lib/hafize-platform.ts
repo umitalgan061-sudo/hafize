@@ -690,7 +690,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
           }
           const preview=agentTurns.recoveryPreview(ownerId,conversation,segments[2],body.recoveryToken);
           if(!preview){sendJson(res,404,{error:'AGENT_TURN_RECOVERY_NOT_FOUND'});return true;}
-          sendJson(res,200,preview);return true;
+          sendJson(res,200,publicJobSnapshot(preview,false));return true;
         }
         const turn=agentTurns.get(ownerId,segments[2]);
         if(method==='POST'&&segments.length===4&&segments[3]==='cancel'){
@@ -707,7 +707,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         }
         if(!turn){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
         if(method==='GET'&&segments.length===3){
-          if(turn.autoJob&&agentJournal){
+          if(agentJournal){
             try{
               const remote=await agentJournal.preview(ownerId,turn.conversationId,turn.id);
               if(remote){sendJson(res,200,remote);return true;}
