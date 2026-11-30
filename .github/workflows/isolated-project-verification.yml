@@ -57,10 +57,8 @@ jobs:
             echo 'present=true' >> "$GITHUB_OUTPUT"
           else
             echo 'present=false' >> "$GITHUB_OUTPUT"
-            echo '::notice::This commit does not contain the project; no project build or tests were executed.'
-          fi
-          if [[ "${{ github.event_name }}" == 'workflow_dispatch' && ! -f kale-muhafizi-ar/package.json ]]; then
-            exit 1
+            echo '::notice::This commit does not contain a regular project manifest; no project build or tests were executed.'
+            if [[ "${{ github.event_name }}" == 'workflow_dispatch' ]]; then exit 1; fi
           fi
       - name: Install project dependencies without lifecycle scripts
         id: install
@@ -103,7 +101,7 @@ jobs:
         run: |
           {
             echo '### Project verification'
-            printf 'Exact SHA: `%s`\n\n' "$EXPECTED_SHA"
+            if [[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{40}$ ]]; then printf 'Exact SHA: `%s`\n\n' "$EXPECTED_SHA"; else echo 'Invalid target SHA'; fi
             printf 'Dependency install: %s\n\nProduction build: %s\n\nRegression tests: %s\n' "$INSTALL" "$BUILD" "$TESTS"
             echo 'Browser camera/device behavior is not established by these checks.'
           } >> "$GITHUB_STEP_SUMMARY"
