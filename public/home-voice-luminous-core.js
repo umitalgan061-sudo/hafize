@@ -25,7 +25,7 @@
     const rings=Array.from({length:7},(_,i)=>edge.map(([x,y])=>[anchor[0]+(x-anchor[0])*(i+1)/7,anchor[1]+(y-anchor[1])*(i+1)/7]));
     return {lower,side,edge,rings};
   }));
-  function mount(host,{state,paused,motionOff,pulse,onReady,onUnavailable=()=>{}}) {
+  function mount(host,{state,paused,motionOff,pulse,intensity=()=>1,onReady,onUnavailable=()=>{}}) {
     const canvas=host.querySelector('.hz-butterfly-live');
     let ctx;
     try { ctx=canvas?.getContext('2d',{alpha:true}); } catch { /* Keep the SVG visible. */ }
@@ -158,7 +158,7 @@
       const next=state(),smooth=1-Math.exp(-dt*7);
       rate+=((rates[next]||1)-rate)*smooth;
       energy+=((energies[next]||.16)-energy)*smooth;
-      phase+=dt*5.4*rate;
+      phase+=dt*5.4*rate*Math.max(.45,Math.min(1.6,intensity()));
       if(paint())frame=requestAnimationFrame(tick);
     }
     function sync(){
@@ -562,7 +562,7 @@
     showRenderer(home.ok, home.ok ? '' : home.log);
     return {ok:home.ok,log:home.log};
   };
-  const restorePublished = () => startHome((!card.dataset.avatarSelection || card.dataset.avatarSelection==='butterfly') && published && published.id !== DEFAULT_ID && !RETIRED.has(published.id) ? published.glsl : null);
+  const restorePublished = () => startHome(!card.dataset.avatarSelection && published && published.id !== DEFAULT_ID && !RETIRED.has(published.id) ? published.glsl : null);
   document.addEventListener('hafize:avatar-changed',()=>{if(!previewActive)restorePublished();});
   const observer = new MutationObserver(() => { renderDialogue(); home?.sync(); updateButterflyRate(); });
   observer.observe(card, {attributes:true,attributeFilter:['class']});
@@ -577,6 +577,7 @@
     state: dialogueState,
     paused: () => document.hidden || !inView || card.dataset.cinematicRenderer === 'webgl' || Boolean(card.dataset.avatarSelection && card.dataset.avatarSelection!=='butterfly'),
     motionOff: () => motionOff() || card.dataset.avatarIntensity==='still' || matchMedia('(forced-colors: active)').matches,
+    intensity:()=>card.dataset.avatarIntensity==='low'?.55:card.dataset.avatarIntensity==='high'?1.5:1,
     pulse: () => Math.max(0, 1 - (performance.now() - lastVoiceBoundary) / 240),
     onReady: () => { card.dataset.butterflyReady = 'true'; delete card.dataset.butterflyReason; },
     onUnavailable: reason => { card.dataset.butterflyReady = 'false'; card.dataset.butterflyReason = reason; }
