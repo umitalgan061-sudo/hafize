@@ -59,3 +59,5 @@ describe('native avatar artwork',()=>{
   for(const file of ['typed-build/animal-avatar-settings.js','animal-avatar.css'])expect(sw).toContain('"/'+file+'"');
  });
 });
+
+it('round-trips studio preferences while retaining old records',async()=>{const f=fixture(),store=f.make(),scope=(await store.read('a')).scope;const studio={...prefs,framing:'full',quality:'ultra',scene:'cinematic'};expect(validateAvatarPreferences(studio)).toEqual(studio);expect(validateAvatarPreferences(prefs)).toEqual(prefs);for(const invalid of [{...studio,framing:'invalid'},{...studio,quality:'max'},{...studio,scene:['clean']}])expect(()=>validateAvatarPreferences(invalid)).toThrow('AVATAR_PREFERENCES_INVALID');expect((await store.write('a',{scope,base:null,preferences:studio})).ok).toBe(true);expect((await f.make().read('a')).preferences).toEqual(studio);expect(animalArt.normalize(prefs)).toMatchObject({framing:'full',quality:'high',scene:'premium'});});
