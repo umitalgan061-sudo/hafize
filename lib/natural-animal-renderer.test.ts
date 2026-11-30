@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {naturalSurface,createNaturalRenderer} from '../public/typed/natural-animal-renderer.ts';
-import {models,type Part} from '../public/typed/kinetic-animal-models.ts';
+import {models,fullBodyModels,type Part} from '../public/typed/kinetic-animal-models.ts';
 import {initialPose,articulate} from '../public/typed/kinetic-animal-engine.ts';
 describe('natural animal surfaces',()=>{
  it('generates smooth outward normals, finite UVs and valid triangle indices for every species',()=>{
@@ -42,3 +42,5 @@ describe('natural animal surfaces',()=>{
   expect(createNaturalRenderer({getContext:()=>gl} as unknown as HTMLCanvasElement,'tiger',model,'normal')).toBeNull();expect(release).toHaveBeenCalled();
  });
 });
+
+it('builds real full-body quadrupeds, bird feet and bounded ultra mesh buffers',()=>{for(const id of ['tiger','british_cat','doberman','fox']){const model=fullBodyModels[id]!;for(const joint of ['chest','legL','legR','rearL','rearR','tail'])expect(model.parts.some(p=>p.joint===joint)).toBe(true);expect(model.parts.length).toBeGreaterThan(models[id]!.parts.length);expect(model.frameWidth).toBe(3.2);}for(const id of ['owl','vulture'])for(const joint of ['wingL','wingR','legL','legR'])expect(fullBodyModels[id]!.parts.some(p=>p.joint===joint)).toBe(true);for(const model of Object.values(fullBodyModels))for(const part of model.parts){const mesh=naturalSurface(part,'ultra');expect(mesh.vertices.length/8).toBeLessThan(65536);expect(mesh.indices.every(i=>i<mesh.vertices.length/8)).toBe(true);expect(mesh.vertices.every(Number.isFinite)).toBe(true);}});
