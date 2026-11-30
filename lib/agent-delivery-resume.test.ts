@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {DatabaseSync} from 'node:sqlite';
 import {createAgentTurnCheckpoints} from './agent-turn-checkpoints.ts';
-import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt} from './agent-delivery-resume.ts';
+import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask} from './agent-delivery-resume.ts';
 import {githubReceipt,missingRequestedFiles} from './github-run-evidence.ts';
 const request='GitHub deposu: owner/repo\nMevcut hafize/auto-game dalında projeyi geliştir, dosyaları düzenle ve commit et.\nAşağıdaki dosyaları düzenle:\n1. game/a.js\n2. game/b.js\nYeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
 const blobSha='a'.repeat(40),commitSha='b'.repeat(40);
@@ -36,4 +36,14 @@ describe('resume exact scoped development',()=>{
  it('does not accept historical receipts from another branch, repository or unlisted file',()=>{
   for(const row of [{...receipts[0]!,branch:'main'},{...receipts[0]!,repository:'other/repo'},{...receipts[0]!,path:'game/c.js'}])expect(resumeFileCandidates(request,{...prior,receipts:[row]},true)).toEqual([]);
  });
+});
+
+it('only allows a fresh continuation to reclaim the exact expired task without pending writes',()=>{
+ const running={...prior,status:'running'};
+ expect(canResumeExpiredScopedTask(request,running,true)).toBe(true);
+ expect(canResumeExpiredScopedTask(request,running,false)).toBe(false);
+ expect(canResumeExpiredScopedTask(request+'\nDifferent task',running,true)).toBe(false);
+ expect(canResumeExpiredScopedTask(request,{...running,pending:[{}]},true)).toBe(false);
+ expect(canResumeExpiredScopedTask(request,{...running,taskDigest:undefined},true)).toBe(false);
+ expect(canResumeExpiredScopedTask(request,{...running,status:'cancelled'},true)).toBe(false);
 });
