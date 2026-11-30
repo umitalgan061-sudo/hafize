@@ -34,6 +34,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
     ? createBearerPrincipalAuthenticator({ token: connectorToken, subject: connectorSubject })
     : null;
 
+  // Schedule bearer clients retain their existing identity; browser sessions use
+  // the same verified owner as chat. Never trust an owner supplied in a header.
+  const scheduleAuth = (()=>{try{return createBearerPrincipalAuthenticator({token:process.env.HAFIZE_SCHEDULE_AUTH_TOKEN,subject:process.env.HAFIZE_SCHEDULE_AUTH_SUBJECT});}catch{return null;}})();
+  const isSchedulePath=(path:string)=>path==='/api/schedules'||path.startsWith('/api/schedules/');
   const security = createSecurityEventLogger();
   const loginLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5, maxConcurrent: 1, maxEntries: 5000 });
   const apiLimit = createRateLimiter({ windowMs: 60 * 1000, max: 120, maxConcurrent: 8, maxEntries: 20000 });
@@ -108,7 +112,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
     return ['/api/conversations','/api/memory','/api/images','/api/uploads','/api/approvals','/api/actions','/api/orchestrator','/api/experts','/api/observability','/api/feedback','/api/backup','/api/task-results','/api/models/status','/api/nim-specialists','/api/documents','/api/localhost','/api/screen','/api/install-info','/api/skills','/api/capabilities','/api/prompts','/api/self-portrait','/api/static-sites'].some((prefix) => path === prefix || path.startsWith(prefix + '/'));
   }
   function protectedPath(path: string): boolean {
-    if (platformPath(path)) return true;
+    if (platformPath(path) || isSchedulePath(path)) return true;
     return ['/api/models','/api/agents','/api/chat','/api/agent/run','/api/skills/consent','/api/connectors/canva/status','/api/connectors/gmail/status','/api/github/app/ci','/api/github/workspace','/api/github/workspace/directory','/api/github/workspace/compare','/api/github/workspace/commit','/api/github/workspace/pull','/api/github/workspace/write/approval','/api/github/workspace/write'].includes(path);
   }
   function isLoopback(req: IncomingMessage): boolean {
@@ -127,6 +131,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
     return String(req.socket?.remoteAddress || 'unknown').slice(0, 200);
   }
   function protectedAuth(req: IncomingMessage, path: string): RequestAuth {
+    if (isSchedulePath(path) && scheduleAuth) {
+      const result=scheduleAuth.authenticate({headers:req.headers});
+      if(result.ok)return {ok:true,subject:result.principal.subject};
+    }
     const sessionResult = auth?.authenticate(req.headers);
     if (sessionResult?.ok) return { ok: true, session: true, subject: sessionResult.principal.subject, csrf: sessionResult.csrf };
     if (connectorPath(path) && connectorAuth) {
