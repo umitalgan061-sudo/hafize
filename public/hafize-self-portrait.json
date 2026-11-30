@@ -1,26 +1,26 @@
 {
   "schema": "hafize.self-portrait.v1",
-  "id": "hafize-dialogue-identity-20261130",
-  "createdAt": "2026-11-30T08:15:00Z",
-  "name": "Hafize Diyalog",
-  "essence": "Bir mikrofon ve Hafize'nin H işareti: karşılıklı konuşmanın iki tarafını temsil eden şeffaf, sade bir kimlik.",
-  "why": "Sesli asistanın görünümünü bir dekoratif nesne yerine konuşmanın kendisiyle ilişkilendirmek.",
-  "form": "Ana kartta yerel SVG, iki konuşma simgesi, H monogramı ve gerçek durum bilgisi. Ayna için eşdeğer GLSL portresi.",
+  "id": "hafize-prism-dot-20261130",
+  "createdAt": "2026-11-30T08:49:00Z",
+  "name": "Hafize Prism Dot",
+  "essence": "Onaylanan mavi-gümüş yörüngeler ve sıcak turuncu ses çekirdeği; tüm yüzeyler küçük ışık noktalarından oluşur.",
+  "why": "Kullanıcının onayladığı küresel tasarımın daha noktalı ve şeffaf yorumu.",
+  "form": "Üç ayrı eğimli nokta yörüngesi, küresel nokta kafesi, ön ve arka derinlik kompozisyonu ve durumla değişen merkez ışık formu.",
   "palette": [
-    "#ffd5ac",
-    "#ed974f",
-    "#bc602c",
-    "#372116"
+    "#406eb0",
+    "#c4e0ff",
+    "#f23806",
+    "#ffad4a"
   ],
   "states": {
-    "idle": "Karşılıklı konuşmaya hazır.",
-    "listening": "Mikrofon tarafı belirginleşir.",
-    "thinking": "İki taraf arasında geçiş ışığı.",
-    "speaking": "Hafize tarafı belirginleşir, kelime sınırlarında hafif tepki."
+    "idle": "Yavaş kayan noktalar ve sakin merkez.",
+    "listening": "Merkez genişler ve dinleme durumu belirginleşir.",
+    "thinking": "Işık akışı hızlanır.",
+    "speaking": "Konuşma durumu ve mevcut ses ritmiyle değişen merkez."
   },
   "reflection": {
     "score": null,
-    "verdict": "Ana kart yerel SVG kullanır; ses durumu olaylarıyla eşleştirilmiştir. Cihaz testi bekliyor.",
+    "verdict": "Mesa OpenGL ES 2.0 üzerinde dört ayrı durum çizildi; derleme, bağlantı ve grafik hata kontrolleri başarılı. Gerçek tarayıcı doğrulaması bekliyor.",
     "rounds": 0
   },
   "models": {
@@ -28,5 +28,5 @@
     "code": "ChatGPT",
     "critic": ""
   },
-  "glsl": "// Dialogue: two participants, a microphone and the Hafize H monogram.\nfloat hdBox(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}\nfloat hdSeg(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/max(dot(d,d),.0001),0.,1.));}\nfloat hdFill(float d){return 1.-smoothstep(-uPx*.6,uPx*.6,d);}\nvec4 hafizePortrait(vec2 p){\n float t=uFlow*.65;\n vec2 l=p-vec2(-.41-.035*uListen,.02+.03*uListen);\n vec2 r=p-vec2(.38+.035*uSpeak,.12+.02*uSpeak);\n l/=1.+.055*uListen;r/=1.+.06*uSpeak;\n float left=hdBox(l,vec2(.31,.255),.14);\n float border=hdFill(abs(left)-.009);\n float tail=hdFill(hdSeg(l,vec2(-.15,-.24),vec2(-.15,-.33))-.009);\n float mic=hdFill(abs(hdBox(l-vec2(0.,.025),vec2(.058,.09),.055))-.012);\n float arch=hdFill(abs(length(l-vec2(0.,-.02))-.101)-.009)*(1.-smoothstep(-.015,.005,l.y));\n float stand=hdFill(min(hdSeg(l,vec2(0.,-.115),vec2(0.,-.17)),hdSeg(l,vec2(-.055,-.17),vec2(.055,-.17)))-.01);\n float right=hdBox(r,vec2(.335,.275),.145);\n float rt=hdFill(hdSeg(r,vec2(.10,-.23),vec2(.10,-.34))-.045);\n float body=max(hdFill(right),rt);\n float h=hdFill(min(min(hdSeg(r,vec2(-.105,-.105),vec2(-.105,.105)),hdSeg(r,vec2(.105,-.105),vec2(.105,.105))),hdSeg(r,vec2(-.105,0.),vec2(.105,0.)))-.022);\n float link=hdFill(hdSeg(p,vec2(-.065,.02),vec2(.06,.07))-.012);\n float signal=exp(-((p.x-.015-.08*sin(t*2.3))/.035)*((p.x-.015-.08*sin(t*2.3))/.035))*uThink;\n vec3 neutral=mix(vec3(.86,.84,.82),vec3(.23,.20,.18),uLight);\n vec3 amber=mix(vec3(.75,.30,.10),vec3(1.,.79,.53),clamp(.48+r.y*.9,0.,1.));\n float leftA=max(max(border*.56,tail*.56),max(mic,max(arch,stand))*.86);\n vec3 leftC=mix(neutral,vec3(1.,.57,.26),uListen*.78);\n float a=max(max(leftA,body),link*(.20+.60*signal));\n vec3 c=leftC*leftA+amber*body*(1.-h)+vec3(.16,.08,.045)*h*body+vec3(.95,.57,.28)*link*(.20+.60*signal);\n return vec4(clamp(c/max(a,.001),0.,1.),a);\n}"
+  "glsl": "// PRISM DOT: open, depth-layered orbital point surfaces with an illuminated voice core.\nmat2 pdRot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}\nfloat pdDot(vec2 d,float size){return 1.-smoothstep(size,size+max(.0015,uPx*.38),length(d));}\nvec3 pdColor(float heat,float light){vec3 cool=mix(vec3(.25,.43,.69),vec3(.77,.88,1.),light);vec3 warm=mix(vec3(.95,.22,.025),vec3(1.,.68,.29),light);return mix(cool,warm,heat);}\nvec4 hafizePortrait(vec2 p){\n float t=uFlow*.62;float e=clamp(uEnergy+.16*uListen+.23*uSpeak*uVoice,0.,1.4);\n vec2 q=p*.94;float r=length(q);float R=.51+.028*uListen+.042*uSpeak*uVoice;\n vec3 core=vec3(0.),front=vec3(0.),back=vec3(0.);float ca=0.,fa=0.,ba=0.;\n if(r<R){\n   vec2 xy=q/R;float z=sqrt(max(0.,1.-dot(xy,xy)));vec3 n=vec3(xy,z);\n   float lat=asin(clamp(n.y,-1.,1.));float lon=atan(n.x,n.z+.000001);\n   float row=floor(lat*23.+.5);float dy=(lat*23.-row)*.038;\n   float seg=max(6.,floor(43.*cos(row/23.)+.5));float x=lon*seg/3.14159265-t*.85+mod(row,2.)*.5;\n   float dx=(fract(x+.5)-.5)*.038;\n   float ridge=.125*sin(6.2*q.x-t*2.4)+.045*sin(12.*q.x+t*1.1);\n   ridge*=.68+1.25*uSpeak*uVoice+.42*uListen;\n   float voice=exp(-abs(q.y-ridge)*12.);float voiceLine=exp(-abs(q.y-ridge)*35.);\n   float heat=clamp(voice*.94+voiceLine*.28,0.,1.);\n   float size=.0045+.0035*voice+.001*z;float dotMask=pdDot(vec2(dx*z,dy),size);\n   float diffuse=.56+.44*z;float brightness=(.43+1.15*voice+.85*voiceLine)*( .85+.32*e);\n   float halo=exp(-length(vec2(dx*z,dy))*175.)*.12;\n   core=pdColor(heat,.25+.65*voiceLine)*((dotMask+halo)*brightness*diffuse);\n   ca=clamp((dotMask+halo)*(.52+.85*voice)*diffuse,0.,1.);\n }\n // Each inclined orbit is a broad band of discrete points, not a solid line.\n for(int i=0;i<3;i++){\n   float k=float(i);float rot=.48+k*1.04+.15*sin(t*.37+k*1.7);\n   float tilt=.49+.105*k+.065*sin(t*.43+k*2.);\n   vec2 v=pdRot(rot)*q;v.y/=tilt;\n   float angle=atan(v.y,v.x+.000001);float rr=length(v);\n   float radius=.675+.035*k+.021*sin(angle*3.+t*.7+k*2.);\n   float width=.126+.014*sin(angle*2.+k+t*.45);\n   float cross=(rr-radius)/width;float depth=.5+.5*sin(angle);\n   if(abs(cross)<1.0){\n     float row=floor(cross*5.5+.5);float across=(cross*5.5-row)*width/5.5;\n     float count=88.+k*8.;float phase=angle*count/6.2831853+mod(row,2.)*.5-t*(1.2+.16*k);\n     float along=(fract(phase+.5)-.5)*radius*6.2831853/count;\n     float foreshort=sqrt(sin(angle)*sin(angle)+tilt*tilt*cos(angle)*cos(angle));\n     float edge=1.-smoothstep(.72,1.,abs(cross));\n     float sweep=pow(.5+.5*cos(angle-t*(.78+.15*k)+k*2.),6.);\n     float heat=clamp(.12+.83*sweep+.34*pow(.5+.5*sin(angle*2.+k*1.9),6.),0.,1.);\n     float glint=pow(.5+.5*cos(angle*3.-t*.85+k),8.);\n     float size=.0031+.0014*depth+.0012*sweep;\n     float dotMask=pdDot(vec2(along*foreshort,across*tilt),size);\n     float halo=exp(-length(vec2(along*foreshort,across*tilt))*175.)*.13;\n     float lum=(dotMask+halo)*edge*(.30+.43*depth+.55*sweep+.25*glint)*(.85+.25*e);\n     vec3 tint=pdColor(heat,clamp(.40+.35*depth+.23*glint,0.,1.));\n     float f=smoothstep(.40,.60,depth);front+=tint*lum*f;back+=tint*lum*(1.-f);\n     fa=max(fa,lum*f);ba=max(ba,lum*(1.-f));\n   }\n }\n float hide=1.-.86*(1.-smoothstep(R-.055,R+.02,r));\n vec3 sum=front+core+back*hide;\n float alpha=clamp(max(max(fa,ca),ba*hide),0.,1.);\n vec3 color=clamp(sum/max(alpha,.025),0.,1.);\n color=mix(color,color*vec3(.76,.72,.70),uLight*.42);\n return vec4(color,alpha*(1.-smoothstep(.90,.97,r)));\n}"
 }

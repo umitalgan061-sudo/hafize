@@ -187,20 +187,23 @@ describe('single home portrait startup', () => {
 });
 
 
-describe('native Hafize dialogue identity', () => {
-  it('shows its microphone and H monogram directly in the transparent HTML stage', () => {
+describe('Prism Dot voice identity', () => {
+  it('ships one transparent point-cloud stage and no dialogue icon markup', () => {
     const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
     const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
     const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
-    expect(html).toContain('<svg class="hz-aurel-fallback hz-dialogue-mark"');
-    expect(html).toContain('hz-dialogue-mic');
-    expect(html).toContain('hz-dialogue-ai');
+    const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
+    expect(html).toContain('src="/prism-dot-poster.svg"');
+    expect(existsSync(join(ROOT, 'public/prism-dot-poster.svg'))).toBe(true);
+    expect(sw).toContain('"/prism-dot-poster.svg"');
+    expect(html).not.toContain('hz-dialogue-mark');
+    expect(html).not.toContain('hz-dialogue-mic');
     expect(html).toContain('role="status" aria-live="polite"');
-    expect(html).not.toContain('src="/atelier-poster.svg"');
     expect(css).toContain('background:transparent!important; border:0!important');
     expect(css).toContain('content:none!important; display:none!important; animation:none!important');
     for (const event of ['hafize:voice-input-state','hafize:voice-output-state','hafize:voice-output-progress']) expect(host).toContain(event);
-    expect(host).toContain('published.id !== DEFAULT_ID');
+    expect(host).toContain('published && !RETIRED.has(published.id)');
+    expect(host).toContain("'hafize-dialogue-identity-20261130'");
     expect(host).toContain('restorePublished()');
   });
 });
