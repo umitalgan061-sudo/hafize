@@ -1,0 +1,28 @@
+import {describe,it,expect} from 'vitest';
+import {codeContract,contractInstruction,contractSource,normalizeCodeProposal} from './agent-code-contract.ts';
+import {prepareVerifiedFileProposal} from './agent-file-patch-proposal.ts';
+const source='export const x = 1;\nexport const y = 2;\n';
+describe('code proposal contract',()=>{
+ it('alternates one exact grammar per attempt',()=>{
+  expect(codeContract(0,null)).toBe('hunks_json');
+  expect(codeContract(1,'invalid_shape')).toBe('hunks_text');
+  expect(codeContract(2,'invalid_shape')).toBe('hunks_json');
+  expect(contractInstruction('hunks_text')).toContain('DONE');
+  expect(contractSource('hunks_text',source)).toContain('1: export const x');
+ });
+ it('normalizes raw edits and keeps source quoting intact',async()=>{
+  const raw='EDITS\n@@ 1:1 @@\nexport const x = "a\\nb";\n@@ END @@\n@@ 2:2 @@\nexport const y = 3;\n@@ END @@\nDONE';
+  const answer=normalizeCodeProposal('hunks_text',raw,source);
+  expect(answer).not.toBeNull();
+  const result=await prepareVerifiedFileProposal({repository:'owner/repo',branch:'hafize/auto-test',path:'src/a.js'},{sha:'a'.repeat(40),content:source},answer);
+  expect(result.patch?.content).toBe('export const x = "a\\nb";\nexport const y = 3;\n');
+ });
+ it('rejects truncated, malformed, overlapping and unrelated output',()=>{
+  const raw='EDITS\n@@ 1:1 @@\nexport const x = 3;\n@@ END @@\nDONE';
+  for(const bad of [raw.replace('\nDONE',''),raw.replace('@@ END @@',''),raw.replace('1:1','0:1'),raw.replace('1:1','1:100'),raw.replace('DONE','@@ 1:1 @@\nexport const x=4;\n@@ END @@\nDONE'),'explanation\n'+raw,raw+'\nextra'])expect(normalizeCodeProposal('hunks_text',bad,source)).toBeNull();
+  expect(normalizeCodeProposal('hunks_text','NONE',source)).toBe('null');
+  expect(normalizeCodeProposal('hunks_json',JSON.stringify({content:source}),source)).toBeNull();
+  expect(normalizeCodeProposal('hunks_json',JSON.stringify({edits:[],path:'other.js'}),source)).toBeNull();
+  expect(normalizeCodeProposal('hunks_json',raw,source)).toBeNull();
+ });
+});
