@@ -188,8 +188,10 @@ export function mountChatScroll(options: { readonly messages: Any; readonly docu
     const labelNode = thinking.querySelector('.chat-thinking-label');
     const labels = options.labelFor ? THINKING_LABELS.map((_, index) => options.labelFor!(index)) : [...THINKING_LABELS];
     if (labelNode) labelNode.textContent = label ?? labels[0] ?? 'Düşünüyor';
-    if (labelTimer !== undefined) clearInterval(labelTimer);
-    // Rotate the label so a long tool chain does not look frozen.
+    if (labelTimer !== undefined) { clearInterval(labelTimer); labelTimer = undefined; }
+    // Explicit operation labels reflect server events, not a simulated activity rotation.
+    if (label) return;
+    labelIndex = 0;
     labelTimer = setInterval(() => {
       labelIndex = (labelIndex + 1) % labels.length;
       const node = thinking.querySelector('.chat-thinking-label');
