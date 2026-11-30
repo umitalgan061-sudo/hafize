@@ -30,6 +30,16 @@ describe('embedding provider isolation',()=>{
 });
 
 describe('specialist service validation',()=>{
+  it('classifies provider quota, credentials and transport separately without blind resubmission',async()=>{
+    for (const [status,code] of [[429,'IMAGE_PROVIDER_RATE_LIMITED'],[401,'IMAGE_PROVIDER_AUTH_FAILED'],[503,'IMAGE_PROVIDER_UNAVAILABLE']] as const) {
+      const fetchImpl=vi.fn(async()=>new Response('{}',{status}));
+      const models=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:fetchImpl as typeof fetch});
+      await expect(models.generateImage({prompt:'a calm office'})).rejects.toMatchObject({code});
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    }
+    const models=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:async()=>{throw new DOMException('timeout','TimeoutError')}});
+    await expect(models.generateImage({prompt:'a calm office'})).rejects.toMatchObject({code:'IMAGE_PROVIDER_TIMEOUT'});
+  });
   it('uses the live hosted FLUX request contract',async()=>{const fetchImpl=vi.fn(async()=>new Response(JSON.stringify({artifacts:[{base64:Buffer.from([255,216,255,0]).toString('base64'),finishReason:'SUCCESS'}]})));const models=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:fetchImpl as typeof fetch});await models.generateImage({prompt:'a calm office',width:1024,height:1024,seed:7});const body=JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));expect(body).toMatchObject({prompt:'a calm office',width:1024,height:1024,cfg_scale:1,image:null,samples:1,steps:4});expect(body).not.toHaveProperty('mode');expect(body).not.toHaveProperty('seed');expect(normalizeImageDimension(512)).toBe(1024);expect(normalizeImageDimension(768)).toBe(1024);expect(normalizeImageDimension(1280)).toBe(1024);});
   it('does not mislabel a provider validation error as a rejected prompt',async()=>{const models=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:async()=>new Response(JSON.stringify({detail:[{loc:['body','width'],msg:'only 1024 is supported'}]}),{status:422})});await expect(models.generateImage({prompt:'a calm office'})).rejects.toMatchObject({code:'IMAGE_REQUEST_INVALID',providerDetail:'body.width: only 1024 is supported'});});
   it('makes no rerank request unless enabled and validates all result indices',async()=>{
