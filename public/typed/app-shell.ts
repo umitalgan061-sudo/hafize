@@ -1153,7 +1153,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
             if(!message.agentCheckpointConfirmed){message.agentCheckpointConfirmed=true;changed=true;}
             const lines=Array.isArray(result.receipts)?result.receipts.slice(-30).map(row=>'- '+String(row.line||'')).join('\n'):'';
             if(lines&&lines!==message.agentCheckpointEvidence){message.agentCheckpointEvidence=checkpointEvidence(lines);changed=true;}
-            const text=withCheckpointEvidence('GitHub görevi sunucuda devam ediyor. Bağlantı kesilse bile mevcut görev kaydı izleniyor; yeni görev gönderilmedi.',message.agentCheckpointEvidence);
+            const text=withCheckpointEvidence(result.queued===true?'GitHub görevi kalıcı kuyrukta. Sunucu değişiminden sonra aynı görev kimliği ile otomatik kurtarma bekleniyor; henüz yeni işlem doğrulanmadı.':'GitHub görevi sunucuda devam ediyor. Bağlantı kesilse bile mevcut görev kaydı izleniyor; yeni görev gönderilmedi.',message.agentCheckpointEvidence);
             if(message.content!==text){message.content=text;changed=true;}
             continue;
           }
