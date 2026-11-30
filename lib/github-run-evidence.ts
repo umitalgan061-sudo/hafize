@@ -187,7 +187,7 @@ function explicitFilePlan(request:unknown):{mode:'edit'|'create';paths:readonly 
    if(!paths.includes(path))paths.push(path);
    if(paths.length>32)return null;
  }
- return mode&&paths.length>=2?{mode,paths}:null;
+ return mode&&paths.length>=(mode==='edit'?1:2)?{mode,paths}:null;
 }
 export function requestedFileList(request:unknown):readonly string[]{
  return explicitFilePlan(request)?.paths??[];
