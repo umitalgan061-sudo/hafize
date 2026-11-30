@@ -175,7 +175,7 @@ function explicitFilePlan(request:unknown):{mode:'edit'|'create';paths:readonly 
    if(fenced||/^\s*>/.test(line))continue;
    if(!mode){
      const header=normal(line).trim().replace(/^\*\*|\*\*$/g,'');
-     const match=header.match(/^(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(olustur|duzenle|guncelle|degistir)\s*:\s*$/);
+     const match=header.match(/^(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(olustur|duzenle|guncelle|degistir)(?:\s+ve\s+commit\s+(?:et|yap|olustur))?\s*:\s*$/);
      if(match)mode=match[1]==='olustur'?'create':'edit';
      continue;
    }
