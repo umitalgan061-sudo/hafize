@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { GameEngine } from './engine/GameEngine.js';
 import { ARManager } from './ar/ARManager.js';
 import { HandTracker } from './ar/HandTracker.js';
