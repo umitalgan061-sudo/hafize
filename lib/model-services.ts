@@ -283,7 +283,7 @@ export function createModelServices(config: ModelServicesConfig) {
   /** Text-to-image through NVIDIA's hosted generator. */
   async function generateImage({ prompt, width = 1024, height = 1024, seed, steps = 4, signal }: { readonly prompt: string; readonly width?: number; readonly height?: number; readonly seed?: number | undefined; readonly steps?: number; readonly signal?: AbortSignal | undefined }): Promise<{ bytes: Buffer; mime: string; seed: number; model: string }> {
     if (!config.apiKey) throw new ModelServiceError('NVIDIA_NOT_CONFIGURED', 503);
-    const usedSeed = Number.isInteger(seed) ? Number(seed) : Math.floor(Math.random() * 2_147_483_647);
+    // Hosted endpoint does not accept a seed; zero denotes an unreported seed.
     let response: Response;
     try {
       response = await fetchImpl(`${genaiBase}/${imageModel}`, {
@@ -292,7 +292,7 @@ export function createModelServices(config: ModelServicesConfig) {
       headers: authHeaders(),
       // The live NVIDIA schema is intentionally narrower than older FLUX
       // examples: mode and seed are rejected, while cfg_scale must be >= 1.
-      // Keep the locally generated seed for traceability of the returned asset.
+      // Never claim a locally invented seed was applied by the provider.
       body: JSON.stringify({ prompt, width, height, cfg_scale: 1, image: null, samples: 1, steps })
       });
     } catch (error) {
@@ -315,16 +315,33 @@ export function createModelServices(config: ModelServicesConfig) {
       console.warn(JSON.stringify({ event: 'hafize.image.provider_error', status: response.status, code, detail: detail || 'no_provider_detail' }));
       throw new ModelServiceError(code, response.status, detail);
     }
-    const data = await response.json() as { artifacts?: Array<{ base64?: string; finishReason?: string; seed?: number }> };
+    const maxResponseBytes = 12 * 1024 * 1024;
+    if (Number(response.headers.get('content-length')) > maxResponseBytes) { await response.body?.cancel().catch(() => {}); throw new ModelServiceError('IMAGE_PROVIDER_INVALID_RESPONSE'); }
+    let data: { artifacts?: Array<{ base64?: string; finishReason?: string; seed?: number }> };
+    try {
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('IMAGE_EMPTY_BODY');
+      const chunks: Uint8Array[] = []; let size = 0;
+      try {
+        for (;;) { const part = await reader.read(); if (part.done) break; size += part.value.byteLength; if (size > maxResponseBytes) { await reader.cancel(); throw new Error('IMAGE_BODY_TOO_LARGE'); } chunks.push(part.value); }
+      } finally { reader.releaseLock(); }
+      data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw new ModelServiceError('IMAGE_PROVIDER_TIMEOUT',504);
+      throw new ModelServiceError('IMAGE_PROVIDER_INVALID_RESPONSE');
+    }
+    if (!data || !Array.isArray(data.artifacts)) throw new ModelServiceError('IMAGE_PROVIDER_INVALID_RESPONSE');
     const artifact = data.artifacts?.[0];
     if (artifact?.finishReason && /CONTENT_FILTERED/i.test(artifact.finishReason)) throw new ModelServiceError('IMAGE_CONTENT_FILTERED', 422);
-    if (!artifact?.base64 || (artifact.finishReason && /ERROR/i.test(artifact.finishReason))) throw new ModelServiceError('IMAGE_GENERATION_FAILED');
+    if (typeof artifact?.base64 !== 'string' || !artifact.base64 || (artifact.finishReason && /ERROR/i.test(artifact.finishReason))) throw new ModelServiceError('IMAGE_GENERATION_FAILED');
+    if (artifact.base64.length > Math.ceil(8 * 1024 * 1024 / 3) * 4) throw new ModelServiceError('IMAGE_PROVIDER_INVALID_RESPONSE');
     const bytes = Buffer.from(artifact.base64, 'base64');
     const png=bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
     const jpeg=bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
     if(!png&&!jpeg)throw new ModelServiceError('IMAGE_GENERATION_INVALID_FORMAT');
     const mime = png ? 'image/png' : 'image/jpeg';
-    return { bytes, mime, seed: Number.isInteger(artifact.seed) ? Number(artifact.seed) : usedSeed, model: imageModel };
+    return { bytes, mime, seed: Number.isInteger(artifact.seed) ? Number(artifact.seed) : 0, model: imageModel };
   }
 
   /** Content-safety verdict for a user prompt (Nemotron safety guard). Fails open only when the classifier is unreachable. */
