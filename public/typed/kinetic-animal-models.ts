@@ -16,9 +16,9 @@ function ell(x:number,y:number,z:number,rx:number,ry:number,rz:number,material:M
  return loft(Array.from({length:steps+1},(_,i)=>{const t=i*Math.PI/steps,s=Math.max(.008,Math.sin(t));return [y-ry*Math.cos(t),x,z,rx*s,rz*s];}),material,joint,pivot,segments);
 }
 const line=(points:Vec[],kind:Detail['kind']='warm',joint:Joint='body',pivot:Vec=center):Detail=>({points,kind,joint,pivot});
-function mirrored(points:Vec[],kind:Detail['kind']='warm',joint:Joint='body'):Detail[]{return [line(points,kind,joint),line(points.map(([x,y,z])=>[-x,y,z]),kind,joint)];}
+function mirrored(points:Vec[],kind:Detail['kind']='warm',joint:Joint='body'):Detail[]{return [line(points,kind,joint,joint==='head'?V(0,.35,0):center),line(points.map(([x,y,z])=>[-x,y,z]),kind,joint,joint==='head'?V(0,.35,0):center)];}
 function eyes(x:number,y:number,z:number,r:number,ry=r):Part[]{
- return [-1,1].map(s=>ell(s*x,y,z,r,ry,r*.37,'eye','eye',V(s*x,y,z),6,14));
+ return [-1,1].flatMap(s=>[ell(s*x,y,z,r,ry,r*.37,'eye','eye',V(s*x,y,z),6,14),ell(s*x,y,z+r*.38,r*.34,ry*.64,r*.13,'nose','eye',V(s*x,y,z),5,10)]);
 }
 function mammal(kind:'tiger'|'british_cat'|'doberman'|'fox'|'owl'):AnimalModel{
  const cat=kind==='british_cat',tiger=kind==='tiger',dog=kind==='doberman',fox=kind==='fox',owl=kind==='owl';
