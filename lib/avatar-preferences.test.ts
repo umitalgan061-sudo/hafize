@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
+import * as animalArt from '../public/typed/animal-avatar-art.ts';
 import {AVATAR_IDS,createAvatarPreferencesStore,validateAvatarPreferences} from './avatar-preferences.ts';
 const prefs={avatar:'tiger',rotation:'fixed',intensity:'high',hero:true};
 const env={UPSTASH_REDIS_REST_URL:'https://test.upstash.io',UPSTASH_REDIS_REST_TOKEN:'test'};
@@ -34,11 +34,7 @@ describe('voice avatar account settings',()=>{
  });
 });
 describe('native avatar artwork',()=>{
- const load=()=>{
-  const context={window:{} as Record<string,any>};
-  runInNewContext(readFileSync(new URL('../public/animal-avatar-art.js',import.meta.url),'utf8'),context);
-  return context.window.HafizeAnimalArt;
- };
+ const load=()=>animalArt;
  it('contains every requested animal plus two extras, distinct art and collision-free defs',()=>{
   const a=load();expect(a.ids).toEqual([...AVATAR_IDS]);
   const svgs=a.ids.map((id:string)=>a.art(id));
@@ -55,10 +51,11 @@ describe('native avatar artwork',()=>{
  });
  it('connects real dialogue states, preserves the existing butterfly and preloads offline assets',()=>{
   const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../public/animal-avatar.css',import.meta.url),'utf8'),host=readFileSync(new URL('../public/home-voice-luminous-core.js',import.meta.url),'utf8'),sw=readFileSync(new URL('../public/sw-policy.ts',import.meta.url),'utf8');
-  expect(html.indexOf('/animal-avatar-art.js')).toBeLessThan(html.indexOf('/animal-avatar-settings.js'));
+  expect(html).toContain('/typed-build/animal-avatar-settings.js');
+  expect(readFileSync(new URL('../public/typed/animal-avatar-settings.ts',import.meta.url),'utf8')).toContain("import * as A from './animal-avatar-art.ts'");
   for(const state of ['listening','thinking','speaking'])expect(css).toContain('data-dialogue-state='+state);
   expect(css).toContain('prefers-reduced-motion');expect(css).toContain('data-paused=true');
   expect(host).toContain('window.HafizeButterfly?.mount');expect(host).toContain("card.dataset.avatarSelection!=='butterfly'");
-  for(const file of ['animal-avatar-art.js','animal-avatar-settings.js','animal-avatar.css'])expect(sw).toContain('"/'+file+'"');
+  for(const file of ['typed-build/animal-avatar-settings.js','animal-avatar.css'])expect(sw).toContain('"/'+file+'"');
  });
 });
