@@ -1074,9 +1074,13 @@ async function handleAgentRun(req, res, internalResume=null) {
   if(remotePrior?.id===requestedTurnId&&!resumedJob){sendJson(res,409,{error:'AGENT_TURN_ALREADY_RECORDED'});return;}
   const remoteInterrupted=remotePrior?.status==='running';
   const serverPrior = durable ? (remotePrior??PLATFORM.agentTurns.previous(ownerId,conversationId)) : null;
-  const continuing = durable && (Boolean(resumedJob)||continuationRequested(lastUserText));
   const developmentRequest=continuationDevelopmentRequest(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
   const taskDigest=developmentTaskDigest(developmentRequest);
+  // An explicitly resubmitted identical, scoped owner request is also a
+  // continuation. It still needs an expired lease, no pending mutation,
+  // exact digest and fresh CAS; a different request never inherits writes.
+  const exactRepeat=Boolean(taskDigest&&serverPrior?.taskDigest===taskDigest&&!serverPrior.pending.length&&['running','interrupted','incomplete'].includes(serverPrior.status));
+  const continuing = durable && (Boolean(resumedJob)||continuationRequested(lastUserText)||exactRepeat);
   const restoredPrior=durable&&!serverPrior?PLATFORM.agentTurns.importRecovery(ownerId,conversationId,body.agentRecoveryToken):null;
   const prior=serverPrior??restoredPrior;
   // A terminal capsule can be stale as well. First recovered turn is always
