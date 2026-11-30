@@ -1,26 +1,26 @@
 {
   "schema": "hafize.self-portrait.v1",
-  "id": "hafize-lumen-optical-20261130",
-  "createdAt": "2026-11-30T07:17:00Z",
-  "name": "Hafize Lumen",
-  "essence": "Arka plansız, birbirine dolanan optik ışık tellerinden oluşan zarif ve akışkan bir dijital varlık.",
-  "why": "Görsel karmaşayı ve ayrı dekoratif sahneyi kaldırıp tüm dikkati hareketli ışık dokusuna vermek.",
-  "form": "36 optik tel, 12 hareketli ışık noktası, derinlik ağırlıklı aydınlatma ve transparan kenarlar.",
+  "id": "hafize-vitra-liquid-glass-20261130",
+  "createdAt": "2026-11-30T07:46:00Z",
+  "name": "Hafize Vitra",
+  "essence": "Arka plansız sıvı cam heykeli; yumuşak amber ışığı, iç kıvrımlar ve değişen üç boyutlu siluet.",
+  "why": "Müzik görselleştiricisi yerine tek, optik malzeme hissi veren premium bir yapay zekâ nesnesi.",
+  "form": "38 adımlı örtük yüzey araması, yüzey normali, Fresnel yansıması, kırılan ışın boyunca 36 iç örnekleme ve alfa kompozisyonu.",
   "palette": [
-    "#d93b0e",
-    "#ff6e21",
-    "#ffd696",
-    "#fff1df"
+    "#713b18",
+    "#c66b28",
+    "#ffd2a0",
+    "#fff0d9"
   ],
   "states": {
-    "idle": "Yavaşça kıvrılan optik teller.",
-    "listening": "Enerjiyle genişleyen kıvrımlar.",
-    "thinking": "Hızlanan ışık akışı.",
-    "speaking": "Ses durumuna bağlı genişlik ve parlaklık."
+    "idle": "Yavaşça biçim değiştiren cam yüzey ve iç ışık.",
+    "listening": "Siluet hafif genişler ve iç aydınlatma artar.",
+    "thinking": "Mevcut akış saati hızlanır, optik kıvrımlar dönüşür.",
+    "speaking": "Enerji ve ses durumuna göre camın hacmi ve iç ışığı değişir."
   },
   "reflection": {
     "score": null,
-    "verdict": "OpenGL ES 2.0 üzerinde dört farklı durum derlendi ve çizildi; grafik hatası yok. Gerçek kullanıcı cihazı doğrulaması bekliyor.",
+    "verdict": "Mesa OpenGL ES 2.0 üzerinde dört durum ve 64 kare üretildi; GL hatası yok. Gerçek tarayıcı ve kullanıcı cihazı doğrulaması bekliyor.",
     "rounds": 0
   },
   "models": {
@@ -28,5 +28,5 @@
     "code": "ChatGPT",
     "critic": ""
   },
-  "glsl": "// LUMEN: a transparent kinetic sculpture made from interwoven optical fibers.\nmat2 lmRot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}\nvec3 lmTint(float h){return mix(vec3(.85,.23,.055),mix(vec3(1.,.43,.13),vec3(1.,.84,.59),smoothstep(.53,1.,h)),smoothstep(.05,.72,h));}\nvec4 hafizePortrait(vec2 p){\n float t=uFlow*.52;\n float e=clamp(uEnergy+.13*uListen+.23*uSpeak*uVoice,0.,1.4);\n vec2 q=lmRot(.11+.08*sin(t*.39))*p;\n q.y*=.81;\n float x=q.x*.84;\n float taper=1.-smoothstep(.64,1.03,abs(x));\n float env=pow(max(0.,1.-x*x/1.10),.68);\n float center=.13*sin(3.5*x-t*.58)+.075*sin(6.4*x+t*.38);\n float spread=env*(.29+.042*e+.07*cos(4.2*x+t*.52));\n float turn=x*4.6+t*.64+.57*sin(x*4.-t*.43);\n vec3 acc=vec3(0.);float alpha=0.;\n for(int i=0;i<36;i++){\n  float f=float(i)/36.;float a=f*6.2831853;\n  float phase=a+turn;\n  float z=cos(phase);\n  float warp=.074*sin(x*7.6+a*2.+t*.71)+.033*sin(x*13.-a*3.-t*.43);\n  float y=center+spread*sin(phase)+env*warp;\n  float slope=spread*cos(phase)*4.6+.45*cos(3.5*x-t*.58);\n  float d=abs(q.y-y)/sqrt(1.+slope*slope);\n  float depth=.5+.5*z;\n  float pulse=pow(.5+.5*cos(x*6.4-a*1.9-t*2.05),10.);\n  float head=pow(.5+.5*cos(x*3.8+a*2.+t*.73),4.);\n  float width=.0022+.0019*depth+.0016*pulse;\n  float aa=max(.002,uPx*.54);\n  float line=1.-smoothstep(width,width+aa,d);\n  float halo=exp(-d*155.)*(.06+.11*pulse);\n  float lum=(line*(.27+.52*depth+.46*head+.72*pulse)+halo)*taper*(.75+.23*e);\n  vec3 color=lmTint(clamp(.17+.48*depth+.23*head+.28*pulse,0.,1.));\n  acc+=color*lum;\n  alpha+=lum*.78;\n }\n // Tiny traveling glints are confined to the same optical surface.\n for(int j=0;j<12;j++){\n  float f=float(j);float a=f*2.399963;\n  float xx=.92*sin(a+t*(.13+.012*f));\n  float ev=pow(max(0.,1.-xx*xx/1.10),.68);\n  float ce=.13*sin(3.5*xx-t*.58)+.075*sin(6.4*xx+t*.38);\n  float sp=ev*(.29+.042*e+.07*cos(4.2*xx+t*.52));\n  float ph=a+xx*4.6+t*.64+.57*sin(xx*4.-t*.43);\n  float yy=ce+sp*sin(ph)+ev*(.074*sin(xx*7.6+a*2.+t*.71)+.033*sin(xx*13.-a*3.-t*.43));\n  float d=length(vec2(x-xx,q.y-yy));\n  float tw=.35+.65*pow(.5+.5*sin(t*1.9+a),2.);\n  float dotLight=(1.-smoothstep(.002,.005+uPx*.45,d)+.12*exp(-d*90.))*tw;\n  acc+=vec3(1.,.87,.69)*dotLight*.7;alpha+=dotLight*.65;\n }\n float a=clamp(1.-exp(-alpha*1.45),0.,1.);\n vec3 color=(1.-exp(-acc*1.12))/max(a,.02);\n color=mix(color,color*vec3(.78,.57,.43),clamp(uLight,0.,1.)*.78);\n return vec4(clamp(color,0.,1.),a*taper);\n}"
+  "glsl": "// VITRA: a single liquid-glass sculpture with refracted interior membranes.\nmat2 vtRot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}\nvec3 vtOrient(vec3 p,float t){p.xz=vtRot(.38+t*.38)*p.xz;p.yz=vtRot(.24+.17*sin(t*.72))*p.yz;p.xy=vtRot(-.25+.11*sin(t*.52))*p.xy;return p;}\nfloat vtShape(vec3 p,float t,float e){\n vec3 q=vtOrient(p,t);float r=length(q);vec3 n=q/max(r,.001);\n float f=.085*sin(3.0*n.x+2.0*n.z+t*.65)*sin(3.0*n.y-1.4*n.z-t*.53);\n float g=.048*cos(4.5*n.z+2.0*n.x-t*.74)+.028*sin(4.0*n.y+3.0*n.x+t*.48);\n return r-(.69+.035*e+f+g);\n}\nvec3 vtNormal(vec3 p,float t,float e){float d=.0035;vec2 k=vec2(d,0.);return normalize(vec3(vtShape(p+k.xyy,t,e)-vtShape(p-k.xyy,t,e),vtShape(p+k.yxy,t,e)-vtShape(p-k.yxy,t,e),vtShape(p+k.yyx,t,e)-vtShape(p-k.yyx,t,e)));}\nvec3 vtEnv(vec3 d){\n vec2 a=(d.xy-vec2(-.43,.59))/vec2(.20,.34);float key=exp(-dot(a,a));\n vec2 b=(d.xy-vec2(.66,-.19))/vec2(.17,.49);float soft=exp(-dot(b,b));\n float c=(d.y+.79)/.19;float rim=exp(-c*c)*smoothstep(-.7,.55,d.x);\n return vec3(.055,.034,.026)+vec3(1.0,.91,.80)*key*1.9+vec3(.95,.59,.32)*soft*1.05+vec3(1.,.55,.16)*rim*1.25;\n}\nvec4 hafizePortrait(vec2 p){\n float t=uFlow*.33;float e=clamp(uEnergy+.2*uSpeak*uVoice+.10*uListen,0.,1.3);\n vec2 q=p*1.03;float r=length(q);if(r>.98)return vec4(0.);\n vec3 ro=vec3(q,1.7),rd=vec3(0.,0.,-1.);float travel=.65;float dist=1.;float closest=1.;\n for(int i=0;i<38;i++){\n  vec3 v=ro+rd*travel;dist=vtShape(v,t,e);closest=min(closest,dist);if(dist<.0017||travel>2.75)break;travel+=max(.002,dist*.70);\n }\n float hit=1.-smoothstep(.0017,max(.006,uPx*1.05),closest);if(hit<.002)return vec4(0.);\n vec3 pos=ro+rd*travel;vec3 n=vtNormal(pos,t,e);float facing=clamp(dot(n,-rd),0.,1.);\n float fresnel=.055+.945*pow(1.-facing,3.6);vec3 refl=reflect(rd,n);vec3 ray=refract(rd,n,1./1.46);\n float insideLen=max(.07,-2.*dot(pos,ray)*.90);vec3 light=vec3(0.);float trans=1.;\n // Refraction through broad curved internal glass sheets, front-to-back integration.\n for(int j=0;j<36;j++){\n  float f=(float(j)+.5)/36.;vec3 v=pos+ray*(insideLen*f);vec3 w=vtOrient(v,t);\n  float bound=1.-smoothstep(-.045,.015,vtShape(v,t,e));\n  float a=w.y-.42*sin(w.x*3.5+w.z*2.0+t*.8)-.12*cos(w.z*4.6-t*.6);\n  float b=w.x+.37*sin(w.y*3.4-w.z*2.4-t*.62)+.13;\n  float d=min(abs(a),abs(b)*1.14);\n  float membrane=exp(-d*d*95.);float seam=exp(-d*d*1100.);\n  float caustic=pow(.5+.5*sin(w.x*4.4-w.z*4.1+t*1.35),5.);\n  float weight=bound*(membrane*.018+seam*(.105+.06*e));\n  vec3 tint=mix(vec3(.45,.16,.045),vec3(1.,.65,.21),caustic);\n  light+=trans*weight*(tint*(.35+caustic*3.8)+vec3(1.,.92,.73)*seam*caustic*1.9);\n  trans*=1.-weight;\n }\n vec3 spec=vtEnv(refl);vec3 through=vtEnv(ray);\n float tintDepth=1.-exp(-insideLen*.48);\n vec3 base=mix(vec3(.055,.035,.025),vec3(.18,.075,.028),tintDepth)*(.7+.3*e);\n vec3 glass=base+light*1.8+through*.035+spec*(.20+fresnel*.79);\n float edge=pow(1.-facing,6.);glass+=vec3(.93,.66,.36)*edge*.64;\n float alpha=clamp(.20+tintDepth*.19+(1.-trans)*.60+fresnel*.64+max(max(spec.r,spec.g),spec.b)*.15,0.,1.);\n // Optical caustics projected along the smooth curved internal interfaces.\n vec3 cpos=vtOrient(pos+ray*insideLen*.43,t);\n float sw=cpos.y-.36*sin(cpos.x*3.8+cpos.z*1.8+t*.74);\n float sw2=cpos.x+.36*sin(cpos.y*3.9-cpos.z*2.1-t*.49)+.10;\n float ribbon=exp(-sw*sw*32.)*.36+exp(-sw2*sw2*38.)*.25;\n float seam=exp(-sw*sw*420.)*.72+exp(-sw2*sw2*550.)*.56;\n float curl=.38+.62*smoothstep(-.9,.65,sin(cpos.x*3.0-cpos.y*2.0+t*.9));\n glass+=vec3(.84,.19,.025)*ribbon*curl+vec3(1.,.45,.065)*seam*curl;\n glass=1.-exp(-glass*1.38);glass*=vec3(1.,.85,.68);glass=mix(glass,glass*vec3(.80,.65,.48),uLight*.45);\n return vec4(clamp(glass/max(alpha,.34),0.,1.),alpha*hit);\n}"
 }
