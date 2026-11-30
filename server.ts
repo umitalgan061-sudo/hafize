@@ -84,7 +84,7 @@ import { auditExpertContracts } from './lib/expert-readiness.ts';
 import { expertModelTask, diversifyExpertModels } from './lib/expert-model-policy.ts';
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, missingRequestedFiles, shouldRecoverMissingFiles, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,inspectFilePatch,patchRepairInstruction,type PatchRejection} from './lib/agent-file-patch-proposal.ts';
@@ -1387,6 +1387,8 @@ async function handleAgentRun(req, res) {
       content = formatGitHubRunEvidence(githubReceipts);
       if(interruptionDiagnostic)content+='\n\nKesinti nedeni: '+interruptionDiagnostic+'.';
       if(restoredPrior)content+='\n\nÖnceki görevin şifreli tarayıcı yedeği doğrulandı.'+(recoveryReadOnly?' Sunucu kaydı kayıp olduğundan bu tur yalnız inceleme yapılabilir.':'');
+      const missingFiles=missingRequestedFiles(developmentRequest,githubReceipts);
+      if(missingFiles.length){content+='\n\nİstenen dosyalardan bu tur commit ile doğrulanmayanlar:\n'+missingFiles.map(path=>'- '+path).join('\n')+'\nBu liste dosyaların depoda bulunmadığını değil, bu tur istenen değişikliğin doğrulanmadığını gösterir.';unresolved=true;}
       if(explicitPullRequested(developmentRequest)&&!githubReceipts.some(r=>r.kind==='pull'||r.kind==='merge')){
         content+='\n\nİstenen PR bu turda doğrulanmadı; görev tamamlanmış sayılmıyor.';unresolved=true;
       }
@@ -1543,6 +1545,8 @@ async function handleAgentRun(req, res) {
   const explicitPath=explicitFileEditPath(developmentRequest);
   let branchStageAnnounced=false;
   let missingPullRecoveryUsed=false;
+  let missingFileRecoveryRounds=0;
+  let lastMissingFileCount=Infinity;
 
   interruptionStage='execution';
   for (let round = 0; round < MAX_AGENT_TOOL_ROUNDS; round += 1) {
@@ -1684,8 +1688,22 @@ async function handleAgentRun(req, res) {
         bufferedRepairNext=true;
         recoveryBranch=verifiedCreatedFeatureBranch(githubReceipts)??namedReadTarget(developmentRequest,githubReceipts)??recoveryBranch;
         console.info(JSON.stringify({event:'hafize.github.delivery_repair',stage:'file',attempt:readOnlyWriteRecoveryRounds,verifiedBranch:Boolean(recoveryBranch)}));
-        workingMessages.push({role:'system',content:'Kullanıcının son mesajı somut kod değişikliği istiyor. Okuma veya dal açma teslimat değildir; doğrulanmış dosya değişikliği yok. '+(recoveryBranch?'Bu tur belirlenen hedef: '+recoveryBranch.repository+' / '+recoveryBranch.branch+'. Aynı dalı kullan; ikinci dal açma. ':'')+'İlgili dosyanın doğrulanmış dal ve blob SHA bilgisini kullanarak, yeterli veri varsa github_develop file işlemiyle istenen değişikliği uygula. Eksik bilgi varsa sadece gerekli okumayı yap. Kullanıcı açıkça istemediyse PR, merge veya yayın başlatma. Mevcut izinleri ve kullanıcı kapsamını değiştirme; güvenli bir değişiklik belirleyemiyorsan açıkça dur.'});
+        workingMessages.push({role:'system',content:'Kullanıcının son mesajı somut kod değişikliği istiyor. Okuma veya dal açma teslimat değildir; doğrulanmış dosya değişikliği yok. '+(recoveryBranch?'Bu tur belirlenen hedef: '+recoveryBranch.repository+' / '+recoveryBranch.branch+'. Aynı dalı kullan; ikinci dal açma. ':'')+'Mevcut dosya için doğrulanmış dal ve gerçek blob SHA kullan; yeni dosya için önce gerçek dizini ve hedefi doğrula, existingSha alanını gönderme. Yeterli veri varsa github_develop operation=file ile istenen değişikliği uygula. Eksik bilgi varsa sadece gerekli okumayı yap. Kullanıcı açıkça istemediyse PR, merge veya yayın başlatma. Mevcut izinleri ve kullanıcı kapsamını değiştirme; güvenli bir değişiklik belirleyemiyorsan açıkça dur.'});
         continue;
+      }
+      if(missingFileRecoveryRounds<3&&round+1<MAX_AGENT_TOOL_ROUNDS&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&shouldRecoverMissingFiles(developmentRequest,githubReceipts,toolSummary)){
+        const missing=missingRequestedFiles(developmentRequest,githubReceipts);
+        // Restart the model only while deliverables are actually decreasing;
+        // at most one repair without new progress.
+        if(missing.length<lastMissingFileCount){
+          lastMissingFileCount=missing.length;missingFileRecoveryRounds++;
+          if(completion.routedModel)stalledDeliveryModels.add(completion.routedModel);
+          bufferedRepairNext=true;
+          recoveryBranch=namedReadTarget(developmentRequest,githubReceipts)??recoveryBranch;
+          workingMessages.push({role:'system',content:'İstenen dosya listesinde henüz doğrulanmış commit olmayan hedefler: '+JSON.stringify(missing)+'. Kullanıcının mevcut talebi ve izinleri kapsamında sıradaki gerekli dosyayı oluştur veya düzenle, her tur en fazla bir yazma. Önceki doğrulanmış commitleri tekrar etme. Kalan dosyalar tamamlanmadan PR açma veya yayın yapma. Gerçek engel varsa açıkla; doğrulama uydurma.'});
+          console.info(JSON.stringify({event:'hafize.github.delivery_repair',stage:'remaining_files',attempt:missingFileRecoveryRounds,remaining:missing.length}));
+          continue;
+        }
       }
       if(!missingPullRecoveryUsed&&round+1<MAX_AGENT_TOOL_ROUNDS&&durableId&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&shouldRecoverMissingPull(developmentRequest,githubReceipts,toolSummary)){
         missingPullRecoveryUsed=true;
@@ -1844,7 +1862,7 @@ async function handleAgentRun(req, res) {
       const verified=verifiedCreatedFeatureBranch(githubReceipts)??namedReadTarget(developmentRequest,githubReceipts);
       if(verified){
         branchStageAnnounced=true;recoveryBranch=verified;
-        workingMessages.push({role:'system',content:'Geliştirme teslimat aşaması: hedef dal ve depo belirlendi ('+verified.repository+' / '+verified.branch+'). Bu bir kod değişikliği veya dalın varlığına dair kanıt değildir. Kullanıcı somut kod değişikliği istiyor. Aynı dalda gerekli kaynak dosyasını ve blob SHA değerini github_read_file ile doğrula; ardından tek dosya için github_develop operation=file, repository, branch, path, existingSha, message ve content veya tam benzersiz find/replace alanlarını kullan. Kapsam dışına çıkma. Yeni dal açma. Güvenli değişiklik belirlenemiyorsa dur ve nedenini açıkla. Gerçek dosya değişikliği olmadan başarı raporlama.'});
+        workingMessages.push({role:'system',content:'Geliştirme teslimat aşaması: hedef dal ve depo belirlendi ('+verified.repository+' / '+verified.branch+'). Bu bir kod değişikliği veya dalın varlığına dair kanıt değildir. Kullanıcı somut kod değişikliği istiyor. Mevcut dosyanın blob SHA değerini aynı dalda github_read_file ile doğrula; yeni dosya için hedef dizini doğrula ve existingSha alanını gönderme. Ardından tek dosya için github_develop operation=file, repository, branch, path, message ve content veya mevcut dosyada tam benzersiz find/replace alanlarını kullan. Kapsam dışına çıkma. Yeni dal açma. Güvenli değişiklik belirlenemiyorsa dur ve nedenini açıkla. Gerçek dosya değişikliği olmadan başarı raporlama.'});
         console.info(JSON.stringify({event:'hafize.github.delivery_stage',stage:'file',verifiedBranch:true}));
       }
     }
