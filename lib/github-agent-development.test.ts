@@ -255,7 +255,7 @@ it('dedicated static site agent uses the existing approval and verified commit p
  await expect(tool.execute({...args,path:'public/index.html'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
  expect(writer.commitFile).toHaveBeenCalledTimes(1);
  await expect(tool.execute({...args,repository:'umitalgan061-sudo/site-unapproved',path:'public/index.html'},{safeAutonomy:true})).rejects.toMatchObject({code:'GITHUB_REPO_NOT_ALLOWED'});
- await expect(tool.execute({...args,repository:REPOSITORY,path:'lib/example.ts'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
+ await expect(tool.execute({...args,repository:REPOSITORY,path:'lib/example.ts',content:'export const value: number = 1;'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
 });
 
 it('accepts mixed null, omitted and empty patch placeholders for complete new-file content',async()=>{
@@ -288,4 +288,13 @@ it('blocks the observed ARManager await syntax error before approval or commit, 
  expect(writer.commitFile).not.toHaveBeenCalled();
  await expect(tool.execute({...args,content:'export class ARManager { async setVideoStream(stream) { await stream.play(); } }'},{safeAutonomy:true})).resolves.toMatchObject({verified:true});
  expect(writer.commitFile).toHaveBeenCalledTimes(1);
+});
+
+it('does not count identical existing file content as delivery',async()=>{
+ const {tool,writer,requestApproval}=fixture();
+ const content='export const value = 1;';
+ const bytes=Buffer.from(content);
+ const existingSha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+ await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'src/game.js',message:'edit',content,existingSha},{requestApproval})).rejects.toMatchObject({code:'GITHUB_FILE_UNCHANGED',status:400});
+ expect(requestApproval).not.toHaveBeenCalled();expect(writer.issueApproval).not.toHaveBeenCalled();expect(writer.commitFile).not.toHaveBeenCalled();
 });
