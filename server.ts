@@ -1,4 +1,5 @@
 // @ts-nocheck
+import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
@@ -601,6 +602,7 @@ function normalizeRootCompletion(response) {
   }
 }
 
+const DEDICATED_CHAT = createDedicatedChat();
 const MODEL_PROVIDER_RUNTIME = createModelProviderRuntime({
   env: process.env,
   nvidiaComplete: nvidiaJsonCompletion
@@ -2177,12 +2179,14 @@ async function handleChat(req, res) {
 
   let upstream;
   try {
-    upstream = await nvidiaFetch('/chat/completions', {
+    upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
+    if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');console.info('hafize.dedicated_chat first_text');}
+    else{res.setHeader('X-Hafize-Chat-Provider','nvidia');upstream = await nvidiaFetch('/chat/completions', {
       method: 'POST',
       signal: requestAbort.signal,
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       body: JSON.stringify(payload)
-    }, undefined, voiceConversation);
+    }, undefined, voiceConversation);}
   } catch (error) {
     requestAbort.cancel();
     deliverRequestFailure(res, error);
@@ -2414,6 +2418,7 @@ const server = createServer(async (req, res) => {
         projectAiGateway: {...PROJECT_AI.status(), visionJudge: PROJECT_VISION_JUDGE.status()},
         nvidiaConfigured: Boolean(NVIDIA_API_KEY),
         localModelEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled,
+        dedicatedChat: DEDICATED_CHAT.status(),
         githubReadConfigured: GITHUB_READ_CONFIGURED,
         githubWriteConfigured: GITHUB_WRITE_CONFIGURED,
         githubReadMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured',

@@ -894,9 +894,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
     }
   }
 
+  let dedicatedChatConfigured = false;
   async function loadProviders() {
     try {
       const health = await hafizeApi.health();
+      dedicatedChatConfigured = health.dedicatedChatConfigured === true;
       const localOption = [...ui.providerSelect.options].find((option) => option.value === 'local');
       if (localOption) localOption.hidden = !health.localModelEnabled;
       const savedProvider = localStorage.getItem('hafize.model-provider.v1');
@@ -1400,7 +1402,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     render();
 
     try {
-      const useTools = ui.providerSelect.value !== 'local';
+      const useTools = ui.providerSelect.value !== 'local' && (!dedicatedChatConfigured || conversation.toolsEnabled !== false);
       const endpoint = useTools ? '/api/agent/run' : '/api/chat';
       const recoveryToken=[...conversation.messages.slice(0,index)].reverse().map(m=>recoveryCapsule(m.agentRecoveryToken)).find(Boolean)||'';
       await consumeAssistantStream(
@@ -1501,6 +1503,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
         await streamAssistantReply(192, true);
+      } else if (dedicatedChatConfigured && getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value === 'nvidia') {
+        const voice = document.documentElement.dataset.voiceMode === 'true';
+        await streamAssistantReply(voice ? 384 : 2048, voice);
       } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools();
       else await streamAssistantReply();
       // Stopping a stream ends it quietly, so a takeover by the cloud lands here too: the half answer makes way.

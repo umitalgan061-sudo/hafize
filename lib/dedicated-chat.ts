@@ -1,0 +1,36 @@
+import {waitForFirstVoiceText} from './voice-first-text.ts';
+const MODEL='hafize-mistral-24b';
+type Env=Record<string,unknown>;
+export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,now=Date.now}:{env?:Env;fetchImpl?:typeof fetch;now?:()=>number}={}){
+  const requested=env.HAFIZE_DEDICATED_CHAT_ENABLED==='true';
+  const raw=String(env.HAFIZE_DEDICATED_CHAT_URL||'').trim(),key=String(env.HAFIZE_DEDICATED_CHAT_KEY||'');
+  let base='';
+  if(requested){try{const url=new URL(raw);if(url.protocol==='https:'&&/^[a-z0-9-]+\.hf\.space$/i.test(url.hostname)&&!url.port&&!url.username&&!url.password&&!url.search&&!url.hash&&['/','/v1','/v1/'].includes(url.pathname)&&/^[A-Za-z0-9_-]{32,256}$/.test(key))base=url.origin+'/v1';}catch{}}
+  let retryAt=0,lastSuccessAt=0,active=0;
+  const enabled=Boolean(base);
+  function eligible(p:Record<string,unknown>){
+    return p.stream===true&&!p.tools&&!p.tool_choice&&Array.isArray(p.messages)&&p.messages.length>0&&p.messages.length<=100&&p.messages.every(m=>m&&['system','user','assistant'].includes(m.role)&&typeof m.content==='string')&&p.messages.reduce((n,m)=>n+m.content.length,0)<=24000;
+  }
+  async function open(p:Record<string,unknown>,signal:AbortSignal,voice=false):Promise<Response|null>{
+    signal.throwIfAborted();
+    if(!enabled||!eligible(p)||now()<retryAt||active>=2)return null;
+    const timeout=new AbortController();
+    const timer=setTimeout(()=>timeout.abort(),voice?6000:12000);
+    const combined=AbortSignal.any([signal,timeout.signal]);
+    const body={model:MODEL,messages:(p.messages as {role:string;content:string}[]).map(({role,content})=>({role,content})),stream:true,max_tokens:Math.min(voice?384:2048,Math.max(1,Number(p.max_tokens)||512)),...(typeof p.temperature==='number'?{temperature:p.temperature}:{}),...(typeof p.top_p==='number'?{top_p:p.top_p}:{})};
+    active++;
+    let transferred=false;
+    try{
+      const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify(body)});
+      if(!res.ok||!res.headers.get('content-type')?.includes('text/event-stream')){await res.body?.cancel().catch(()=>{});throw Error('DEDICATED_RESPONSE');}
+      const verified=await waitForFirstVoiceText(res,combined);
+      const reader=verified.body!.getReader();
+      let released=false;
+      const release=()=>{if(released)return;released=true;active--;try{reader.releaseLock();}catch{}};
+      const stream=new ReadableStream<Uint8Array>({async pull(controller){try{const next=await reader.read();if(next.done){release();controller.close();}else controller.enqueue(next.value);}catch(e){release();controller.error(e);}},async cancel(reason){try{await reader.cancel(reason);}finally{release();}}});
+      transferred=true;lastSuccessAt=now();
+      return new Response(stream,{status:200,headers:{'Content-Type':'text/event-stream'}});
+    }catch(e){if(signal.aborted)throw e;retryAt=now()+30000;return null;}finally{clearTimeout(timer);if(!transferred)active--;}
+  }
+  return Object.freeze({open,status:()=>({configured:enabled,configurationInvalid:requested&&!enabled,model:enabled?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt})});
+}
