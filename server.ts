@@ -117,7 +117,8 @@ import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = join(ROOT, 'public');
-const HOST = process.env.HOST || '127.0.0.1';
+const SCOPED_WORKER_MODE=scopedWorkerMode(process.env.HAFIZE_SCOPED_WORKER_MODE);
+const HOST = SCOPED_WORKER_MODE==='worker'?'127.0.0.1':process.env.HOST || '127.0.0.1';
 const PORT = Number.parseInt(process.env.PORT || '4173', 10);
 const gateway = freeLlmGateway(process.env);
 const NVIDIA_API_KEY = gateway?.apiKey ?? (process.env.NVIDIA_API_KEY || '');
@@ -782,8 +783,7 @@ function stopScheduleWorkerLoop() {
   scheduleWorkerTimer = null;
 }
 
-startScheduleWorkerLoop();
-startRuleEngineLoop();
+if(SCOPED_WORKER_MODE!=='worker'){startScheduleWorkerLoop();startRuleEngineLoop();}
 
 async function handleModels(res, url) {
   if ((url.searchParams.get('provider') || 'nvidia') === 'local') {
@@ -1008,7 +1008,6 @@ async function handleGitHubWorkspace(url, res) {
 }
 
 const AGENT_REQUEST_DRAIN=createAgentRequestDrain();
-const SCOPED_WORKER_MODE=scopedWorkerMode(process.env.HAFIZE_SCOPED_WORKER_MODE);
 async function handleAgentRun(req, res, internalResume=null) {
   const body = internalResume ? internalResume.body : await readJson(req, CHAT_BODY_BYTES);
   const streamResponse = requestJsonAcceptsSse(req);
@@ -1180,7 +1179,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   const attachmentText = attachment.text;
   const modelMessages = attachmentText ? messages.map((message, index) => (index === lastUserIndex ? { ...message, content: message.content + attachmentText } : message)) : messages;
   agentSpan.setAttribute('prompt.variant', promptVariant?.variant || 'none');
-  PLATFORM.recordTurn(ownerId, conversationId, 'user', lastUserText);
+  if(!internalResume)PLATFORM.recordTurn(ownerId, conversationId, 'user', lastUserText);
   const preparedConversation = await prepareConversation(
     [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: promptVariant?.text || '' }), ...modelMessages],
     model,
@@ -2736,7 +2735,7 @@ function closeHttpServer() {
 // is the authority. No new session credential is issued.
 const SCOPED_WORKER=createScopedWorker({
   available:()=>Boolean((SCOPED_WORKER_MODE==='embedded'||SCOPED_WORKER_MODE==='worker')&&PLATFORM.agentJournal?.configured&&GITHUB_SAFE_AUTONOMY_OPT_IN&&GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired&&!AGENT_REQUEST_DRAIN.closing()&&!PLATFORM.agentTurns.hasActive()&&!PLATFORM.agentTurns.deploymentPending()),
-  load:()=>PLATFORM.agentJournal.dueJobs(GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject),
+  load:async()=> (await PLATFORM.agentJournal.dueJobs(GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject)).filter(snapshot=>{const target=initialRequestedFileTarget(snapshot.autoJob?.request,new Set());return target&&GITHUB_AGENT_REPOS.some(repo=>repo.toLowerCase()===target.repository.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(repo=>repo.toLowerCase()===target.repository.toLowerCase());}),
   run:async snapshot=>{
     const j=snapshot.autoJob;if(!j)return;
     const {req,res}=scopedWorkerTransport({ownerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,sessionId:j.sessionId});
@@ -2763,7 +2762,9 @@ SHUTDOWN.installSignals();
 
 server.listen(PORT, HOST, () => {
   console.log(`Hafize listening on http://${HOST}:${PORT}`);
+  console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();
+  if(SCOPED_WORKER_MODE==='worker')return;
   const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed'));};
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
@@ -2773,7 +2774,7 @@ server.listen(PORT, HOST, () => {
 // Off unless asked for: this is the only listener that reaches beyond this computer.
 const LOCAL_HTTPS = startLocalHttps({
   httpServer: server,
-  port: Number(process.env.HAFIZE_HTTPS_PORT || 0),
+  port: SCOPED_WORKER_MODE==='worker'?0:Number(process.env.HAFIZE_HTTPS_PORT || 0),
   dataDir: process.env.HAFIZE_DATA_DIR || join(ROOT, 'data'),
   authRequired: process.env.HAFIZE_AUTH_REQUIRED === 'true'
 });
