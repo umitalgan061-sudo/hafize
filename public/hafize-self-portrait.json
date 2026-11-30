@@ -5,7 +5,7 @@
   "name": "Hafize Butterfly",
   "essence": "Mavi holografik kanatlar, amber ışık merkezi ve hareketli ışık yörüngeleri.",
   "why": "Onaylanan kelebek animasyonunun gerçek görsel karelerini ana kartta korumak.",
-  "form": "Ana kartta onaylanan animasyondan üç şeffaf WebP ana karesi ve CSS geçişleri; Ayna için benzer fakat ayrı bir GLSL portresi.",
+  "form": "Ana kartta onaylanan şeffaf doku, 160×160 Canvas 2D üzerinde sürekli kanat deformasyonu ve alfa uyumlu bilinear örnekleme. Ayna için ayrı GLSL portresi.",
   "palette": [
     "#55aaff",
     "#bde5ff",
@@ -20,7 +20,7 @@
   },
   "reflection": {
     "score": null,
-    "verdict": "Onaylanan görselden üç ana kare kullanılır; tarayıcı ve cihaz doğrulaması bekliyor.",
+    "verdict": "Aynı motor ve kaynak görselle bağımsız Chromium prototipinde 139 çizim, 138 farklı kare, ortanca 16,6 ms kare aralığı. Tam canlı uygulama ve kullanıcı cihazı testi bekliyor.",
     "rounds": 0
   },
   "models": {
