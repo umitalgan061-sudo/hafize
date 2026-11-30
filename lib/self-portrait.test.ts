@@ -187,40 +187,31 @@ describe('single home portrait startup', () => {
 });
 
 
-describe('Prism Dot voice identity', () => {
-  it('ships one transparent point-cloud stage and no dialogue icon markup', () => {
+describe('approved Butterfly home identity', () => {
+  it('ships three local transparent keyframes and preserves native-first startup and Ayna', () => {
     const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
     const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
     const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
     const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
-    expect(html).toContain('src="/prism-dot-poster.svg"');
-    expect(existsSync(join(ROOT, 'public/prism-dot-poster.svg'))).toBe(true);
-    expect(sw).toContain('"/prism-dot-poster.svg"');
+    for (let i=0;i<3;i++) {
+      const asset = 'butterfly-frame-' + i + '.svg';
+      expect(html).toContain('src="/' + asset + '"');
+      expect(existsSync(join(ROOT, 'public', asset))).toBe(true);
+      expect(readFileSync(join(ROOT, 'public', asset), 'utf8')).toContain('data:image/webp;base64,');
+      expect(sw).toContain('"/' + asset + '"');
+    }
+    expect(html).toContain('data-cinematic-version="12.0"');
+    expect(html).not.toContain('src="/prism-dot-poster.svg"');
     expect(html).not.toContain('hz-dialogue-mark');
-    expect(html).not.toContain('hz-dialogue-mic');
     expect(html).toContain('role="status" aria-live="polite"');
     expect(css).toContain('background:transparent!important; border:0!important');
-    expect(css).toContain('content:none!important; display:none!important; animation:none!important');
+    expect(css).toContain('prefers-reduced-motion:reduce');
+    expect(css).toContain('hz-butterfly-open');
     for (const event of ['hafize:voice-input-state','hafize:voice-output-state','hafize:voice-output-progress']) expect(host).toContain(event);
-    expect(host).toContain('published && !RETIRED.has(published.id)');
-    expect(host).toContain("'hafize-dialogue-identity-20261130'");
+    expect(host).toContain("const DEFAULT_ID = 'hafize-butterfly-presence-20261130'");
+    expect(host).toContain('published.id !== DEFAULT_ID');
+    expect(host).toContain("'hafize-prism-flow-20261130'");
     expect(host).toContain('restorePublished()');
+    expect(host).toContain('frames.map(decoded)');
   });
 });
-
- describe('Prism Flow motion contract', () => {
-  it('keeps the new animation selected and provides independently drifting counter-flow points', () => {
-    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
-    const portrait = JSON.parse(readFileSync(join(ROOT, SELF_PORTRAIT_PATH), 'utf8'));
-    const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
-    expect(host).toContain("const DEFAULT_ID = 'hafize-prism-flow-20261130'");
-    // Ayna may publish a new portrait later without invalidating this release's startup contract.
-    if (portrait.id === 'hafize-prism-flow-20261130') {
-      expect(portrait.glsl).toContain('float direction=1.-2.*mod(k,2.)');
-      expect(portrait.glsl).toContain('vec2 drift=.24*vec2');
-    }
-    expect(host).toContain("const RETIRED = new Set(['hafize-prism-dot-20261130'");
-    expect(html).toContain('data-cinematic-version="11.0"');
-    expect(validatePortraitDocument(portrait).ok).toBe(true);
-  });
- });
