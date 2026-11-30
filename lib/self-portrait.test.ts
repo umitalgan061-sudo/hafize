@@ -207,3 +207,20 @@ describe('Prism Dot voice identity', () => {
     expect(host).toContain('restorePublished()');
   });
 });
+
+ describe('Prism Flow motion contract', () => {
+  it('keeps the new animation selected and provides independently drifting counter-flow points', () => {
+    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    const portrait = JSON.parse(readFileSync(join(ROOT, SELF_PORTRAIT_PATH), 'utf8'));
+    const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
+    expect(host).toContain("const DEFAULT_ID = 'hafize-prism-flow-20261130'");
+    // Ayna may publish a new portrait later without invalidating this release's startup contract.
+    if (portrait.id === 'hafize-prism-flow-20261130') {
+      expect(portrait.glsl).toContain('float direction=1.-2.*mod(k,2.)');
+      expect(portrait.glsl).toContain('vec2 drift=.24*vec2');
+    }
+    expect(host).toContain("const RETIRED = new Set(['hafize-prism-dot-20261130'");
+    expect(html).toContain('data-cinematic-version="11.0"');
+    expect(validatePortraitDocument(portrait).ok).toBe(true);
+  });
+ });
