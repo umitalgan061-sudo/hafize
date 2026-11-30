@@ -6,7 +6,7 @@ export function animalMediaUrl(asset:MediaAsset){
  const name=asset.file.replaceAll(' ','_'),hash=createHash('md5').update(name).digest('hex'),file=encodeURIComponent(name),path=hash[0]+'/'+hash.slice(0,2)+'/'+file;
  const base='https://upload.wikimedia.org/wikipedia/commons/';
  if(asset.rendition==='original')return base+path;
- if(asset.rendition.endsWith('px'))return base+'thumb/'+path+'/'+asset.rendition+'-'+file;
+ if(asset.rendition.endsWith('px'))return 'https://thumb.wikimedia.org/wikipedia/commons/thumb/'+path+'/'+asset.rendition+'-'+file;
  return base+'transcoded/'+path+'/'+file+'.'+asset.rendition+'.vp9.webm';
 }
 const fail=(code:string,status=503):never=>{throw Object.assign(Error(code),{code,status});};
