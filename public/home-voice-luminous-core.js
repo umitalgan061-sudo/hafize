@@ -4,7 +4,7 @@
  * function `vec4 hafizePortrait(vec2 p)` that this stage wraps in a fixed
  * shader and animates with the voice card's state classes (idle, listening,
  * thinking, speaking). Without a published portrait, or if it cannot compile,
- * the original Canvas 2D dot sphere is drawn.
+ * a single matching ribbon fallback is shown in the home chamber.
  * It also exposes window.HafizePortrait so the mirror can compile, preview and
  * photograph candidate looks. Shaders cannot reach the DOM, storage or network;
  * the only request here is the same-origin portrait data file. Reduced motion
@@ -175,7 +175,7 @@
   };
 
   // A self-running view (the home card or the mirror's large preview).
-  function createView(host, glsl, { state = cardState, className = '', maxDpr = 1.75, allowFallback = true } = {}) {
+  function createView(host, glsl, { state = cardState, className = '', maxDpr = 1.75, allowFallback = true, onLost = null } = {}) {
     let canvas = null, renderer = null, frame = 0, last = 0, elapsed = 6.5, visible = true;
     let width = 0, height = 0, dpr = 1, disposed = false, log = '';
     const mix = createMix();
@@ -185,7 +185,14 @@
       canvas = document.createElement('canvas');
       canvas.className = className;
       canvas.setAttribute('aria-hidden', 'true');
-      canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); if (frame) cancelAnimationFrame(frame); frame = 0; if (allowFallback) install(null); });
+      const installedCanvas = canvas;
+      canvas.addEventListener('webglcontextlost', (event) => {
+        event.preventDefault();
+        if (canvas !== installedCanvas || disposed) return;
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        if (allowFallback) install(null); else onLost?.();
+      });
       host.append(canvas);
       renderer = null;
       if (source) {
@@ -317,10 +324,22 @@
   orb.dataset.luminousCore = 'ready';
   let published = null;
   let home = null;
+  let previewActive = false;
+  const showRenderer = (ok, reason = '') => {
+    card.dataset.cinematicRenderer = ok ? 'webgl' : 'fallback';
+    orb.dataset.luminousRenderer = ok ? 'portrait' : 'none';
+    if (ok) delete card.dataset.cinematicReason;
+    else card.dataset.cinematicReason = reason || 'shader-unavailable';
+    if (ok && published && !previewActive) orb.dataset.portrait = published.id;
+    else delete orb.dataset.portrait;
+  };
   const startHome = (source) => {
-    home = createView(orb, source, { className: 'hz-luminous-core' });
-    orb.dataset.luminousRenderer = home.renderer;
-    if (published && home.renderer === 'portrait') orb.dataset.portrait = published.id; else delete orb.dataset.portrait;
+    home?.dispose();
+    home = null;
+    if (!source) { showRenderer(false, 'portrait-unavailable'); return; }
+    home = createView(orb, source, { className: 'hz-luminous-core', maxDpr: 1.5, allowFallback: false,
+      onLost: () => showRenderer(false, 'context-lost') });
+    showRenderer(home.ok, home.log);
   };
   const observer = new MutationObserver(() => home?.sync());
   observer.observe(card, { attributes: true, attributeFilter: ['class'] });
@@ -330,13 +349,13 @@
   window.addEventListener('resize', () => home?.resize(), { passive: true });
   window.addEventListener('pageshow', () => { home?.resize(); home?.sync(); });
 
-  const ready = fetch('/hafize-self-portrait.json', { cache: 'no-cache', credentials: 'same-origin' })
+  const ready = fetch('/hafize-self-portrait.json?v=aurel-20261130', { cache: 'no-store', credentials: 'same-origin' })
     .then((response) => response.ok ? response.json() : null)
     .catch(() => null)
     .then((doc) => {
       if (doc && doc.schema === 'hafize.self-portrait.v1' && typeof doc.glsl === 'string' && typeof doc.id === 'string') published = Object.freeze(doc);
       startHome(published ? published.glsl : null);
-      if (published && home.renderer !== 'portrait') console.warn('hafize.portrait compile failed; dot sphere shown');
+      if (published && !home?.ok) console.warn('hafize.portrait unavailable; matching ribbon fallback shown');
       return published;
     });
 
@@ -352,7 +371,23 @@
       const view = createView(host, glsl, { className: options.className || '', maxDpr: 2, allowFallback: false, state: () => fixed || STATES[Math.floor((performance.now() - started) / 3600) % 4] });
       return { ok: view.ok, log: view.log, setState(next) { fixed = STATES.includes(next) ? next : null; }, state: () => fixed || STATES[Math.floor((performance.now() - started) / 3600) % 4], dispose: () => view.dispose() };
     },
-    preview: (glsl) => { if (!home) return { ok: false, log: 'NOT_READY' }; const result = home.swap(glsl); orb.dataset.luminousRenderer = home.renderer; orb.dataset.preview = 'true'; return result; },
-    reset: () => { if (!home) return; home.swap(published ? published.glsl : null); orb.dataset.luminousRenderer = home.renderer; delete orb.dataset.preview; }
+    preview: (glsl) => {
+      if (!home) return { ok: false, log: 'NOT_READY' };
+      const checked = test(glsl);
+      if (!checked.ok) return checked;
+      const result = home.swap(glsl);
+      if (!result.ok) {
+        previewActive = false; delete orb.dataset.preview;
+        startHome(published?.glsl);
+        return result;
+      }
+      previewActive = true; orb.dataset.preview = 'true'; showRenderer(true);
+      return result;
+    },
+    reset: () => {
+      if (!previewActive) return;
+      previewActive = false; delete orb.dataset.preview;
+      startHome(published?.glsl);
+    }
   });
 })();
