@@ -8,6 +8,14 @@ export function developmentTaskDigest(request:unknown):string{
  if(typeof request!=='string'||request.length>64_000||!initialRequestedFileTarget(request,new Set()))return '';
  return createHash('sha256').update('hafize-scoped-development-v1\0').update(request).digest('hex');
 }
+/** An expired remote lease alone is not authority. A fresh authenticated
+ * continuation of the exact task with no pending mutation may claim it via
+ * the existing journal CAS. A competing old writer must persist intent
+ * with that same CAS before dispatch; stale sessions therefore fail closed. */
+export function canResumeExpiredScopedTask(request:unknown,prior:ResumePrior|null|undefined,continuing:boolean):boolean{
+ const digest=developmentTaskDigest(request);
+ return Boolean(continuing&&digest&&prior?.status==='running'&&prior.taskDigest===digest&&prior.pending.length===0);
+}
 /** Only server-held, same-task verified file evidence is eligible. A browser
  * backup or model statement is never a resume authorization. No release
  * receipts are inherited, and pending mutations must be reconciled first. */
