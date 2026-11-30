@@ -104,7 +104,7 @@ export function createNaturalRenderer(canvas:HTMLCanvasElement,id:string,model:A
   return {rebuild,dispose:release,draw(w:number,h:number,p:NaturalPose,light:boolean,transform:JointTransform,scene:Scene='premium'){
    if(g.isContextLost())return false;
    g.viewport(0,0,canvas.width,canvas.height);g.clearColor(0,0,0,0);g.clearDepth(1);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.useProgram(program);
-   const scale=Math.min(w/2.65,h/2.12);
+   const scale=Math.min(w/(model.frameWidth??2.65),h/2.12);
    g.uniform2f(u.uScale!,2*scale/w,2*scale/h);g.uniform2f(u.uTurn!,Math.sin(p.phase*.64)*model.turn*p.motion,Math.sin(p.phase*.49)*.065*p.motion);
    g.uniform1f(u.uBreath!,Math.sin(p.phase*1.8)*model.breath*.018*p.motion);g.uniform1f(u.uKind!,kinds.indexOf(id));g.uniform1f(u.uLight!,light?1:0);g.uniform1f(u.uEnergy!,p.energy);g.uniform1f(u.uThought!,p.thought);g.uniform1f(u.uPhase!,p.phase);g.uniform1f(u.uScene!,scene==='clean'?0:scene==='cinematic'?2:1);
    for(const b of buffers){const part=b.part,t=(v:Vec)=>transform(v,part.joint,part.pivot,p),o=t([0,0,0]),x=sub(t([1,0,0]),o),y=sub(t([0,1,0]),o),z=sub(t([0,0,1]),o);
