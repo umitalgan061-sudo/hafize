@@ -84,7 +84,7 @@ import { auditExpertContracts } from './lib/expert-readiness.ts';
 import { expertModelTask, diversifyExpertModels } from './lib/expert-model-policy.ts';
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, missingRequestedFiles, shouldRecoverMissingFiles, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, missingRequestedFiles, shouldRecoverMissingFiles, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,inspectFilePatch,patchRepairInstruction,type PatchRejection} from './lib/agent-file-patch-proposal.ts';
@@ -1539,6 +1539,8 @@ async function handleAgentRun(req, res) {
   let budgetReminderIndex = -1;
   let noProgressRounds=0;
   let readOnlyWriteRecoveryRounds=0;
+  let preWriteRepairRounds=0;
+  let lastPreWriteRepairCallCount=0;
   let bufferedRepairNext=false;
   let explicitPatchAttempted=false;
   let explicitPatchNext:{repository:string;branch:string;path:string}|null=null;
@@ -1676,6 +1678,19 @@ async function handleAgentRun(req, res) {
       }));
 
     if (!normalizedCalls.length) {
+      // Proven local argument rejection is not a sent mutation. A separate
+      // bounded repair budget survives two exhausted read-only retries.
+      if(preWriteRepairRounds<2&&round+1<MAX_AGENT_TOOL_ROUNDS&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&toolSummary.length>lastPreWriteRepairCallCount){
+        const target=preWriteArgumentRepairTarget(developmentRequest,githubReceipts,toolSummary);
+        if(target){
+          preWriteRepairRounds++;lastPreWriteRepairCallCount=toolSummary.length;recoveryBranch=target;
+          if(completion.routedModel)stalledDeliveryModels.add(completion.routedModel);
+          bufferedRepairNext=true;
+          workingMessages.push({role:'system',content:'Son dosya çağrısı yerel parametre doğrulamasında reddedildi; GitHub yazması gönderilmedi. Son araç hatasındaki detailCode bilgisini kullan. Yeni dosya için yalnız operation=file, repository, branch, path, message, content (tam kaynak) gönder; existingSha/find/replace/title/body alanlarını çıkar. Mevcut dosya için gerçek blob SHA ve tek yazma biçimi kullan. Hedef: '+target.repository+' / '+target.branch+'. Parametreyi düzelt, önceki hatalı çağrıyı aynen tekrarlama. İzinleri genişletme. Belirsiz veya gönderilmiş yazmayı tekrar etme.'});
+          console.info(JSON.stringify({event:'hafize.github.delivery_repair',stage:'prewrite_arguments',attempt:preWriteRepairRounds}));
+          continue;
+        }
+      }
       // A model can finish with prose after reading source even when the owner
       // explicitly requested a commit. At most two buffered model repair rounds,
       // never an automatic mutation or forced tool, before any file write attempt.
@@ -1836,7 +1851,7 @@ async function handleAgentRun(req, res) {
         // Only safe tool names/codes/status, never arguments, file contents or secrets.
         if (['github_inspect','github_read_file','github_develop','github_release'].includes(call.function.name)) {
           const code = typeof result.error === 'string' && /^[A-Z0-9_]{1,80}$/.test(result.error) ? result.error : 'UNKNOWN';
-          console.warn(JSON.stringify({event:'hafize.github.tool_failure',tool:call.function.name,code,status:'status' in result && typeof result.status==='number'?result.status:null,...('reason' in result&&typeof result.reason==='string'&&/^GITHUB_ARGS_[A-Z_]+$/.test(result.reason)?{reason:result.reason}:{})}));
+          console.warn(JSON.stringify({event:'hafize.github.tool_failure',tool:call.function.name,code,status:'status' in result && typeof result.status==='number'?result.status:null,...('reason' in result&&typeof result.reason==='string'&&/^GITHUB_ARGS_[A-Z_]+$/.test(result.reason)?{reason:result.reason}:{}),...('detailCode' in result&&typeof result.detailCode==='string'&&/^[A-Z_]{1,40}$/.test(result.detailCode)?{detailCode:result.detailCode}:{})}));
         }
       }
       toolSummary.push({
