@@ -1,5 +1,5 @@
-import { explicitImageIntent } from './public/typed/image-intent.ts';
 // @ts-nocheck
+import { explicitImageIntent } from './public/typed/image-intent.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
