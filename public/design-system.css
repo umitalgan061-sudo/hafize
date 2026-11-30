@@ -472,10 +472,10 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   .hz-mirror-log { max-height: 180px; }
 }
 
-/* Atelier: open sculptural metal object, no independent background. */
+/* Hafize Dialogue — semantic conversation identity, no standalone background. */
 .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap {
   position:relative; display:grid; place-items:center; min-width:0;
-  height:clamp(164px,20vw,208px); padding:0; margin:4px 0 8px;
+  height:clamp(120px,16vw,154px); padding:0; margin:8px 0 0;
   background:transparent!important; border:0!important; border-radius:0;
   box-shadow:none!important; overflow:visible;
 }
@@ -495,19 +495,36 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   transform:none;visibility:hidden;
 }
 .main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-aurel-host > .hz-luminous-core {visibility:visible}
-.main .utility-rail .voice-card .hz-aurel-fallback {display:none}
-.main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-atelier-poster {
-  display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
-  animation:hz-atelier-breathe 7s ease-in-out infinite;
+.main .utility-rail .voice-card .hz-dialogue-mark {
+  display:block;position:absolute;inset:0;margin:auto;width:min(100%,224px);height:100%;
+  overflow:visible;color:var(--ink);pointer-events:none;
 }
-.main .utility-rail .voice-card[data-cinematic-renderer="fallback"]:is(.listening,.speaking,.thinking) .hz-atelier-poster {animation-duration:2.8s}
-@keyframes hz-atelier-breathe {0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.035);opacity:1}}
-@media(prefers-reduced-motion:reduce){.main .utility-rail .voice-card .hz-atelier-poster{animation:none!important}}
-html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-atelier-poster{animation:none!important}
+.main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-dialogue-mark {visibility:hidden}
+.main .utility-rail .voice-card .hz-dialogue-user,
+.main .utility-rail .voice-card .hz-dialogue-ai {
+  transform-box:fill-box;transform-origin:center;
+  transition:transform .65s cubic-bezier(.2,.8,.2,1),opacity .4s ease,filter .5s ease;
+}
+.main .utility-rail .voice-card .hz-dialogue-user {opacity:.7}
+.main .utility-rail .voice-card .hz-dialogue-ai {filter:drop-shadow(0 4px 9px rgb(209 112 48 / .16))}
+.main .utility-rail .voice-card .hz-dialogue-signal {opacity:0;transition:opacity .3s ease}
+.main .utility-rail .voice-card[data-dialogue-state="listening"] .hz-dialogue-user {opacity:1;transform:translate(-5px,-2px) scale(1.055)}
+.main .utility-rail .voice-card[data-dialogue-state="listening"] .hz-dialogue-ai {transform:translate(5px,2px) scale(.94);opacity:.82}
+.main .utility-rail .voice-card[data-dialogue-state="thinking"] .hz-dialogue-ai {transform:translate(2px,-4px) scale(1.035)}
+.main .utility-rail .voice-card[data-dialogue-state="thinking"] .hz-dialogue-signal {opacity:1;animation:hz-dialogue-handoff 1.9s cubic-bezier(.4,0,.2,1) infinite}
+.main .utility-rail .voice-card[data-dialogue-state="speaking"] .hz-dialogue-ai {transform:translate(4px,-3px) scale(1.06);filter:drop-shadow(0 5px 13px rgb(209 112 48 / .30))}
+.main .utility-rail .voice-card[data-dialogue-state="speaking"] .hz-dialogue-user {transform:translate(-3px,3px) scale(.96);opacity:.62}
+.main .utility-rail .voice-card[data-dialogue-state="listening"] .hz-dialogue-mic {stroke:#ee9b5c}
+@keyframes hz-dialogue-handoff {0%{stroke-dashoffset:14;opacity:0}30%{opacity:1}75%{opacity:1}100%{stroke-dashoffset:-29;opacity:0}}
+.main .utility-rail .voice-card .hz-dialogue-copy {display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 0 15px;text-align:center}
+.main .utility-rail .voice-card .hz-dialogue-name {font-size:19px;line-height:1.15;font-weight:650;letter-spacing:-.045em;color:var(--ink)}
+.main .utility-rail .voice-card .hz-dialogue-status {font-size:11px;line-height:1.45;color:var(--muted);min-height:16px}
+.main .utility-rail .voice-card:not([data-dialogue-state="idle"]) .hz-dialogue-status {color:var(--premium-orange,#d9773f)}
+@media(prefers-reduced-motion:reduce){
+ .main .utility-rail .voice-card :is(.hz-dialogue-user,.hz-dialogue-ai,.hz-dialogue-signal){transition:none!important;animation:none!important}
+}
+html[data-reduced-motion="true"] .main .utility-rail .voice-card :is(.hz-dialogue-user,.hz-dialogue-ai,.hz-dialogue-signal){transition:none!important;animation:none!important}
 @media(forced-colors:active){
  .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none!important}
- .main .utility-rail .voice-card .hz-atelier-poster{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;forced-color-adjust:none;animation:none!important}
+ .main .utility-rail .voice-card .hz-dialogue-mark{visibility:visible!important;forced-color-adjust:none;color:CanvasText}
 }
-
-/* State-driven breathing only when using the matching transparent poster. */
-.main .utility-rail .voice-card[data-cinematic-renderer="fallback"] .hz-atelier-poster {object-fit:contain; image-rendering:auto}
