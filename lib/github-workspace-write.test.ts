@@ -470,3 +470,27 @@ it('reuses the exact existing open PR without posting or changing draft state',a
 it('refuses unrelated or ambiguous PR lookup before any mutation',async()=>{const methods:string[]=[];const writer=makeWriter(async(_url,init)=>{methods.push(String(init?.method));return jsonResponse([{number:7,state:'open',draft:true,head:{ref:'feature/write',sha:'a'.repeat(40),repo:{full_name:'other/repo'}},base:{ref:'main',repo:{full_name:'owner/repo'}}}]);});const args={repository:'owner/repo',head:'feature/write',base:'main',title:'test',draft:true};await expect(writer.createPullRequest(writer.issueApproval('pull',args,true).ticket,args)).rejects.toMatchObject({code:'GITHUB_PR_PREFLIGHT_FAILED',status:409});expect(methods).toEqual(['GET']);});
 it('recovers lost PR response with a read, never a second POST',async()=>{const methods:string[]=[];const writer=makeWriter(async(_url,init)=>{methods.push(String(init?.method));if(methods.length===1)return jsonResponse([]);if(init?.method==='POST')throw Error('connection lost');return jsonResponse([{number:8,state:'open',draft:true,head:{ref:'feature/write',sha:'a'.repeat(40),repo:{full_name:'owner/repo'}},base:{ref:'main',repo:{full_name:'owner/repo'}}}]);});const args={repository:'owner/repo',head:'feature/write',base:'main',title:'test',draft:true};expect(await writer.createPullRequest(writer.issueApproval('pull',args,true).ticket,args)).toMatchObject({number:8,existing:true});expect(methods).toEqual(['GET','POST','GET']);});
 it('rejects a branch response that does not prove the exact expected ref and SHA',async()=>{const writer=makeWriter(async(url)=>url.pathname.endsWith('/commits/main')?jsonResponse({sha:'a'.repeat(40)}):jsonResponse({ref:'refs/heads/feature/other',object:{type:'commit',sha:'a'.repeat(40)}}));const args={repository:'owner/repo',branch:'feature/demo',fromRef:'main'};await expect(writer.createBranch(writer.issueApproval('branch',args,true).ticket,args)).rejects.toMatchObject({code:'INVALID_GITHUB_RESPONSE',status:502});});
+
+describe('Contents API rejection diagnosis',()=>{
+ const base={repository:'owner/repo',branch:'hafize/auto-game',path:'src/ar/ARManager.js',message:'edit',content:'export const value = 1;'};
+ const currentSha='a'.repeat(40);
+ it.each([
+  {existingSha:undefined,observed:{type:'file',sha:currentSha},code:'GITHUB_FILE_SHA_REQUIRED',status:409},
+  {existingSha:'b'.repeat(40),observed:{type:'file',sha:currentSha},code:'GITHUB_HEAD_MOVED',status:409},
+  {existingSha:currentSha,observed:{type:'file',sha:currentSha},code:'GITHUB_WRITE_FAILED',status:422},
+  {existingSha:undefined,observed:{type:'dir',sha:currentSha},code:'GITHUB_WRITE_FAILED',status:422},
+  {existingSha:undefined,observed:null,code:'GITHUB_WRITE_FAILED',status:422}
+ ])('diagnoses $code and never repeats the rejected write',async({existingSha,observed,code,status})=>{
+  let puts=0,reads=0;
+  const writer=makeWriter(async(url,init)=>{
+   if(init?.method==='PUT'){puts++;return jsonResponse({},422);}
+   if(url.pathname==='/repos/owner/repo')return jsonResponse({default_branch:'main'});
+   expect(url.searchParams.get('ref')).toBe(base.branch);reads++;
+   return observed?jsonResponse(observed):jsonResponse({},404);
+  });
+  const payload={...base,...(existingSha?{existingSha}:{})};
+  const ticket=writer.issueApproval('file',payload,true);
+  await expect(writer.commitFile(ticket.ticket,payload)).rejects.toMatchObject({code,status});
+  expect(puts).toBe(1);expect(reads).toBe(1);
+ });
+});
