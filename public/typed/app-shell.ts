@@ -15,6 +15,7 @@ import { loadModelPreferences } from './model-preferences.ts';
 import { hafizeApi } from './hafize-api.ts';
 import { isLightweightVoiceTurn } from './voice-turn-routing.ts';
 import { handleAgentEvent } from './agent-extras.ts';
+import { usbChat, usbModels, usbRequest } from './usb-chat.ts';
 import { HafizeSseClient, type HafizeSseStats, type HafizeSseEvent } from './hafize-sse.ts';
 import { createHafizeStreamController, formatStreamBytes, formatStreamDuration, phaseLabel, phaseTone } from './hafize-stream-state.ts';
 import { mountChatScroll, type ChatScrollController } from './chat-scroll.ts';
@@ -862,15 +863,15 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
   function syncToolMode() {
     let enabled = Boolean(getActiveConversation()?.toolsEnabled);
-    ui.toolModeBtn.disabled = isStreaming || !getConversationAgentId() || ui.providerSelect.value === 'local';
-    if (ui.providerSelect.value === 'local' && enabled) {
+    ui.toolModeBtn.disabled = isStreaming || !getConversationAgentId() || ui.providerSelect.value !== 'nvidia';
+    if (ui.providerSelect.value !== 'nvidia' && enabled) {
       const active = getActiveConversation();
       if (active) active.toolsEnabled = false;
       saveConversations();
       enabled = false;
     }
     ui.toolModeBtn.setAttribute('aria-pressed', String(enabled));
-    ui.toolModeBtn.textContent = ui.providerSelect.value === 'local' ? '⌘ Yerel · araçsız' : enabled ? '⌘ Araçlar açık' : '⌘ Araçlar';
+    ui.toolModeBtn.textContent = ui.providerSelect.value !== 'nvidia' ? '⌘ Yerel · araçsız' : enabled ? '⌘ Araçlar açık' : '⌘ Araçlar';
     ui.toolModeBtn.title = enabled
       ? 'Araç çağrıları backend izin politikasıyla etkin'
       : 'Bu sohbet için backend tool-calling modunu aç';
@@ -899,11 +900,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
   }
 
   async function loadModels() {
-    const provider = ui.providerSelect.value === 'local' ? 'local' : 'nvidia';
-    const providerLabel = provider === 'local' ? 'Yerel modeller' : 'NVIDIA modelleri';
+    const provider = ui.providerSelect.value;
+    const providerLabel = provider !== 'nvidia' ? 'Yerel modeller' : 'NVIDIA modelleri';
     ui.modelSelect.replaceChildren(new Option(`${providerLabel} yükleniyor…`, ''));
     try {
-      const payload = await hafizeApi.models(provider);
+      const payload = provider === 'usb' ? await usbModels() : await hafizeApi.models(provider === 'local' ? 'local' : 'nvidia');
+      if (provider !== ui.providerSelect.value) return;
       const models = payload.models;
       ui.modelSelect.replaceChildren();
       if (!models.length) {
@@ -918,6 +920,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
       else if (payload.defaultModel && models.includes(payload.defaultModel)) ui.modelSelect.value = payload.defaultModel;
       modelPreferencesController?.refresh();
     } catch (error) {
+      if (provider !== ui.providerSelect.value) return;
+      if (provider === 'usb') {
+        ui.modelSelect.replaceChildren(new Option('USB modeli bağlı değil', ''));
+        showToast('USB’de startserver.bat dosyasını çalıştır, tarayıcıda yerel ağ erişimine izin ver ve USB sağlayıcısını yeniden seç.');
+        return;
+      }
       ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
       if (error instanceof Error && error.message !== 'NVIDIA_NOT_CONFIGURED') showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama veya NVIDIA NIM sunucusunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı.');
     }
@@ -931,7 +939,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const localOption = [...ui.providerSelect.options].find((option) => option.value === 'local');
       if (localOption) localOption.hidden = !health.localModelEnabled;
       const savedProvider = localStorage.getItem('hafize.model-provider.v1');
-      if (health.localModelEnabled && savedProvider === 'local') ui.providerSelect.value = 'local';
+      if (savedProvider === 'usb') ui.providerSelect.value = 'usb';
+      else if (health.localModelEnabled && savedProvider === 'local') ui.providerSelect.value = 'local';
       else if (health.localModelEnabled && !health.nvidiaConfigured) ui.providerSelect.value = 'local';
       else ui.providerSelect.value = 'nvidia';
     } catch {
@@ -1240,7 +1249,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
     streamState.begin();
     renderStreamStatus();
     try {
-      const stats = await hafizeSse.stream(endpoint, payload, {
+      const usb = payload.provider === 'usb' && endpoint === '/api/chat';
+      const client = usb ? usbChat : hafizeSse;
+      const stats = await client.stream(usb ? '/v1/chat/completions' : endpoint, usb ? usbRequest(payload) : payload, {
       signal: stopper.signal,
       timeoutMs,
       ...(idleTimeoutMs ? { idleTimeoutMs } : {}),
@@ -1249,6 +1260,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       maxEvents: 20_000,
         onEvent: async (event) => {
           streamState.chunk(0, 1);
+          if (usb && event.type !== 'message') return;
           if (imageTurn && event.type === 'hafize-image-result' && standaloneStudioImage(event.payload?.markdown)) {
             confirmedImage = event.payload.markdown;
             appendToolActivity(assistantId, {tool:'image_generate', state:'success', label:'Görsel oluşturuldu'});
@@ -1301,7 +1313,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const message=getActiveConversation()?.messages.find(item=>item.id===assistantId);
       if(message)message.toolActivities=settleToolActivities(message.toolActivities);
       const imageActivity = message && getMessageToolActivities(message).find(item => item.tool === 'image_generate');
-      const failure=imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : activeAgentCheckpoint?agentStreamFailure(error,message?.agentCheckpointConfirmed===true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?INTERRUPTED_TEXT:describeChatFailure(error);
+      const failure=payload.provider==='usb'?'USB modeline bağlanılamadı. Başlatıcıyı ve yerel ağ iznini kontrol et.':imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : activeAgentCheckpoint?agentStreamFailure(error,message?.agentCheckpointConfirmed===true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?INTERRUPTED_TEXT:describeChatFailure(error);
       updateMessage(assistantId,withCheckpointEvidence(content.trim()?content+'\n\n'+failure:failure,message?.agentCheckpointEvidence),{persist:true});
       return {durationMs:0,done:false} as HafizeSseStats;
     } finally {
@@ -1344,8 +1356,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
       '/api/chat',
       { model, agentId, messages: requestMessages, memory: memoryForRequest(), max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
       assistantId,
-      ui.providerSelect.value === 'local' ? 'Yerel model boş bir yanıt döndürdü.' : 'NVIDIA modeli boş bir yanıt döndürdü.',
-      ui.providerSelect.value === 'local' ? 180_000 : voiceConversation ? 35_000 : 60_000
+      ui.providerSelect.value !== 'nvidia' ? 'Yerel model boş bir yanıt döndürdü.' : 'NVIDIA modeli boş bir yanıt döndürdü.',
+      ui.providerSelect.value !== 'nvidia' ? 180_000 : voiceConversation ? 35_000 : 60_000
     );
     const generated = conversation.messages.find((entry) => entry.id === assistantId);
     if (generated) {
@@ -1438,7 +1450,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (index < 0) return showToast('Yeniden üretilecek asistan yanıtı bulunamadı.');
     if (!canRegenerateResponse(conversation.messages, index)) return showToast('Yalnızca konuşmadaki son asistan yanıtı yeniden üretilebilir.');
     const model = ui.modelSelect.value;
-    if (!model) return showToast(ui.providerSelect.value === 'local' ? 'Önce çalışan bir yerel model seç.' : 'Önce NVIDIA NIM bağlantısının hazır olması gerekiyor.');
+    if (!model) return showToast(ui.providerSelect.value !== 'nvidia' ? 'Önce çalışan bir yerel model seç.' : 'Önce NVIDIA NIM bağlantısının hazır olması gerekiyor.');
     const agentId = getConversationAgentId(conversation);
     if (!agentId) return showToast('Önce Hafize ajan listesinin hazır olması gerekiyor.');
 
@@ -1460,7 +1472,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     render();
 
     try {
-      const useTools = ui.providerSelect.value !== 'local' && (!dedicatedChatConfigured || conversation.toolsEnabled !== false);
+      const useTools = ui.providerSelect.value === 'nvidia' && (!dedicatedChatConfigured || conversation.toolsEnabled !== false);
       const endpoint = useTools ? '/api/agent/run' : '/api/chat';
       const recoveryToken=[...conversation.messages.slice(0,index)].reverse().map(m=>recoveryCapsule(m.agentRecoveryToken)).find(Boolean)||'';
       await consumeAssistantStream(
@@ -1522,7 +1534,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (!clean || isStreaming) return;
     if (!networkOnline) { showToast('İnternet bağlantısı yok. Bağlantı geri geldiğinde tekrar deneyebilirsin.'); return; }
     if (!ui.modelSelect.value) {
-      showToast('Önce NVIDIA NIM bağlantısının hazır olması gerekiyor.');
+      showToast(ui.providerSelect.value === 'usb' ? 'USB modelini başlatıp sağlayıcıyı yeniden seç.' : 'Önce model bağlantısının hazır olması gerekiyor.');
       return;
     }
     if (!getConversationAgentId()) {
@@ -1558,13 +1570,15 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (clean) await globalThis.HafizeLiveScreen?.beforeSend?.(clean);
       // A greeting never needs the multi-tool agent loop. Keep the full conversation
       // history and agent persona, but stream a short reply directly for voice small talk.
-      if (clean && document.documentElement.dataset.voiceMode === 'true'
+      if (ui.providerSelect.value === 'usb' && document.documentElement.dataset.voiceMode === 'true') {
+        await streamAssistantReply(384, true);
+      } else if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
         await streamAssistantReply(192, true);
       } else if (dedicatedChatConfigured && getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value === 'nvidia') {
         const voice = document.documentElement.dataset.voiceMode === 'true';
         await streamAssistantReply(voice ? 384 : 2048, voice);
-      } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools();
+      } else if (ui.providerSelect.value === 'nvidia') await runAssistantWithTools();
       else await streamAssistantReply();
       // Stopping a stream ends it quietly, so a takeover by the cloud lands here too: the half answer makes way.
       if (turn && cloudTakesOver === turn.userMessageId) {
@@ -1677,7 +1691,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     try { localStorage.setItem('hafize.model-provider.v1', ui.providerSelect.value); } catch {}
     syncToolMode();
     void loadModels();
-    showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM) seçildi. Araç çağrıları yerel modelde kapalıdır.' : 'NVIDIA NIM sağlayıcısı seçildi.');
+    showToast(ui.providerSelect.value === 'usb' ? 'USB modeli seçildi. Yazılı ve sesli yanıtlar bu bilgisayarda üretilir.' : ui.providerSelect.value !== 'nvidia' ? 'Yerel sağlayıcı (Ollama / NIM) seçildi. Araç çağrıları yerel modelde kapalıdır.' : 'NVIDIA NIM sağlayıcısı seçildi.');
   });
   ui.messageInput.addEventListener('input', autoResizeComposer);
   ui.messageInput.addEventListener('keydown', (event) => {
@@ -1814,7 +1828,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const result = String(job.sonuc ?? '').slice(-BACKGROUND_RESULT_CHARS).trim() || '(çıktı yok)';
     const answer = finished && (job.tur === 'sayfa' || job.tur === 'bulut_hafize');
     const active = conversation.id === activeConversationId;
-    const canContinue = !answer && active && networkOnline && Boolean(ui.modelSelect.value) && Boolean(getConversationAgentId(conversation)) && ui.providerSelect.value !== 'local';
+    const canContinue = !answer && active && networkOnline && Boolean(ui.modelSelect.value) && Boolean(getConversationAgentId(conversation)) && ui.providerSelect.value === 'nvidia';
     // Raw output waits for its chat to be on screen, where Hafize reads it and writes the answer.
     if (!answer && !active) return false;
     const fence = '```';
@@ -1914,7 +1928,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (!document.hidden) return;
     rememberActiveChat();
     // Mid-answer: a phone freezes the page now, so the same turn goes to the cloud (hafize-uyum/src/index.js).
-    if (!isStreaming || !currentTurn?.userMessageId || ui.providerSelect.value === 'local' || handoff?.userMessageId === currentTurn.userMessageId) return;
+    if (!isStreaming || !currentTurn?.userMessageId || ui.providerSelect.value !== 'nvidia' || handoff?.userMessageId === currentTurn.userMessageId) return;
     const conversation = conversations.find((item) => item.id === currentTurn.conversationId);
     const index = conversation?.messages.findIndex((item) => item.id === currentTurn.userMessageId) ?? -1;
     if (!conversation || index < 0) return;
