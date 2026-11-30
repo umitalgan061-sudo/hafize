@@ -51,3 +51,16 @@ describe('specialist service validation',()=>{
   it('does not falsely mark an unknown safety output as checked',async()=>{const models=createModelServices({apiKey:'test',chat:async()=>({choices:[{message:{content:'unexpected'}}]})});expect(await models.safetyCheck('test')).toMatchObject({checked:false});});
   it('rejects non-image bytes even if the upstream returned base64',async()=>{const models=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:async()=>new Response(JSON.stringify({artifacts:[{base64:Buffer.from('not image').toString('base64')}]}))});await expect(models.generateImage({prompt:'test'})).rejects.toThrow('IMAGE_GENERATION_INVALID_FORMAT');});
 });
+
+describe('image provider response bounds and provenance',()=>{
+  it('rejects malformed JSON and invalid artifact envelopes',async()=>{
+    for(const raw of ['not-json','null','{"artifacts":{}}']){
+      const models=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:async()=>new Response(raw)});
+      await expect(models.generateImage({prompt:'test'})).rejects.toMatchObject({code:'IMAGE_PROVIDER_INVALID_RESPONSE'});
+    }
+  });
+  it('does not invent an upstream seed',async()=>{
+    const models=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:async()=>new Response(JSON.stringify({artifacts:[{base64:Buffer.from([255,216,255,0]).toString('base64')}]}))});
+    expect((await models.generateImage({prompt:'test',seed:42})).seed).toBe(0);
+  });
+});
