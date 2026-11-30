@@ -53,3 +53,15 @@ export function parseFunctionalReview(answer:unknown):FunctionalReview{
  if(Object.keys(r).length!==3||typeof r.addressesRequirement!=='boolean'||typeof r.substantive!=='boolean'||typeof r.preservesExistingBehavior!=='boolean')return 'invalid';
  return r.addressesRequirement&&r.substantive&&r.preservesExistingBehavior?'accepted':'insufficient';
 }
+
+/** A server-minted reviewed proposal binds both call identity and exact
+ * payload. A later free-form model round cannot bypass review of the same
+ * explicitly queued source by inventing an ID or altering an argument. */
+export function requiresScopedReview(paths:ReadonlySet<string>,tool:string,args:string,callId:string,approved:{id:string;payload:Record<string,unknown>}|null):boolean{
+ if(tool!=='github_develop'||!paths.size)return false;
+ let a:Record<string,unknown>;
+ try{const v:unknown=JSON.parse(args);if(!v||typeof v!=='object'||Array.isArray(v))return false;a=v as Record<string,unknown>;}catch{return false;}
+ if(a.operation!=='file'||typeof a.path!=='string'||!paths.has(a.path))return false;
+ return !approved||approved.id!==callId||JSON.stringify(approved.payload)!==args;
+}
+export function functionalReviewSourcePath(path:string):boolean{return /\.(?:js|mjs|cjs|ts|mts|cts|jsx|tsx|py|css|html)$/i.test(path);}
