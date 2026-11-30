@@ -55,6 +55,8 @@ const publicJsStandalone = new Set([
   // designs in its mirror (WebGL, 2D dot fallback); no audio capture or imports;
   // its only request is the same-origin portrait data file.
   'public/home-voice-luminous-core.js',
+  // Companion classic script loads the home voice portrait shader.
+  'public/home-voice-ultra.js',
   'public/vendor/piper-phonemize/PhonemizeWebWorker.js'
 ]);
 for (const file of publicJs) {
