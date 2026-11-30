@@ -89,7 +89,7 @@ import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, 
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.ts';
-import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt} from './lib/agent-delivery-resume.ts';
+import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask} from './lib/agent-delivery-resume.ts';
 import {codeContract,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
 import {relatedModuleInterfaces,editDelta,redundantAwaitOnly,newPlaceholderMarkers,numericTuningOnly,prohibitsParameterOnly} from './lib/agent-edit-context.ts';
 import {commentOrFormattingOnly,functionalChangeRequired,parseDetailedFunctionalReview,reviewRepairHints,requiresScopedReview,functionalReviewSourcePath} from './lib/agent-functional-delta.ts';
@@ -1067,9 +1067,10 @@ async function handleAgentRun(req, res) {
   const prior=serverPrior??restoredPrior;
   // A terminal capsule can be stale as well. First recovered turn is always
   // inspection-only; retain uncertain writes even if the next request is reworded.
-  const recoveryReadOnly=Boolean(restoredPrior||remoteInterrupted||prior?.pending.length);
+  const expiredScopedResume=Boolean(safeGitHubAutonomy&&journal&&remoteLoaded&&!journal.isBusy(remoteLoaded)&&canResumeExpiredScopedTask(developmentRequest,remotePrior,Boolean(continuing)));
+  const recoveryReadOnly=Boolean(restoredPrior||(remoteInterrupted&&!expiredScopedResume)||prior?.pending.length);
   let inheritedPending = durable ? prior?.pending ?? [] : [];
-  const resumeFiles=durable&&!recoveryReadOnly?resumeFileCandidates(developmentRequest,serverPrior,Boolean(continuing)):[];
+  const resumeFiles=durable?resumeFileCandidates(developmentRequest,serverPrior,Boolean(continuing)):[];
   // Admission may have awaited Redis while shutdown began. Do not create a
   // new checkpoint after the shutdown cancellation sweep.
   if(AGENT_REQUEST_DRAIN.closing()){sendJson(res,503,{error:'AGENT_TURN_SERVER_SHUTDOWN'});return;}
@@ -1080,7 +1081,7 @@ async function handleAgentRun(req, res) {
   const remoteSession=journal&&remoteLoaded&&checkpoint?.accepted?journal.session(ownerId,conversationId,remoteLoaded):null;
   const persistAgentTurn=()=>remoteSession?remoteSession.save(()=>PLATFORM.agentTurns.get(ownerId,requestedTurnId)):Promise.resolve();
   if(remoteSession){
-    try{await persistAgentTurn();console.info(JSON.stringify({event:'hafize.agent.journal',stage:'admitted',remotePrior:Boolean(remotePrior),recoveryReadOnly,pending:inheritedPending.length}));}
+    try{await persistAgentTurn();console.info(JSON.stringify({event:'hafize.agent.journal',stage:'admitted',remotePrior:Boolean(remotePrior),recoveryReadOnly,expiredScopedResume,resumeFiles:resumeFiles.length,pending:inheritedPending.length}));}
     catch(error){PLATFORM.agentTurns.finish(ownerId,requestedTurnId,'interrupted','Kalıcı görev kaydı oluşturulamadı.');sendJson(res,503,{error:error?.code||'AGENT_JOURNAL_UNAVAILABLE'});return;}
   }
   const connectionAbort=attachDisconnectAbort(req,AGENT_TIMEOUT_MS,res,{continueOnDisconnect:Boolean(checkpoint?.accepted)});
@@ -1120,7 +1121,7 @@ async function handleAgentRun(req, res) {
   // Recovery is a read-only transaction, not a new agent development run.
   // For an explicitly named branch, reconcile directly before model/context
   // calls. Preserve unresolved journal entries and never advertise writes.
-  const inspectionBranch=requestedExistingFeatureBranch(lastUserText);
+  const inspectionBranch=requestedExistingFeatureBranch(developmentRequest);
   if(recoveryReadOnly&&durableId&&GITHUB_APP_AUTH&&prior&&inspectionBranch){
     const allowedRepositories=GITHUB_AGENT_REPOS.filter(repo=>GITHUB_ALLOWED_REPOS.some(read=>read.toLowerCase()===repo.toLowerCase()));
     const probe=recoveryBranchProbe({branch:inspectionBranch,receipts:prior.receipts,pending:inheritedPending,allowedRepositories});
