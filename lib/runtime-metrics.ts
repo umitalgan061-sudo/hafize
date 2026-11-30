@@ -5,6 +5,7 @@ const BUCKETS = Object.freeze([25, 50, 100, 250, 500, 1000, 2500, 5000]);
 
 interface RouteMetric {
   total: number;
+  completed: number;
   failures: number;
   active: number;
   durationMs: number;
@@ -70,7 +71,7 @@ function normalizeRoute(value: unknown): string {
 }
 
 function emptyRoute(): RouteMetric {
-  return { total: 0, failures: 0, active: 0, durationMs: 0, maxDurationMs: 0, buckets: BUCKETS.map(() => 0) };
+  return { total: 0, completed: 0, failures: 0, active: 0, durationMs: 0, maxDurationMs: 0, buckets: Array.from({length: BUCKETS.length + 1}, () => 0) };
 }
 
 function bucketIndex(durationMs: number): number {
@@ -126,6 +127,7 @@ export function createRuntimeMetrics(options: { readonly now?: () => number } = 
         return;
       }
       completed += 1;
+      metric!.completed += 1;
       const normalizedStatus = typeof statusCode === 'number' && Number.isInteger(statusCode) ? statusCode : null;
       const status = normalizedStatus !== null && normalizedStatus > 0 ? String(normalizedStatus) : 'unknown';
       byStatus[status] = (byStatus[status] ?? 0) + 1;
@@ -165,7 +167,7 @@ export function createRuntimeMetrics(options: { readonly now?: () => number } = 
         total: metric.total,
         failures: metric.failures,
         active: metric.active,
-        averageDurationMs: metric.total ? Number((metric.durationMs / Math.max(metric.total - metric.active, 1)).toFixed(1)) : 0,
+        averageDurationMs: metric.completed ? Number((metric.durationMs / metric.completed).toFixed(1)) : 0,
         maxDurationMs: Number(metric.maxDurationMs.toFixed(1)),
         histogram: Object.freeze({
           '<=25ms': metric.buckets[0],
