@@ -320,49 +320,97 @@
     return { ok: Boolean(made.ok), log: made.ok ? '' : made.log };
   }
 
-  // The home card.
+  // The home card: native, meaningful dialogue identity from the first paint.
+  // Only explicitly published custom portraits or mirror previews use WebGL.
   orb.dataset.luminousCore = 'ready';
+  const DEFAULT_ID = 'hafize-dialogue-identity-20261130';
+  const RETIRED = new Set(['hafize-atelier-sculptural-20261130', 'hafize-vitra-liquid-glass-20261130', 'hafize-lumen-optical-20261130', 'hafize-eidolon-volumetric-20261130', 'hafize-aurel-ribbon-20261130', 'hafize-quantum-bloom-2026']);
+  const status = card.querySelector('.hz-dialogue-status');
+  const labels = {idle:'Seninle konuşmaya hazır', listening:'Seni dinliyorum', thinking:'Yanıtını hazırlıyorum', speaking:'Hafize konuşuyor'};
   let published = null;
   let home = null;
   let previewActive = false;
+  let inputListening = false;
+  let outputSpeaking = false;
+  let readyDone = false;
+  let lastPulse = -Infinity;
+  let pulseAnimation = null;
+  const dialogueState = () => inputListening || card.classList.contains('listening') ? 'listening'
+    : outputSpeaking || card.classList.contains('speaking') ? 'speaking'
+    : card.classList.contains('thinking') ? 'thinking' : 'idle';
+  const renderDialogue = () => {
+    const next = dialogueState();
+    if (card.dataset.dialogueState !== next) {
+      pulseAnimation?.cancel();
+      pulseAnimation = null;
+      card.dataset.dialogueState = next;
+    }
+    if (status && status.textContent !== labels[next]) status.textContent = labels[next];
+  };
+  const pulseWord = (target) => {
+    if (motionOff() || document.hidden || card.dataset.cinematicRenderer === 'webgl' || performance.now() - lastPulse < 110) return;
+    const node = orb.querySelector(target);
+    if (!node?.animate) return;
+    lastPulse = performance.now();
+    pulseAnimation?.cancel();
+    pulseAnimation = node.animate([{opacity:.7},{opacity:1},{opacity:.85}], {duration:280,easing:'ease-out'});
+  };
+  document.addEventListener('hafize:voice-input-state', (event) => {
+    if (event.detail?.source !== 'voice-input' || typeof event.detail.listening !== 'boolean') return;
+    inputListening = event.detail.listening;
+    renderDialogue();
+  });
+  document.addEventListener('hafize:voice-output-state', (event) => {
+    if (event.detail?.source !== 'voice-output' || typeof event.detail.speaking !== 'boolean') return;
+    outputSpeaking = event.detail.speaking;
+    renderDialogue();
+  });
+  document.addEventListener('hafize:voice-output-progress', (event) => {
+    if (event.detail?.source === 'voice-output' && Number(event.detail.charIndex) >= 0 && dialogueState() === 'speaking') pulseWord('.hz-dialogue-ai');
+  });
+  document.querySelector('#messageInput')?.addEventListener('input', () => {
+    if (dialogueState() === 'listening') pulseWord('.hz-dialogue-user');
+  });
   const showRenderer = (ok, reason = '') => {
-    card.dataset.cinematicRenderer = ok ? 'webgl' : 'fallback';
-    orb.dataset.luminousRenderer = ok ? 'portrait' : 'none';
-    if (ok) delete card.dataset.cinematicReason;
-    else card.dataset.cinematicReason = reason || 'shader-unavailable';
-    if (ok && published && !previewActive) orb.dataset.portrait = published.id;
+    card.dataset.cinematicRenderer = ok ? 'webgl' : 'native';
+    orb.dataset.luminousRenderer = ok ? 'portrait' : 'svg';
+    if (reason) card.dataset.cinematicReason = reason; else delete card.dataset.cinematicReason;
+    if (published && !previewActive && (ok || published.id === DEFAULT_ID)) orb.dataset.portrait = published.id;
     else delete orb.dataset.portrait;
   };
   const startHome = (source) => {
     home?.dispose();
     home = null;
-    if (!source) { showRenderer(false, 'portrait-unavailable'); return; }
-    home = createView(orb, source, { className: 'hz-luminous-core', maxDpr: 1.6, allowFallback: false,
-      onLost: () => showRenderer(false, 'context-lost') });
-    showRenderer(home.ok, home.log);
+    if (!source) { showRenderer(false); return {ok:true, log:''}; }
+    home = createView(orb, source, {className:'hz-luminous-core',maxDpr:1.6,allowFallback: false,
+      onLost: () => showRenderer(false, 'context-lost')});
+    showRenderer(home.ok, home.ok ? '' : home.log);
+    return {ok:home.ok,log:home.log};
   };
-  const observer = new MutationObserver(() => home?.sync());
-  observer.observe(card, { attributes: true, attributeFilter: ['class'] });
-  observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-reduced-motion', 'data-voice-mode'] });
-  reduced.addEventListener?.('change', () => home?.sync());
+  const restorePublished = () => startHome(published && published.id !== DEFAULT_ID && !RETIRED.has(published.id) ? published.glsl : null);
+  const observer = new MutationObserver(() => { renderDialogue(); home?.sync(); });
+  observer.observe(card, {attributes:true,attributeFilter:['class']});
+  observer.observe(root, {attributes:true,attributeFilter:['data-theme','data-reduced-motion','data-voice-mode']});
+  reduced.addEventListener?.('change', () => { if (motionOff()) pulseAnimation?.cancel(); home?.sync(); });
   document.addEventListener('visibilitychange', () => home?.sync());
-  window.addEventListener('resize', () => home?.resize(), { passive: true });
-  window.addEventListener('pageshow', () => { home?.resize(); home?.sync(); });
-
-  const ready = fetch('/hafize-self-portrait.json?v=atelier-20261130', { cache: 'no-store', credentials: 'same-origin' })
-    .then((response) => response.ok ? response.json() : null)
+  window.addEventListener('resize', () => home?.resize(), {passive:true});
+  window.addEventListener('pageshow', () => { renderDialogue(); home?.resize(); home?.sync(); });
+  showRenderer(false);
+  renderDialogue();
+  const ready = fetch('/hafize-self-portrait.json?v=dialogue-20261130', {cache:'no-store',credentials:'same-origin'})
+    .then(response => response.ok ? response.json() : null)
     .catch(() => null)
-    .then((doc) => {
+    .then(doc => {
       if (doc && doc.schema === 'hafize.self-portrait.v1' && typeof doc.glsl === 'string' && typeof doc.id === 'string') published = Object.freeze(doc);
-      startHome(published ? published.glsl : null);
-      if (published && !home?.ok) console.warn('hafize.portrait unavailable; matching rendered poster shown');
+      restorePublished();
+      readyDone = true;
       return published;
-    }).catch(() => { showRenderer(false, 'startup-failed'); return published; });
+    }).catch(() => { showRenderer(false, 'startup-failed'); readyDone = true; return published; });
 
   window.HafizePortrait = Object.freeze({
     version: 1,
     ready,
-    current: () => published ? { id: published.id, name: published.name, essence: published.essence, renderer: home?.renderer || 'none' } : null,
+    current: () => published ? { id: published.id, name: published.name, essence: published.essence, renderer: home?.renderer === 'portrait' && card.dataset.cinematicRenderer === 'webgl' ? 'portrait' : 'svg' } : null,
     test,
     sheet,
     mount: (host, glsl, options = {}) => {
@@ -372,22 +420,20 @@
       return { ok: view.ok, log: view.log, setState(next) { fixed = STATES.includes(next) ? next : null; }, state: () => fixed || STATES[Math.floor((performance.now() - started) / 3600) % 4], dispose: () => view.dispose() };
     },
     preview: (glsl) => {
-      if (!home) return { ok: false, log: 'NOT_READY' };
+      if (!readyDone) return {ok:false,log:'NOT_READY'};
       const checked = test(glsl);
       if (!checked.ok) return checked;
-      const result = home.swap(glsl);
-      if (!result.ok) {
-        previewActive = false; delete orb.dataset.preview;
-        startHome(published?.glsl);
-        return result;
-      }
-      previewActive = true; orb.dataset.preview = 'true'; showRenderer(true);
+      previewActive = true;
+      const result = startHome(glsl);
+      if (!result.ok) { previewActive = false; delete orb.dataset.preview; restorePublished(); return result; }
+      orb.dataset.preview = 'true';
       return result;
     },
     reset: () => {
       if (!previewActive) return;
-      previewActive = false; delete orb.dataset.preview;
-      startHome(published?.glsl);
+      previewActive = false;
+      delete orb.dataset.preview;
+      restorePublished();
     }
   });
 })();
