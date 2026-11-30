@@ -22,7 +22,8 @@ import { decorateUserAttachments } from './user-attachments.ts';
 import { askChoice, askConfirm } from './theme-polish.ts';
 import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult } from './notice-target.ts';
 import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
-import { mountImageGenerationVisual } from './image-generation-visual.ts';
+import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText } from './image-generation-visual.ts';
+import { explicitImageIntent } from './image-intent.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -1210,7 +1211,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
     let content = '';
     const stopper = new AbortController();
     generationAbort = stopper;
-    activeAgentCheckpoint=endpoint==='/api/agent/run'&&typeof payload.agentTurnId==='string'?payload.agentTurnId:'';
+    const requestRows = Array.isArray(payload.messages) ? payload.messages : [];
+    const imageTurn = endpoint === '/api/agent/run' && explicitImageIntent([...requestRows].reverse().find(row => row?.role === 'user')?.content);
+    if (imageTurn) appendToolActivity(assistantId, { tool: 'image_generate', state: 'running', label: 'Görsel hazırlanıyor' });
+    activeAgentCheckpoint=!imageTurn&&endpoint==='/api/agent/run'&&typeof payload.agentTurnId==='string'?payload.agentTurnId:'';
     if(activeAgentCheckpoint){
       const row=getActiveConversation()?.messages.find(item=>item.id===assistantId);
       if(row){row.agentCheckpoint=activeAgentCheckpoint;delete row.agentCheckpointConfirmed;delete row.agentCheckpointEvidence;row.content='Görev sunucuya gönderiliyor…';saveConversations();}
@@ -1245,6 +1249,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
       renderStreamStatus();
       const row=getActiveConversation()?.messages.find(item=>item.id===assistantId);
       if(row){delete row.agentCheckpoint;delete row.agentCheckpointConfirmed;delete row.agentCheckpointEvidence;}
+      if (imageTurn && !hasGeneratedImage(content) && row) {
+        const activity = getMessageToolActivities(row).find(item => item.tool === 'image_generate');
+        if (activity?.state !== 'failure') appendToolActivity(assistantId, { tool: 'image_generate', state: 'failure', label: 'Görsel tamamlanamadı', error: 'IMAGE_RESULT_MISSING' });
+      }
       updateMessage(assistantId, content.trim() ? content : emptyMessage, { persist: true });
       return stats;
     } catch (error) {
@@ -1256,12 +1264,14 @@ interface JsonPayload { readonly [key: string]: unknown; }
       renderStreamStatus();
       // The owner's own stop is not a failure: what was written so far stays.
       if (stopper.signal.aborted) {
+        if (imageTurn && !hasGeneratedImage(content)) appendToolActivity(assistantId, { tool: 'image_generate', state: 'failure', label: 'Görsel durduruldu', error: 'IMAGE_STOPPED' });
         updateMessage(assistantId, content || (activeAgentCheckpoint?'Durdurma istendi; sunucu durumu tekrar doğrulanacak.':'Yanıt durduruldu.'), { persist: true });
         return { durationMs: 0 } as HafizeSseStats;
       }
       const message=getActiveConversation()?.messages.find(item=>item.id===assistantId);
       if(message)message.toolActivities=settleToolActivities(message.toolActivities);
-      const failure=activeAgentCheckpoint?agentStreamFailure(error,message?.agentCheckpointConfirmed===true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?INTERRUPTED_TEXT:describeChatFailure(error);
+      const imageActivity = message && getMessageToolActivities(message).find(item => item.tool === 'image_generate');
+      const failure=imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : activeAgentCheckpoint?agentStreamFailure(error,message?.agentCheckpointConfirmed===true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?INTERRUPTED_TEXT:describeChatFailure(error);
       updateMessage(assistantId,withCheckpointEvidence(content.trim()?content+'\n\n'+failure:failure,message?.agentCheckpointEvidence),{persist:true});
       return {durationMs:0,done:false} as HafizeSseStats;
     } finally {
