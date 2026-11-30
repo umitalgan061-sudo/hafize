@@ -64,3 +64,8 @@
 .hz-avatar-reset{justify-self:start;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;padding:6px 10px;cursor:pointer}
 .hz-avatar-sync{font-size:11px;color:var(--muted)}
 @media(max-width:480px){.hz-avatar-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.hz-avatar-thumbnail{height:65px}}
+
+html[data-theme=light] :is(.hz-animal-stage,.hz-avatar-thumbnail,.hz-avatar-hero){color:#b65125}
+html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dialogue-state=speaking]) .hz-animal-stage{color:#c45d2a}
+.hz-animal-stage .av-texture{opacity:var(--av-glow,.65)}
+@media(forced-colors:active){:is(.hz-animal-stage,.hz-avatar-thumbnail,.hz-avatar-hero){color:CanvasText;forced-color-adjust:none}}
