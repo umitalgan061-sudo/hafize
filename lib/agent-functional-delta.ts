@@ -36,8 +36,24 @@ export function functionalChangeRequired(request:unknown):boolean{
  if(/\b(?:yorum satir|yorumlari|dokumantasyon|belgele|comment|documentation|formatla|formatting|bicimlendirme)\w*/.test(s))return false;
  return /\b(?:gelistir|iyilestir|entegre et|islevsel|ozellik|duzelt|implement|fix|feature|integrat|improv)\w*/.test(s);
 }
+/** A single changed line comment can be proved cosmetic even when an
+ * unchanged suffix contains a regex or template that the scanner cannot
+ * classify. Require a lexically unambiguous prefix, unchanged newline
+ * boundary, and byte-identical suffix. */
+function oneChangedLineComment(before:string,after:string):boolean{
+ let prefix=0;
+ while(prefix<before.length&&prefix<after.length&&before[prefix]===after[prefix])prefix++;
+ if(prefix<2)return false;
+ const lineStart=Math.max(before.lastIndexOf('\n',prefix-1),before.lastIndexOf('\r',prefix-1),before.lastIndexOf('\u2028',prefix-1),before.lastIndexOf('\u2029',prefix-1))+1;
+ const marker=before.indexOf('//',lineStart);
+ if(marker<lineStart||marker+2>prefix||lexicalTokens(before.slice(0,marker))===null)return false;
+ const suffix=(s:string)=>{let i=marker+2;while(i<s.length&&!/[\r\n\u2028\u2029]/u.test(s[i]!))i++;return s.slice(i);};
+ return suffix(before)===suffix(after);
+}
 export function commentOrFormattingOnly(path:string,before:string,after:string):boolean{
  if(!/\.(?:js|mjs|cjs|ts|mts|cts)$/i.test(path))return false;
+ if(before.length>96*1024||after.length>96*1024)return false;
+ if(oneChangedLineComment(before,after))return true;
  const a=lexicalTokens(before),b=lexicalTokens(after);
  return a!==null&&b!==null&&a.length===b.length&&a.every((t,i)=>t===b[i]);
 }
@@ -61,7 +77,7 @@ export function requiresScopedReview(paths:ReadonlySet<string>,tool:string,args:
  if(tool!=='github_develop'||!paths.size)return false;
  let a:Record<string,unknown>;
  try{const v:unknown=JSON.parse(args);if(!v||typeof v!=='object'||Array.isArray(v))return false;a=v as Record<string,unknown>;}catch{return false;}
- if(a.operation!=='file'||typeof a.path!=='string'||!paths.has(a.path))return false;
+ if(a.operation!=='file'||typeof a.path!=='string'||!paths.has(a.path.trim()))return false;
  return !approved||approved.id!==callId||JSON.stringify(approved.payload)!==args;
 }
 export function functionalReviewSourcePath(path:string):boolean{return /\.(?:js|mjs|cjs|ts|mts|cts|jsx|tsx|py|css|html)$/i.test(path);}
