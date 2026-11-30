@@ -1,5 +1,5 @@
 import {waitForFirstVoiceText} from './voice-first-text.ts';
-const MODEL='hafize-mistral-24b';
+const MODEL='hafize-gemma-26b';
 type Env=Record<string,unknown>;
 export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,now=Date.now}:{env?:Env;fetchImpl?:typeof fetch;now?:()=>number}={}){
   const requested=env.HAFIZE_DEDICATED_CHAT_ENABLED==='true';
