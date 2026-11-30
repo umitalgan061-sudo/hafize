@@ -87,7 +87,7 @@ import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAg
 import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
-import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,inspectFileEdit,createFileProposalContext,patchRepairInstruction,type PatchRejection} from './lib/agent-file-patch-proposal.ts';
+import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,prepareVerifiedFileProposal,createFileProposalContext,patchRepairInstruction,type PatchRejection} from './lib/agent-file-patch-proposal.ts';
 import { reconcilePendingGitHubMutations, recoveryBranchProbe } from './lib/github-mutation-reconciliation.ts';
 
 import { HttpRuntimeError, attachDisconnectAbort, readJson, requestJsonAcceptsSse, sendJson, sendSseContent, setSecurityHeaders, startSse, writeSseEvent } from './lib/http-runtime.ts';
@@ -1546,6 +1546,7 @@ async function handleAgentRun(req, res) {
   const attemptedQueuedFiles=new Set<string>();
   const proposalContext=createFileProposalContext();
   let queuedMode=false;
+  let scopedCandidate:{id:string;payload:Record<string,unknown>}|null=null;
   let explicitPatchNext:{repository:string;branch:string;path:string}|null=null;
   const explicitPath=explicitFileEditPath(developmentRequest);
   let branchStageAnnounced=false;
@@ -1593,9 +1594,9 @@ async function handleAgentRun(req, res) {
         console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'scheduled',trigger:'verified_target'}));
       }
     }
-    if(queuedMode&&!explicitPatchNext&&!explicitMerge&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
+    if(!explicitPatchNext&&!explicitMerge&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file')){
       const next=nextRequestedFileRecovery(developmentRequest,githubReceipts,toolSummary,attemptedQueuedFiles);
-      if(next&&(!requestedBranch||requestedBranch===next.branch)){attemptedQueuedFiles.add(next.path);explicitPatchNext=next;}
+      if(next&&(!requestedBranch||requestedBranch===next.branch)){queuedMode=true;recoveryBranch={repository:next.repository,branch:next.branch};attemptedQueuedFiles.add(next.path);explicitPatchNext=next;}
       else queuedMode=false;
     }
     const bufferedRepair=bufferedRepairNext;
@@ -1638,11 +1639,12 @@ async function handleAgentRun(req, res) {
               const payload={...proposalPayload,...(alternate?{model:alternate}:{}),messages:rejection?[...proposalPayload.messages,{role:'system',content:'Previous proposal rejected: '+patchRepairInstruction(rejection)+' Alternatively return exactly one content string with the complete updated file if it fits.'}]:proposalPayload.messages};
               const proposal=await nvidiaStreamText(payload,signal,undefined,undefined,Boolean(alternate));
               if(proposal.model)proposalModels.add(proposal.model);
-              const inspection=patchCompletionAccepted(proposal.finishReason)?inspectFileEdit(target,snapshot,proposal.text):{patch:null,reason:'generation_incomplete' as const};
+              const inspection=patchCompletionAccepted(proposal.finishReason)?await prepareVerifiedFileProposal(target,snapshot,proposal.text):{patch:null,reason:'generation_incomplete' as const};
               const patch=inspection.patch;
               rejection=inspection.reason;
               if(patch&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
-                completion={toolCalls:[{id:'validated-patch-'+randomUUID(),name:'github_develop',arguments:JSON.stringify(patch)}],content:'',wrote:false};
+                const id='validated-patch-'+randomUUID();scopedCandidate={id,payload:patch};
+                completion={toolCalls:[{id,name:'github_develop',arguments:JSON.stringify(patch)}],content:'',wrote:false};
               }
               console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'candidate',attempt:attempt+1,accepted:Boolean(completion.toolCalls.length),reason:rejection,finishReason:typeof proposal.finishReason==='string'&&/^[a-z_]{1,30}$/.test(proposal.finishReason)?proposal.finishReason:'unknown'}));
               if(completion.toolCalls.length||rejection==='no_proposal')break;
@@ -1856,7 +1858,8 @@ async function handleAgentRun(req, res) {
       const result = results[index];
       githubReceipts.push(...githubReceipt(call.function.name,result));
       if(result.ok&&call.function.name==='github_read_file')proposalContext.observeRead(result.value);
-      if(result.ok&&call.function.name==='github_develop')proposalContext.observeWrite(result.value);
+      if(result.ok&&call.function.name==='github_develop')proposalContext.observeWrite(result.value,scopedCandidate?.id===call.id?scopedCandidate.payload:undefined);
+      if(scopedCandidate?.id===call.id)scopedCandidate=null;
       if (call.function.name === 'skill_invoke' && result.ok && result.value && typeof result.value === 'object') {
         const value = result.value as Record<string, unknown>;
         const permissions = Array.isArray(value.tools) ? value.tools : [];
