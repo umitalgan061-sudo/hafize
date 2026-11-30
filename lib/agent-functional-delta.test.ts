@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {commentOrFormattingOnly,functionalChangeRequired,parseFunctionalReview} from './agent-functional-delta.ts';
+import {commentOrFormattingOnly,functionalChangeRequired,parseFunctionalReview,requiresScopedReview} from './agent-functional-delta.ts';
 describe('functional delivery quality',()=>{
  it('recognizes the superficial comment change without treating actual source edits as cosmetic',()=>{
   const a='export class SurfaceTracker { constructor(){ this.tableNormal = new Vector3(0,1,0); // Y-up\n } }';
@@ -21,4 +21,19 @@ describe('functional delivery quality',()=>{
   expect(parseFunctionalReview(JSON.stringify({...accepted,substantive:false}))).toBe('insufficient');
   for(const x of [null,'true','{}','{"substantive":true}',JSON.stringify({...accepted,tool:'github_develop'}),JSON.stringify({...accepted,substantive:'true'})])expect(parseFunctionalReview(x)).toBe('invalid');
  });
+});
+
+it('requires exact server-approved candidate for scoped edits, never a model-supplied approval',()=>{
+ const path='game/src/SurfaceTracker.js',paths=new Set([path]);
+ const payload={operation:'file',path,repository:'owner/repo',branch:'hafize/auto-game',content:'export const x=2;'};
+ const args=JSON.stringify(payload),approved={id:'server-1',payload};
+ expect(requiresScopedReview(paths,'github_develop',args,'model-1',null)).toBe(true);
+ expect(requiresScopedReview(paths,'github_develop',args,'model-1',approved)).toBe(true);
+ expect(requiresScopedReview(paths,'github_develop',JSON.stringify({...payload,content:'wrong'}),'server-1',approved)).toBe(true);
+ expect(requiresScopedReview(paths,'github_develop',args,'server-1',approved)).toBe(false);
+ expect(requiresScopedReview(paths,'github_develop',JSON.stringify({...payload,path:'game/test.js'}),'model-1',null)).toBe(false);
+ expect(requiresScopedReview(paths,'github_read_file',args,'model-1',null)).toBe(false);
+});
+it('preserves ASI-sensitive line breaks',()=>{
+ expect(commentOrFormattingOnly('app.js','function f(){return 1;}','function f(){return\n1;}')).toBe(false);
 });
