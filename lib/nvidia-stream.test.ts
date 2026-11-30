@@ -81,3 +81,31 @@ describe('readNvidiaStream', () => {
     expect(result.error).toEqual({ message: 'upstream overloaded' });
   });
 });
+
+describe('safe tool stream assembly',()=>{
+ const fragment={choices:[{delta:{tool_calls:[{index:0,id:'write',function:{name:'github_develop',arguments:'{"operation":"file"}'}}]}}]};
+ it.each(['length','content_filter','unknown'])('rejects a tool call ending with %s',async(reason)=>{
+  const result=await readNvidiaStream(chunks(sse(fragment,{choices:[{delta:{},finish_reason:reason}]},'[DONE]')),()=>{});
+  expect(result.error).not.toBeNull();expect(result.toolCalls).toEqual([]);
+ });
+ it('rejects an unterminated tool stream even when the JSON fragment parses',async()=>{
+  const result=await readNvidiaStream(chunks(sse(fragment)),()=>{});
+  expect(result.error).not.toBeNull();expect(result.toolCalls).toEqual([]);
+ });
+ it('rejects malformed data, sparse and huge indexes, changed identity and invalid JSON',async()=>{
+  for(const event of ['{bad',{choices:[{delta:{tool_calls:[{index:2147483647,function:{arguments:'{}'}}]}}]},{choices:[{delta:{tool_calls:[{index:-1,function:{arguments:'{}'}}]}}]},{choices:[{delta:{tool_calls:[{index:0,id:'other'}]}}]},{choices:[{delta:{tool_calls:[{index:0,function:{arguments:'bad'}}]}}]}]){
+   const result=await readNvidiaStream(chunks(sse(fragment,event,'[DONE]')),()=>{});
+   expect(result.error).not.toBeNull();expect(result.toolCalls).toEqual([]);
+  }
+ });
+ it('retains compatibility with a complete DONE-terminated tool envelope',async()=>{
+  const result=await readNvidiaStream(chunks(sse(fragment,'[DONE]')),()=>{});
+  expect(result.error).toBeNull();expect(result.toolCalls).toHaveLength(1);
+ });
+ it('rejects incomplete text calls, duplicate parameters and textual mutations',()=>{
+  const wrap=(name:string,body:string)=>'<tool_call><function='+name+'>'+body+'</function></tool_call>';
+  expect(parseTextualToolCalls(wrap('github_develop','<parameter=operation>file</parameter>')).toolCalls).toEqual([]);
+  expect(parseTextualToolCalls(wrap('web_search','<parameter=query>a</parameter><parameter=query>b</parameter>')).toolCalls).toEqual([]);
+  expect(parseTextualToolCalls(wrap('web_search','<parameter=query>a</parameter>').replace('</tool_call>','')).toolCalls).toEqual([]);
+ });
+});
