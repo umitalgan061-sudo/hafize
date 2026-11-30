@@ -288,10 +288,10 @@ export function createModelServices(config: ModelServicesConfig) {
       method: 'POST',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
       headers: authHeaders(),
-      // Keep the full, documented FLUX contract. The hosted endpoint validates
-      // its image-generation mode strictly and returns HTTP 422 for partial or
-      // unsupported dimension payloads.
-      body: JSON.stringify({ mode: 'Image Generation', prompt, width, height, cfg_scale: 0, image: null, samples: 1, seed: usedSeed, steps })
+      // The live NVIDIA schema is intentionally narrower than older FLUX
+      // examples: mode and seed are rejected, while cfg_scale must be >= 1.
+      // Keep the locally generated seed for traceability of the returned asset.
+      body: JSON.stringify({ prompt, width, height, cfg_scale: 1, image: null, samples: 1, steps })
     });
     if (!response.ok) {
       const raw = await response.text().catch(() => '');
