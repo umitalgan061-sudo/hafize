@@ -186,17 +186,21 @@ describe('single home portrait startup', () => {
   });
 });
 
-describe('transparent home portrait integration', () => {
-  it('ships a same-origin fallback and keeps the visual stage transparent', () => {
+
+describe('native Hafize dialogue identity', () => {
+  it('shows its microphone and H monogram directly in the transparent HTML stage', () => {
     const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
     const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
-    const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
-    const poster = html.match(/<img class="hz-aurel-fallback [^"]+" src="(\/[^"]+\.svg)"/)?.[1];
-    expect(poster).toBeTruthy();
-    expect(existsSync(join(ROOT, 'public', poster!.slice(1)))).toBe(true);
-    expect(sw).toContain(JSON.stringify(poster));
+    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    expect(html).toContain('<svg class="hz-aurel-fallback hz-dialogue-mark"');
+    expect(html).toContain('hz-dialogue-mic');
+    expect(html).toContain('hz-dialogue-ai');
+    expect(html).toContain('role="status" aria-live="polite"');
+    expect(html).not.toContain('src="/atelier-poster.svg"');
     expect(css).toContain('background:transparent!important; border:0!important');
-    expect(css).toContain('box-shadow:none!important; overflow:visible');
     expect(css).toContain('content:none!important; display:none!important; animation:none!important');
+    for (const event of ['hafize:voice-input-state','hafize:voice-output-state','hafize:voice-output-progress']) expect(host).toContain(event);
+    expect(host).toContain('published.id !== DEFAULT_ID');
+    expect(host).toContain('restorePublished()');
   });
 });
