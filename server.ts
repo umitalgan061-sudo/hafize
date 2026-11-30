@@ -1695,6 +1695,7 @@ async function handleAgentRun(req, res) {
           let alternate:string|null=null;
           let rejection:PatchRejection|null=null;
           let reviewFeedback='';
+          let repairDraft:{content:string;model:string}|null=null;
           for(let attempt=0;attempt<(functionalReviewRequired?5:3);attempt++){
             if(requestAbort.signal.aborted||PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length)break;
             const routeStatus=MODEL_ROUTER.status();
@@ -1705,13 +1706,19 @@ async function handleAgentRun(req, res) {
             proposalModels.add(alternate);
             try{
               const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(150_000)]);
-              const contract=codeContract(attempt,rejection);
+              const draft=repairDraft;repairDraft=null;
+              const proposalSnapshot=draft?{sha:snapshot.sha,content:draft.content}:snapshot;
+              const contract=codeContract(attempt,rejection,proposalSnapshot.content.length);
               const formatFailure=rejection&&['invalid_json','invalid_shape','generation_incomplete','overlapping_edits'].includes(rejection);
-              const payload=structuredCodePayload({model:alternate,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,snapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},alternate);
+              const payload=structuredCodePayload({model:alternate,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(draft?'The supplied source is an UNCOMMITTED candidate with a syntax error. Repair its syntax while keeping the requested implementation. It is not the current GitHub blob. All changes will be checked against the original verified source. ':'')+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,proposalSnapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},alternate);
               const proposal=await nvidiaStreamText(payload,signal,undefined,undefined,true);
               if(proposal.model)proposalModels.add(proposal.model);
-              const normalized=patchCompletionAccepted(proposal.finishReason)?normalizeCodeProposal(contract,proposal.text,snapshot.content):null;
-              const inspection=!patchCompletionAccepted(proposal.finishReason)?{patch:null,reason:'generation_incomplete' as const}:normalized===null?{patch:null,reason:'invalid_shape' as const}:await prepareVerifiedFileProposal(target,snapshot,normalized);
+              const normalized=patchCompletionAccepted(proposal.finishReason)?normalizeCodeProposal(contract,proposal.text,proposalSnapshot.content):null;
+              let inspection=!patchCompletionAccepted(proposal.finishReason)?{patch:null,reason:'generation_incomplete' as const}:normalized===null?{patch:null,reason:'invalid_shape' as const}:await prepareVerifiedFileProposal(target,proposalSnapshot,normalized);
+              if(draft&&inspection.patch)inspection=await prepareVerifiedFileProposal(target,snapshot,JSON.stringify({content:inspection.patch.content}));
+              // Only one local syntax repair hop from any invalid draft. The
+              // final candidate is always checked against the original blob.
+              if(!draft&&'invalidCandidate' in inspection&&typeof inspection.invalidCandidate==='string')repairDraft={content:inspection.invalidCandidate,model:alternate};
               let patch=inspection.patch;
               rejection=inspection.reason;
               if(patch&&functionalReviewRequired){
@@ -1726,7 +1733,7 @@ async function handleAgentRun(req, res) {
                 }else{
                   // Review the actual before/after source against owner requirements.
                   // Never accept the review as proof that a build or test ran.
-                  const reviewTried=new Set([proposal.model||model]);
+                  const reviewTried=new Set([proposal.model||model,...(draft?[draft.model]:[])]);
                   let verdict:'accepted'|'insufficient'|'invalid'='invalid';
                   reviewFeedback='';
                   for(let reviewAttempt=0;reviewAttempt<2;reviewAttempt++){
@@ -1753,7 +1760,7 @@ async function handleAgentRun(req, res) {
               }
               if(functionalReviewRequired){if(rejection)functionalReviewIssues.set(target.path,rejection);else if(patch)functionalReviewIssues.delete(target.path);}
               codeRouting.record(alternate,completion.toolCalls.length?'accepted':rejection==='generation_incomplete'?'truncated':rejection==='requirement_not_met'?'review_rejected':'invalid');
-              console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'candidate',attempt:attempt+1,model:alternate,contract,accepted:Boolean(completion.toolCalls.length),functionalReviewRequired,reason:rejection,finishReason:typeof proposal.finishReason==='string'&&/^[a-z_]{1,30}$/.test(proposal.finishReason)?proposal.finishReason:'unknown'}));
+              console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'candidate',attempt:attempt+1,model:alternate,contract,syntaxRepair:Boolean(draft),accepted:Boolean(completion.toolCalls.length),functionalReviewRequired,reason:rejection,finishReason:typeof proposal.finishReason==='string'&&/^[a-z_]{1,30}$/.test(proposal.finishReason)?proposal.finishReason:'unknown'}));
               if(completion.toolCalls.length||(!functionalReviewRequired&&rejection==='no_proposal'))break;
             }catch{
               if(alternate){proposalModels.add(alternate);if(!requestAbort.signal.aborted)codeRouting.record(alternate,'timeout');}
