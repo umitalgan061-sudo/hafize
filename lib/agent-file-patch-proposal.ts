@@ -27,7 +27,7 @@ export function exactFileSnapshot(target:Target,value:unknown):{sha:string;conte
  if(blob!==v.sha.toLowerCase())return null;
  return {sha:blob,content:v.content};
 }
-export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete'|'source_checker_unavailable';
+export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete'|'source_checker_unavailable'|'non_functional_edit'|'requirement_not_met'|'review_unavailable';
 type PatchInspection={patch:Patch;reason:null}|{patch:null;reason:PatchRejection};
 const reject=(reason:PatchRejection):PatchInspection=>({patch:null,reason});
 function parsesScript(source:string):boolean{
@@ -100,7 +100,10 @@ export function patchRepairInstruction(reason:PatchRejection):string{
   ambiguous_anchor:'Choose a longer exact find block that occurs only once in the provided source.',
   invalid_syntax:'The replacement made the complete JavaScript file syntactically invalid. Preserve balanced delimiters and valid statements.',
   generation_incomplete:'Return a smaller self-contained edit that fits within the completion budget.',
-  source_checker_unavailable:'The source checker was unavailable. Do not claim that the source passed validation.'
+  source_checker_unavailable:'The source checker was unavailable. Do not claim that the source passed validation.',
+  non_functional_edit:'Do not change only comments or formatting. Implement the actual requested behavior in this file.',
+  requirement_not_met:'The independent review found that the proposal does not implement the requested behavior or removes unrelated functionality. Produce a complete meaningful implementation, not placeholder comments or incidental tuning.',
+  review_unavailable:'The review could not be completed. Try a different available model and do not claim verified functionality.'
  };
  return instructions[reason];
 }
