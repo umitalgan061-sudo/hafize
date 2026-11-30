@@ -330,8 +330,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
       expertFind: async (args) => ({ experts: experts.resolve(String(args.query || ''), { limit: boundedInt(args.limit, 10, 1, 100) }), note: 'Uygun uzmana agent_delegate ile {agentId, task} vererek görevi devret.' }),
       visionAnalyze: async (args, context) => media.analyze({ ownerId: owner(context), imageIds: args.imageIds ?? args.image_ids, prompt: args.prompt, traceId: context.traceId, signal: context.signal }),
       imageGenerate: async (args, context) => {
-        const result = await media.generateImage({ ownerId: owner(context), prompt: args.prompt, width: args.width, height: args.height, seed: args.seed, traceId: context.traceId, signal: context.signal });
-        const actionId = recordAction(context, 'image_generate', `Görsel oluxturuldu: ${String(args.prompt).slice(0, 80)}`, { type: 'image.delete', payload: { id: result.id } });
+        const emit = (context as { emit?: Emit }).emit;
+        const result = await media.generateImage({ ownerId: owner(context), prompt: args.prompt, width: args.width, height: args.height, seed: args.seed, traceId: context.traceId, signal: context.signal, onPhase: phase => emit?.('hafize-image-phase', { phase }) });
+        const actionId = recordAction(context, 'image_generate', `Görsel oluşturuldu: ${String(args.prompt).slice(0, 80)}`, { type: 'image.delete', payload: { id: result.id } });
         return { ...result, ...(actionId ? { actionId } : {}) };
       },
       diagramRender: async (args, context) => media.renderDiagram({ ownerId: owner(context), kind: args.kind, source: args.source }),
