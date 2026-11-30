@@ -204,15 +204,25 @@ export function shouldRecoverMissingFiles(request:unknown,receipts:readonly GitH
    !receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableDeliveryReceipt(r))) &&
    !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&((c.operation==='pull')||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c)))));
 }
+/** Existing-file queue: exact owner-listed paths, trusted repo/branch, one
+ * attempt per file. Use the editor only when normal recovery is permitted.
+ * A fresh full blob read is still mandatory before constructing any write. */
+export function nextRequestedFileRecovery(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[],attempted:ReadonlySet<string>):{repository:string;branch:string;path:string}|null{
+ if(!shouldRecoverMissingFiles(request,receipts,calls)&&!shouldRecoverReadOnlyWrite(request,receipts,calls))return null;
+ const target=namedReadTarget(request,receipts);
+ if(!target)return null;
+ const path=missingRequestedFiles(request,receipts).find(p=>!attempted.has(p));
+ return path?{...target,path}:null;
+}
 export function explicitPullRequested(request:unknown):boolean{
  const s=normal(request);
  return Boolean(requestedExistingFeatureBranch(request))&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s));
 }
-export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly {name:string;ok?:boolean;operation?:string}[]):boolean{
+export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):boolean{
  const created=verifiedCreatedFeatureBranch(receipts);
  const s=normal(request);
  const newBranchPull=Boolean(created)&&githubWorkRequested(request)&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s))&&receipts.some(r=>r.kind==='file'&&r.repository===created?.repository&&r.branch===created?.branch);
- return !missingRequestedFiles(request,receipts).length&&(explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableReadReceipt(r)&&!r.line.startsWith('github_develop: GITHUB_MUTATION_DEFERRED')))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.operation==='pull'||(c.ok!==true&&('error' in c?c.error:null)!=='GITHUB_MUTATION_DEFERRED'))));
+ return !missingRequestedFiles(request,receipts).length&&(explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableDeliveryReceipt(r)))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.operation==='pull'||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c)))));
 }
 export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  if(!['github_read_file','github_inspect','github_develop','github_release'].includes(tool))return [];
