@@ -11,6 +11,7 @@ export function extractImagePrompt(value: unknown): string | null {
   const en = /^(?:please\s+)?(?:generate|create|draw)\s+(?:an?\s+)?(?:image|picture|photo|illustration)\s+of\s+(.+)$/i;
   const match = text.match(prefix) || text.match(tr) || text.match(en);
   const prompt = match?.[1]?.trim().replace(/[.!?]+$/u, '').trim() || '';
+  if (/^(?:(?:bana|benim için|bir|lütfen)\s*)+$/iu.test(prompt)) return null;
   if (prompt.length < 3 || /(?:^|\s)(?:üretme|oluşturma|çizme|yapma)(?:\s|$)/u.test(prompt.toLocaleLowerCase('tr-TR'))) return null;
   return prompt;
 }
