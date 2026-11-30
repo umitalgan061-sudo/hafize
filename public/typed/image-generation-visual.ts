@@ -36,6 +36,35 @@ const labels: Record<State, string> = {
   queued: 'Görsel hazırlanıyor', checking: 'Güvenlik denetimi', generating: 'Görsel oluşturuluyor', saving: 'Görsel kaydediliyor', complete: 'Görsel hazır', error: 'Görsel tamamlanamadı'
 };
 
+/** Deterministic, independently animated dots: no timers or rendering loop. */
+export function imageParticleField(side = 15) {
+  const count = Math.min(19, Math.max(3, Math.floor(Number.isFinite(side) ? side : 15)));
+  return Array.from({length: count * count}, (_, index) => {
+    const x = index % count, y = Math.floor(index / count);
+    const u = x / (count - 1), v = y / (count - 1);
+    const distance = Math.hypot(u - .5, v - .5);
+    const phase = (u * 2.2 + v * 1.6 + Math.sin(u * 5 + v * 4) * .55) % 3.8;
+    const angle = (u * 1.8 + v * 1.2) * Math.PI * 2;
+    return { delay: -phase, duration: 3.2 + distance * 1.35, dx: Math.cos(angle) * 9, dy: Math.sin(angle) * 9, size: 2.8 + (1 - Math.min(1, distance * 1.5)) * 2.2 };
+  });
+}
+function mountParticleField(field: HTMLElement) {
+  if (field.childElementCount) return;
+  const doc = field.ownerDocument;
+  const dots = doc.createDocumentFragment();
+  for (const particle of imageParticleField()) {
+    const dot = doc.createElement('i');
+    dot.className = 'image-generation-particle';
+    dot.style.setProperty('--ig-delay', particle.delay.toFixed(3) + 's');
+    dot.style.setProperty('--ig-duration', particle.duration.toFixed(3) + 's');
+    dot.style.setProperty('--ig-x', particle.dx.toFixed(2) + 'px');
+    dot.style.setProperty('--ig-y', particle.dy.toFixed(2) + 'px');
+    dot.style.setProperty('--ig-dot', particle.size.toFixed(2) + 'px');
+    dots.append(dot);
+  }
+  field.append(dots);
+}
+
 export function mountImageGenerationVisual(host: HTMLElement, activity: ToolActivity, content = '') {
   if (!host) return;
   const state = imageVisualState(activity);
@@ -44,6 +73,8 @@ export function mountImageGenerationVisual(host: HTMLElement, activity: ToolActi
     card = document.createElement('section');
     card.className = 'image-generation-visual';
     card.innerHTML = '<div class="image-generation-preview" aria-hidden="true"><div class="image-generation-haze"></div><div class="image-generation-grain"></div><div class="image-generation-wave"></div><span class="image-generation-size">1024 × 1024</span></div><div class="image-generation-caption" role="status" aria-live="polite"><span class="image-generation-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><strong class="image-generation-label"></strong><span class="image-generation-detail"></span></div></div>';
+    const field = card.querySelector<HTMLElement>('.image-generation-wave');
+    if (field) mountParticleField(field);
     host.replaceChildren(card);
   }
   card.dataset.state = state;
@@ -70,7 +101,7 @@ export function createStudioImageResult(doc: Document, markdown: string): HTMLEl
   frame.className = 'image-studio-frame image-generation-preview';
   const haze = doc.createElement('div'); haze.className = 'image-generation-haze';
   const grain = doc.createElement('div'); grain.className = 'image-generation-grain';
-  const wave = doc.createElement('div'); wave.className = 'image-generation-wave';
+  const wave = doc.createElement('div'); wave.className = 'image-generation-wave'; mountParticleField(wave);
   const open = doc.createElement('a');
   open.className = 'image-studio-open'; open.href = result.url;
   open.target = '_blank'; open.rel = 'noopener noreferrer'; open.setAttribute('aria-label', 'Görseli tam boyutta aç');
