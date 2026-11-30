@@ -42,7 +42,7 @@
       return true;
     };
     function draw(){
-      if(!resize())return false;
+      if(w<2||h<2)return false;
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
       const unit=Math.min(w/2.40,h/1.88),cx=w/2,cy=h/2+unit*.04;
       const yaw=.19*Math.sin(phase*.47),pitch=.09*Math.cos(phase*.61);
@@ -117,8 +117,8 @@
           ctx.fillStyle=['rgba(100,170,234,.46)','rgba(170,218,255,.80)','rgba(255,215,163,.94)'][band];ctx.fill();
         }
         const travel=(phase*.32+(mesh.lower?.27:0))%1;
-        const index=Math.min(35,Math.floor(travel*36));
-        stroke(rings.map(r=>r[index]),'rgba(255,175,85,.86)',1.05);
+        const position=travel*36,index=Math.min(35,Math.floor(position)),mix=position-index;
+        stroke(rings.map(r=>[r[index][0]+(r[index+1][0]-r[index][0])*mix,r[index][1]+(r[index+1][1]-r[index][1])*mix]),'rgba(255,175,85,.86)',1.05);
       }
       orbit(true);
       const [bx,by]=project(0,0,.14);
@@ -140,7 +140,7 @@
       const next=state(),smooth=1-Math.exp(-dt*7);
       rate+=((rates[next]||1)-rate)*smooth;
       energy+=((energies[next]||.16)-energy)*smooth;
-      phase=(phase+dt*5.4*rate)% (TAU*100);
+      phase+=dt*5.4*rate;
       if(draw()&&!ready){ready=true;onReady();}
       frame=requestAnimationFrame(tick);
     }
@@ -153,8 +153,10 @@
       }
       if(!frame)frame=requestAnimationFrame(tick);
     }
-    if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(host);
-    sync();return {sync};
+    const onResize=()=>{resize();sync();};
+    if(typeof ResizeObserver==='function')new ResizeObserver(onResize).observe(host);
+    else window.addEventListener('resize',onResize,{passive:true});
+    resize();sync();return {sync};
   }
   window.HafizeButterfly=Object.freeze({mount});
 })();
