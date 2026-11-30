@@ -103,3 +103,29 @@ it('never compares vectors from different models even when dimensions match, inc
   model='nvidia-a';
   expect((await restarted.query({ownerId:'u1',query:'Ankara'})).map(row=>row.content)).toEqual(['Ankara kalesi']);
 });
+
+
+it('does not destroy the shared owner key when purging memory',async()=>{
+ const db=openHafizeDb(':memory:'),masterKey=randomBytes(32),crypto=createEnvelopeCrypto({db,masterKey});
+ const backend=createMemoryBackend({db,crypto});
+ const unrelated=crypto.forOwner('u1').encrypt('document content');
+ await backend.put({ownerId:'u1',content:'note'});backend.purge('u1');
+ expect(createEnvelopeCrypto({db,masterKey}).forOwner('u1').decrypt(unrelated)).toBe('document content');
+ expect(backend.list('u1')).toEqual([]);db.close();
+});
+it('rejects invalid imported replacements without deleting the original note',async()=>{
+ const {backend,db}=setup();const original=await backend.put({ownerId:'u1',content:'original note'});
+ const result=await backend.importJsonl('u1',JSON.stringify({...original,content:' ',updatedAt:'2099-01-01T00:00:00.000Z'}));
+ expect(result).toEqual({imported:0,skipped:1});expect(backend.get('u1',original.id)?.content).toBe('original note');db.close();
+});
+it('ignores stale embedding completion after a newer edit',async()=>{
+ const db=openHafizeDb(':memory:'),crypto=createEnvelopeCrypto({db,masterKey:randomBytes(32)});
+ let release:(v:{model:string;vectors:number[][]})=>void=()=>{};
+ const embed=async(texts:readonly string[])=>texts[0]==='old text'?new Promise<{model:string;vectors:number[][]}>(r=>{release=r;}):{model:'fake',vectors:[[0,1]]};
+ const backend=createMemoryBackend({db,crypto,embed});
+ const pending=backend.put({ownerId:'u1',id:'note-1',content:'old text'});
+ await backend.update('u1','note-1',{content:'new text'});release({model:'fake',vectors:[[1,0]]});await pending;
+ const row=db.prepare('SELECT embedding_enc FROM memories WHERE id = ?').get('note-1') as {embedding_enc:string};
+ expect(Array.from(crypto.forOwner('u1').decryptVector(row.embedding_enc))).toEqual([0,1]);
+ expect(backend.get('u1','note-1')?.content).toBe('new text');db.close();
+});

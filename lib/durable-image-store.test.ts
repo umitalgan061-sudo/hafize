@@ -15,7 +15,7 @@ function fixture(){
    const set=indexes.get(index)??new Set<string>();indexes.set(index,set);
    if(a[1].includes('PERSIST')){
     if(parts.some((k:string)=>!values.has(k)))result=-1;
-    else if(Number(values.get(total)||0)+args[3]>args[4])result=-2;
+    else if(Number(values.get(total)||0)+args[3]>args[4]||(args[5]>0&&set.size>=args[5]))result=-2;
     else {values.set(meta,args[0]);set.add(args[2]);values.set(total,String(Number(values.get(total)||0)+args[3]));result=1;}
    }else if(values.get(meta)===args[0]){
     values.delete(meta);set.delete(args[1]);for(const k of parts)values.delete(k);
@@ -65,4 +65,26 @@ describe('durable media',()=>{
   expect(bad.requested).toBe(true);expect(bad.configured).toBe(false);
   await expect(bad.save(image())).rejects.toMatchObject({code:'IMAGE_STORAGE_NOT_CONFIGURED'});
  });
+});
+
+it('keeps document and image namespaces separate across runtime replacement',async()=>{
+ const f=fixture();const doc=()=>createDurableImageStore({env,recoveryKey,kind:'document',fetchImpl:f.fetchImpl as typeof fetch});
+ const saved=await doc().save({ownerId:'alice',bytes:Buffer.from('Türkçe içerik'),mime:'text/plain',model:'document',prompt:'not.txt'});
+ expect(saved.url).toMatch(new RegExp('^/api/documents/doc_[a-f0-9]{20}$'));
+ expect((await doc().read(saved.id,'alice'))?.bytes.toString('utf8')).toBe('Türkçe içerik');
+ expect(await doc().read(saved.id,'bob')).toBeNull();
+ expect(await f.make().read(saved.id,'alice')).toBeNull();
+ expect(await doc().list('alice')).toMatchObject([{id:saved.id,prompt:'not.txt',size:Buffer.byteLength('Türkçe içerik')}]);
+ expect(await doc().remove(saved.id,'alice')).toBe(true);
+ expect(await doc().read(saved.id,'alice')).toBeNull();
+});
+
+it('rejects new documents at the count cap without evicting existing ones',async()=>{
+ const f=fixture(),s=createDurableImageStore({env,recoveryKey,kind:'document',fetchImpl:f.fetchImpl as typeof fetch});
+ const input={ownerId:'alice',bytes:Buffer.from('x'),mime:'text/plain',model:'document',prompt:'not.txt'};
+ const first=await s.save(input);
+ for(let i=1;i<200;i++)await s.save(input);
+ await expect(s.save(input)).rejects.toMatchObject({code:'IMAGE_STORAGE_CAPACITY'});
+ expect(await s.list('alice',200)).toHaveLength(200);
+ expect((await s.read(first.id,'alice'))?.bytes.toString()).toBe('x');
 });

@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { OwnerCipher } from './envelope-crypto.ts';
+import type { createDurableImageStore } from './durable-image-store.ts';
 
 const DOCUMENT_ID = /^doc_[a-f0-9]{20}$/;
 const MAX_DOCUMENTS = 50;
@@ -45,10 +46,7 @@ export function createDocumentStore({ db, now = () => Date.now() }: { readonly d
 
     // Keep the per-owner document count bounded so uploads cannot grow without limit.
     const owned = db.prepare('SELECT COUNT(*) AS count FROM documents WHERE owner_id = ?').get(ownerId) as { count: number };
-    if (owned.count >= MAX_DOCUMENTS) {
-      const oldest = db.prepare('SELECT id FROM documents WHERE owner_id = ? ORDER BY created_at ASC LIMIT 1').get(ownerId) as { id: string } | undefined;
-      if (oldest) db.prepare('DELETE FROM documents WHERE id = ?').run(oldest.id);
-    }
+    if (owned.count >= MAX_DOCUMENTS) fail('DOCUMENT_STORAGE_CAPACITY',507);
 
     const id = `doc_${randomBytes(10).toString('hex')}`;
     db.prepare('INSERT INTO documents (id, owner_id, name, mime, size, content_enc, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -84,3 +82,38 @@ export function createDocumentStore({ db, now = () => Date.now() }: { readonly d
 }
 
 export type DocumentStore = ReturnType<typeof createDocumentStore>;
+
+/** Cloud writes never silently fall back to a disk that disappears on deployment. */
+export function createDocumentRepository(local:DocumentStore,remote:ReturnType<typeof createDurableImageStore>){
+ const translate=(error:unknown):never=>{
+  const e=error as {code?:string;status?:number};
+  throw new DocumentStoreError(String(e?.code||'DOCUMENT_STORAGE_UNAVAILABLE').replace(/^IMAGE_/,'DOCUMENT_'),e?.status||503);
+ };
+ async function save(input:Parameters<DocumentStore['save']>[0],cipher:OwnerCipher){
+  if(!remote.requested)return local.save(input,cipher);
+  const ownerId=typeof input.ownerId==='string'?input.ownerId.trim():'';
+  if(!ownerId)fail('DOCUMENT_OWNER_REQUIRED');
+  const name=String(input.name??'').replace(/[\0\r\n]/g,' ').trim().slice(0,MAX_NAME_LENGTH)||'dosya';
+  const content=typeof input.content==='string'?input.content:'';
+  if(!content.trim())fail('DOCUMENT_EMPTY');
+  if(content.length>MAX_DOCUMENT_CHARS||Buffer.byteLength(content)>16*1024*1024)fail('DOCUMENT_TOO_LARGE',413);
+  const mime=typeof input.mime==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,59}\/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,59}$/.test(input.mime)?input.mime:'text/plain';
+  try{const result=await remote.save({ownerId,bytes:Buffer.from(content),mime,model:'document',prompt:name});return {id:result.id,url:result.url,name,size:Buffer.byteLength(content)};}catch(error){return translate(error);}
+ }
+ async function read(id:string,ownerId:string,cipher:OwnerCipher):Promise<StoredDocument|null>{
+  if(!DOCUMENT_ID.test(id))return null;
+  if(!remote.requested)return local.read(id,ownerId,cipher);
+  try{const result=await remote.read(id,ownerId);return result?{id,name:result.prompt,mime:result.mime,size:result.bytes.length,content:result.bytes.toString('utf8')}:local.read(id,ownerId,cipher);}catch(error){return translate(error);}
+ }
+ async function list(ownerId:string){
+  const rows=local.list(ownerId) as Array<{id:string;name:string;mime:string;size:number;createdAt:number}>;
+  if(!remote.requested)return rows;
+  try{const cloud=await remote.list(ownerId,200);return [...rows,...cloud.map(r=>({id:r.id,name:r.prompt,mime:r.mime,size:r.size,createdAt:r.createdAt}))].sort((a,b)=>b.createdAt-a.createdAt);}catch(error){return translate(error);}
+ }
+ async function remove(id:string,ownerId:string){
+  if(!DOCUMENT_ID.test(id))return false;
+  if(!remote.requested)return local.remove(id,ownerId);
+  try{const removed=await remote.remove(id,ownerId);return local.remove(id,ownerId)||removed;}catch(error){return translate(error);}
+ }
+ return Object.freeze({save,read,list,remove,referencedIds:local.referencedIds});
+}
