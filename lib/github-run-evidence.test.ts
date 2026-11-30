@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
+import {preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,nextRequestedFileRecovery,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
 const repository='umitalgan061-sudo/retake', commit='a'.repeat(40), blob='b'.repeat(40);
 describe('GitHub run evidence',()=>{
  it('rejects imagined operations in arbitrary prose and failed tool results',()=>{
@@ -391,4 +391,20 @@ it('continues the six missing game files after diagnosed SHA rejection and a ver
   const result={ok:false,...failure};
   expect(shouldRecoverMissingFiles(request,[...evidence,...githubReceipt('github_develop',result)],[...history,{name:'github_develop',operation:'file',...result}])).toBe(false);
  }
+});
+
+it('selects only unattempted owner-listed files in the proven repository and branch',()=>{
+ const branch='hafize/auto-game',repository='owner/game';
+ const paths=['game/src/a.js','game/src/b.js','game/src/c.js'];
+ const request='GitHub '+repository+' mevcut '+branch+' dalında dosyaları düzenle ve commit et.\nAşağıdaki dosyaları düzenle:\n'+paths.map((p,i)=>(i+1)+'. '+p).join('\n');
+ const reads=githubReceipt('github_read_file',{ok:true,value:{repository,path:paths[0],sha:blob}});
+ const calls=[{name:'github_read_file',ok:true}];
+ expect(nextRequestedFileRecovery(request,reads,calls,new Set())).toEqual({repository,branch,path:paths[0]});
+ const written=githubReceipt('github_develop',{ok:true,value:{repository,branch,path:paths[0],action:'file',verified:true,commitSha:commit,blobSha:blob}});
+ const history=[...calls,{name:'github_develop',operation:'file',ok:true}];
+ expect(nextRequestedFileRecovery(request,[...reads,...written],history,new Set([paths[1]!]))).toEqual({repository,branch,path:paths[2]});
+ expect(nextRequestedFileRecovery(request,[...reads,...written],history,new Set(paths))).toBeNull();
+ expect(nextRequestedFileRecovery(request+' Commit etme.',reads,calls,new Set())).toBeNull();
+ expect(nextRequestedFileRecovery(request,reads,[...calls,{name:'github_develop',operation:'file',ok:false,error:'GITHUB_WRITE_FAILED',status:502}],new Set())).toBeNull();
+ expect(nextRequestedFileRecovery(request,[...reads,...githubReceipt('github_read_file',{ok:true,value:{repository:'other/game',path:paths[1],sha:blob}})],calls,new Set())).toBeNull();
 });

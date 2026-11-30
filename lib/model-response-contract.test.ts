@@ -28,3 +28,10 @@ describe('model response contract',()=>{
     expect(MODEL_RESPONSE_CONTRACT.maxToolArgumentLength).toBe(16_384);
   });
 });
+
+it('rejects duplicate tool call IDs and incomplete buffered tool responses',()=>{
+ const toolCalls=[{id:'c1',name:'github_develop',arguments:'{}'}];
+ expect(()=>normalizeModelResponse({toolCalls:[...toolCalls,...toolCalls]})).toThrow('INVALID_MODEL_TOOL_CALL_ID');
+ for(const finishReason of ['length','content_filter'])expect(()=>normalizeModelResponse({toolCalls,finishReason})).toThrow('INCOMPLETE_MODEL_TOOL_CALLS');
+ expect(normalizeModelResponse({toolCalls,finishReason:'tool_calls'}).toolCalls).toHaveLength(1);
+});

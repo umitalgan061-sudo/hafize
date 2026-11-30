@@ -66,6 +66,7 @@ function usage(value: unknown): Readonly<Record<string, number>> | null {
 function toolCalls(value: unknown): readonly ModelToolCall[] {
   if (value == null) return Object.freeze([]);
   if (!Array.isArray(value) || value.length > MAX_TOOL_CALLS) throw new Error('INVALID_MODEL_TOOL_CALLS');
+  const ids=new Set<string>();
   return Object.freeze(value.map((item) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('INVALID_MODEL_TOOL_CALL');
     const call = item as Record<string, unknown>;
@@ -75,7 +76,8 @@ function toolCalls(value: unknown): readonly ModelToolCall[] {
     // A missing id or name is reported precisely: callers route tool results by
     // id and authorize by name, so a generic code would hide which half failed.
     const id = text(call.id, 200, 'INVALID_MODEL_TOOL_CALL_ID');
-    if (!id) throw new Error('INVALID_MODEL_TOOL_CALL_ID');
+    if (!id||ids.has(id)) throw new Error('INVALID_MODEL_TOOL_CALL_ID');
+    ids.add(id);
     const name = text(fn.name, 120, 'INVALID_MODEL_TOOL_CALL_NAME');
     if (!name) throw new Error('INVALID_MODEL_TOOL_CALL_NAME');
     const args = fn.arguments;
@@ -89,10 +91,13 @@ function toolCalls(value: unknown): readonly ModelToolCall[] {
 export function normalizeModelResponse(value: unknown = {}): NormalizedModelResponse {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('INVALID_MODEL_RESPONSE');
   const source = value as Record<string, unknown>;
+  const finish=finishReason(source.finishReason);
+  const calls=toolCalls(source.toolCalls);
+  if(calls.length&&(finish==='length'||finish==='content_filter'))throw new Error('INCOMPLETE_MODEL_TOOL_CALLS');
   return Object.freeze({
     content: content(source.content),
-    finishReason: finishReason(source.finishReason),
-    toolCalls: toolCalls(source.toolCalls),
+    finishReason: finish,
+    toolCalls: calls,
     usage: usage(source.usage),
     model: source.model == null ? null : text(source.model, 200, 'INVALID_MODEL_NAME'),
     responseId: source.responseId == null ? null : text(source.responseId, 200, 'INVALID_MODEL_RESPONSE_ID')

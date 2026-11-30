@@ -53,6 +53,23 @@ export function inspectFilePatch(target:Target,snapshot:{sha:string;content:stri
  if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(candidate))return reject('invalid_syntax');
  return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',find,replace},reason:null};
 }
+/** Complete file replacements are useful when a unique patch is too hard
+ * for a provider to generate. Scope and SHA are supplied by the server,
+ * not the candidate. The writer still validates the complete source. */
+export function inspectFileEdit(target:Target,snapshot:{sha:string;content:string},answer:unknown):{patch:Patch|{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection}{
+ if(typeof answer!=='string'||answer.length>120000)return reject('invalid_json');
+ let raw=answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'').replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
+ let parsed:unknown;
+ try{parsed=JSON.parse(raw);}catch{return reject('invalid_json');}
+ const v=obj(parsed);
+ if(Object.keys(v).length===1&&typeof v.content==='string'){
+  const content=v.content;
+  if(!content.trim()||content===snapshot.content||content.length>96000||content.includes('\0'))return reject('invalid_block');
+  if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(content))return reject('invalid_syntax');
+  return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',content},reason:null};
+ }
+ return inspectFilePatch(target,snapshot,answer);
+}
 export function validatedFilePatch(target:Target,snapshot:{sha:string;content:string},answer:unknown):Patch|null{
  return inspectFilePatch(target,snapshot,answer).patch;
 }
@@ -75,4 +92,40 @@ export function patchRepairInstruction(reason:PatchRejection):string{
  * streams omit the finish reason; the strict full JSON parser still applies. */
 export function patchCompletionAccepted(reason:unknown):boolean{
  return reason===''||reason==='stop'||reason==='end_turn';
+}
+
+/** Small request-local context from trusted, complete read results. Sources
+ * remain untrusted data; never include other repos, refs, or unrelated trees.
+ * A verified write invalidates the previous snapshot of that path. */
+export function createFileProposalContext(){
+ const rows=new Map<string,{target:Target;sha:string;content:string}>();
+ const key=(t:Target)=>JSON.stringify([t.repository,t.branch,t.path]);
+ return {
+  observeRead(value:unknown){
+   const v=obj(value);
+   if(typeof v.repository!=='string'||typeof v.ref!=='string'||typeof v.path!=='string')return;
+   const target={repository:v.repository,branch:v.ref,path:v.path};
+   const snapshot=exactFileSnapshot(target,value);
+   if(!snapshot)return;
+   const k=key(target);rows.delete(k);rows.set(k,{target,...snapshot});
+   while(rows.size>12)rows.delete(rows.keys().next().value!);
+  },
+  observeWrite(value:unknown){
+   const v=obj(value);
+   if(v.action==='file'&&v.verified===true&&typeof v.repository==='string'&&typeof v.branch==='string'&&typeof v.path==='string')rows.delete(key({repository:v.repository,branch:v.branch,path:v.path}));
+  },
+  related(target:Target){
+   const root=target.path.includes('/')?target.path.split('/')[0]:'';
+   if(!root)return [];
+   const selected:{path:string;sha:string;content:string}[]=[];
+   let remaining=24000;
+   for(const row of [...rows.values()].reverse()){
+    if(row.target.repository!==target.repository||row.target.branch!==target.branch||row.target.path===target.path||!row.target.path.startsWith(root+'/'))continue;
+    if(row.content.length>remaining)continue;
+    selected.push({path:row.target.path,sha:row.sha,content:row.content});remaining-=row.content.length;
+    if(selected.length>=4)break;
+   }
+   return selected;
+  }
+ };
 }

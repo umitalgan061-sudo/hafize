@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {createHash} from 'node:crypto';
-import {explicitFileEditPath,exactFileSnapshot,validatedFilePatch,inspectFilePatch,patchRepairInstruction,patchCompletionAccepted} from './agent-file-patch-proposal.ts';
+import {explicitFileEditPath,exactFileSnapshot,validatedFilePatch,inspectFilePatch,inspectFileEdit,createFileProposalContext,patchRepairInstruction,patchCompletionAccepted} from './agent-file-patch-proposal.ts';
 const target={repository:'umitalgan061-sudo/hafize',branch:'hafize/auto-example',path:'public/home-voice-luminous-core.js'};
 const source='const glow = 0.3;\nconst radius = 20;\n';
 const sha=createHash('sha1').update('blob '+Buffer.byteLength(source)+'\0').update(source).digest('hex');
@@ -56,4 +56,25 @@ it('diagnoses model output without exposing source or running generated code',()
  expect(inspectFilePatch(target,{sha,content:moduleSource},JSON.stringify({find:'0.3',replace:'0.7'})).patch).not.toBeNull();
  expect(patchRepairInstruction('missing_anchor')).toContain('verbatim');
  expect(patchRepairInstruction('invalid_syntax')).not.toContain(source);
+});
+
+it('binds full-file edits to the verified scope and rejects untrusted metadata or unchanged content',()=>{
+ const snapshot={sha,content:source};
+ const content='const glow = 0.8;\nconst radius = 20;\n';
+ expect(inspectFileEdit(target,snapshot,JSON.stringify({content}))).toEqual({patch:{operation:'file',...target,existingSha:sha,message:'Implement requested source improvement',content},reason:null});
+ for(const candidate of [{content,branch:'main'},{content,existingSha:'a'.repeat(40)},{content:source},{content:'const x = ('},{content:'bad\0'},{content:''}])expect(inspectFileEdit(target,snapshot,JSON.stringify(candidate)).patch).toBeNull();
+ expect(inspectFileEdit(target,snapshot,JSON.stringify({find:'0.3',replace:'0.8'})).patch).not.toBeNull();
+});
+
+it('keeps only complete related snapshots and invalidates verified changed files',()=>{
+ const ctx=createFileProposalContext();
+ const sibling={...value,path:'public/related.js'};
+ ctx.observeRead(sibling);
+ ctx.observeRead({...sibling,path:'public/truncated.js',truncated:true});
+ ctx.observeRead({...sibling,path:'other/file.js'});
+ ctx.observeRead({...sibling,path:'public/other-ref.js',ref:'main'});
+ ctx.observeRead({...sibling,path:'public/other-repo.js',repository:'other/repo'});
+ expect(ctx.related(target)).toEqual([{path:sibling.path,sha,content:source}]);
+ ctx.observeWrite({repository:target.repository,branch:target.branch,path:sibling.path,action:'file',verified:true});
+ expect(ctx.related(target)).toEqual([]);
 });
