@@ -169,6 +169,10 @@ export function createGitHubAgentDevelopment(options: Options) {
     // default-branch checks BEFORE asking the user to approve.
     const normalized = writer.normalizeInput(operation, payload);
     if(operation==='file'){
+      const bytes=Buffer.from(String(normalized.content),'utf8');
+      const candidateBlob=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+      if(typeof normalized.existingSha==='string'&&normalized.existingSha.toLowerCase()===candidateBlob)
+        throw new GitHubWorkspaceWriteError('GITHUB_FILE_UNCHANGED',400);
       const quality=await inspectAgentSource(String(normalized.path),String(normalized.content));
       if(quality==='invalid')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_INVALID',400);
       if(quality==='unavailable')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_UNAVAILABLE',503);
