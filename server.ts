@@ -93,6 +93,7 @@ import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.
 import {localModuleDependencies,currentModuleIssues,newModuleIssues} from './lib/agent-module-guard.ts';
 import {raceCandidates} from './lib/agent-candidate-race.ts';
 import {isPackageManifest,packageVersionRepairRequested,repairPackageVersions} from './lib/agent-package-repair.ts';
+import {verificationCommit,verifyIsolatedProject,projectVerificationText} from './lib/agent-project-verification.ts';
 import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
 import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask} from './lib/agent-delivery-resume.ts';
@@ -1470,6 +1471,16 @@ async function handleAgentRun(req, res, internalResume=null) {
       if(reviewPending.length){content+='\n\nİşlevsel kod denetiminden geçemeyen dosyalar (commit doğrulanmadı):\n'+reviewPending.map(path=>'- '+path+' — '+functionalReviewIssues.get(path)).join('\n');unresolved=true;}
       if(explicitPullRequested(developmentRequest)&&!githubReceipts.some(r=>r.kind==='pull'||r.kind==='merge')){
         content+='\n\nİstenen PR bu turda doğrulanmadı; görev tamamlanmış sayılmıyor.';unresolved=true;
+      }
+      // Root Hafize CI cannot establish the game build. Read only the
+      // actual isolated workflow for the exact verified new commit.
+      if(durableId&&!requestAbort.signal.aborted&&!recoveryReadOnly&&requestedRepository&&requestedBranch&&requestedFileList(developmentRequest).some(path=>path.startsWith('kale-muhafizi-ar/'))){
+        const sha=verificationCommit(githubReceipts,requestedRepository,requestedBranch);
+        if(sha&&GITHUB_CI){
+          const evidence=await verifyIsolatedProject(GITHUB_CI,requestedRepository,requestedBranch,sha);
+          content+='\n\n'+projectVerificationText(evidence);
+          if(!evidence.verified)unresolved=true;
+        }else {content+='\n\nOyun derlemesi ve regresyon testleri için bu tur kesin yeni commit CI kanıtı yok.';unresolved=true;}
       }
       alreadyWritten = false;
       // A read or new empty branch is not a delivered code change. Even with
