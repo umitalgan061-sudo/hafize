@@ -90,3 +90,12 @@ html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dial
 [data-natural-ready=true]>:is(.hz-kinetic-canvas,.hz-animal-svg){visibility:hidden;animation:none!important}
 [data-natural-ready=true]>.hz-animal-svg *{animation:none!important}
 @media(prefers-reduced-motion:reduce),(forced-colors:active){.hz-natural-canvas{transition:none!important}}
+
+/* Full-body studio uses a restrained floor shadow and warm theme lighting. */
+ :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene]{isolation:isolate}
+ :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene]::before{content:"";position:absolute;inset:8% 3%;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 50% 90%,rgba(0,0,0,.27),transparent 45%)}
+ :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene=cinematic]::before{background:radial-gradient(ellipse at 50% 91%,rgba(0,0,0,.34),transparent 47%),radial-gradient(ellipse at 29% 28%,color-mix(in srgb,var(--premium-orange,#dd7a52) 16%,transparent),transparent 65%)}
+ :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene=clean]::before{display:none}
+ .hz-avatar-preview-stage[data-avatar-framing=full]{aspect-ratio:240/188}
+ .hz-natural-canvas{will-change:auto}
+ 

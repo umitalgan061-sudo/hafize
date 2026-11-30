@@ -1,5 +1,5 @@
-import {models,type Vec,type Joint,type Material,type Part,type AnimalModel} from './kinetic-animal-models.ts';
-import {createNaturalRenderer} from './natural-animal-renderer.ts';
+import {models,fullBodyModels,type Vec,type Joint,type Material,type Part,type AnimalModel} from './kinetic-animal-models.ts';
+import {createNaturalRenderer,type Quality,type Scene} from './natural-animal-renderer.ts';
 export type Dialogue='idle'|'listening'|'thinking'|'speaking';
 export type Intensity='low'|'normal'|'high'|'still';
 type Pose={phase:number;energy:number;attention:number;thought:number;speech:number;pulse:number;motion:number};
@@ -19,12 +19,14 @@ export function articulate(v:Vec,joint:Joint,pivot:Vec,p:Pose):Vec{
  switch(joint){
   case 'wingL':case 'wingR':b=side*(.16+Math.sin(f*3.1)*(.19+.27*p.energy))*m;a=side*Math.sin(f*3.1+.2)*.13*m;break;
   case 'earL':case 'earR':a=side*(Math.sin(f*1.3+side)*.06-p.attention*.09+Math.pow(Math.max(0,Math.sin(f*.81+side)),18)*.12)*m;break;
-  case 'legL':case 'legR':a=side*Math.sin(f*2.1+side)*(.10+.09*p.energy)*m;break;
+  case 'legL':case 'legR':a=side*Math.sin(f*1.4+side)*(.017+.018*p.energy)*m;break;
+  case 'rearL':case 'rearR':a=side*Math.sin(f*1.4+side+Math.PI)*(.014+.015*p.energy)*m;break;
+  case 'chest':scale=1+Math.sin(f*1.8)*.014*m;dy=-p.speech*.006*m;break;
   case 'head':a=Math.sin(f*.67)*.04*m;dy=-p.attention*.023*m+Math.sin(f*1.3)*.014*m;break;
   case 'jaw':dy=p.speech*(.011+.045*p.pulse+.023*Math.abs(Math.sin(f*9)))*m;a=p.speech*.025*Math.sin(f*8)*m;break;
   case 'throat':scale=1+(.06*Math.sin(f*2)+p.speech*(.07+.13*p.pulse))*m;break;
   case 'eye':{const blink=Math.pow(Math.max(0,Math.cos(f*.82+2.4)),100);return [x,py+(y-py)*(1-.91*blink*m*.68),z];}
-  case 'tail':a=Math.sin(f*1.8)*.09*m;break;
+  case 'tail':a=Math.sin(f*1.3)*(.10+.09*p.energy)*m;b=Math.sin(f*1.2+.5)*.12*m;break;
  }
  const X=(x-px)*scale,Y=(y-py)*scale,Z=(z-pz)*scale,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
  return [px+(X*ca-Y*sa)*cb+Z*sb+dx,py+X*sa+Y*ca+dy,pz-(X*ca-Y*sa)*sb+Z*cb+dz];
@@ -66,7 +68,7 @@ function facesFor(meshes:Mesh[],p:Pose,model:AnimalModel):Face[]{
 const color=(r:number,g:number,b:number,a=1)=>'rgba('+Math.round(r)+','+Math.round(g)+','+Math.round(b)+','+clamp(a)+')';
 function paint(ctx:CanvasRenderingContext2D,w:number,h:number,dpr:number,model:AnimalModel,meshes:Mesh[],p:Pose,light:boolean){
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
- const scale=Math.min(w/2.65,h/2.12),cx=w/2,cy=h/2;
+ const scale=Math.min(w/(model.frameWidth??2.65),h/2.12),cx=w/2,cy=h/2;
  const screen=([x,y]:Vec)=>[cx+x*scale,cy+y*scale] as const;
  const trace=(v:Vec[],close=false)=>{const [x,y]=screen(v[0]!);ctx.beginPath();ctx.moveTo(x,y);for(let i=1;i<v.length;i++){const [x,y]=screen(v[i]!);ctx.lineTo(x,y);}if(close)ctx.closePath();};
  const stroke=(v:Vec[],style:string,width:number)=>{trace(v);ctx.strokeStyle=style;ctx.lineWidth=width;ctx.stroke();};
@@ -102,15 +104,16 @@ let scheduled=0;
 function frame(now:number){scheduled=0;for(const v of [...views])if(!v.tick(now))views.delete(v);if(views.size)scheduled=requestAnimationFrame(frame);}
 function wake(view:View){views.add(view);if(!scheduled)scheduled=requestAnimationFrame(frame);}
 function sleep(view:View){views.delete(view);if(!views.size&&scheduled){cancelAnimationFrame(scheduled);scheduled=0;}}
-export type KineticOptions={state:()=>Dialogue;intensity:()=>Intensity;pulse:()=>number;paused?:()=>boolean};
+export type KineticOptions={state:()=>Dialogue;intensity:()=>Intensity;pulse:()=>number;paused?:()=>boolean;framing?:()=> 'full'|'close';quality?:()=>Quality;scene?:()=>Scene};
 export function mountKineticAnimal(host:HTMLElement,id:string,options:KineticOptions){
- const model=models[id];if(!model)return null;
+ let framing=options.framing?.()??'full';let model=(framing==='close'?models:fullBodyModels)[id];if(!model)return null;
  const canvas=host.ownerDocument.createElement('canvas');canvas.className='hz-kinetic-canvas';canvas.setAttribute('aria-hidden','true');
  let ctx:CanvasRenderingContext2D|null=null;
  try{ctx=canvas.getContext('2d',{alpha:true});}catch{}
  if(!ctx)return null;
  const gpuCanvas=host.ownerDocument.createElement('canvas');gpuCanvas.className='hz-natural-canvas';gpuCanvas.setAttribute('aria-hidden','true');
- let gpu=createNaturalRenderer(gpuCanvas,id,model,options.intensity());
+ let renderQuality=options.quality?.()??options.intensity();
+ let gpu=createNaturalRenderer(gpuCanvas,id,model,renderQuality);
  host.append(canvas);if(gpu)host.append(gpuCanvas);
  let disposed=false,lost=false,fault=false,visible=true,last=0,w=0,h=0,dpr=1,p=initialPose(),quality:Intensity=options.intensity(),meshes=buildMeshes(model,quality),lastPaint=0;
  const media=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
@@ -119,17 +122,20 @@ export function mountKineticAnimal(host:HTMLElement,id:string,options:KineticOpt
  function fit(){
   const box=host.getBoundingClientRect(),nw=Math.round(box.width),nh=Math.round(box.height);
   if(nw<2||nh<2){w=h=0;return false;}
-  const nd=Math.max(1,Math.min(options.intensity()==='low'?1.25:1.75,devicePixelRatio||1));
+  const nd=Math.max(1,Math.min(renderQuality==='low'?1.25:renderQuality==='ultra'?2.25:1.75,devicePixelRatio||1));
   if(w!==nw||h!==nh||dpr!==nd){w=nw;h=nh;dpr=nd;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);gpuCanvas.width=canvas.width;gpuCanvas.height=canvas.height;delete host.dataset.kineticReady;delete host.dataset.naturalReady;}
   return true;
  }
  function draw(){try{if(!ctx||!w||!h)return false;const light=document.documentElement.dataset.theme==='light';
- if(gpu&&!forced.matches){try{if(gpu.draw(w,h,p,light,articulate)){if(host.dataset.naturalReady!=='true')host.dataset.naturalReady='true';return true;}}catch{}gpu.dispose();gpu=null;}
+ if(gpu&&!forced.matches){try{if(gpu.draw(w,h,p,light,articulate,options.scene?.()??'premium')){if(host.dataset.naturalReady!=='true')host.dataset.naturalReady='true';return true;}}catch{}gpu.dispose();gpu=null;}
  delete host.dataset.naturalReady;paint(ctx,w,h,dpr,model!,meshes,p,light);if(host.dataset.kineticReady!=='true')host.dataset.kineticReady='true';return true;}catch{fault=true;delete host.dataset.kineticReady;return false;}}
  const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=quality==='high'?1000/45:quality==='low'?1000/24:1000/32;if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;lastPaint=now;p=stepPose(p,options.state(),dt,options.pulse(),quality,model!.tempo);return draw();}};
  function sync(){
   if(disposed)return;
-  const next=options.intensity();if(next!==quality){quality=next;meshes=buildMeshes(model!,quality);if(gpu){try{gpu.rebuild(quality);}catch{gpu.dispose();gpu=null;delete host.dataset.naturalReady;}}}
+  const next=options.intensity(),nextFrame=options.framing?.()??'full',nextRender=options.quality?.()??next;
+  if(nextFrame!==framing){framing=nextFrame;model=(framing==='close'?models:fullBodyModels)[id]!;meshes=buildMeshes(model,next);gpu?.dispose();gpu=createNaturalRenderer(gpuCanvas,id,model,nextRender);if(gpu&&!gpuCanvas.parentNode)host.append(gpuCanvas);renderQuality=nextRender;delete host.dataset.kineticReady;delete host.dataset.naturalReady;}
+  if(next!==quality){quality=next;meshes=buildMeshes(model!,quality);}
+  if(nextRender!==renderQuality){renderQuality=nextRender;if(gpu){try{gpu.rebuild(renderQuality);}catch{gpu.dispose();gpu=null;delete host.dataset.naturalReady;}}}
   fit();
   if(paused()){sleep(view);last=0;return;}
   if(still()){sleep(view);last=0;p={...initialPose(),motion:0};draw();return;}
@@ -143,7 +149,7 @@ export function mountKineticAnimal(host:HTMLElement,id:string,options:KineticOpt
  const restored=()=>{lost=false;fault=false;sync();};
  canvas.addEventListener('contextlost',lostHandler);canvas.addEventListener('contextrestored',restored);
  gpuCanvas.addEventListener('webglcontextlost',event=>{event.preventDefault();gpu?.dispose();gpu=null;delete host.dataset.naturalReady;sync();});
- gpuCanvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;gpu=createNaturalRenderer(gpuCanvas,id,model!,quality);sync();});
+ gpuCanvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;gpu=createNaturalRenderer(gpuCanvas,id,model!,renderQuality);if(gpu&&!gpuCanvas.parentNode)host.append(gpuCanvas);sync();});
  media.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',onResize,{passive:true});
  const theme=new MutationObserver(sync);theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-reduced-motion']});
  sync();

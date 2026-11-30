@@ -4,11 +4,11 @@
  */
 export type Vec=[number,number,number];
 export type Ring=[y:number,cx:number,cz:number,rx:number,rz:number];
-export type Joint='body'|'head'|'earL'|'earR'|'wingL'|'wingR'|'legL'|'legR'|'jaw'|'throat'|'eye'|'tail';
+export type Joint='body'|'head'|'earL'|'earR'|'wingL'|'wingR'|'legL'|'legR'|'jaw'|'throat'|'eye'|'tail'|'rearL'|'rearR'|'pawL'|'pawR'|'chest';
 export type Material='fur'|'shell'|'feather'|'skin'|'muzzle'|'eye'|'nose';
 export type Part={rings:Ring[];joint:Joint;pivot:Vec;material:Material;segments:number};
 export type Detail={points:Vec[];joint:Joint;pivot:Vec;kind:'warm'|'cool'|'stripe'|'whisker'|'eye';};
-export type AnimalModel={parts:Part[];details:Detail[];breath:number;turn:number;tempo:number};
+export type AnimalModel={parts:Part[];details:Detail[];breath:number;turn:number;tempo:number;frameWidth?:number};
 const V=(x:number,y:number,z:number):Vec=>[x,y,z];
 const center=V(0,0,0);
 function loft(rings:Ring[],material:Material='fur',joint:Joint='body',pivot:Vec=center,segments=18):Part{return {rings,joint,pivot,material,segments};}
@@ -100,3 +100,71 @@ function turtle():AnimalModel{
  return {parts,details,breath:.30,turn:.18,tempo:.53};
 }
 export const models:Readonly<Record<string,AnimalModel>>=Object.freeze({vulture:vulture(),tiger:mammal('tiger'),frog:frog(),turtle:turtle(),british_cat:mammal('british_cat'),doberman:mammal('doberman'),owl:mammal('owl'),fox:mammal('fox')});
+
+/** Full-body studio assets: separate original meshes retain the head-only
+ * view for close framing and low-memory fallback. The silhouettes and
+ * proportions differ by species; legs and tails are not scaled head props. */
+function transplant(part:Part,scale:number,at:Vec):Part{
+ const point=([x,y,z]:Vec):Vec=>[x*scale+at[0],y*scale+at[1],z*scale+at[2]];
+ return {...part,pivot:point(part.pivot),rings:part.rings.map(([y,cx,cz,rx,rz])=>[y*scale+at[1],cx*scale+at[0],cz*scale+at[2],rx*scale,rz*scale])};
+}
+function transplantDetail(d:Detail,scale:number,at:Vec):Detail{
+ const point=([x,y,z]:Vec):Vec=>[x*scale+at[0],y*scale+at[1],z*scale+at[2]];
+ return {...d,pivot:point(d.pivot),points:d.points.map(point)};
+}
+function quadruped(id:'tiger'|'british_cat'|'doberman'|'fox'):AnimalModel{
+ const source=models[id]!,cat=id==='british_cat',dog=id==='doberman',fox=id==='fox';
+ const at:Vec=[-.54,dog?-.56:cat?-.46:-.40,.19],scale=cat?.53:dog?.49:.48;
+ const h=dog?.37:cat?.42:.34,belly=cat?.37:dog?.24:.31;
+ const parts:Part[]=[
+  ell(.15,-.01,-.09,cat?.67:.77,h,belly,'fur','chest',V(.15,.1,-.09),12,24),
+  ell(-.37,-.04,.025,cat?.29:.32,h+.04,belly*.94,'fur','chest',V(-.36,.05,0),10,22),
+  ell(.58,.025,-.13,.33,h*.93,belly*.98,'fur','body',center,10,22),
+  loft([[-.54,-.50,.12,.105,.12],[-.38,-.47,.08,.19,.18],[-.15,-.37,.03,.25,.24],[.12,-.33,0,.25,.24]],'fur','head',V(-.34,.1,0),22),
+  ...source.parts.filter(p=>p.joint!=='body').map(p=>transplant(p,scale,at))
+ ];
+ const details=source.details.map(d=>transplantDetail(d,scale,at));
+ const floor=.83;
+ for(const side of [-1,1]){
+  const z=side*(cat?.22:.24),front:Joint=side<0?'legL':'legR',rear:Joint=side<0?'rearL':'rearR';
+  const far=side<0?.08:0,fx=-.35+far,rx=.55+far;
+  const upper=dog?.105:cat?.135:.15,lower=dog?.052:cat?.083:.081;
+  const fp=V(fx,.14,z),rp=V(rx,.10,z-.12);
+  parts.push(loft([[.04,fx,z,upper*1.17,upper],[.20,fx-.015,z,upper,upper*.85],[.43,fx+.035,z,lower*1.4,lower],[.64,fx+.018,z+.015,lower,lower*.88],[floor-.06,fx-.045,z+.025,lower,lower]],'fur',front,fp,16));
+  parts.push(ell(fx-.065,floor-.045,z+.038,cat?.125:.13,.065,upper*.83,'fur',front,fp,7,16));
+  parts.push(loft([[.04,rx,z-.12,upper*1.65,upper*1.28],[.22,rx-.09,z-.12,upper*1.35,upper],[.40,rx-.16,z-.10,lower*1.75,lower*1.45],[.56,rx+.01,z-.08,lower,lower],[floor-.06,rx-.07,z-.055,lower,lower*.9]],'fur',rear,rp,16));
+  parts.push(ell(rx-.10,floor-.045,z-.05,cat?.12:.13,.063,upper*.81,'fur',rear,rp,7,16));
+ }
+ const tailPivot=V(.75,-.07,-.19);
+ // Tapered rising tail, bushy for fox, slender for tiger and Doberman.
+ const r=fox?.17:cat?.105:dog?.045:.065;
+ parts.push(loft([[-.61,1.03,-.18,.009,.009],[-.54,1.16,-.21,r*.47,r*.47],[-.38,1.19,-.23,r,r*.85],[-.19,1.04,-.24,r*.91,r*.83],[-.07,.75,-.19,r*.77,r*.72]],'fur','tail',tailPivot,20));
+ return {parts,details,breath:source.breath,turn:dog?.13:.16,tempo:source.tempo,frameWidth:3.2};
+}
+function birdBody(id:'owl'|'vulture'):AnimalModel{
+ const src=models[id]!,owl=id==='owl';
+ if(!owl){
+  const parts=src.parts.map(p=>transplant(p,.79,V(0,-.06,.02)));
+  for(const side of [-1,1]){
+   const x=side*.115,p=V(x,.35,0),joint=side<0?'legL':'legR';
+   parts.push(loft([[.30,x,-.01,.044,.043],[.52,x,.015,.033,.031],[.68,x,.04,.028,.027]],'skin',joint,p,12));
+   for(let toe=0;toe<3;toe++)parts.push(ell(x+(toe-1)*.035,.705,.10,.022,.024,.079,'nose',joint,p,6,10));
+  }
+  return {...src,parts,details:src.details.map(d=>transplantDetail(d,.79,V(0,-.06,.02)))};
+ }
+ const at:Vec=[0,-.45,.08],parts:Part[]=[ell(0,.21,-.07,.43,.55,.30,'feather','chest',V(0,.2,0),12,24),...src.parts.filter(p=>p.joint!=='body').map(p=>transplant(p,.61,at))];
+ const details=src.details.map(d=>transplantDetail(d,.61,at));
+ for(const side of [-1,1]){
+  const joint=side<0?'wingL':'wingR',pivot=V(side*.27,-.03,-.08);
+  parts.push(loft([[-.12,side*.30,-.10,.13,.16],[.06,side*.38,-.10,.18,.17],[.32,side*.38,-.11,.14,.13],[.64,side*.23,-.13,.035,.04]],'feather',joint,pivot,18));
+  for(let i=0;i<5;i++)parts.push(ell(side*(.28+i*.035),.31+i*.03,-.025,.048,.23-i*.018,.049,'feather',joint,pivot,7,12));
+  const x=side*.13,j=side<0?'legL':'legR',p=V(x,.61,0);
+  parts.push(ell(x,.68,.035,.056,.12,.05,'skin',j,p,7,12));
+  for(let k=0;k<3;k++)parts.push(ell(x+(k-1)*.042,.79,.115,.027,.025,.085,'nose',j,p,6,10));
+ }
+ parts.push(ell(0,.62,-.28,.14,.21,.075,'feather','tail',V(0,.45,-.22),8,16));
+ return {...src,parts,details,turn:.14};
+}
+export const fullBodyModels:Readonly<Record<string,AnimalModel>>=Object.freeze({
+ vulture:birdBody('vulture'),tiger:quadruped('tiger'),frog:models.frog!,turtle:models.turtle!,british_cat:quadruped('british_cat'),doberman:quadruped('doberman'),owl:birdBody('owl'),fox:quadruped('fox')
+});

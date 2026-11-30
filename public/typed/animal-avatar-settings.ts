@@ -21,7 +21,7 @@ const motion=()=>prefs.intensity;
 const syncViews=()=>{stageView?.sync();heroView?.sync();previewView?.sync();};
 const cardObserver=new MutationObserver(syncViews);cardObserver.observe(card,{attributes:true,attributeFilter:['data-dialogue-state','data-cinematic-renderer']});
 document.addEventListener('hafize:voice-output-progress',event=>{if(event.detail?.source==='voice-output'&&Number(event.detail.charIndex)>=0)voiceBoundary=performance.now();});
-function swap(host,id,old,options){old?.dispose();host.innerHTML=A.art(id);return id==='butterfly'?null:mountKineticAnimal(host,id,options);}
+function swap(host,id,old,options){old?.dispose();host.innerHTML=A.art(id);host.dataset.avatarScene=prefs.scene;host.dataset.avatarFraming=prefs.framing;return id==='butterfly'?null:mountKineticAnimal(host,id,{...options,framing:()=>prefs.framing,quality:()=>prefs.quality,scene:()=>prefs.scene});}
 function preview(id){if(!controls)return;if(previewId!==id){previewId=id;previewView=swap(controls.preview,id,previewView,{state:()=>previewState,intensity:motion,pulse:()=>previewState==='speaking'?.45:0});}previewView?.sync();}
 
 function pause(host){if(!host)return;host.dataset.paused=String(document.hidden||host.dataset.offscreen==='true');syncViews();}
@@ -30,6 +30,7 @@ document.addEventListener('visibilitychange',()=>{pause(stage);pause(hero);if(!d
 function apply(){
  const id=A.active(prefs,new Date(),seed),animal=A.animals[id];
  const changed=selected!==id;selected=id;
+ for(const host of [stage,hero,controls?.preview])if(host){host.dataset.avatarScene=prefs.scene;host.dataset.avatarFraming=prefs.framing;}
  stage.hidden=id==='butterfly';card.dataset.avatarSelection=id;const motionChanged=card.dataset.avatarIntensity!==prefs.intensity;card.dataset.avatarIntensity=prefs.intensity;
  if(changed){stageView?.dispose();stageView=null;stage.replaceChildren();if(id!=='butterfly')stageView=swap(stage,id,null,{state,intensity:motion,pulse,paused:()=>card.dataset.cinematicRenderer==='webgl'});heroView?.dispose();heroView=null;hero.replaceChildren();document.dispatchEvent(new CustomEvent('hafize:avatar-changed',{detail:{id}}));}
  if(motionChanged)document.dispatchEvent(new Event('hafize:avatar-motion'));
@@ -39,7 +40,7 @@ function apply(){
  welcome?.classList.toggle('hz-avatar-hero-on',prefs.hero);
  hero.dataset.intensity=prefs.intensity;
  quick.setAttribute('aria-label','Avatar ayarları · '+animal.name);
- if(controls){for(const [key,button] of controls.buttons)button.setAttribute('aria-pressed',String(prefs.avatar===key&&prefs.rotation==='fixed'));controls.rotation.value=prefs.rotation;controls.intensity.value=prefs.intensity;controls.hero.checked=prefs.hero;controls.active.textContent='Şu anda: '+animal.name;preview(id);}
+ if(controls){for(const [key,button] of controls.buttons)button.setAttribute('aria-pressed',String(prefs.avatar===key&&prefs.rotation==='fixed'));controls.rotation.value=prefs.rotation;controls.intensity.value=prefs.intensity;controls.hero.checked=prefs.hero;controls.framing.value=prefs.framing;controls.quality.value=prefs.quality;controls.scene.value=prefs.scene;controls.active.textContent='Şu anda: '+animal.name;preview(id);}
  syncViews();
 }
 function status(message){if(controls)controls.status.textContent=message;}
@@ -85,12 +86,15 @@ function attach(){
  const select=(options)=>{const n=el('select');for(const [id,label] of options){const o=el('option','',label);o.value=id;n.append(o);}return n;};
  const rotation=select([['fixed','Sabit seçim'],['daily','Her gün farklı'],['session','Her oturum farklı']]);rotation.addEventListener('change',()=>update({rotation:rotation.value}));
  const intensity=select([['low','Düşük'],['normal','Normal'],['high','Yüksek'],['still','Hareketsiz']]);intensity.addEventListener('change',()=>update({intensity:intensity.value}));
+ const framing=select([['full','Tam vücut'],['close','Yakın plan']]);framing.addEventListener('change',()=>update({framing:framing.value}));
+ const quality=select([['low','Hafif'],['normal','Dengeli'],['high','Yüksek'],['ultra','Ultra detay']]);quality.addEventListener('change',()=>update({quality:quality.value}));
+ const scene=select([['clean','Sade'],['premium','Premium'],['cinematic','Sinematik']]);scene.addEventListener('change',()=>update({scene:scene.value}));
  const heroToggle=el('input');heroToggle.type='checkbox';heroToggle.addEventListener('change',()=>update({hero:heroToggle.checked}));
  const reset=el('button','hz-avatar-reset','Varsayılana dön');reset.type='button';reset.addEventListener('click',()=>update(A.defaults));
  const info=el('small','hz-avatar-sync','Cihazda kayıtlı');info.setAttribute('role','status');
- panel.append(active,previewPanel,gallery,row('Avatar dönüşümü',rotation),row('Hareket yoğunluğu',intensity),row('Ana karşılama görselinde de göster',heroToggle),reset,info);
+ panel.append(active,previewPanel,gallery,row('Avatar dönüşümü',rotation),row('Hareket yoğunluğu',intensity),row('Kadraj',framing),row('Çizim kalitesi',quality),row('Sahne ışığı',scene),row('Ana karşılama görselinde de göster',heroToggle),reset,info);
  const first=host.querySelector('.settings-panel');if(first)first.after(panel);else host.append(panel);
- controls={buttons,rotation,intensity,hero:heroToggle,active,status:info,preview:previewHost};apply();schedule(100);return true;
+ controls={buttons,rotation,intensity,framing,quality,scene,hero:heroToggle,active,status:info,preview:previewHost};apply();schedule(100);return true;
 }
 if(!attach()){const watcher=new MutationObserver(()=>{if(attach())watcher.disconnect();});watcher.observe(document.documentElement,{childList:true,subtree:true});}
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC){prefs=A.normalize(read(KEY));meta=read(SYNC)||{};dirty=meta.dirty===true;scope=meta.scope||'';revision=meta.revision||null;epoch++;apply();schedule();}});
