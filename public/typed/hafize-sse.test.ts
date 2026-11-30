@@ -235,3 +235,14 @@ describe('hafize-sse idle timeout', () => {
     expect((failed as HafizeSseError).code).toBe('SSE_IDLE_TIMEOUT');
   });
 });
+
+it('keeps CRLF split across network chunks and ignores events after DONE in the same chunk',async()=>{
+ const events:string[]=[];
+ const stats=await consumeSseResponse(responseFromChunks(['event: progress\r','\ndata: one\r','\n\r','\ndata: [DONE]\r\n\r\ndata: ignored\r\n\r\n']),{onEvent:e=>{events.push(e.type+':'+e.data);}});
+ expect(events).toEqual(['progress:one']);expect(stats.done).toBe(true);
+});
+it('does not treat an unterminated final sentinel as delivered',async()=>{
+ const events:string[]=[];
+ const stats=await consumeSseResponse(responseFromChunks(['data: one\n\ndata: [DONE]']),{onEvent:e=>{events.push(e.data);}});
+ expect(events).toEqual(['one']);expect(stats.done).toBe(false);
+});
