@@ -104,3 +104,28 @@ describe('bounded transient recovery',()=>{
     expect(g.shouldRun('github_inspect',a)).toBe(true);
   });
 });
+
+describe('scoped write-conflict read recovery',()=>{
+ const repository='owner/repo',ref='hafize/auto-game',path='src/ar/ARManager.js';
+ const read={repository,ref,path},write={repository,branch:ref,path,operation:'file',content:'source'};
+ it.each([{error:'GITHUB_PATCH_ANCHOR_NOT_UNIQUE',status:409},{error:'GITHUB_HEAD_MOVED',status:409},{error:'GITHUB_WRITE_FAILED',status:422}])('allows one exact target reread after $error, never a replay',failure=>{
+   const g=createToolLoopGuard();
+   const otherReads=[{...read,path:'src/main.js'},{...read,ref:'main'},{...read,ref:'a'.repeat(40)},{...read,repository:'owner/other'}];
+   for(const args of [read,...otherReads])expect(g.shouldRun('github_read_file',args)).toBe(true);
+   expect(g.shouldRun('github_develop',write)).toBe(true);
+   g.observeOutcome('github_develop',write,{ok:false,...failure});
+   expect(g.shouldRun('github_read_file',read)).toBe(true);
+   expect(g.shouldRun('github_read_file',read)).toBe(false);
+   for(const args of otherReads)expect(g.shouldRun('github_read_file',args)).toBe(false);
+   expect(g.shouldRun('github_develop',write)).toBe(false);
+   const changed={...write,content:'different source'};
+   expect(g.shouldRun('github_develop',changed)).toBe(true);
+   g.observeOutcome('github_develop',changed,{ok:false,...failure});
+   expect(g.shouldRun('github_read_file',read)).toBe(false);
+ });
+ it.each([403,404,500,502])('does not grant a read refresh on HTTP %i',status=>{
+   const g=createToolLoopGuard();g.shouldRun('github_read_file',read);g.shouldRun('github_develop',write);
+   g.observeOutcome('github_develop',write,{ok:false,error:'GITHUB_WRITE_FAILED',status});
+   expect(g.shouldRun('github_read_file',read)).toBe(false);
+ });
+});
