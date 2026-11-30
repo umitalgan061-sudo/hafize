@@ -495,18 +495,21 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   transform:none;visibility:hidden;
 }
 .main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-aurel-host > .hz-luminous-core {visibility:visible}
-/* Approved holographic butterfly, sampled keyframes with gentle crossfades. */
+/* Butterfly fluid motion: fixed phase clock, compositor-friendly opacity and transform only. */
 .main .utility-rail .voice-card .hz-butterfly-frames {
  position:absolute;inset:0;pointer-events:none;isolation:isolate;
- --hz-butterfly-cycle:3.6s;
+ transform-origin:50% 50%;
 }
 .main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-butterfly-frames {visibility:hidden}
 .main .utility-rail .voice-card .hz-butterfly-frame {
  position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;display:block;
 }
 .main .utility-rail .voice-card .hz-butterfly-frame:first-child {opacity:1}
+.main .utility-rail .voice-card[data-butterfly-ready="true"] .hz-butterfly-frames {
+ will-change:transform;animation:hz-butterfly-flight 1.8s ease-in-out infinite;
+}
 .main .utility-rail .voice-card[data-butterfly-ready="true"] .hz-butterfly-frame {
- animation:hz-butterfly-rest var(--hz-butterfly-cycle) linear infinite;
+ will-change:opacity;animation:hz-butterfly-rest 1.8s ease-in-out infinite;
 }
 .main .utility-rail .voice-card[data-butterfly-ready="true"] .hz-butterfly-frame:nth-child(2) {
  animation-name:hz-butterfly-middle;
@@ -514,27 +517,33 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
 .main .utility-rail .voice-card[data-butterfly-ready="true"] .hz-butterfly-frame:nth-child(3) {
  animation-name:hz-butterfly-open;
 }
-@keyframes hz-butterfly-rest {0%,12%,88%,100%{opacity:1}32%,68%{opacity:0}}
-@keyframes hz-butterfly-middle {0%,12%,50%,88%,100%{opacity:0}32%,68%{opacity:1}}
-@keyframes hz-butterfly-open {0%,32%,68%,100%{opacity:0}50%{opacity:1}}
-.main .utility-rail .voice-card[data-dialogue-state="listening"] .hz-butterfly-frames {--hz-butterfly-cycle:2.7s}
-.main .utility-rail .voice-card[data-dialogue-state="thinking"] .hz-butterfly-frames {--hz-butterfly-cycle:1.8s}
-.main .utility-rail .voice-card[data-dialogue-state="speaking"] .hz-butterfly-frames {--hz-butterfly-cycle:1.45s}
-.main .utility-rail .voice-card[data-butterfly-paused="true"] .hz-butterfly-frame,
-.main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-butterfly-frame {animation-play-state:paused!important}
+/* Adjacent frames blend without endpoint dwell. The enclosing transform supplies
+   continuous sub-frame motion even when the source poses are far apart. */
+@keyframes hz-butterfly-rest {0%,100%{opacity:1}25%,50%,75%{opacity:0}}
+@keyframes hz-butterfly-middle {0%,50%,100%{opacity:0}25%,75%{opacity:1}}
+@keyframes hz-butterfly-open {0%,25%,75%,100%{opacity:0}50%{opacity:1}}
+@keyframes hz-butterfly-flight {
+ 0%,100%{transform:translate3d(0,1px,0) rotate(-3deg) scale(.96,.98)}
+ 25%{transform:translate3d(0,-2px,0) rotate(0deg) scale(1.01,1)}
+ 50%{transform:translate3d(0,-4px,0) rotate(3deg) scale(1.055,1.025)}
+ 75%{transform:translate3d(0,-2px,0) rotate(0deg) scale(1.01,1)}
+}
+.main .utility-rail .voice-card:is([data-butterfly-paused="true"],[data-cinematic-renderer="webgl"]) :is(.hz-butterfly-frames,.hz-butterfly-frame) {animation-play-state:paused!important}
 .main .utility-rail .voice-card .hz-dialogue-copy {display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 0 15px;text-align:center}
 .main .utility-rail .voice-card .hz-dialogue-name {font-size:19px;line-height:1.15;font-weight:650;letter-spacing:-.045em;color:var(--ink)}
 .main .utility-rail .voice-card .hz-dialogue-status {font-size:11px;line-height:1.45;color:var(--muted);min-height:16px}
 .main .utility-rail .voice-card:not([data-dialogue-state="idle"]) .hz-dialogue-status {color:var(--premium-orange,#d9773f)}
 @media(prefers-reduced-motion:reduce){
+ .main .utility-rail .voice-card .hz-butterfly-frames {animation:none!important;transform:none;will-change:auto}
  .main .utility-rail .voice-card .hz-butterfly-frame {animation:none!important;opacity:0}
  .main .utility-rail .voice-card .hz-butterfly-frame:first-child {opacity:1}
 }
+html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-butterfly-frames {animation:none!important;transform:none;will-change:auto}
 html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-butterfly-frame {animation:none!important;opacity:0}
 html[data-reduced-motion="true"] .main .utility-rail .voice-card .hz-butterfly-frame:first-child {opacity:1}
 @media(forced-colors:active){
  .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none!important}
- .main .utility-rail .voice-card .hz-butterfly-frames{visibility:visible!important;forced-color-adjust:none}
+ .main .utility-rail .voice-card .hz-butterfly-frames{visibility:visible!important;forced-color-adjust:none;animation:none!important;transform:none;will-change:auto}
  .main .utility-rail .voice-card .hz-butterfly-frame{animation:none!important;opacity:0}
  .main .utility-rail .voice-card .hz-butterfly-frame:first-child{opacity:1}
 }

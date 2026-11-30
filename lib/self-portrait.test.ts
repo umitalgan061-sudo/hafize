@@ -200,7 +200,7 @@ describe('approved Butterfly home identity', () => {
       expect(readFileSync(join(ROOT, 'public', asset), 'utf8')).toContain('data:image/webp;base64,');
       expect(sw).toContain('"/' + asset + '"');
     }
-    expect(html).toContain('data-cinematic-version="12.0"');
+    expect(html).toContain('data-cinematic-version="12.1"');
     expect(html).not.toContain('src="/prism-dot-poster.svg"');
     expect(html).not.toContain('hz-dialogue-mark');
     expect(html).toContain('role="status" aria-live="polite"');
@@ -213,5 +213,20 @@ describe('approved Butterfly home identity', () => {
     expect(host).toContain("'hafize-prism-flow-20261130'");
     expect(host).toContain('restorePublished()');
     expect(host).toContain('frames.map(decoded)');
+  });
+});
+
+describe('Butterfly fluid timeline', () => {
+  it('keeps fixed duration and uses phase-preserving speed changes without pose holds', () => {
+    const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
+    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    expect(css).toContain('hz-butterfly-flight 1.8s ease-in-out infinite');
+    expect(css).toContain('hz-butterfly-rest 1.8s ease-in-out infinite');
+    expect(css).not.toContain('--hz-butterfly-cycle');
+    expect(css).toContain('0%,100%{opacity:1}25%,50%,75%{opacity:0}');
+    expect(host).toContain('animation.updatePlaybackRate(rate)');
+    expect(host).toContain('document.hidden || !inView');
+    expect(host).toContain('watcher.observe(card)');
+    expect(host).toContain('idle:1, listening:1.25, thinking:1.5, speaking:1.65');
   });
 });
