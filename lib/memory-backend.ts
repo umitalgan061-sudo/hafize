@@ -209,7 +209,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     const cipher = cipherFor(ownerId, current.namespace);
     transaction(db, () => {
       if(content===current.content)db.prepare('UPDATE memories SET tags = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(JSON.stringify(tags),now(),id,ownerId);
-      else db.prepare('UPDATE memories SET content_enc = ?, tags = ?, updated_at = ?, embedding_enc = NULL, embedding_model = NULL WHERE id = ? AND owner_id = ?').run(cipher.encrypt(content),JSON.stringify(tags),now(),id,ownerId);
+      else db.prepare('UPDATE memories SET content_enc = ?, tags = ?, updated_at = ?, embedding_enc = NULL, embedding_model = '' WHERE id = ? AND owner_id = ?').run(cipher.encrypt(content),JSON.stringify(tags),now(),id,ownerId);
       indexTokens(Number(row.rid), cipher, content, tags);
     });
     const saved=get(ownerId,id)!;
