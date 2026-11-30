@@ -1,0 +1,33 @@
+import {it,expect,vi} from 'vitest';
+import {createGitHubAppCiReader} from './github-app-ci.ts';
+import {verifyIsolatedProject,verificationCommit,projectVerificationText} from './agent-project-verification.ts';
+import type {GitHubReceipt} from './github-run-evidence.ts';
+const repository='owner/game',branch='hafize/auto-game',sha='a'.repeat(40),old='b'.repeat(40);
+const steps=['Install project dependencies without lifecycle scripts','Real project production build','Real project regression tests (nonempty)'];
+function fake({head=sha,workflow='Isolated project verification',conclusion='success',stepConclusions=['success','success','success'],status='completed'}={}){
+ const fetchImpl=vi.fn(async(input:URL|RequestInfo)=>{
+  const url=new URL(String(input));
+  if(url.pathname.endsWith('/runs')){
+   expect(url.searchParams.get('head_sha')).toBe(sha);expect(url.searchParams.get('branch')).toBe(branch);
+   return Response.json({workflow_runs:[{id:10,name:workflow,head_sha:head,head_branch:branch,status,conclusion}]});
+  }
+  return Response.json({jobs:[{id:11,name:'kale-muhafizi-ar',status,conclusion,steps:steps.map((name,i)=>({name,status,conclusion:stepConclusions[i]}))}]});
+ });
+ return createGitHubAppCiReader({allowedRepositories:[repository],fetchImpl});
+}
+it('accepts only the exact isolated project run with all nonempty steps passed',async()=>{
+ const e=await verifyIsolatedProject(fake(),repository,branch,sha);
+ expect(e).toMatchObject({verified:true,install:'success',build:'success',tests:'success'});
+ expect(projectVerificationText(e)).toContain('Üç aşama da doğrulandı');
+});
+it('does not mistake stale, root or skipped project checks for a successful game test',async()=>{
+ for(const reader of [fake({head:old}),fake({workflow:'Hafize quality'}),fake({stepConclusions:['failure','skipped','skipped'],conclusion:'failure'}),fake({stepConclusions:['success','success','skipped']}),fake({status:'in_progress'})]){
+  const e=await verifyIsolatedProject(reader,repository,branch,sha);expect(e.verified).toBe(false);
+  expect(projectVerificationText(e)).toContain('Oyun testi başarılı sayılmadı');
+ }
+});
+it('uses only the newest verified new file commit on the authorized branch',()=>{
+ const row={kind:'file',repository,branch,path:'game/a.js',tool:'github_develop',line:'verified',commitSha:sha} as GitHubReceipt;
+ expect(verificationCommit([row,{...row,commitSha:old,resumed:true},{...row,commitSha:old,branch:'other'}],repository,branch)).toBe(sha);
+ expect(verificationCommit([{...row,resumed:true}],repository,branch)).toBeNull();
+});
