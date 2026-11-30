@@ -129,7 +129,6 @@ export const SHELL_ASSETS = Object.freeze([
   "/hafize-ultra-portrait.json",
   "/hafize-self-portrait.json",
   "/butterfly-frame-2.svg",
-  "/butterfly-live.js",
   "/hero-donus.bin"
 ]);
 const SHELL_PATHS = new Set(SHELL_ASSETS);
