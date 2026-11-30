@@ -51,3 +51,16 @@ describe('independent image particles',()=>{
     expect(imageParticleField(NaN)).toHaveLength(225);
   });
 });
+
+describe('compact image studio presentation',()=>{
+  it('shares one responsive display width for placeholder and result, without modifying the generated resolution',async()=>{
+    const {readFileSync}=await import('node:fs');
+    const css=readFileSync(new URL('../image-generation-visual.css',import.meta.url),'utf8');
+    expect(css).toContain('.image-generation-stage,.image-studio-result{width:min(100%,var(--ig-display-size,340px))');
+    expect(css).toContain('clamp(220px,42svh,340px)');
+    expect(css).toContain('clamp(200px,42svh,300px)');
+    expect(css).not.toContain('640px');
+    expect(css).toContain('object-fit:contain');
+    expect(css).toContain('--ig-surface:var(--premium-surface');
+  });
+});
