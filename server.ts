@@ -1870,6 +1870,8 @@ async function handleAgentRun(req, res) {
         content: JSON.stringify(result)
       });
     });
+    if(results.some(result=>!result.ok&&['GITHUB_PATCH_ANCHOR_NOT_UNIQUE','GITHUB_HEAD_MOVED','GITHUB_FILE_SHA_REQUIRED'].includes(result.error)))workingMessages.push({role:'system',content:'Dosya yazma çakışması tespit edildi. Aynı hedef depo, dal ve dosya için github_read_file ile güncel içerik ve blob SHA al; tek kontrollü yeniden okuma hakkı açıldı. Eski bloğu tam ve benzersiz seç veya yeni SHA ile tam içerik gönder. Aynı hatalı yazmayı yeniden gönderme. Belirsiz yazma veya yetki engeli varsa dur.'});
+    if(results.some(result=>!result.ok&&result.error==='GITHUB_WRITE_FAILED'&&'status' in result&&result.status===422))workingMessages.push({role:'system',content:'GitHub HTTP 422 yazmayı doğrulamadı. Aynı hedef dosya ve dalı yeniden oku; yazma sonucu belirsizse mutabakat tamamlanmadan tekrar yazma. Dosya varsa mevcut blob SHA gerekli; genel 422 hatasını başarı veya kesin eksik SHA olarak yorumlama.'});
     if(results.some(result=>!result.ok&&result.error==='GITHUB_MUTATION_DEFERRED'))workingMessages.push({role:'system',content:'Aynı turdaki ek GitHub yazma çağrıları hiç yürütülmedi. İlk işlemin doğrulanmış sonucunu kontrol et; bekleyen belirsiz işlem yoksa sonraki turda yalnız bir ertelenmiş yazmayı tekrar gönder. Yeni dal veya mükerrer commit oluşturma.'});
     // A branch receipt is an intermediate stage, not the requested deliverable.
     // Guide the next round immediately, before the model can end with prose.
