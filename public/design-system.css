@@ -471,3 +471,44 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   .hz-mirror-body { grid-template-columns: 1fr; }
   .hz-mirror-log { max-height: 180px; }
 }
+
+/* Ultra progressive stage: enabled only after the new shader compiles. */
+@media not all and (forced-colors: active) {
+  .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap {
+    position: relative; min-height: 190px; isolation: isolate;
+  }
+  .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::before,
+  .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::after {
+    content: ""; position: absolute; left: 50%; top: 48%; pointer-events: none;
+    border-radius: 50%; transform: translate(-50%, -50%); z-index: 0;
+  }
+  .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::before {
+    width: 176px; height: 176px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--premium-orange) 18%, transparent), transparent 64%);
+    filter: blur(18px); opacity: .82; animation: hz-ultra-ambient 4.8s ease-in-out infinite;
+  }
+  .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::after {
+    width: 158px; height: 58px; border: 1px solid color-mix(in srgb, #ffd7bd 34%, transparent);
+    box-shadow: 0 0 18px color-mix(in srgb, var(--premium-orange) 21%, transparent);
+    opacity: .72; animation: hz-ultra-tilt 9s linear infinite;
+  }
+  .main .utility-rail .voice-card .voice-orb.hz-ultra-stage {
+    width: min(224px, 100%); height: 184px;
+    filter: drop-shadow(0 0 12px color-mix(in srgb, var(--premium-orange) 42%, transparent));
+  }
+  .main .utility-rail .voice-card .voice-orb.hz-ultra-stage > .hz-luminous-core {
+    width: 224px; height: 184px; max-width: 100%;
+  }
+  .main .utility-rail .voice-card.hz-ultra-voice.listening .voice-orb-wrap::before,
+  .main .utility-rail .voice-card.hz-ultra-voice.speaking .voice-orb-wrap::before {
+    opacity: 1; animation-duration: 1.15s;
+  }
+  @keyframes hz-ultra-ambient { 0%,100%{transform:translate(-50%,-50%) scale(.78);opacity:.46} 50%{transform:translate(-50%,-50%) scale(1.16);opacity:.92} }
+  @keyframes hz-ultra-tilt { to{transform:translate(-50%,-50%) rotate(360deg)} }
+  @media (prefers-reduced-motion: reduce) {
+    .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::before,
+    .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::after { animation: none !important; }
+  }
+  html[data-reduced-motion="true"] .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::before,
+  html[data-reduced-motion="true"] .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::after { animation: none !important; }
+}
