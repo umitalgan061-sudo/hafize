@@ -18,7 +18,8 @@ function lexicalTokens(source:string):string[]|null{
    if(!closed)return null;
    out.push(source.slice(start,i));continue;
   }
-  const word=source.slice(i).match(/^[\p{L}\p{N}_$]+/u)?.[0];
+  let end=i;while(end<source.length&&/[\p{L}\p{N}_$]/u.test(source[end]!))end++;
+  const word=end>i?source.slice(i,end):'';
   if(word){out.push(word);i+=word.length;continue;}
   // Keep punctuators intact; don't collapse whitespace-separated operators.
   const op=source.slice(i,i+4).match(/^(?:>>>=|===|!==|>>>|\*\*=|<<=|>>=|&&=|\|\|=|\?\?=|\.\.\.|=>|==|!=|<=|>=|\+\+|--|&&|\|\||\?\?|\?\.|\*\*|<<|>>|[+*%&|^=-]=)/)?.[0]??ch;
