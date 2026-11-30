@@ -1686,7 +1686,7 @@ async function handleAgentRun(req, res) {
           preWriteRepairRounds++;lastPreWriteRepairCallCount=toolSummary.length;recoveryBranch=target;
           if(completion.routedModel)stalledDeliveryModels.add(completion.routedModel);
           bufferedRepairNext=true;
-          workingMessages.push({role:'system',content:'Son dosya çağrısı yerel parametre veya kaynak sözdizimi doğrulamasında reddedildi; GitHub yazması gönderilmedi. Son araç hatasındaki kodu ve varsa detailCode bilgisini kullan. Sözdizimi hatasında tüm dosyayı düzelt; doğrulanmamış derleme veya test başarısı iddia etme. Yeni dosya için yalnız operation=file, repository, branch, path, message, content (tam kaynak) gönder; existingSha/find/replace/title/body alanlarını çıkar. Mevcut dosya için gerçek blob SHA ve tek yazma biçimi kullan. Hedef: '+target.repository+' / '+target.branch+'. Parametreyi düzelt, önceki hatalı çağrıyı aynen tekrarlama. İzinleri genişletme. Belirsiz veya gönderilmiş yazmayı tekrar etme.'});
+          workingMessages.push({role:'system',content:'Son dosya çağrısı yerel parametre, kaynak sözdizimi, değişiklik içeriği veya yama ön kontrolünde reddedildi; GitHub yazması gönderilmedi. Son araç hatasındaki kodu ve varsa detailCode bilgisini kullan. Sözdizimi hatasında tüm dosyayı düzelt; değişiklik yoksa gerçek düzenleme üret; yama eşleşmediyse güncel blob ile benzersiz blok veya tam içerik kullan. Doğrulanmış önceki dosyaları tekrar yazma; doğrulanmamış derleme veya test başarısı iddia etme. Yeni dosya için yalnız operation=file, repository, branch, path, message, content (tam kaynak) gönder; existingSha/find/replace/title/body alanlarını çıkar. Mevcut dosya için gerçek blob SHA ve tek yazma biçimi kullan. Hedef: '+target.repository+' / '+target.branch+'. Parametreyi düzelt, önceki hatalı çağrıyı aynen tekrarlama. İzinleri genişletme. Belirsiz veya gönderilmiş yazmayı tekrar etme.'});
           console.info(JSON.stringify({event:'hafize.github.delivery_repair',stage:'prewrite_arguments',attempt:preWriteRepairRounds}));
           continue;
         }
@@ -1706,7 +1706,7 @@ async function handleAgentRun(req, res) {
         workingMessages.push({role:'system',content:'Kullanıcının son mesajı somut kod değişikliği istiyor. Okuma veya dal açma teslimat değildir; doğrulanmış dosya değişikliği yok. '+(recoveryBranch?'Bu tur belirlenen hedef: '+recoveryBranch.repository+' / '+recoveryBranch.branch+'. Aynı dalı kullan; ikinci dal açma. ':'')+'Mevcut dosya için doğrulanmış dal ve gerçek blob SHA kullan; yeni dosya için önce gerçek dizini ve hedefi doğrula, existingSha alanını gönderme. Yeterli veri varsa github_develop operation=file ile istenen değişikliği uygula. Eksik bilgi varsa sadece gerekli okumayı yap. Kullanıcı açıkça istemediyse PR, merge veya yayın başlatma. Mevcut izinleri ve kullanıcı kapsamını değiştirme; güvenli bir değişiklik belirleyemiyorsan açıkça dur.'});
         continue;
       }
-      if(missingFileRecoveryRounds<3&&round+1<MAX_AGENT_TOOL_ROUNDS&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&shouldRecoverMissingFiles(developmentRequest,githubReceipts,toolSummary)){
+      if(missingFileRecoveryRounds<8&&round+1<MAX_AGENT_TOOL_ROUNDS&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&shouldRecoverMissingFiles(developmentRequest,githubReceipts,toolSummary)){
         const missing=missingRequestedFiles(developmentRequest,githubReceipts);
         // Restart the model only while deliverables are actually decreasing;
         // at most one repair without new progress.
@@ -1807,7 +1807,7 @@ async function handleAgentRun(req, res) {
         // A verified result, or a definite validation/permission refusal,
         // settles the write. Transport failure or failed read-back does not.
         const status='status' in result ? result.status : null;
-        const refused=!result.ok&&typeof status==='number'&&[400,401,403,404,409,422,428].includes(status);
+        const refused=!result.ok&&((typeof status==='number'&&[400,401,403,404,409,422,428].includes(status))||(call.function.name==='github_develop'&&intent?.operation==='file'&&result.error==='GITHUB_SOURCE_SYNTAX_UNAVAILABLE'&&status===503));
         const settled=intent&&(result.ok&&receipts.some(r=>r.kind!=='error')||refused)?[intent]:[];
         PLATFORM.agentTurns.checkpoint(ownerId,durableId,receipts,settled);
         await persistAgentTurn();
