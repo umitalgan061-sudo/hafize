@@ -46,7 +46,7 @@ export function limbMotion(layer:Layer,p:LightPose,index:number){
 export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dpr:number,compiled:Compiled,p:LightPose,light:boolean,framing:'full'|'close'='full',scene='premium'){
  const {model,surfaces}=compiled;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.save();
- const s=Math.min(w/326,h/246)*(framing==='close'?1.36:1),cx=model.center[0],cy=model.center[1];
+ const s=Math.min(w/326,h/246)*(framing==='close'?1.36:1),head=model.layers.find(l=>l.joint==='head'),cx=framing==='close'&&head?(head.pivot[0]*.65+model.center[0]*.35):model.center[0],cy=framing==='close'&&head?(head.pivot[1]*.65+model.center[1]*.35-12):model.center[1];
  ctx.translate(w/2,h/2);ctx.scale(s,s);ctx.translate(-cx,-cy);
  ctx.translate(0,Math.sin(p.phase*.75)*1.25*p.motion);
  ctx.lineCap='round';ctx.lineJoin='round';
@@ -104,7 +104,7 @@ export function mountLuminousAnimal(host:HTMLElement,id:string,options:KineticOp
  const canvas=host.ownerDocument.createElement('canvas');canvas.className='hz-luminous-animal';canvas.setAttribute('aria-hidden','true');
  let ctx:CanvasRenderingContext2D|null=null;try{ctx=canvas.getContext('2d',{alpha:true});}catch{}
  if(!ctx)return null;
- let quality:Level=options.quality?.()??'high',data=compileLightAtlas(ctx,id,quality);if(!data)return null;
+ let quality:Level=options.quality?.()??'high',data:ReturnType<typeof compileLightAtlas>;try{data=compileLightAtlas(ctx,id,quality);}catch{return null;}if(!data)return null;
  host.append(canvas);
  let disposed=false,visible=true,lost=false,fault=false,w=0,h=0,dpr=1,last=0,lastPaint=0,p=lightPose();
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
