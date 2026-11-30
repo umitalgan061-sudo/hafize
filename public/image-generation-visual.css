@@ -5,8 +5,23 @@
 .image-generation-preview{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1;border-radius:16px;border:1px solid color-mix(in srgb,var(--ig-line) 65%,transparent);background:color-mix(in srgb,var(--ig-accent) 5%,#292726);contain:paint}
 .image-generation-haze,.image-generation-grain,.image-generation-wave{position:absolute;inset:0;pointer-events:none}
 .image-generation-haze{inset:-20%;background:radial-gradient(ellipse at 25% 68%,#827670 0,transparent 52%),radial-gradient(ellipse at 75% 20%,#c1ada0 0,transparent 49%),radial-gradient(ellipse at 52% 78%,#594d49 0,transparent 55%),linear-gradient(155deg,#b7b3b1,#514a47 65%,#8b7162);filter:blur(20px);opacity:.72;animation:ig-haze 8s ease-in-out infinite alternate}
-.image-generation-grain{background-image:radial-gradient(circle,rgba(255,255,255,.27) 0 .7px,transparent 1.05px);background-size:9px 9px;opacity:.6}
-.image-generation-wave{background-image:radial-gradient(circle,#302824 0 1.45px,transparent 1.8px);background-size:9px 9px;mask-image:radial-gradient(ellipse 36% 38% at center,#000 6%,transparent 92%);animation:ig-wave 5s ease-in-out infinite;opacity:.75}
+.image-generation-grain{background-image:radial-gradient(circle,rgba(255,255,255,.2) 0 .55px,transparent .9px);background-size:11px 11px;opacity:.27}
+/* A living dither field: each point has its own vector, radius and phase. */
+.image-generation-wave{inset:7%;display:grid;grid-template-columns:repeat(15,minmax(0,1fr));grid-template-rows:repeat(15,minmax(0,1fr));place-items:center;opacity:.96;mask-image:radial-gradient(ellipse at center,#000 43%,#000d 66%,transparent 100%)}
+.image-generation-particle{display:block;width:var(--ig-dot,4px);height:var(--ig-dot,4px);border-radius:50%;background:color-mix(in srgb,#211b18 82%,#e7b39a);opacity:.28;transform:scale(.75);animation:ig-particle-flow var(--ig-duration,3.6s) var(--ig-delay,0s) cubic-bezier(.45,0,.55,1) infinite}
+@keyframes ig-particle-flow{
+  0%,100%{transform:translate3d(0,0,0) scale(.55);opacity:.24;background:#382a24}
+  23%{transform:translate3d(var(--ig-x),var(--ig-y),0) scale(1.65);opacity:.95;background:#f7d5bd}
+  48%{transform:translate3d(calc(var(--ig-x) * -.65),calc(var(--ig-y) * -.65),0) scale(1.1);opacity:.84;background:#cf7955}
+  72%{transform:translate3d(calc(var(--ig-y) * -.8),var(--ig-x),0) scale(.75);opacity:.52;background:#362a25}
+}
+.image-generation-visual[data-state=queued] .image-generation-particle,.image-generation-visual[data-state=checking] .image-generation-particle{animation-duration:calc(var(--ig-duration) * 1.18)}
+.image-generation-visual[data-state=saving] .image-generation-particle{animation-duration:calc(var(--ig-duration) * .72)}
+.image-generation-visual[data-state=error] .image-generation-particle,.image-generation-visual[data-state=complete] .image-generation-particle,.image-studio-result:not([data-load-state=loading]) .image-generation-particle{animation:none;opacity:0}
+html[data-theme=light] .image-generation-particle{filter:brightness(.77)}
+@media(max-width:600px){.image-generation-particle{width:calc(var(--ig-dot) * .78);height:calc(var(--ig-dot) * .78)}}
+@media(prefers-reduced-motion:reduce){.image-generation-particle{animation:none!important;opacity:.45;transform:none!important}}
+@media(forced-colors:active){.image-generation-particle{background:CanvasText!important;animation:none!important;opacity:.65}}
 .image-generation-size{position:absolute;right:10px;top:10px;padding:4px 8px;border-radius:999px;background:rgba(35,30,28,.45);color:#fff9f3;font:500 10px/1.4 ui-monospace,monospace;letter-spacing:.03em}
 .image-generation-caption{display:flex;gap:10px;align-items:flex-start;font:inherit}
 .image-generation-caption strong{display:block;font-size:13px;font-weight:600;line-height:1.4}
@@ -18,7 +33,7 @@
 .image-generation-visual[data-state=error] .image-generation-mark i,.image-generation-visual[data-state=complete] .image-generation-mark i{animation:none}
 .image-generation-visual[data-state=error] .image-generation-mark{opacity:.6}
 @keyframes ig-haze{from{transform:translate3d(-3%,2%,0) scale(1.03)}to{transform:translate3d(4%,-3%,0) scale(1.14)}}
-@keyframes ig-wave{0%,100%{transform:translate3d(-8%,4%,0);opacity:.45}50%{transform:translate3d(8%,-4%,0);opacity:.85}}
+
 @keyframes ig-mark{0%,100%{opacity:.35}45%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.image-generation-haze,.image-generation-wave,.image-generation-mark i{animation:none!important}}
 @media(forced-colors:active){.image-generation-preview{border:1px solid CanvasText}.image-generation-mark i{background:CanvasText}}
