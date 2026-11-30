@@ -1,11 +1,12 @@
 import {waitForFirstVoiceText} from './voice-first-text.ts';
-const MODEL='hafize-gemma-26b';
+const MODELS=new Set(['hafize-gemma-e4b','hafize-gemma-26b','hafize-gemma-31b','hafize-qwen-80b']);
 type Env=Record<string,unknown>;
 export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,now=Date.now}:{env?:Env;fetchImpl?:typeof fetch;now?:()=>number}={}){
   const requested=env.HAFIZE_DEDICATED_CHAT_ENABLED==='true';
+  const MODEL=String(env.HAFIZE_DEDICATED_CHAT_MODEL??'hafize-gemma-26b');
   const raw=String(env.HAFIZE_DEDICATED_CHAT_URL||'').trim(),key=String(env.HAFIZE_DEDICATED_CHAT_KEY||'');
   let base='';
-  if(requested){try{const url=new URL(raw);if(url.protocol==='https:'&&/^[a-z0-9-]+\.hf\.space$/i.test(url.hostname)&&!url.port&&!url.username&&!url.password&&!url.search&&!url.hash&&['/','/v1','/v1/'].includes(url.pathname)&&/^[A-Za-z0-9_-]{32,256}$/.test(key))base=url.origin+'/v1';}catch{}}
+  if(requested&&MODELS.has(MODEL)){try{const url=new URL(raw);if(url.protocol==='https:'&&/^[a-z0-9-]+\.hf\.space$/i.test(url.hostname)&&!url.port&&!url.username&&!url.password&&!url.search&&!url.hash&&['/','/v1','/v1/'].includes(url.pathname)&&/^[A-Za-z0-9_-]{32,256}$/.test(key))base=url.origin+'/v1';}catch{}}
   let retryAt=0,lastSuccessAt=0,active=0,successes=0,failures=0,busy=0;
   const enabled=Boolean(base);
   function eligible(p:Record<string,unknown>){

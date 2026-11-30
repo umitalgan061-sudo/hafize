@@ -1,7 +1,8 @@
 // Run only on an approved GPU Space with a server-side key. No calls by default.
 import {performance} from 'node:perf_hooks';
 import {pathToFileURL} from 'node:url';
-export const MODEL='hafize-gemma-26b';
+export const MODEL=process.env.HAFIZE_DEDICATED_CHAT_MODEL??'hafize-gemma-26b';
+const MODELS=new Set(['hafize-gemma-e4b','hafize-gemma-26b','hafize-gemma-31b','hafize-qwen-80b']);
 export const CASES=[
  {id:'tr-short',messages:[{role:'user',content:'Sadece şu kelimeyi yaz: Merhaba'}],expected:'merhaba'},
  {id:'math',messages:[{role:'user',content:'17 ile 19 çarpımını yalnızca sayı olarak yaz.'}],expected:'323'},
@@ -29,6 +30,7 @@ export async function measure(base,key,test,fetchImpl=fetch){
  return {id:test.id,firstMs:Math.round(first),totalMs:Math.round(total),tokens,overallTokensPerSecond:tokens?+(tokens/(total/1000)).toFixed(2):null,passed:test.expected?content.toLocaleLowerCase('tr-TR').includes(test.expected):null};
 }
 export async function run(){
+ if(!MODELS.has(MODEL))throw Error('INVALID_MODEL_PROFILE');
  const raw=process.env.HAFIZE_DEDICATED_CHAT_URL||'',key=process.env.HAFIZE_DEDICATED_CHAT_KEY||'';
  const url=new URL(raw);if(url.protocol!=='https:'||!/^[-a-z0-9]+\.hf\.space$/i.test(url.hostname)||url.port||url.username||url.password||url.search||url.hash||!['/','/v1','/v1/'].includes(url.pathname)||!/^[-A-Za-z0-9_]{32,256}$/.test(key))throw Error('INVALID_CONFIG');
  const base=url.origin+'/v1';
