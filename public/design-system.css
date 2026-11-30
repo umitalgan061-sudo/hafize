@@ -473,6 +473,7 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
 }
 
 /* Neural Star — cinematic home voice chamber. Scoped to a compiled portrait. */
+.main .utility-rail .voice-card .hz-star-caption {display:none}
 @media not all and (forced-colors: active) {
   .main .utility-rail .voice-card.hz-ultra-voice {
     --hz-star-amber: #ff9c59;
