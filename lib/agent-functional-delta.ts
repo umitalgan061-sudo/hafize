@@ -30,11 +30,18 @@ function lexicalTokens(source:string):string[]|null{
  }
  return out;
 }
-export function functionalChangeRequired(request:unknown):boolean{
- if(typeof request!=='string')return false;
- const s=request.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
- if(/\b(?:yorum satir|yorumlari|dokumantasyon|belgele|comment|documentation|formatla|formatting|bicimlendirme)\w*/.test(s))return false;
- return /\b(?:gelistir|iyilestir|entegre et|islevsel|ozellik|duzelt|implement|fix|feature|integrat|improv)\w*/.test(s);
+/** Cosmetic words are not an exemption: "do not just change comments"
+ * is a functional instruction, and documentation can be part of a feature.
+ * Existing source-file edit queues default to review. Only a standalone,
+ * positively requested cosmetic edit can opt out, never a quoted example
+ * or a mixed feature request. The writer's authorization is independent. */
+export function functionalChangeRequired(request:unknown,scopedSourceEdit=false):boolean{
+ if(typeof request!=='string'||!request.trim())return false;
+ const s=request.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').trim();
+ const cosmeticOnly=/^(?:(?:sadece|yalnizca|only)\s+)?(?:yorum(?: satirlarini|lari|lari duzenle)?|dokumantasyonu|belgeleri|bicimlendirmeyi|comments?|documentation|formatting)\s+(?:duzenle|guncelle|duzelt|iyilestir|gelistir|formatla|update|edit|fix|improve)(?:\s+ve\s+(?:duzenle|guncelle|duzelt|iyilestir))?(?:\s+(?:lutfen|please))?[.!]?$/.test(s);
+ if(cosmeticOnly)return false;
+ if(/^(?:sadece oku|yalnizca oku|sadece incele|read only|read-only)[.!]?$/.test(s))return false;
+ return scopedSourceEdit||/\b(?:gelistir|iyilestir|entegre et|islevsel|ozellik|duzelt|implement|fix|feature|integrat|improv)\w*/.test(s);
 }
 /** A single changed line comment can be proved cosmetic even when an
  * unchanged suffix contains a regex or template that the scanner cannot
