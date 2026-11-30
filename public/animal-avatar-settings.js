@@ -17,8 +17,9 @@ document.addEventListener('visibilitychange',()=>{pause(stage);pause(hero);if(!d
 function apply(){
  const id=A.active(prefs,new Date(),seed),animal=A.animals[id];
  const changed=selected!==id;selected=id;
- stage.hidden=id==='butterfly';card.dataset.avatarSelection=id;card.dataset.avatarIntensity=prefs.intensity;
+ stage.hidden=id==='butterfly';card.dataset.avatarSelection=id;const motionChanged=card.dataset.avatarIntensity!==prefs.intensity;card.dataset.avatarIntensity=prefs.intensity;
  if(changed){stage.innerHTML=id==='butterfly'?'':A.art(id);hero.innerHTML=prefs.hero?A.art(id):'';document.dispatchEvent(new CustomEvent('hafize:avatar-changed',{detail:{id}}));}
+ if(motionChanged)document.dispatchEvent(new Event('hafize:avatar-motion'));
  hero.hidden=!prefs.hero;
  if(prefs.hero&&!hero.firstChild)hero.innerHTML=A.art(id);
  if(!prefs.hero)hero.replaceChildren();
@@ -40,7 +41,7 @@ async function sync(){
   const remote=await fetch('/api/preferences/voice-avatar',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null);
   if(!remote||typeof remote.scope!=='string'||!/^[a-f0-9]{64}$/.test(remote.scope))throw Error('sync');
   if(scope&&scope!==remote.scope){status('Farklı hesap · eşitleme durduruldu');return;}
-  scope=remote.scope;
+  scope=remote.scope;saveMeta();
   if(started!==epoch){pending=true;return;}
   if(!dirty){if(remote.preferences){prefs=A.normalize(remote.preferences);revision=remote.revision;write(KEY,prefs);apply();}else if(read(KEY)){dirty=true;}else {revision=null;saveMeta();status('Hesapla eşitlendi');return;}}
   if(dirty){
@@ -49,6 +50,7 @@ async function sync(){
    if(result.status===409){pending=true;return;}
    if(!result.ok)throw Error('sync');
    const data=await result.json();
+   if(started!==epoch&&scope!==remote.scope){pending=true;return;}
    if(data.scope!==scope||typeof data.revision!=='string')throw Error('sync');
    revision=data.revision;if(version===epoch)dirty=false;else pending=true;
   }
