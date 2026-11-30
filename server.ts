@@ -85,7 +85,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
 import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
-import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested } from './lib/agent-turn-checkpoints.ts';
+import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,inspectFilePatch,patchRepairInstruction,type PatchRejection} from './lib/agent-file-patch-proposal.ts';
 import { reconcilePendingGitHubMutations, recoveryBranchProbe } from './lib/github-mutation-reconciliation.ts';
@@ -1716,12 +1716,23 @@ async function handleAgentRun(req, res) {
     // Tools that bring outside text into the run; after them the model may not write to memory.
     if (normalizedCalls.some((call) => UNTRUSTED_CONTENT_TOOLS.has(call.function.name))) memorySession.markUntrustedContent();
     // Independent calls of one round (e.g. weather + news) run in parallel; results keep call order.
+    const batchNames=normalizedCalls.map(call=>call.function.name);
+    const pendingAtBatchStart=Boolean(durableId&&PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length);
     const results = await Promise.all(normalizedCalls.map(async (call, callIndex) => {
       // Preserve the tool-response protocol even for calls beyond this bounded batch.
       if (callIndex >= MAX_ROOT_CALLS_PER_ROUND) return { ok: false, tool: call.function.name, error: 'TOOL_BATCH_LIMIT', durationMs: 0 };
       if (!toolContext.advertisedToolNames.includes(call.function.name)) return { ok: false, tool: call.function.name, error: 'TOOL_NOT_ADVERTISED', durationMs: 0 };
       const toolTask = runLedger.recordToolStart(call.function.name);
       if (streamResponse) writeSseEvent(res, 'hafize-tool-activity', getPublicToolRunningActivity(call.function.name));
+      // Check sibling deferrals before the duplicate guard. A deferred call
+      // did not execute and remains eligible in the next round.
+      const mutationGate=durableId?durableMutationGate(batchNames,callIndex,pendingAtBatchStart):null;
+      if(mutationGate){
+        const result={ok:false,tool:call.function.name,error:mutationGate,durationMs:0};
+        runLedger.recordToolFinish(toolTask.taskId,result);
+        if(streamResponse)writeSseEvent(res,'hafize-tool-activity',getPublicToolActivity(call.function.name,result));
+        return result;
+      }
       if (call.function.name === 'runtime_status' ? normalizedCalls.findIndex(item => item.function.name === 'runtime_status') !== callIndex : !toolLoopGuard.shouldRun(call.function.name, call.function.arguments)) {
         const result = { ok: false, tool: call.function.name, error: 'REPEATED_TOOL_CALL', reason: 'same_call_already_completed', durationMs: 0 };
         runLedger.recordToolFinish(toolTask.taskId, result);
@@ -1747,8 +1758,7 @@ async function handleAgentRun(req, res) {
       // exact target before dispatch; a timeout after dispatch is uncertain.
       const intent=durableId?mutationIntent(call.function.name,call.function.arguments):null;
       if(intent){
-        const first=normalizedCalls.findIndex(c=>mutationTools.has(c.function.name));
-        if(callIndex!==first||PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
+        if(PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
           const result={ok:false,tool:call.function.name,error:'GITHUB_MUTATION_RECONCILIATION_REQUIRED',durationMs:0};
           runLedger.recordToolFinish(toolTask.taskId,result);
           if(streamResponse)writeSseEvent(res,'hafize-tool-activity',getPublicToolActivity(call.function.name,result));
@@ -1827,6 +1837,7 @@ async function handleAgentRun(req, res) {
         content: JSON.stringify(result)
       });
     });
+    if(results.some(result=>!result.ok&&result.error==='GITHUB_MUTATION_DEFERRED'))workingMessages.push({role:'system',content:'Aynı turdaki ek GitHub yazma çağrıları hiç yürütülmedi. İlk işlemin doğrulanmış sonucunu kontrol et; bekleyen belirsiz işlem yoksa sonraki turda yalnız bir ertelenmiş yazmayı tekrar gönder. Yeni dal veya mükerrer commit oluşturma.'});
     // A branch receipt is an intermediate stage, not the requested deliverable.
     // Guide the next round immediately, before the model can end with prose.
     if(!branchStageAnnounced&&durableId&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&shouldRecoverReadOnlyWrite(developmentRequest,githubReceipts,toolSummary)){
