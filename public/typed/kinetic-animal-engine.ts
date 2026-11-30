@@ -68,7 +68,7 @@ function facesFor(meshes:Mesh[],p:Pose,model:AnimalModel):Face[]{
 const color=(r:number,g:number,b:number,a=1)=>'rgba('+Math.round(r)+','+Math.round(g)+','+Math.round(b)+','+clamp(a)+')';
 function paint(ctx:CanvasRenderingContext2D,w:number,h:number,dpr:number,model:AnimalModel,meshes:Mesh[],p:Pose,light:boolean){
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
- const scale=Math.min(w/2.65,h/2.12),cx=w/2,cy=h/2;
+ const scale=Math.min(w/(model.frameWidth??2.65),h/2.12),cx=w/2,cy=h/2;
  const screen=([x,y]:Vec)=>[cx+x*scale,cy+y*scale] as const;
  const trace=(v:Vec[],close=false)=>{const [x,y]=screen(v[0]!);ctx.beginPath();ctx.moveTo(x,y);for(let i=1;i<v.length;i++){const [x,y]=screen(v[i]!);ctx.lineTo(x,y);}if(close)ctx.closePath();};
  const stroke=(v:Vec[],style:string,width:number)=>{trace(v);ctx.strokeStyle=style;ctx.lineWidth=width;ctx.stroke();};
