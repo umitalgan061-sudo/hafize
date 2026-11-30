@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {createHash} from 'node:crypto';
-import {explicitFileEditPath,exactFileSnapshot,validatedFilePatch,inspectFilePatch,inspectFileEdit,createFileProposalContext,patchRepairInstruction,patchCompletionAccepted} from './agent-file-patch-proposal.ts';
+import {explicitFileEditPath,exactFileSnapshot,validatedFilePatch,inspectFilePatch,inspectFileEdit,prepareVerifiedFileProposal,createFileProposalContext,patchRepairInstruction,patchCompletionAccepted} from './agent-file-patch-proposal.ts';
 const target={repository:'umitalgan061-sudo/hafize',branch:'hafize/auto-example',path:'public/home-voice-luminous-core.js'};
 const source='const glow = 0.3;\nconst radius = 20;\n';
 const sha=createHash('sha1').update('blob '+Buffer.byteLength(source)+'\0').update(source).digest('hex');
@@ -77,4 +77,29 @@ it('keeps only complete related snapshots and invalidates verified changed files
  expect(ctx.related(target)).toEqual([{path:sibling.path,sha,content:source}]);
  ctx.observeWrite({repository:target.repository,branch:target.branch,path:sibling.path,action:'file',verified:true});
  expect(ctx.related(target)).toEqual([]);
+});
+
+it('preflights complete ESM source and materializes long anchors without sending patch metadata',async()=>{
+ const content='export const initial = 1;\n'+'// '+ 'a'.repeat(13000)+'\n';
+ const snapshot={sha,content};
+ const proposal=await prepareVerifiedFileProposal(target,snapshot,JSON.stringify({find:content,replace:'export const initial = 2;\n'}));
+ expect(proposal.patch).toMatchObject({existingSha:sha,content:'export const initial = 2;\n'});
+ expect(proposal.patch).not.toHaveProperty('find');
+ const broken='export class ARManager { setVideoStream(s) { await s.play(); } }';
+ expect((await prepareVerifiedFileProposal(target,snapshot,JSON.stringify({content:broken}))).reason).toBe('invalid_syntax');
+ expect((await prepareVerifiedFileProposal(target,snapshot,JSON.stringify({content:'export class ARManager { async setVideoStream(s) { await s.play(); } }'}))).patch).not.toBeNull();
+});
+it('retains new sibling content only after exact immutable blob evidence',()=>{
+ const ctx=createFileProposalContext();
+ const path='public/related.js',content='export const updated = 2;';
+ const payload={...target,path,content};
+ const bytes=Buffer.from(content);
+ const blobSha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+ const receipt={...target,path,action:'file',verified:true,blobSha};
+ ctx.observeWrite({...receipt,blobSha:'b'.repeat(40)},payload);
+ expect(ctx.related(target)).toEqual([]);
+ ctx.observeWrite(receipt,{...payload,branch:'main'});
+ expect(ctx.related(target)).toEqual([]);
+ ctx.observeWrite(receipt,payload);
+ expect(ctx.related(target)).toEqual([{path,sha:blobSha,content}]);
 });
