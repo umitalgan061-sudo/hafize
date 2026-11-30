@@ -472,7 +472,7 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   .hz-mirror-log { max-height: 180px; }
 }
 
-/* Butterfly — approved transparent holographic keyframes. */
+/* Butterfly Kinetic — transparent articulated geometry. */
 .main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap {
   position:relative; display:grid; place-items:center; min-width:0;
   height:clamp(170px,21vw,216px); padding:0; margin:8px 0 0;
@@ -495,11 +495,11 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   transform:none;visibility:hidden;
 }
 .main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-aurel-host > .hz-luminous-core {visibility:visible}
-/* Single texture deformation. No stacked slides or opacity crossfades. */
+/* Rigid projected vector surfaces, with a matching static vector fallback. */
 .main .utility-rail .voice-card .hz-butterfly-stage-inner {
  position:absolute;inset:0;pointer-events:none;
 }
-.main .utility-rail .voice-card .hz-butterfly-stage-inner > :is(img,canvas) {
+.main .utility-rail .voice-card .hz-butterfly-stage-inner > :is(svg,canvas) {
  position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;
 }
 .main .utility-rail .voice-card .hz-butterfly-live {visibility:hidden}

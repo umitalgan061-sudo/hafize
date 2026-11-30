@@ -83,7 +83,7 @@
   <link rel="stylesheet" href="/desktop-agenda.css" />
   <link rel="stylesheet" href="/advanced-workspace.css" />
   <link rel="stylesheet" href="/image-generation-visual.css?v=20261130-studio5-compact" />
-  <link rel="stylesheet" href="/design-system.css?v=butterfly-live-20261130-1" />
+  <link rel="stylesheet" href="/design-system.css?v=butterfly-kinetic-20261130-1" />
   <script type="module" src="/typed-build/release-update.js"></script>
 </head>
 <body>
@@ -192,12 +192,18 @@
             <div class="desktop-agenda-actions"><button type="button" class="soft-btn" id="desktopAgendaRefresh">Yenile</button><button type="button" class="soft-btn" id="desktopAgendaTasks">Görevler</button></div>
           </div>
         </section>
-        <section class="utility-card voice-card hz-ultra-voice" data-cinematic-version="13.0" data-cinematic-renderer="loading" data-dialogue-state="idle">
+        <section class="utility-card voice-card hz-ultra-voice" data-cinematic-version="14.0" data-cinematic-renderer="loading" data-dialogue-state="idle">
           <div class="utility-head"><span class="mini-icon">≋</span><span>Sesli asistan</span></div>
           <div class="voice-orb-wrap hz-butterfly-stage">
             <div class="voice-orb hz-aurel-host" aria-hidden="true">
               <div class="hz-aurel-fallback hz-butterfly-stage-inner" aria-hidden="true">
-                <img class="hz-butterfly-poster" src="/butterfly-frame-2.svg" alt="" width="144" height="144" decoding="async" />
+                <svg class="hz-butterfly-poster" viewBox="-120 -94 240 188" fill="none" aria-hidden="true">
+                  <defs><linearGradient id="hzKineticWing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#faad68" stop-opacity=".28"/><stop offset=".4" stop-color="#458ed2" stop-opacity=".20"/><stop offset="1" stop-color="#9edaff" stop-opacity=".06"/></linearGradient></defs>
+                  <g stroke="#a8d7ff" stroke-width="1.1" stroke-linejoin="round">
+                    <g id="hzKineticHalf"><path d="M3.5 -2.5 C19 -36 61 -80 98 -82 C112 -69 101 -36 78 -23 C56 -6.5 20 3.5 3.5 -2.5Z" fill="url(#hzKineticWing)"/><path d="M3.5 4 C28 -1.5 74 -2.5 86 16 C96 39 66 69 40 64 C20 59 10 25 3.5 4Z" fill="url(#hzKineticWing)"/><g stroke-opacity=".45" stroke-width=".7"><path d="M4 0L98 -82M4 0L90 -50M4 0L64 -15M4 4L86 16M4 4L70 48M4 4L40 64"/><path d="M19 -17Q63 -52 90 -69M12 -8Q61 -32 96 -47M20 14Q46 25 80 22M28 34Q55 46 66 51"/></g></g>
+                    <use href="#hzKineticHalf" transform="scale(-1 1)"/>
+                  </g><ellipse cx="0" cy="-4" rx="110" ry="23" stroke="#75b6ed" stroke-opacity=".35" stroke-width=".8"/><path d="M0 -17V22" stroke="#f5a15b" stroke-width="2.4" stroke-linecap="round"/><circle r="3.5" fill="#ffe9ca"/>
+                </svg>
                 <canvas class="hz-butterfly-live" width="144" height="144" aria-hidden="true"></canvas>
               </div>
             </div>
@@ -215,7 +221,7 @@
   <div id="toast" class="toast hidden" role="status"></div>
   <script type="module" src="/original-hero-bootstrap.js"></script>
   <script src="/composer-focus-guard.js"></script>
-  <script defer src="/home-voice-luminous-core.js?v=butterfly-live-20261130-1"></script>
+  <script defer src="/home-voice-luminous-core.js?v=butterfly-kinetic-20261130-1"></script>
   <script type="module" src="/typed-build/hafize-mirror.js"></script>
   <script type="module" src="/typed-build/auth.js"></script>
   <!-- The renderer must exist before app-shell paints saved chats, or they show raw markdown. -->
