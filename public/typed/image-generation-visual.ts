@@ -26,6 +26,7 @@ export function imageFailureText(code?: string): string {
   if (code === 'IMAGE_PROVIDER_UNAVAILABLE') return 'Görsel sağlayıcısı geçici olarak yanıt vermiyor. Yeniden deneyebilirsin.';
   if (code === 'IMAGE_PROVIDER_TIMEOUT') return 'Görsel sağlayıcısı zamanında yanıt vermedi. Sonuç doğrulanamadı.';
   if (code === 'RUN_INTERRUPTED' || code === 'STREAM_INTERRUPTED') return 'Bağlantı kesildi; görselin tamamlandığı doğrulanamadı.';
+  if (code === 'IMAGE_STORAGE_CAPACITY') return 'Görsel bulut depolama sınırına ulaşıldı. Yer açmadan yeni görsel kaydedilemiyor.';
   if (code === 'IMAGE_STORAGE_FAILED') return 'Görsel üretildi ancak sunucuya kaydedilemedi.';
   if (code === 'IMAGE_GENERATION_INVALID_FORMAT' || code === 'IMAGE_PROVIDER_INVALID_RESPONSE') return 'Görsel sağlayıcısı geçerli bir görsel döndürmedi.';
   if (code === 'TOOL_TIMEOUT') return 'Görsel üretimi zaman sınırını aştı.';
