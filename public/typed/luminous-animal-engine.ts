@@ -31,6 +31,7 @@ export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality
 type Compiled=NonNullable<ReturnType<typeof compileLightAtlas>>;
 const rgba=(r:number,g:number,b:number,a:number)=>'rgba('+r+','+g+','+b+','+clamp(a)+')';
 export function limbMotion(layer:Layer,p:LightPose,index:number){
+ if(p.motion===0)return {angle:0,sx:1,sy:1,dx:0,dy:0};
  const f=p.phase,m=p.motion,side=layer.joint.endsWith('L')?-1:1;
  let angle=0,sx=1,sy=1,dx=0,dy=0;
  switch(layer.joint){
