@@ -37,7 +37,7 @@ function parsesScript(source:string):boolean{
 /** Only a classic JS baseline that parses can establish this syntax gate.
  * ES modules and other languages still rely on their own CI checks.
  * Script compilation never evaluates repository or model-generated code. */
-export function inspectFilePatch(target:Target,snapshot:{sha:string;content:string},answer:unknown):PatchInspection{
+export function inspectFilePatch(target:Target,snapshot:{sha:string;content:string},answer:unknown,checkSyntax=true):PatchInspection{
  if(typeof answer!=='string'||answer.length>65000)return reject('invalid_json');
  let raw=answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'');
  raw=raw.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
@@ -52,13 +52,13 @@ export function inspectFilePatch(target:Target,snapshot:{sha:string;content:stri
  if(at<0)return reject('missing_anchor');
  if(snapshot.content.indexOf(find,at+1)>=0)return reject('ambiguous_anchor');
  const candidate=snapshot.content.slice(0,at)+replace+snapshot.content.slice(at+find.length);
- if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(candidate))return reject('invalid_syntax');
+ if(checkSyntax&&/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(candidate))return reject('invalid_syntax');
  return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',find,replace},reason:null};
 }
 /** Complete file replacements are useful when a unique patch is too hard
  * for a provider to generate. Scope and SHA are supplied by the server,
  * not the candidate. The writer still validates the complete source. */
-export function inspectFileEdit(target:Target,snapshot:{sha:string;content:string},answer:unknown):{patch:Patch|{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection}{
+export function inspectFileEdit(target:Target,snapshot:{sha:string;content:string},answer:unknown,checkSyntax=true):{patch:Patch|{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection}{
  if(typeof answer!=='string'||answer.length>120000)return reject('invalid_json');
  let raw=answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'').replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
  let parsed:unknown;
@@ -67,28 +67,28 @@ export function inspectFileEdit(target:Target,snapshot:{sha:string;content:strin
  if(Object.hasOwn(v,'edits')){
   const edited=applyStructuredEdit(snapshot.content,v);
   if(edited.content===null)return reject(edited.reason);
-  if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(edited.content))return reject('invalid_syntax');
+  if(checkSyntax&&/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(edited.content))return reject('invalid_syntax');
   return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',content:edited.content},reason:null};
  }
  if(Object.keys(v).length===1&&typeof v.content==='string'){
   const content=v.content;
   if(!content.trim()||content===snapshot.content||content.length>96000||content.includes('\0'))return reject('invalid_block');
-  if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(content))return reject('invalid_syntax');
+  if(checkSyntax&&/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(content))return reject('invalid_syntax');
   return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',content},reason:null};
  }
- return inspectFilePatch(target,snapshot,answer);
+ return inspectFilePatch(target,snapshot,answer,checkSyntax);
 }
 /** Materialize an exact verified edit locally. This prevents model-supplied
  * patch parameters from failing the writer's smaller anchor-size limit.
  * GitHub still enforces optimistic concurrency with the exact existingSha. */
-export async function prepareVerifiedFileProposal(target:Target,snapshot:{sha:string;content:string},answer:unknown):Promise<{patch:{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection|'source_checker_unavailable'}>{
- const proposal=inspectFileEdit(target,snapshot,answer);
+export async function prepareVerifiedFileProposal(target:Target,snapshot:{sha:string;content:string},answer:unknown):Promise<{patch:{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection|'source_checker_unavailable';invalidCandidate?:string}>{
+ const proposal=inspectFileEdit(target,snapshot,answer,false);
  if(!proposal.patch)return {patch:null,reason:proposal.reason};
  const patch=proposal.patch;
  const content='content' in patch?patch.content:snapshot.content.replace(patch.find,()=>patch.replace);
  if(!content.trim()||content===snapshot.content||content.length>96*1024||Buffer.byteLength(content,'utf8')>96*1024)return {patch:null,reason:'invalid_block'};
  const quality=await inspectAgentSource(target.path,content);
- if(quality==='invalid')return {patch:null,reason:'invalid_syntax'};
+ if(quality==='invalid')return {patch:null,reason:'invalid_syntax',invalidCandidate:content};
  if(quality==='unavailable')return {patch:null,reason:'source_checker_unavailable'};
  const prepared={operation:'file' as const,...target,existingSha:snapshot.sha,message:patch.message,content};
  if(JSON.stringify(prepared).length>128*1024)return {patch:null,reason:'invalid_block'};
