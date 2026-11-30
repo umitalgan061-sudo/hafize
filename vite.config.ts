@@ -91,6 +91,7 @@ export default defineConfig({
       entry: {
         'auth': resolve(ROOT, 'public/typed/auth.ts'),
         'app-shell': resolve(ROOT, 'public/typed/app-shell.ts'),
+        'image-generation-visual': resolve(ROOT, 'public/typed/image-generation-visual.ts'),
         'ui-shell': resolve(ROOT, 'public/typed/ui-shell.ts'),
         'voice-input': resolve(ROOT, 'public/typed/voice-input.ts'),
         'voice-output': resolve(ROOT, 'public/typed/voice-output.ts'),
