@@ -8,7 +8,7 @@ export class GameEngine {
   async init() {
     // GameEngine acts as a coordinator, not an initializer
     // All systems are initialized in main.js
-    console.log('[GameEngine] Initialized as coordinator');
+    console.log('[GameEngine] Initialized.');
   }
 
   async startWave(waveNumber) {
