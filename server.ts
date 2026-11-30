@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { explicitImageIntent } from './public/typed/image-intent.ts';
+import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
@@ -1171,6 +1171,42 @@ async function handleAgentRun(req, res, internalResume=null) {
   }
   const runContext = PLATFORM.createRunContext({ principal, traceId, conversationId, emit: emitEvent, signal: requestAbort.signal });
   const agentSpan = PLATFORM.telemetry.startSpan('agent.run', { traceId, attributes: { 'agent.id': agent.id, model, streaming: Boolean(streamResponse) } });
+  // A standalone image request is self-contained. Keep owner/permission/moderation
+  // gates, but do not run embeddings, history compaction or a second chat model.
+  const directImagePrompt = !internalResume && !githubWork && !durableId && ownerId ? extractImagePrompt(lastUserText) : null;
+  if (directImagePrompt) {
+    const directContext = { ...runContext.contextExtras, traceId, agent, registry: AGENT_REGISTRY, ownerId, sessionId: principal?.sessionId, nvidiaConfigured: Boolean(NVIDIA_API_KEY), approvalGranted: false, signal: requestAbort.signal };
+    if (getAllowedNvidiaTools(agent, directContext).some(tool => tool.function.name === 'image_generate')) {
+      PLATFORM.recordTurn(ownerId, conversationId, 'user', lastUserText);
+      const task = runLedger.recordToolStart('image_generate');
+      if (emitEvent) emitEvent('hafize-tool-activity', getPublicToolRunningActivity('image_generate'));
+      const result = await executeNvidiaToolCall(agent, {id:'image-direct-'+randomUUID(),function:{name:'image_generate',arguments:JSON.stringify({prompt:directImagePrompt,width:1024,height:1024})}}, {...directContext,advertisedToolNames:['image_generate']});
+      runLedger.recordToolFinish(task.taskId,result);
+      completedCalls++;
+      const value = result.ok && result.value && typeof result.value === 'object' ? result.value : null;
+      const markdown = typeof value?.markdown === 'string' && /^!\[[^\]]*\]\(\/api\/images\/img_[a-f0-9]{20}\)$/.test(value.markdown) ? value.markdown : '';
+      const ok = Boolean(result.ok && markdown);
+      const code = ok ? null : typeof result.error === 'string' && /^[A-Z0-9_]{1,80}$/.test(result.error) ? result.error : 'IMAGE_RESULT_MISSING';
+      const content = markdown || (code === 'IMAGE_PROMPT_UNSAFE' || code === 'IMAGE_CONTENT_FILTERED' ? 'Görsel isteği güvenlik denetiminden geçmedi.' : 'Görsel sonucu alınamadı. Hata kodu: '+code+'.');
+      const tools = [{name:'image_generate',ok,error:code,durationMs:result.durationMs??null}];
+      if (emitEvent && ok) emitEvent('hafize-image-result',{markdown});
+      if (emitEvent) emitEvent('hafize-tool-activity',getPublicToolActivity('image_generate',ok?result:{...result,ok:false,error:code}));
+      if (!ok) console.warn(JSON.stringify({event:'hafize.image.failed',traceId,code,status:'status' in result?result.status:null}));
+      console.info(JSON.stringify({event:'hafize.image.direct',traceId,ok,elapsedMs:Date.now()-runStartedAt,toolMs:result.durationMs??null}));
+      PLATFORM.recordTurn(ownerId,conversationId,'assistant',content);
+      agentSpan.end(ok?'ok':'error',{'tools.count':1,'tools.failed':!ok});
+      runLedger.finish({ok,detail:ok?null:'image_failed'});
+      requestAbort.cancel();
+      if (res.destroyed || res.writableEnded || !res.writable) return;
+      if (streamResponse) {
+        startSse(res);
+        writeSseEvent(res,'hafize-run-outcome',{traceId,status:ok?'answered':'tool_failed',toolCallsCompleted:1,roundsStarted:0,taskLedger:runLedger.streamSnapshot()});
+        res.write('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\\n\\n');
+        res.end('data: [DONE]\\n\\n');
+      } else sendJson(res,200,{traceId,agent:{id:agent.id,name:agent.name},content,tools,outcome:ok?'answered':'tool_failed',taskLedger:runLedger.snapshot()});
+      return;
+    }
+  }
   const nvidiaWorkspace=ownerId?createNvidiaAgentWorkspace({lab:MODEL_LAB,ownerRequest:lastUserText,nimStatus:PLATFORM.nimStatus}):undefined;
   const memoryPrep = await PLATFORM.prepareMemory(ownerId, normalizeClientMemory(body.memory), lastUserText);
   const memorySession = createMemorySession(memoryPrep.notes, { persist: runContext.persistence });
@@ -1475,13 +1511,14 @@ async function handleAgentRun(req, res, internalResume=null) {
   if (!githubEvidenceMode && !attachmentText && explicitImageIntent(lastUserText) && toolContext.advertisedToolNames.includes('image_generate')) {
     const task = runLedger.recordToolStart('image_generate');
     if (emitEvent) emitEvent('hafize-tool-activity', getPublicToolRunningActivity('image_generate'));
-    const result = await executeNvidiaToolCall(agent, { id: 'image-direct-'+randomUUID(), function: { name: 'image_generate', arguments: JSON.stringify({ prompt: lastUserText, width: 1024, height: 1024 }) } }, toolContext);
+    const result = await executeNvidiaToolCall(agent, { id: 'image-direct-'+randomUUID(), function: { name: 'image_generate', arguments: JSON.stringify({ prompt: extractImagePrompt(lastUserText) || lastUserText, width: 1024, height: 1024 }) } }, toolContext);
     runLedger.recordToolFinish(task.taskId,result);
     completedCalls++;
     const value = result.ok && result.value && typeof result.value === 'object' ? result.value as Record<string,unknown> : null;
     const markdown = typeof value?.markdown === 'string' && /^!\[[^\]]*\]\(\/api\/images\/img_[a-f0-9]{20}\)$/.test(value.markdown) ? value.markdown : '';
     anyToolFailed = !result.ok || !markdown;
-    if (emitEvent) emitEvent('hafize-tool-activity', getPublicToolActivity('image_generate',result));
+    if (emitEvent && !anyToolFailed) emitEvent('hafize-image-result',{markdown});
+    if (emitEvent) emitEvent('hafize-tool-activity', getPublicToolActivity('image_generate',anyToolFailed?{...result,ok:false,error:result.error||'IMAGE_RESULT_MISSING'}:result));
     const code = typeof result.error === 'string' && /^[A-Z0-9_]{1,80}$/.test(result.error) ? result.error : 'IMAGE_RESULT_MISSING';
     toolSummary.push({name:'image_generate',ok:!anyToolFailed,error:anyToolFailed?code:null,durationMs:result.durationMs??null});
     if (anyToolFailed) console.warn(JSON.stringify({event:'hafize.image.failed',traceId,code,status:'status' in result?result.status:null}));
