@@ -24,3 +24,11 @@ it('releases an occupied slot on consumer cancellation or caller abort after fir
  expect(d.status().active).toBe(2);expect(await d.open(input,sig())).toBeNull();expect(d.status().busyFallbackCount).toBe(1);
  c.abort();await two!.body!.cancel();await vi.waitFor(()=>expect(d.status().active).toBe(0));expect(canceled).toBe(2);expect(d.status().verifiedFirstTextCount).toBe(2);await one!.body!.cancel().catch(()=>{});
 });
+
+it('uses only an explicitly configured supported model, never a user-supplied model',async()=>{
+ const f=vi.fn(async()=>sse({content:'Merhaba'},'hafize-qwen-80b'));
+ const d=createDedicatedChat({env:{...env,HAFIZE_DEDICATED_CHAT_MODEL:'hafize-qwen-80b'},fetchImpl:f});
+ const res=await d.open({...input,model:'untrusted'},sig());expect(await res?.text()).toContain('Merhaba');expect(d.status().model).toBe('hafize-qwen-80b');
+ const [,opts]=f.mock.calls[0] as unknown as [string,RequestInit];expect(JSON.parse(String(opts.body)).model).toBe('hafize-qwen-80b');
+ const invalid=createDedicatedChat({env:{...env,HAFIZE_DEDICATED_CHAT_MODEL:'unknown'},fetchImpl:f});expect(invalid.status().configurationInvalid).toBe(true);expect(await invalid.open(input,sig())).toBeNull();
+});
