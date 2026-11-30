@@ -187,46 +187,27 @@ describe('single home portrait startup', () => {
 });
 
 
-describe('approved Butterfly home identity', () => {
-  it('ships three local transparent keyframes and preserves native-first startup and Ayna', () => {
+describe('Butterfly continuous deformation', () => {
+  it('uses a single approved texture and live canvas instead of slideshow frames', () => {
     const html = readFileSync(join(ROOT, 'public/index.html'), 'utf8');
     const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
     const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
+    const runtime = readFileSync(join(ROOT, 'public/butterfly-live.js'), 'utf8');
     const sw = readFileSync(join(ROOT, 'public/sw-policy.ts'), 'utf8');
-    for (let i=0;i<3;i++) {
-      const asset = 'butterfly-frame-' + i + '.svg';
-      expect(html).toContain('src="/' + asset + '"');
-      expect(existsSync(join(ROOT, 'public', asset))).toBe(true);
-      expect(readFileSync(join(ROOT, 'public', asset), 'utf8')).toContain('data:image/webp;base64,');
-      expect(sw).toContain('"/' + asset + '"');
-    }
-    expect(html).toContain('data-cinematic-version="12.1"');
-    expect(html).not.toContain('src="/prism-dot-poster.svg"');
-    expect(html).not.toContain('hz-dialogue-mark');
-    expect(html).toContain('role="status" aria-live="polite"');
+    expect(html).toContain('data-cinematic-version="13.0"');
+    expect(html.match(/src="\/butterfly-frame-\d\.svg"/g)).toEqual(['src="/butterfly-frame-2.svg"']);
+    expect(html).toContain('class="hz-butterfly-live"');
+    expect(html).toContain('/butterfly-live.js?v=1');
+    expect(sw).toContain('"/butterfly-live.js"');
+    expect(sw).toContain('"/butterfly-frame-2.svg"');
+    expect(css).not.toContain('@keyframes hz-butterfly-rest');
     expect(css).toContain('background:transparent!important; border:0!important');
-    expect(css).toContain('prefers-reduced-motion:reduce');
-    expect(css).toContain('hz-butterfly-open');
-    for (const event of ['hafize:voice-input-state','hafize:voice-output-state','hafize:voice-output-progress']) expect(host).toContain(event);
-    expect(host).toContain("const DEFAULT_ID = 'hafize-butterfly-presence-20261130'");
-    expect(host).toContain('published.id !== DEFAULT_ID');
-    expect(host).toContain("'hafize-prism-flow-20261130'");
-    expect(host).toContain('restorePublished()');
-    expect(host).toContain('frames.map(decoded)');
-  });
-});
-
-describe('Butterfly fluid timeline', () => {
-  it('keeps fixed duration and uses phase-preserving speed changes without pose holds', () => {
-    const css = readFileSync(join(ROOT, 'public/design-system.css'), 'utf8');
-    const host = readFileSync(join(ROOT, 'public/home-voice-luminous-core.js'), 'utf8');
-    expect(css).toContain('hz-butterfly-flight 1.8s ease-in-out infinite');
-    expect(css).toContain('hz-butterfly-rest 1.8s ease-in-out infinite');
-    expect(css).not.toContain('--hz-butterfly-cycle');
-    expect(css).toContain('0%,100%{opacity:1}25%,50%,75%{opacity:0}');
-    expect(host).toContain('animation.updatePlaybackRate(rate)');
+    expect(host).toContain('window.HafizeButterfly?.mount');
     expect(host).toContain('document.hidden || !inView');
-    expect(host).toContain('watcher.observe(card)');
-    expect(host).toContain('idle:1, listening:1.25, thinking:1.5, speaking:1.65');
+    expect(host).toContain('published.id !== DEFAULT_ID');
+    expect(runtime).toContain('ctx.putImageData(output,0,0)');
+    expect(runtime).toContain('requestAnimationFrame(tick)');
+    expect(runtime).toContain('cancelAnimationFrame(frame)');
+    expect(runtime).toContain('Math.exp(-dt*7)');
   });
 });
