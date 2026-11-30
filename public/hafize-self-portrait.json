@@ -2,10 +2,10 @@
   "schema": "hafize.self-portrait.v1",
   "id": "hafize-butterfly-presence-20261130",
   "createdAt": "2026-11-30T08:49:00Z",
-  "name": "Hafize Butterfly",
-  "essence": "Mavi holografik kanatlar, amber ışık merkezi ve hareketli ışık yörüngeleri.",
-  "why": "Onaylanan kelebek animasyonunun gerçek görsel karelerini ana kartta korumak.",
-  "form": "Ana kartta onaylanan şeffaf doku, 160×160 Canvas 2D üzerinde sürekli kanat deformasyonu ve alfa uyumlu bilinear örnekleme. Ayna için ayrı GLSL portresi.",
+  "name": "Hafize Butterfly Kinetic",
+  "essence": "Mavi holografik kanat geometrisi, amber bağlantı noktaları ve bağımsız eklem hareketleri.",
+  "why": "Slayt geçişleri ve jöle benzeri piksel esnetme yerine gerçek zamanlı, keskin vektör yüzeyleri oluşturmak.",
+  "form": "Dört sabit geometrik kanat yüzeyi; üç boyutlu eklem dönüşü, perspektif projeksiyonu, derinlik sıralaması, yüzeye bağlı çizgi ve nokta ağı. Ayna için mevcut GLSL portresi.",
   "palette": [
     "#55aaff",
     "#bde5ff",
@@ -20,7 +20,7 @@
   },
   "reflection": {
     "score": null,
-    "verdict": "Aynı motor ve kaynak görselle bağımsız Chromium prototipinde 139 çizim, 138 farklı kare, ortanca 16,6 ms kare aralığı. Tam canlı uygulama ve kullanıcı cihazı testi bekliyor.",
+    "verdict": "Gerçek zamanlı geometrik çizim motoru; kullanıcı cihazında FPS ve görünüm doğrulaması bekliyor.",
     "rounds": 0
   },
   "models": {
