@@ -176,7 +176,7 @@ export async function consumeSseResponse(
   }
 
   const reader = response.body.getReader();
-  const abortReader = (): void => { void reader.cancel(options.signal?.reason); };
+  const abortReader = (): void => { void reader.cancel(options.signal?.reason).catch(() => {}); };
   options.signal?.addEventListener('abort', abortReader, { once: true });
   if (options.signal?.aborted) abortReader();
   const decoder = new TextDecoder('utf-8', { fatal: false });
@@ -184,9 +184,10 @@ export async function consumeSseResponse(
   let bytesRead = 0;
   let events = 0;
   let done = false;
+  let pendingCr = false;
 
   const emit = async (block: string): Promise<void> => {
-    if (!block.trim()) return;
+    if (done || !block.trim()) return;
     const event = parseSseEventBlock(block, maxFrameChars);
     if (!event) return;
     events += 1;
@@ -236,7 +237,12 @@ export async function consumeSseResponse(
         });
       }
       bytesRead += chunk.value?.byteLength || 0;
-      buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done }).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      // A CRLF delimiter can straddle network chunks. Keep a trailing CR
+      // until the next chunk instead of turning one newline into two.
+      let decoded = (pendingCr ? '\r' : '') + decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
+      pendingCr = !chunk.done && decoded.endsWith('\r');
+      if (pendingCr) decoded = decoded.slice(0, -1);
+      buffer += decoded.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
       if (buffer.length > maxBufferChars) {
         throw new HafizeSseError('SSE tamponu izin verilen boyutu aştı.', {
           code: 'SSE_BUFFER_TOO_LARGE',
@@ -250,7 +256,9 @@ export async function consumeSseResponse(
       if (chunk.done) {
         const tail = buffer;
         buffer = '';
-        if (tail) await emit(tail);
+        // An unterminated tail is not a complete SSE event. In particular,
+        // do not treat a cut-off completion sentinel as successful delivery.
+        if (tail && !done) { /* caller sees done=false and checks durable task status */ }
         break;
       }
     }
@@ -284,6 +292,7 @@ export async function consumeSseResponse(
     });
   } finally {
     options.signal?.removeEventListener('abort', abortReader);
+    if (done) { try { await reader.cancel(); } catch { /* terminal event already received */ } }
     reader.releaseLock();
   }
 
