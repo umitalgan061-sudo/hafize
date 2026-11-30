@@ -26,5 +26,15 @@ export function createAgentRequestDrain(){
    ]);
   }finally{if(timer!==undefined)clearTimeout(timer);}
  }
- return Object.freeze({start,stop,drain,closing:()=>closing,activeCount:()=>active.size});
+ /** Allow nearly finished handlers to settle their verified commits and
+  * terminal journals before cancelling long-running work. The total wait
+  * remains bounded by the host shutdown window; cancellation does not replay
+  * an in-flight mutation. */
+ async function settle(cancel:()=>void,graceMs=8_000,flushMs=12_000){
+  stop();
+  if(await drain(graceMs))return {drained:true,cancelled:false};
+  cancel();
+  return {drained:await drain(flushMs),cancelled:true};
+ }
+ return Object.freeze({start,stop,drain,settle,closing:()=>closing,activeCount:()=>active.size});
 }
