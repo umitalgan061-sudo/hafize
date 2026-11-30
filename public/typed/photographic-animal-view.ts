@@ -48,12 +48,12 @@ export function mountPhotographicAnimal(host:HTMLElement,id:string,options:Kinet
   finally{if(videoRequest===controller)videoRequest=null;}
  }
  video.addEventListener('loadeddata',()=>{if(disposed||!videoUrl)return;videoReady=true;play();});
- video.addEventListener('error',()=>{videoFailedUntil=Date.now()+60000;releaseVideo();label.textContent=credit(entry.photo);});
+ video.addEventListener('error',()=>{videoFailedUntil=Date.now()+60000;releaseVideo();label.textContent=credit(entry!.photo);});
  function sync(){
   if(disposed)return;
   const active=visibleNow(),mode=options.appearance();
   layer.dataset.state=options.state();layer.dataset.intensity=options.intensity();layer.dataset.paused=String(!active||still());layer.dataset.framing=options.framing?.()??'full';layer.dataset.scene=options.scene?.()??'premium';
-  if(mode==='3d'){releaseVideo();restoreFallback();return;}
+  if(mode==='3d'){if(videoUrl||videoRequest)releaseVideo();restoreFallback();return;}
   if(!active){video.pause();alternate?.sync();return;}
   if(photoReady)reveal();else{void loadPhoto();alternate?.sync();}
   if(photoReady&&canVideo()){if(videoReady){if(video.paused)play();}else if(!videoUrl)void loadVideo();}
