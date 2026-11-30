@@ -1,33 +1,34 @@
-/* Progressive cinematic home stage. The fullscreen voice UI is not touched. */
+/* The home chamber is rendered in HTML; WebGL is an optional enhancement. */
 (() => {
   const orb = document.querySelector('.main .utility-rail .voice-card .voice-orb');
-  const portraitHost = window.HafizePortrait;
   const card = orb?.closest('.voice-card');
-  const wrap = orb?.closest('.voice-orb-wrap');
-  if (!orb || !card || !wrap || !portraitHost || orb.dataset.ultraPortrait) return;
-  const clearStage = () => {
+  if (!orb || !card) return;
+  const host = window.HafizePortrait;
+  const fallback = (reason) => {
     orb.classList.remove('hz-ultra-stage');
-    card.classList.remove('hz-ultra-voice');
     delete orb.dataset.ultraPortrait;
-    wrap.querySelector('.hz-star-caption')?.remove();
+    card.dataset.cinematicRenderer = 'fallback';
+    card.dataset.cinematicReason = reason;
   };
+  if (!host) { fallback('host-unavailable'); return; }
+  card.dataset.cinematicRenderer = 'loading';
   Promise.all([
-    portraitHost.ready,
-    fetch('/hafize-ultra-portrait.json?v=neural-star-v3', { cache: 'no-cache', credentials: 'same-origin' }).then((response) => response.ok ? response.json() : null)
+    host.ready,
+    fetch('/hafize-ultra-portrait.json?v=neural-star-v3', { cache: 'no-cache', credentials: 'same-origin' })
+      .then(response => { if (!response.ok) throw new Error('portrait-http-' + response.status); return response.json(); })
   ]).then(([, portrait]) => {
-    if (!portrait || portrait.schema !== 'hafize.self-portrait.v1' || typeof portrait.id !== 'string' || typeof portrait.glsl !== 'string') return;
-    if (!portraitHost.test(portrait.glsl).ok) return;
-    if (!portraitHost.preview(portrait.glsl).ok) { portraitHost.reset(); return; }
+    if (portrait?.schema !== 'hafize.self-portrait.v1' || portrait.id !== 'hafize-ultra-neural-star-v3' || typeof portrait.glsl !== 'string') {
+      fallback('portrait-invalid'); return;
+    }
+    const tested = host.test(portrait.glsl);
+    if (!tested.ok) { fallback('shader-test-failed'); return; }
+    if (!host.preview(portrait.glsl).ok) { host.reset(); fallback('shader-install-failed'); return; }
     const canvas = orb.querySelector('canvas.hz-luminous-core');
-    if (!canvas) { portraitHost.reset(); return; }
-    const caption = document.createElement('div');
-    caption.className = 'hz-star-caption';
-    caption.setAttribute('aria-hidden', 'true');
-    caption.textContent = 'NEURAL STAR';
-    wrap.append(caption);
-    canvas.addEventListener('webglcontextlost', clearStage, { once: true });
+    if (!canvas) { host.reset(); fallback('canvas-missing'); return; }
+    canvas.addEventListener('webglcontextlost', () => fallback('context-lost'), { once: true });
     orb.classList.add('hz-ultra-stage');
     orb.dataset.ultraPortrait = portrait.id;
-    card.classList.add('hz-ultra-voice');
-  }).catch(clearStage);
+    card.dataset.cinematicRenderer = 'webgl';
+    delete card.dataset.cinematicReason;
+  }).catch(() => fallback('portrait-load-failed'));
 })();
