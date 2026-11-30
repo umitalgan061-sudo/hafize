@@ -20,7 +20,7 @@ import { createSandboxRunner } from './sandbox-runner.ts';
 import { createHeadlessBrowser } from './headless-browser.ts';
 import { createImageStore, createImageRepository, createMediaTools, MEDIA_LIMITS, sniffImageType } from './media-tools.ts';
 import { createDurableImageStore } from './durable-image-store.ts';
-import { createDocumentStore } from './document-store.ts';
+import { createDocumentStore, createDocumentRepository } from './document-store.ts';
 import { analyzeVideoFrames } from './video-frame-analysis.ts';
 import { createNimSpecialists } from './nim-specialists.ts';
 import { createResearchAgent } from './research-agent.ts';
@@ -131,7 +131,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
   const durableImages = createDurableImageStore({env,recoveryKey});
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
-  const documents = createDocumentStore({ db });
+  const durableDocuments=createDurableImageStore({env,recoveryKey,kind:'document'});
+  const documents = createDocumentRepository(createDocumentStore({ db }),durableDocuments);
   const nimSpecialists = createNimSpecialists({env});
   const media = createMediaTools({ models, images, browser });
   const screenWatch = createScreenWatch({ vision: models.vision });
@@ -531,10 +532,11 @@ export function createHafizePlatform(deps: PlatformDeps) {
     let skipped = 0;
     // A reference whose document is gone (evicted by the 50-document cap, or deleted) used to be
     // dropped in silence: the model saw no attachment and the user was never told why.
-    let missing = 0;
+    let missing = 0, unavailable = 0;
     for (const id of docIds) {
       if (expanded >= MAX_EXPANDED_DOCUMENTS || budget <= 0) { skipped += 1; continue; }
-      const doc = documents.read(id, ownerId, crypto.forOwner(ownerId));
+      let doc;
+      try { doc = await documents.read(id, ownerId, crypto.forOwner(ownerId)); } catch { unavailable++; continue; }
       if (!doc) { missing += 1; continue; }
       expanded += 1;
       untrusted = true;
@@ -551,6 +553,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     if (missing > 0) {
       parts.push(`\n[Not: ${missing} ekli dosya artık sunucuda bulunamadı (silinmiş veya saklama sınırına takılmış olabilir). Kullanıcıya dosyayı yeniden yüklemesini söyle.]`);
     }
+    if (unavailable) parts.push(`\n[Not: ${unavailable} ekli dosya geçici depolama hatası nedeniyle okunamadı. İçeriğini tahmin etme; kullanıcıya tekrar denemesini söyle.]`);
     const ids = images.referencedIds(userText);
     if (ids.length) {
       untrusted = true;
@@ -630,6 +633,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   function capabilities() {
     return {
       memory: { encryptedAtRest: true, masterKeySource: master.source, embeddings: models.embeddingsAvailable, embedModel: models.models.embedModel },
+      documents:{durableStorage:durableDocuments.configured,storageRequested:durableDocuments.requested,maxCloudDocumentBytes:16*1024*1024,maxCloudAccountBytes:64*1024*1024},
       conversationSync: {configured:conversationSync.configured,encryptedAtRest:true,storage:'upstash',conflictPolicy:'revision-cas',deletionTombstones:true},
       research: { engines: ['web', 'wikipedia', 'news', 'arxiv', 'crossref', 'pubmed'] },
       sandbox: { language: 'javascript' },
@@ -856,7 +860,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         const content = typeof body.content === 'string' ? body.content : '';
         if (!content.trim()) { sendJson(res, 400, { error: 'DOCUMENT_EMPTY' }); return true; }
         try {
-          const stored = documents.save({ ownerId, name: body.name, content, mime: body.mime }, crypto.forOwner(ownerId));
+          const stored = await documents.save({ ownerId, name: body.name, content, mime: body.mime }, crypto.forOwner(ownerId));
           sendJson(res, 201, stored);
         } catch (error) {
           const status = Number((error as { status?: number }).status) || 400;
@@ -865,8 +869,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
         return true;
       }
 
-      if (segments[0] === 'documents' && !segments[1] && method === 'GET') { sendJson(res, 200, { documents: documents.list(ownerId) }); return true; }
-      if (segments[0] === 'documents' && segments[1] && method === 'DELETE') { sendJson(res, 200, { removed: documents.remove(segments[1], ownerId) }); return true; }
+      if (segments[0] === 'documents' && !segments[1] && method === 'GET') { sendJson(res, 200, { documents: await documents.list(ownerId) }); return true; }
+      if (segments[0] === 'documents' && segments[1] && method === 'DELETE') { sendJson(res, 200, { removed: await documents.remove(segments[1], ownerId) }); return true; }
 
       if (segments[0] === 'actions') {
         if (!segments[1] && method === 'GET') { sendJson(res, 200, { actions: journal.list(ownerId, boundedInt(Number(url.searchParams.get('limit')), 30, 1, 200)) }); return true; }
