@@ -6,6 +6,12 @@ type Status='waiting'|'offline'|'syncing'|'synced'|'pending'|'error'|'account';
 const HISTORY='hafize.conversations.v1', META='hafize.conversation-sync.v1', DELETES='hafize.conversation-sync.deletes.v1';
 const ID=/^[A-Za-z0-9_-]{1,120}$/, REV=/^[a-f0-9]{32}$/, SCOPE=/^[a-f0-9]{64}$/;
 const LIMIT=12;
+// Resume after the last attempted record so a busy or repeatedly conflicting
+// prefix cannot permanently starve later conversations.
+export function rotateSyncIds(ids:readonly string[],after:string|null):string[]{
+ const offset=after===null?-1:ids.indexOf(after);
+ return offset<0?[...ids]:[...ids.slice(offset+1),...ids.slice(0,offset+1)];
+}
 function isChat(v:unknown):v is Chat {return !!v&&typeof v==='object'&&typeof (v as Chat).id==='string'&&ID.test((v as Chat).id)&&typeof (v as Chat).title==='string'&&Array.isArray((v as Chat).messages);}
 function isEntry(v:unknown):v is Entry {return !!v&&typeof v==='object'&&typeof (v as Entry).id==='string'&&ID.test((v as Entry).id)&&typeof (v as Entry).revision==='string'&&REV.test((v as Entry).revision)&&typeof (v as Entry).deleted==='boolean';}
 function stable(v:unknown):string{
@@ -56,13 +62,15 @@ function code(value:unknown){return value&&typeof value==='object'&&'message' in
 
 export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>void;onStatus:(status:Status,detail?:string)=>void;storage?:Storage;fetchImpl?:typeof fetch}){
  const storage=options.storage??localStorage,request=options.fetchImpl??fetch.bind(globalThis);
- let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0;
+ let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0,lastAttempt:string|null=null;
+ const lifetime=new AbortController();
  const blocked=new Map<string,{signature:string;until:number;code:string}>();
- const status=options.onStatus;
+ const status=(state:Status,detail?:string)=>{if(!disposed)options.onStatus(state,detail);};
  function schedule(delay=700){if(disposed)return;if(timer!==undefined)clearTimeout(timer);timer=window.setTimeout(()=>{timer=undefined;void run();},delay);}
  async function json(path:string,init:RequestInit={}){
-  const response=await request(path,{...init,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(22000)});
+  const response=await request(path,{...init,credentials:'same-origin',cache:'no-store',signal:AbortSignal.any([lifetime.signal,AbortSignal.timeout(22000)])});
   const data=await response.json().catch(()=>null);
+  if(disposed)throw Error('SYNC_DISPOSED');
   if(!response.ok&&response.status!==409)throw Error(String(data?.error||'SYNC_HTTP_'+response.status));
   return {response,data};
  }
@@ -78,6 +86,10 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   if(meta&&meta.scope!==scope){status('account');return;}
   if(!meta){meta={scope,known:Object.create(null)};storage.setItem(META,JSON.stringify(meta));}
   const baseline=meta;
+  function assertCurrentScope(){
+   if(disposed)throw Error('SYNC_DISPOSED');
+   if(readMeta(storage)?.scope!==scope)throw Error('CONVERSATION_SYNC_ACCOUNT_CHANGED');
+  }
   const remote=new Map<string,Entry>(index.entries.map((e:Entry)=>[e.id,e]));
   const initial=readHistory(storage);
   // An absent cache is a restore, never a request to delete the cloud history.
@@ -87,15 +99,17 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   let processed=0,changed=false,pending=false,missing=false,recordError='';
   const headers={'X-Hafize-Sync-Scope':scope,'X-Hafize-CSRF':String(session.data.csrf||''),'Content-Type':'application/json',Accept:'application/json'};
   function remember(entry:Entry,fingerprint:string){
+   assertCurrentScope();
    baseline.known[entry.id]={revision:entry.revision,deleted:entry.deleted,fingerprint};
    storage.setItem(META,JSON.stringify(baseline));
   }
   async function getRow(entry:Entry){
    const {response,data}=await json('/api/conversations/'+encodeURIComponent(entry.id),{headers});
-   if(!response.ok||!isEntry(data)||data.id!==entry.id||(!data.deleted&&!isChat(data.conversation)))throw Error('SYNC_ROW_INVALID');
+   if(!response.ok||!isEntry(data)||data.id!==entry.id||(!data.deleted&&(!isChat(data.conversation)||data.conversation.id!==entry.id)))throw Error('SYNC_ROW_INVALID');
    return data as Entry&{conversation:Chat|null};
   }
   async function put(id:string,base:string|null,conversation:Chat|null){
+   assertCurrentScope();
    const {response,data}=await json('/api/conversations/'+encodeURIComponent(id),{method:'PUT',headers,body:JSON.stringify({scope,base,deleted:conversation===null,conversation})});
    if(response.status===409){if(data?.error==='CONVERSATION_SYNC_ACCOUNT_CHANGED')throw Error(data.error);pending=true;return null;}
    if(!response.ok||data?.ok!==true||!isEntry(data.entry)||data.entry.id!==id)throw Error('SYNC_WRITE_INVALID');
@@ -104,9 +118,11 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   // Pull only if the exact local snapshot is still current. No asynchronous
   // overwrite of newer messages or an active answer.
   async function apply(id:string,expected:string|null,next:Chat|null,copy?:Chat){
+   assertCurrentScope();
    if(options.isBusy()){pending=true;return false;}
    const current=readHistory(storage),item=current.rows.find(c=>c.id===id);
    const actual=item?await conversationFingerprint(item):null;
+   assertCurrentScope();
    if(actual!==expected||options.isBusy()||storage.getItem(HISTORY)!==current.raw){pending=true;return false;}
    const rows=current.rows.filter(c=>c.id!==id);
    if(next)rows.push(next);
@@ -116,12 +132,13 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
    changed=true;options.onChange();return true;
   }
   try{
-   for(const id of ids){
+   for(const id of rotateSyncIds([...ids],lastAttempt)){
     if(disposed)return;
     const chat=local.get(id),known=baseline.known[id],entry=remote.get(id);
     // An untouched blank composer is local UI state, not cloud history.
     if(chat&&!chat.messages.length&&!entry&&!known)continue;
     const fingerprint=chat?await conversationFingerprint(chat):null;
+    assertCurrentScope();
     if(chat&&deletes.has(id)){removeDelete(storage,id);deletes.delete(id);}
     const action=chooseConversationSync(fingerprint,known,entry,deletes.has(id));
     if(action==='none')continue;
@@ -130,7 +147,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     const skip=blocked.get(id);
     if(skip?.signature===signature&&skip.until>Date.now()){recordError=skip.code;continue;}
     if(processed>=LIMIT){pending=true;continue;}
-    processed++;
+    processed++;lastAttempt=id;
     try {
     if(action==='push'&&chat){
      const latest=readHistory(storage).rows.find(c=>c.id===id);
@@ -175,7 +192,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
    const locks=navigator.locks;
    if(locks?.request){await locks.request('hafize-conversation-sync-v1',{ifAvailable:true},async lock=>{if(lock)await tick();else{status('pending');schedule(1800);}});}
    else await tick();
-  }catch(error){failures++;status('error',code(error));schedule(Math.min(120000,3000*2**Math.min(5,failures)));}
+  }catch(error){if(disposed)return;failures++;status('error',code(error));schedule(Math.min(120000,3000*2**Math.min(5,failures)));}
   finally{running=false;if(again){again=false;schedule();}}
  }
  const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===DELETES||event.key===null){if(event.key===HISTORY&&!options.isBusy()){try{readHistory(storage);options.onChange();}catch{status('error','SYNC_LOCAL_INVALID');}}schedule();}};
@@ -186,5 +203,5 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
  document.addEventListener('visibilitychange',onVisible);
  const poll=window.setInterval(()=>{const interval=Date.now()-lastActivity<120000?12000:45000;if(!document.hidden&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
  schedule(250);
- return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();blocked.clear();schedule(0);},destroy:()=>{disposed=true;clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
+ return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();blocked.clear();schedule(0);},destroy:()=>{disposed=true;lifetime.abort();clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
 }
