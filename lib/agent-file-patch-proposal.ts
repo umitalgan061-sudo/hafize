@@ -1,3 +1,4 @@
+import {applyStructuredEdit} from './agent-structured-edit.ts';
 import {inspectAgentSource} from './agent-source-quality.ts';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
@@ -27,7 +28,7 @@ export function exactFileSnapshot(target:Target,value:unknown):{sha:string;conte
  if(blob!==v.sha.toLowerCase())return null;
  return {sha:blob,content:v.content};
 }
-export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete'|'source_checker_unavailable'|'non_functional_edit'|'requirement_not_met'|'review_unavailable';
+export type PatchRejection='no_proposal'|'invalid_json'|'invalid_shape'|'invalid_block'|'missing_anchor'|'ambiguous_anchor'|'invalid_syntax'|'generation_incomplete'|'source_checker_unavailable'|'non_functional_edit'|'requirement_not_met'|'review_unavailable'|'overlapping_edits';
 type PatchInspection={patch:Patch;reason:null}|{patch:null;reason:PatchRejection};
 const reject=(reason:PatchRejection):PatchInspection=>({patch:null,reason});
 function parsesScript(source:string):boolean{
@@ -63,6 +64,12 @@ export function inspectFileEdit(target:Target,snapshot:{sha:string;content:strin
  let parsed:unknown;
  try{parsed=JSON.parse(raw);}catch{return reject('invalid_json');}
  const v=obj(parsed);
+ if(Object.hasOwn(v,'edits')){
+  const edited=applyStructuredEdit(snapshot.content,v);
+  if(edited.content===null)return reject(edited.reason);
+  if(/\.(?:js|cjs)$/i.test(target.path)&&parsesScript(snapshot.content)&&!parsesScript(edited.content))return reject('invalid_syntax');
+  return {patch:{operation:'file',...target,existingSha:snapshot.sha,message:'Implement requested source improvement',content:edited.content},reason:null};
+ }
  if(Object.keys(v).length===1&&typeof v.content==='string'){
   const content=v.content;
   if(!content.trim()||content===snapshot.content||content.length>96000||content.includes('\0'))return reject('invalid_block');
@@ -99,11 +106,12 @@ export function patchRepairInstruction(reason:PatchRejection):string{
   missing_anchor:'Copy the find block verbatim from the provided source; do not reconstruct or paraphrase it.',
   ambiguous_anchor:'Choose a longer exact find block that occurs only once in the provided source.',
   invalid_syntax:'The replacement made the complete JavaScript file syntactically invalid. Preserve balanced delimiters and valid statements.',
-  generation_incomplete:'Return a smaller self-contained edit that fits within the completion budget.',
+  generation_incomplete:'Use the numbered multi-hunk edits format. Return only changed lines, not copied original source or a full file. Implement the requested behavior, not a cosmetic fallback.',
   source_checker_unavailable:'The source checker was unavailable. Do not claim that the source passed validation.',
   non_functional_edit:'Do not change only comments or formatting. Implement the actual requested behavior in this file.',
   requirement_not_met:'The independent review found that the proposal does not implement the requested behavior or removes unrelated functionality. Produce a complete meaningful implementation, not placeholder comments or incidental tuning.',
-  review_unavailable:'The review could not be completed. Try a different available model and do not claim verified functionality.'
+  review_unavailable:'The review could not be completed. Try a different available model and do not claim verified functionality.',
+  overlapping_edits:'Return non-overlapping edits using the original numbered source coordinates; combine overlapping changes into one hunk.'
  };
  return instructions[reason];
 }
