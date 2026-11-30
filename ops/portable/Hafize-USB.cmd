@@ -18,7 +18,7 @@ for /r "%engine%" %%F in (llama-server.exe) do if exist "%%F" set "server=%%F"
 if not defined server goto failed
 echo Hafize'de Saglayici menusu: USB - llama.cpp
 start "" "https://hafize-free.onrender.com/"
-"%server%" --host 127.0.0.1 --port 8080 --alias Hafize-Qwen3 -m "%model%" -c 4096 -ngl 99
+"%server%" --host 127.0.0.1 --port 8080 --cors-origins https://hafize-free.onrender.com --no-cors-credentials --alias Hafize-Qwen3 -m "%model%" -c 4096 -ngl 99
 if errorlevel 1 goto failed
 popd
 exit /b 0
