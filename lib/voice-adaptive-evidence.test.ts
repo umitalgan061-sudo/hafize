@@ -20,6 +20,20 @@ describe('adaptive voice evidence',()=>{
   a.record({model:'injected',outcome:'headers_ok',latencyMs:1});
   expect(a.reorderVoice(['a','b'])).toEqual(['b','a']);expect(a.summary().map(x=>x.model)).toEqual(['a','b']);db.close();
  });
+
+ it('ranks latency bands consistently without a nontransitive comparator',()=>{
+  const db=openHafizeDb(':memory:');try{
+   const a=createRuntimeEvidence(db,['slow','middle','fast','unknown','unreliable'],Date.now,'voice');
+   for(let i=0;i<8;i++){
+    a.record({model:'slow',outcome:'headers_ok',latencyMs:1500});
+    a.record({model:'middle',outcome:'headers_ok',latencyMs:1250});
+    a.record({model:'fast',outcome:'headers_ok',latencyMs:1000});
+    a.record({model:'unreliable',outcome:i<4?'slow':'headers_ok',latencyMs:50});
+   }
+   expect(a.reorderVoice(['slow','middle','unknown','fast','unreliable'])).toEqual(['middle','fast','unknown','slow','unreliable']);
+   expect(a.reorderVoice(['unreliable','fast','unknown','middle','slow'])).toEqual(['fast','middle','unknown','slow','unreliable']);
+  }finally{db.close();}
+ });
  it('applies learning only to voice, rejects injected rankings and labels measured lane',async()=>{
   const calls:string[]=[],events:any[]=[];
   const router=createModelRouter({chain:['huge','lightning','flash'],keepFirst:['lightning'],preferVoice:ids=>[...ids].reverse(),observeAttempt:e=>events.push(e),log:()=>{}});

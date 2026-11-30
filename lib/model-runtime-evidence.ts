@@ -34,9 +34,23 @@ export function createRuntimeEvidence(db:DatabaseSync,allowed:readonly string[],
   const good=(row:RuntimeEvidence)=>!unreliable(row)&&row.headersOk>=6&&row.meanHeaderMs!==null;
   // Unmeasured candidates keep their configured position. Only compare well-measured peers.
   const measured=candidates.filter(id=>mature(id));
-  measured.sort((a,b)=>{const x=mature(a)!,y=mature(b)!;const bad=Number(unreliable(x))-Number(unreliable(y));if(bad)return bad;
-   if(good(x)&&good(y)){const dx=x.meanHeaderMs!,dy=y.meanHeaderMs!;if(Math.abs(dx-dy)>=Math.max(300,Math.min(dx,dy)*0.2))return dx-dy;}return 0;});
-  let i=0;return candidates.map(id=>mature(id)?measured[i++]!:id);
+  // Rank reliable and unreliable peers separately. Pairwise latency tolerances
+  // are not transitive; construct stable bands relative to the fastest member
+  // of each band instead of using a tolerance-based Array.sort comparator.
+  const reliable=measured.filter(id=>!unreliable(mature(id)!));
+  const comparable=reliable.filter(id=>good(mature(id)!));
+  const byLatency=[...comparable].sort((a,b)=>mature(a)!.meanHeaderMs!-mature(b)!.meanHeaderMs!);
+  const bands=new Map<string,number>();
+  let anchor:number|null=null,band=-1;
+  for(const id of byLatency){
+   const latency=mature(id)!.meanHeaderMs!;
+   if(anchor===null||latency-anchor>=Math.max(300,anchor*0.2)){anchor=latency;band++;}
+   bands.set(id,band);
+  }
+  const ranked=[...comparable].sort((a,b)=>bands.get(a)!-bands.get(b)!);
+  let j=0;
+  const ordered=[...reliable.map(id=>good(mature(id)!)?ranked[j++]!:id),...measured.filter(id=>unreliable(mature(id)!))];
+  let i=0;return candidates.map(id=>mature(id)?ordered[i++]!:id);
  }
  function prune(){db.prepare(`DELETE FROM ${table} WHERE hour<?`).run(Math.floor(now()/HOUR)-24*14);}
  return {record,summary,reorder,reorderVoice,prune};
