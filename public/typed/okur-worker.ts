@@ -19,7 +19,8 @@ export class Frontend {
   private readonly encoder = new TextEncoder();
   private readonly decoder = new TextDecoder();
 
-  private constructor(private readonly wasm: Exports) {}
+  private readonly wasm: Exports;
+  private constructor(wasm: Exports) { this.wasm=wasm; }
 
   static async load(source: BufferSource | Response | Promise<Response>): Promise<Frontend> {
     const { instance } = source instanceof Response || source instanceof Promise
@@ -240,12 +241,12 @@ const int64 = (a: Int32Array | number[]): BigInt64Array => BigInt64Array.from(a,
 export class Tts {
   private readonly ids: Map<string, number>;
 
-  constructor(
-    private readonly ort: Runtime,
-    private readonly sessions: Sessions,
-    readonly frontend: Frontend,
-    readonly config: ModelConfig,
-  ) {
+  private readonly ort: Runtime;
+  private readonly sessions: Sessions;
+  readonly frontend: Frontend;
+  readonly config: ModelConfig;
+  constructor(ort: Runtime,sessions: Sessions,frontend: Frontend,config: ModelConfig) {
+    this.ort=ort;this.sessions=sessions;this.frontend=frontend;this.config=config;
     this.ids = new Map(config.symbols.map((s, i) => [s, i]));
   }
 
