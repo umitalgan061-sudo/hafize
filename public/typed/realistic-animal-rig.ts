@@ -1,4 +1,4 @@
-import {speciesMotion,speciesProfile,type SpeciesProfile} from './realistic-animal-locomotion.ts';
+import {speciesMotion,speciesProfile,stageMotion,type SpeciesProfile} from './realistic-animal-locomotion.ts';
 /** Single-texture 2.5D animal puppet. Coordinates measured from the approved
  * original atlas at 320x320, not generic whole-image transforms.
  * Each channel is periodic in 180 seconds; interactive overlays are separate.
@@ -62,7 +62,7 @@ export function behaviorAt(id:string,seconds:number){
  }
  return result;
 }
-export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number};
+export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number;stage?:ReturnType<typeof stageMotion>};
 export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number}):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
@@ -82,11 +82,17 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const reach=id==='turtle'?b.stretch*.8+b.inspect*.5:id==='frog'?b.inspect*.4:0;
  const flight=bird?b.jump:0;
  const settled=1-.65*b.rest;
- const locomotion=speciesMotion(id,t,b.step,b.rest,b.jump,amount);
+ const stage=stageMotion(id,t,amount);
+ const locomotion=speciesMotion(id,t,Math.max(b.step,stage.walk*(1-b.rest)),b.rest,b.jump,amount);
+ // Lead with the head during turning; the torso and feet follow.
+ if(stage.walk>.001&&stage.direction!==0){
+  const direction=stage.direction*Math.sign(r.head.region[0]-160||1);
+  for(const foot of locomotion.feet)foot.x*=direction;
+ }
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
-  yaw:(scan*.22*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount,
+  yaw:(scan*.22*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount-stage.heading*.20,
   pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08+sniff*.045+shake*.055)*amount,
   roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018+g*.08*follow+b.inspect*.06*Math.sin(a*15)+shake*.075)*amount,
   breath:(Math.sin(a*r.breath+p)*.027+Math.sin(a*(r.breath-3))*.005)*amount,
@@ -100,7 +106,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   rest:b.rest*amount,stretch:b.stretch*amount,jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
   stride:b.stride*amount,groom:b.groom*amount,
-  sniff:sniff*amount,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:locomotion.travel,hover:locomotion.hover
+  sniff:sniff*amount,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage
  };
 }
 function weight(x:number,y:number,r:Region){
@@ -136,6 +142,7 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
  const wingFold=1-Math.cos(p.wing*1.18),wingSin=Math.sin(p.wing),groomWave=Math.sin(p.phase*30)*3;
  const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,jaw=p.jaw??0,groom=p.groom??0;
  const grounded=r.feet.length>0;
+ const heading=p.stage?.heading??0,turnSin=Math.sin(heading),turnCos=Math.cos(heading)-1;
  for(let i=0;i<mesh.vertices.length;i++){
   const v=mesh.vertices[i]!,{x,y}=v;let dx=0,dy=0;
   const head=rotate(x,y,headRotation);
@@ -160,6 +167,11 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   // Anatomically localized postures; planted feet remain anchored. The source
   // texture cannot reveal hidden anatomy, so large joint excursions are bounded.
   const {upper,torso,rear}=v;
+  // Local perspective cue: deform the torso and head around their anatomical
+  // pivots, not a flat spinning billboard or a mirrored image.
+  const turnWeight=Math.max(torso,rear*.7,v.head*.85,v.wingWeight*.65);
+  dx+=(x-160)*turnCos*.45*turnWeight+turnSin*(y-r.chest[1])*.12*turnWeight;
+  dy+=turnSin*(x-r.chest[0])*.07*turnWeight;
   if(grounded){
    dy+=rest*(sp.restHip*rear+sp.restShoulder*torso)*.75+crouch*12*Math.max(torso,rear);
    dx+=(x-r.chest[0])*stretch*.085*torso+(x-r.chest[0])*stretch*.035*rear;
