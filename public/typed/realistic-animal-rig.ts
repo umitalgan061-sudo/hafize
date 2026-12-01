@@ -1,4 +1,4 @@
-import {speciesMotion,speciesProfile,stageMotion,type SpeciesProfile} from './realistic-animal-locomotion.ts';
+import {speciesMotion,speciesProfile,stageMotion,plantedFoot,type SpeciesProfile} from './realistic-animal-locomotion.ts';
 /** Single-texture 2.5D animal puppet. Coordinates measured from the approved
  * original atlas at 320x320, not generic whole-image transforms.
  * Each channel is periodic in 180 seconds; interactive overlays are separate.
@@ -34,7 +34,7 @@ const scores:Record<string,readonly Event[]>={
  butterfly:[['inspect',12,5,.7],['jump',30,3,.6],['rest',47,12,.7],['step',69,8,.6],['inspect',95,7,.9],['rest',116,13,.6],['jump',145,4,.7],['step',158,7,.7]],
  vulture:[['inspect',9,6,.8],['rest',24,10,.7],['stretch',43,8,1],['call',63,4,.6],['step',81,7,.6],['groom',103,9,.8],['jump',125,3,.45],['stretch',147,8,.9],['inspect',165,6,.7]],
  tiger:[['rest',11,16,.9],['stretch',35,8,1],['call',53,5,1],['step',72,9,.8],['inspect',91,7,.9],['jump',108,2.3,.8],['groom',123,8,.7],['rest',143,15,.85],['stretch',164,6,.65]],
- frog:[['rest',10,11,.9],['call',27,5,.8],['jump',43,1.7,1],['inspect',60,6,.8],['jump',79,1.6,.75],['stretch',95,7,.6],['call',117,5,.9],['jump',136,1.8,.9],['rest',151,12,.7]],
+ frog:[['jump',4,1.8,.65],['jump',8,1.8,.65],['rest',10,11,.9],['call',27,5,.8],['jump',43,1.7,1],['inspect',60,6,.8],['jump',79,1.6,.75],['stretch',95,7,.6],['call',117,5,.9],['jump',136,1.8,.9],['rest',151,12,.7]],
  turtle:[['rest',12,15,.8],['inspect',35,9,.7],['step',54,14,.9],['stretch',77,10,.8],['rest',98,13,.75],['step',121,15,.8],['inspect',144,8,.9],['stretch',162,8,.6]],
  british_cat:[['groom',10,9,.75],['rest',27,14,.8],['stretch',48,8,1],['call',67,4,.65],['jump',84,2.1,.75],['inspect',100,8,.9],['step',118,8,.65],['groom',138,9,.8],['rest',155,13,.75]],
  doberman:[['rest',10,14,.9],['stretch',32,8,.8],['call',51,4,.85],['inspect',66,7,.9],['step',85,10,.8],['jump',106,2.2,.7],['groom',124,7,.55],['rest',142,14,.8],['stretch',163,7,.7]],
@@ -93,8 +93,12 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   // Outer foot takes a larger arc; inner foot supports the pivot.
   foot.x*=1+(direction-1)*blend;
   const swing=clamp(-foot.y/Math.max(1,speciesProfile(id).stepY),0,1);
-  foot.x+=pivot*lever*(1.5+2.5*swing);
+  const plant=plantedFoot(id,t,j,amount);
+  const lock=plant.weight*(1-b.rest)*.85;
+  foot.x=foot.x*(1-lock)+plant.x*lock;
+  foot.x+=pivot*lever*(1.5+2.5*swing)*(1-lock*.7);
   foot.y-=Math.abs(pivot*lever)*2*swing;
+  foot.y+=plant.y*swing*lock*.35;
  }
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);

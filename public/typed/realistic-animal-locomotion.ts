@@ -40,7 +40,7 @@ const stageScores:Record<string,readonly StageKey[]>={
  butterfly:[[0,0,0,0],[30,0,0,0],[31.5,22,-8,.35],[33,0,0,0],[69,0,0,0],[72,34,-12,.45],[74,-24,-6,-.45],[77,0,0,0],[145,0,0,0],[147,27,-13,.5],[149,0,0,0],[158,0,0,0],[161,-30,-8,-.45],[165,0,0,0],[180,0,0,0]],
  vulture:[[0,0,0,0],[9,0,0,0],[12,0,0,.55],[15,0,0,0],[81,0,0,0],[83,18,2,.30],[85,18,2,-.55],[88,0,0,0],[165,0,0,0],[168,0,0,-.5],[171,0,0,0],[180,0,0,0]],
  tiger:[[0,0,0,0],[72,0,0,0],[75,31,2,.38],[77,31,2,-.52],[81,0,0,0],[91,0,0,0],[94,0,0,-.60],[96,0,0,.38],[98,0,0,0],[180,0,0,0]],
- frog:[[0,0,0,0],[43.476,0,0,0],[44.207,28,0,.32],[60,28,0,.32],[63,28,0,-.38],[79.448,28,0,-.38],[80.136,-18,0,-.32],[136.504,-18,0,-.32],[137.278,0,0,0],[180,0,0,0]],
+ frog:[[0,0,0,0],[4.504,0,0,0],[5.278,20,0,.25],[8.504,20,0,.25],[9.278,0,0,0],[43.476,0,0,0],[44.207,28,0,.32],[60,28,0,.32],[63,28,0,-.38],[79.448,28,0,-.38],[80.136,-18,0,-.32],[136.504,-18,0,-.32],[137.278,0,0,0],[180,0,0,0]],
  turtle:[[0,0,0,0],[35,0,0,0],[39,0,0,.24],[44,0,0,0],[54,0,0,0],[62,21,1,.22],[68,21,1,.22],[121,21,1,.22],[125,21,1,-.35],[132,-10,2,-.25],[136,0,0,0],[144,0,0,0],[148,0,0,.25],[152,0,0,0],[180,0,0,0]],
  british_cat:[[0,0,0,0],[100,0,0,0],[103,0,0,.60],[105,0,0,-.40],[108,0,0,0],[118,0,0,0],[121,-24,3,-.35],[123,-24,3,.55],[126,0,0,0],[180,0,0,0]],
  doberman:[[0,0,0,0],[66,0,0,0],[69,0,0,-.55],[73,0,0,0],[85,0,0,0],[88,34,4,.35],[91,34,4,-.65],[95,0,0,0],[180,0,0,0]],
@@ -52,14 +52,14 @@ const stageScores:Record<string,readonly StageKey[]>={
 type Circuit=readonly [start:number,duration:number,radiusX:number,radiusDepth:number,hand:number];
 const circuits:Record<string,readonly Circuit[]>={
  butterfly:[[3,8,58,19,1],[83,10,58,20,-1],[132,9,48,16,1]],
- vulture:[[35,7,24,7,1],[138,7,28,7,-1]],
- tiger:[[28,7,48,10,1],[132,9,48,10,-1]],
+ vulture:[[2,6,18,5,1],[35,7,24,7,1],[138,7,28,7,-1]],
+ tiger:[[2,8,34,7,1],[28,7,48,10,1],[132,9,48,10,-1]],
  frog:[],
- turtle:[[28,6,19,5,1],[109,11,22,7,-1]],
- british_cat:[[36,10,38,8,1],[128,9,42,10,-1]],
- doberman:[[24,7,50,11,1],[133,8,52,12,-1]],
- owl:[[19,8,25,6,1],[136,8,26,6,-1]],
- fox:[[27,7,44,9,1],[134,8,45,10,-1]]
+ turtle:[[2,9,16,4,-1],[28,6,19,5,1],[109,11,22,7,-1]],
+ british_cat:[[2,7,28,6,-1],[36,10,38,8,1],[128,9,42,10,-1]],
+ doberman:[[2,7,36,8,1],[24,7,50,11,1],[133,8,52,12,-1]],
+ owl:[[2,7,18,4,-1],[19,8,25,6,1],[136,8,26,6,-1]],
+ fox:[[2,8,33,7,-1],[27,7,44,9,1],[134,8,45,10,-1]]
 };
 export function stageCircuit(id:string,seconds:number){
  const t=((Number.isFinite(seconds)?seconds:0)%180+180)%180;
@@ -98,4 +98,24 @@ export function stageLayout(width:number,height:number,close:boolean,stage:Retur
  const safeLift=close?lift:Math.min(lift,Math.max(0,roomY+depth));
  const top=(h-size)/2+depth-safeLift-hover*scale*(close?.5:1);
  return {size,x:(w-size)/2+x,y:close?top:clamp(top,0,Math.max(0,h-size)),groundX:w/2+x,groundY:(h-size)/2+depth+size*.91,jump:safeLift};
+}
+
+/** Compute foot targets from the path at contact time. During stance the
+ * root-relative offset cancels root translation; during swing interpolate
+ * between the two consecutive contact anchors. Bounded by the visible
+ * limb's reach, so a long step never stretches the texture uncontrollably. */
+export function plantedFoot(id:string,seconds:number,index:number,amount=1){
+ const p=speciesProfile(id),hz=p.cadence/180;
+ if(!hz||index<0||index>=p.phases.length)return {x:0,y:0,contact:true,weight:0};
+ const t=((Number.isFinite(seconds)?seconds:0)%180+180)%180;
+ const phase=t*hz+p.phases[index]!,u=((phase%1)+1)%1;
+ const base=t-u/hz,root=stageMotion(id,t,amount);
+ const anchor=(time:number)=>stageMotion(id,time,amount);
+ const first=anchor(base+.31/hz),next=anchor(base+1.31/hz);
+ const contact=u<.62,blend=contact?0:ease((u-.62)/.38);
+ const worldX=first.x+(next.x-first.x)*blend,worldY=first.depth+(next.depth-first.depth)*blend;
+ const reach=Math.max(3,p.stepX*1.6),limit=(v:number,r:number)=>r*Math.tanh(v/r);
+ // When the root is stationary, preserve existing idle foot motions.
+ const weight=ease(root.walk*1.4)*ease(Math.abs(root.direction));
+ return {x:limit(worldX-root.x,reach)||0,y:limit(worldY-root.depth,Math.max(2,p.stepY*.5))||0,contact,weight};
 }
