@@ -51,6 +51,6 @@ function software(texture:HTMLCanvasElement,mesh:RigMesh,quality:string):Rendere
 }
 export function createAnimalRigRenderer(img:HTMLImageElement,row:number,id:string,quality:string,forceSoftware=false){
  const texture=textureFor(img,row),mesh=rigVertices(id,quality==='low'?24:40);
- let renderer=forceSoftware?software(texture,mesh,quality):(gpu(texture,mesh)??software(texture,mesh,quality));
- return {get canvas(){return renderer.canvas;},get kind(){return renderer.kind;},draw(pose:RigPose){try{renderer.draw(pose);}catch(e){if(renderer.kind==='software')throw e;renderer.dispose();renderer=software(texture,mesh,quality);renderer.draw(pose);}},dispose(){renderer.dispose();texture.width=texture.height=1;}};
+ let renderer=forceSoftware?software(texture,mesh,quality):(gpu(texture,mesh)??software(texture,mesh,quality)),disposed=false;
+ return {get canvas(){return renderer.canvas;},get kind(){return renderer.kind;},draw(pose:RigPose){if(disposed)return;try{renderer.draw(pose);}catch(e){if(renderer.kind==='software')throw e;renderer.dispose();renderer=software(texture,mesh,quality);renderer.draw(pose);}},dispose(){if(disposed)return;disposed=true;renderer.dispose();texture.width=texture.height=1;}};
 }
