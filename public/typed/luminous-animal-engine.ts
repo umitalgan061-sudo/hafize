@@ -13,7 +13,7 @@ export function advanceLight(p:LightPose,state:string,dt:number,pulse:number,int
 }
 type Point=[number,number,number];
 type Dot={x:number;y:number;offset:number;z:number};
-type Surface={layer:Layer;outline:Path2D;detail:Path2D[];dots:Dot[];edge:Point[];rings:Point[][];veins:Point[][];features:Point[][];fine:Point[][];eyes:Point[];center:Point;depth:number};
+type Surface={layer:Layer;outline:Path2D;detail:Path2D[];dots:Dot[];edge:Point[];rings:Point[][];veins:Point[][];features:Point[][];fine:Point[][];external:Point[][];eyes:Point[];center:Point;depth:number};
 const spacing=(q:Level)=>q==='low'?9:q==='ultra'?4.8:q==='high'?6:7.5;
 /** Sample the actual authored Bezier/arc geometry, not its bounding box. SVG
  * measurement never inserts a DOM element, loads a resource, or rasterizes art. */
@@ -31,15 +31,16 @@ function edgeDistance(x:number,y:number,edge:Point[]){
 export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality:Level){
  const model=Object.hasOwn(atlas,id)?atlas[id]:undefined;if(!model)return null;
  const step=spacing(quality),ringCount=quality==='low'?4:quality==='ultra'?10:7;
- const surfaces:Surface[]=model.layers.map((layer,index)=>{
+ const surfaces:Surface[]=model.layers.map(layer=>{
   const outline=new Path2D(layer.outline),detail=layer.detail.map(d=>new Path2D(d)),edge=samplePath(layer.outline,quality==='low'?7:4),dots:Dot[]=[];
   if(edge.length<4)throw Error('LUMINOUS_OUTLINE');
   let maxD=0,ax=layer.pivot[0],ay=layer.pivot[1],sumX=0,sumY=0;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);
   for(let y=step/2;y<240;y+=step){for(let x=step/2+(Math.round(y/step)%2)*step*.5;x<320;x+=step){if(!ctx.isPointInPath(outline,x,y))continue;const distance=edgeDistance(x,y,edge);dots.push({x,y,offset:x*.047+y*.071,z:distance});sumX+=x;sumY+=y;if(distance>maxD){maxD=distance;ax=x;ay=y;}}}
   const meanX=dots.length?sumX/dots.length:ax,meanY=dots.length?sumY/dots.length:ay;
-  if(ctx.isPointInPath(outline,meanX,meanY)){ax=ax*.55+meanX*.45;ay=ay*.55+meanY*.45;}
-  const base=(index-model.layers.length/2)*4,bulge=Math.min(35,Math.max(3,maxD*(layer.texture==='shell'?1.05:layer.texture==='feather'?.42:.77)));
+  const mx=ax*.55+meanX*.45,my=ay*.55+meanY*.45;if(ctx.isPointInPath(outline,mx,my)){ax=mx;ay=my;}
+  // All attachment edges share the same reference plane. Interior depth is anatomical, not a layer-number offset.
+  const base=0,bulge=Math.min(25,Math.max(3,maxD*(layer.texture==='shell'?.82:layer.texture==='feather'?.27:.57)));
   const zAt=(x:number,y:number)=>base+bulge*Math.sqrt(clamp(edgeDistance(x,y,edge)/(maxD||1)));
   const center:Point=[ax,ay,zAt(ax,ay)];
   for(const d of dots)d.z=base+bulge*Math.sqrt(clamp(d.z/(maxD||1)));
@@ -55,9 +56,10 @@ export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality
   for(let i=0;i<edge.length-1;i+=stride)veins.push([center,...rings.map(r=>r[i]!)]);
   const features=layer.detail.flatMap(d=>d.match(/[Mm][^Mm]*/g)||[]).map(d=>samplePath(d,3).map(([x,y]):Point=>[x,y,zAt(x,y)+.8])).filter(a=>a.length>1);
   const fine=(layer.fine||[]).flatMap(d=>d.match(/[Mm][^Mm]*/g)||[]).map(d=>samplePath(d,3.5).map(([x,y]):Point=>[x,y,zAt(x,y)+.45])).filter(a=>a.length>1);
+  const external=(layer.external||[]).map(d=>samplePath(d,2.8).map(([x,y]):Point=>[x,y,base+1])).filter(a=>a.length>1);
   const eyes:Point[]=layer.joint==='head'?(model.eyes||[]).filter(([x,y])=>ctx.isPointInPath(outline,x,y)).map(([x,y])=>[x,y,zAt(x,y)+1.8]):[];
   ctx.restore();
-  return {layer,outline,detail,dots,edge:outer,rings,veins,features,fine,eyes,center,depth:base};
+  return {layer,outline,detail,dots,edge:outer,rings,veins,features,fine,external,eyes,center,depth:base};
  });
  return {model,surfaces};
 }
@@ -68,38 +70,52 @@ export function limbMotion(layer:Layer,p:LightPose,index:number){
  const f=p.phase,m=p.motion,side=layer.joint.endsWith('L')?-1:1;
  let angle=0,sx=1,sy=1,dx=0,dy=0;
  switch(layer.joint){
-  case 'wingL':case 'wingR':angle=side*Math.sin(f*1.7+side*.12)*(.035+.065*p.energy)*m;sx=1-(.055+.075*p.energy)*(.5+.5*Math.sin(f*1.7))*m;break;
+  case 'wingL':case 'wingR':angle=side*Math.sin(f*1.7+side*.12)*(.025+.040*p.energy)*m;break;
   case 'tail':angle=Math.sin(f*.87)*(.035+.045*p.energy)*m;break;
   case 'earL':case 'earR':angle=side*(Math.sin(f*.73+side)*.033-p.listen*.05)*m;break;
-  case 'head':angle=Math.sin(f*.55)*.022*m;dy=(-p.listen*1.5+p.speak*(.7+1.3*p.pulse)*Math.sin(f*5))*m;break;
+  case 'head':angle=Math.sin(f*.55)*.016*m;dy=(-p.listen*.8+p.speak*(.35+.65*p.pulse)*Math.sin(f*5))*m;break;
   case 'throat':sx=sy=1+(.035*Math.sin(f*1.4)+p.speak*(.045+.055*p.pulse))*m;break;
-  case 'leg':angle=Math.sin(f*.8+index*.95)*.018*m;break;
+  case 'leg':angle=Math.sin(f*.8+index*.95)*.008*m;break;
  }
  return {angle,sx,sy,dx,dy};
 }
 /** Perspective projection in actual 3D coordinates, with an articulated
  * local hinge and independently curved material surfaces. */
-function projection(p:LightPose,center:[number,number],joint:Layer['joint'],pivot:[number,number],index:number){
+type Parent={pivot:[number,number];index:number};
+function localMotion(p:LightPose,joint:Layer['joint'],pivot:[number,number],index:number){
  const [px,py]=pivot,pose=limbMotion({joint} as Layer,p,index),side=joint.endsWith('L')?-1:1;
  const c=Math.cos(pose.angle),si=Math.sin(pose.angle);
- const hinge=p.motion*(joint==='wingL'||joint==='wingR'?side*(.22+.28*Math.sin(p.phase*1.7+side*.08))*(.7+.5*p.energy):joint==='head'?.14*Math.sin(p.phase*.55):joint==='tail'?.19*Math.sin(p.phase*.87):0);
- const ch=Math.cos(hinge),sh=Math.sin(hinge),yaw=.17*Math.sin(p.phase*.47)*p.motion,pitch=.075*Math.cos(p.phase*.61)*p.motion,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ // Hinge is a rigid rotation around the shared attachment plane.
+ const hinge=p.motion*(joint==='wingL'||joint==='wingR'?side*(.14+.19*Math.sin(p.phase*1.7+side*.08))*(.7+.5*p.energy):joint==='head'?.085*Math.sin(p.phase*.55):joint==='tail'?.12*Math.sin(p.phase*.87):0);
+ const ch=Math.cos(hinge),sh=Math.sin(hinge);
  return ([x,y,z]:Point):Point=>{
   const dx=(x-px)*pose.sx,dy=(y-py)*pose.sy,lx=dx*c-dy*si,ly=dx*si+dy*c;
-  const X=px+lx*ch+z*sh+pose.dx-center[0],Y=py+ly+pose.dy-center[1],Z=-lx*sh+z*ch;
-  const tx=X*cy+Z*sy,tz=-X*sy+Z*cy,ty=Y*cp-tz*sp,depth=Y*sp+tz*cp,scale=550/(550-depth);
+  return [px+lx*ch+z*sh+pose.dx,py+ly+pose.dy,-lx*sh+z*ch];
+ };
+}
+function projection(p:LightPose,center:[number,number],joint:Layer['joint'],pivot:[number,number],index:number,parent?:Parent){
+ const local=localMotion(p,joint,pivot,index),inherit=parent?localMotion(p,'head',parent.pivot,parent.index):null;
+ const yaw=.105*Math.sin(p.phase*.47)*p.motion,pitch=.045*Math.cos(p.phase*.61)*p.motion,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ return (v:Point):Point=>{
+  const [x,y,z]=inherit?inherit(local(v)):local(v),X=x-center[0],Y=y-center[1];
+  const tx=X*cy+z*sy,tz=-X*sy+z*cy,ty=Y*cp-tz*sp,depth=Y*sp+tz*cp,scale=650/(650-depth);
   return [center[0]+tx*scale,center[1]+ty*scale,depth];
  };
 }
-export function projectLightPoint(v:Point,p:LightPose,center:[number,number],joint:Layer['joint'],pivot:[number,number],index:number):Point{
- return projection(p,center,joint,pivot,index)(v);
+export function projectLightPoint(v:Point,p:LightPose,center:[number,number],joint:Layer['joint'],pivot:[number,number],index:number,parent?:Parent):Point{
+ return projection(p,center,joint,pivot,index,parent)(v);
 }
 export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dpr:number,compiled:Compiled,p:LightPose,light:boolean,framing:'full'|'close'='full',scene='premium'){
  const {model,surfaces}=compiled;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.save();
- const s=Math.min(w/342,h/260)*(framing==='close'?1.42:1),head=model.layers.find(l=>l.joint==='head'),cx=framing==='close'&&head?(head.pivot[0]*.65+model.center[0]*.35):model.center[0],cy=framing==='close'&&head?(head.pivot[1]*.65+model.center[1]*.35-12):model.center[1];
+ const headIndex=model.layers.findIndex(l=>l.joint==='head'),head=model.layers[headIndex],parent=head?{pivot:head.pivot,index:headIndex}:undefined;
+ const projectedSurfaces=surfaces.map((surface,i)=>{const transform=projection(p,model.center,surface.layer.joint,surface.layer.pivot,i,surface.layer.parent==='head'?parent:undefined);return {surface,i,transform,outer:surface.edge.map(transform)};});
+ const cx=framing==='close'&&head?(head.pivot[0]*.65+model.center[0]*.35):model.center[0],cy=framing==='close'&&head?(head.pivot[1]*.65+model.center[1]*.35-12):model.center[1];
+ // Stable full-body camera; shrink only when an extended limb approaches a card edge.
+ let sx=168,sy=122;
+ for(const item of projectedSurfaces)for(const v of item.outer){sx=Math.max(sx,Math.abs(v[0]-cx)+10);sy=Math.max(sy,Math.abs(v[1]-cy)+10);}
+ const s=framing==='close'?Math.min(w/342,h/260)*1.42:Math.min(w/(sx*2),h/(sy*2));
  ctx.translate(w/2,h/2);ctx.scale(s,s);ctx.translate(-cx,-cy);
- ctx.translate(0,Math.sin(p.phase*.75)*1.25*p.motion);
  ctx.lineCap='round';ctx.lineJoin='round';
  const ice=light?'#397dad':'#b9e3ff',amber=light?'#a9481b':'#ffca88';
  const gain=scene==='clean'?.70:scene==='cinematic'?1.18:1;
@@ -111,22 +127,25 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
   for(let i=0;i<4;i++){const a=(front?0:Math.PI)+((p.phase*.085+i/4)%1)*Math.PI,[x,y]=projectLightPoint([model.center[0]+145*Math.cos(a),model.center[1]+28*Math.sin(a),34*Math.sin(a)],p,model.center,'body',model.center,0);ctx.beginPath();ctx.arc(x,y,1.12,0,TAU);ctx.fillStyle=i===1?ice:amber;ctx.fill();}
  };
  if(scene!=='clean')orbit(false);
- const order=surfaces.map((surface,i)=>({surface,i,depth:projectLightPoint(surface.center,p,model.center,surface.layer.joint,surface.layer.pivot,i)[2]})).sort((a,b)=>a.depth-b.depth);
- for(const {surface,i} of order){
-  const {layer,edge,rings,veins,dots,features,fine,eyes,center}=surface;
-  const transform=projection(p,model.center,layer.joint,layer.pivot,i);
-  const outer=edge.map(transform),curves=rings.map(r=>r.map(transform)),root=transform(center);
+ // Fixed anatomical occlusion avoids limbs jumping in front of the head when yaw changes.
+ const order=(model.order??surfaces.map((_,i)=>i)).map(i=>projectedSurfaces[i]!);
+ for(const {surface,i,transform,outer} of order){
+  const {layer,rings,veins,dots,features,fine,external,eyes,center}=surface;
+  const curves=rings.map(r=>r.map(transform)),root=transform(center);
   const far=outer.reduce((a,b)=>Math.hypot(b[0]-root[0],b[1]-root[1])>Math.hypot(a[0]-root[0],a[1]-root[1])?b:a,outer[0]!);
   const gradient=ctx.createLinearGradient(root[0],root[1],far[0],far[1]);
   gradient.addColorStop(0,light?'rgba(255,151,67,.25)':'rgba(255,137,45,.25)');
   gradient.addColorStop(.36,light?'rgba(53,132,185,.20)':'rgba(45,124,205,.24)');
   gradient.addColorStop(1,light?'rgba(99,156,200,.12)':'rgba(139,206,255,.07)');
+  // A single visible surface replaces hidden anatomy. Translucency is to the backdrop, not to the bones behind it.
+  ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';path(outer,true);ctx.fill();ctx.restore();
   path(outer,true);ctx.fillStyle=gradient;ctx.fill();
   ctx.save();path(outer,true);ctx.clip();
   // True surface curves rather than the rectangular grid in the prior version.
-  for(let j=0;j<curves.length-1;j++)stroke(curves[j]!,light?rgba(47,115,170,j%2?.25:.39):rgba(119,191,244,(j%2?.20:.35)*gain),.7,true);
+  for(let j=0;j<curves.length-1;j++)stroke(curves[j]!,light?rgba(47,115,170,j%2?.19:.29):rgba(119,191,244,(j%2?.13:.24)*gain),.62,true);
   for(let j=0;j<veins.length;j++){
-   stroke(veins[j]!.map(transform),light?rgba(45,116,168,.27):rgba(116,184,238,.24*gain),.62);
+   if(layer.joint==='head'&&j%2===1)continue;
+   stroke(veins[j]!.map(transform),light?rgba(45,116,168,layer.joint==='head'?.14:.25):rgba(116,184,238,(layer.joint==='head'?.12:.23)*gain),.62);
    if(j%2===0)stroke([root,outer[Math.min(outer.length-1,j*7)]!],rgba(255,166,80,.19*gain),.62);
   }
   const projected=dots.map(d=>({point:transform([d.x,d.y,d.z]),wave:.5+.5*Math.cos(p.phase*(1.7+p.think*.9)-d.offset+i*.34)}));
@@ -140,19 +159,28 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
   const ray:Point[]=[root,...curves.map(r=>{const a=r[index]!,b=r[index+1]!;return [a[0]+(b[0]-a[0])*mix,a[1]+(b[1]-a[1])*mix,a[2]+(b[2]-a[2])*mix] as Point;})];
   stroke(ray,rgba(255,171,81,.19+.12*p.energy),3.2);stroke(ray,light?rgba(186,78,18,.80):rgba(255,182,91,.87),.95);
   for(let j=0;j<fine.length;j++){stroke(fine[j]!.map(transform),j%3===0?rgba(255,179,99,.32*gain):light?rgba(54,115,160,.40):rgba(147,204,247,.37*gain),.68);}
+  // All internal markings are clipped; old paths cannot protrude as stray limbs.
+  for(let j=0;j<features.length;j++){const line=features[j]!.map(transform);
+   // Flank and forehead stripes are the tiger's defining anatomy, not generic surface decoration.
+   const stripe=compiled.model===atlas.tiger&&((layer.joint==='body'&&j>=2)||(layer.joint==='head'&&j>=6&&j<=8));
+   if(stripe){stroke(line,light?rgba(152,65,26,.23):rgba(255,170,83,.19),3.8);stroke(line,light?'#ae541e':'#ffbc72',1.55);}
+   else{stroke(line,j%3===0?rgba(255,171,85,.17):rgba(124,190,241,.12),2.2);stroke(line,j%3===0?amber:ice,j%3===0?1.15:.79);}
+  }
   ctx.restore();
-  stroke(outer,light?rgba(61,136,191,.21):rgba(105,184,245,.31*gain),2.5,true);
-  stroke(outer,light?rgba(52,114,158,.81):rgba(191,226,255,.91),.88,true);
-  // Authored anatomy, including whiskers that may extend outside the surface.
-  for(let j=0;j<features.length;j++){const line=features[j]!.map(transform);stroke(line,j%3===0?rgba(255,171,85,.17):rgba(124,190,241,.12),2.2);stroke(line,j%3===0?amber:ice,j%3===0?1.15:.79);}
+  // Omit the near-part seam where it attaches inside the torso or head.
+  ctx.save();
+  const attachment=layer.parent==='head'?projectedSurfaces[headIndex]:layer.joint==='leg'||layer.joint==='head'?projectedSurfaces.find(v=>v.surface.layer.joint==='body'):undefined;
+  if(attachment&&attachment.i!==i&&(model.order??[]).indexOf(attachment.i)<(model.order??[]).indexOf(i)){ctx.beginPath();ctx.rect(-500,-500,1320,1240);const pts=attachment.outer;ctx.moveTo(pts[0]![0],pts[0]![1]);for(let k=1;k<pts.length;k++)ctx.lineTo(pts[k]![0],pts[k]![1]);ctx.closePath();ctx.clip('evenodd');}
+  stroke(outer,light?rgba(61,136,191,.21):rgba(105,184,245,.31*gain),2.1,true);
+  stroke(outer,light?rgba(52,114,158,.81):rgba(191,226,255,.91),.88,true);ctx.restore();
+  for(const whisker of external)stroke(whisker.map(transform),light?rgba(48,111,154,.77):rgba(192,224,250,.82),.78);
   // Tiny gaze highlights and eyelid motion stay attached to the head.
   for(const eye of eyes){const [ex,ey]=transform(eye),blink=Math.pow(Math.max(0,Math.cos(p.phase*.23+2.4)),48)*p.motion,open=1-.92*blink;const glint=ctx.createRadialGradient(ex,ey,0,ex,ey,5.2);glint.addColorStop(0,rgba(255,197,119,.45*open));glint.addColorStop(1,'rgba(255,155,66,0)');ctx.fillStyle=glint;ctx.beginPath();ctx.arc(ex,ey,5.2,0,TAU);ctx.fill();ctx.save();ctx.translate(ex,ey);ctx.scale(1,Math.max(.12,open));ctx.beginPath();ctx.arc(0,0,1.55+p.listen*.35,0,TAU);ctx.fillStyle=light?'#b54c18':'#ffe5b8';ctx.fill();ctx.restore();}
-  const accent=1.4+p.energy*.60+p.pulse*.68;
-  ctx.beginPath();ctx.arc(root[0],root[1],accent,0,TAU);ctx.fillStyle=amber;ctx.fill();
+  // No artificial luminous 'eye' on every paw or wing. Eye highlights are only anatomical.
  }
  if(scene!=='clean')orbit(true);
- const focus=projectLightPoint([model.center[0],model.center[1],22],p,model.center,'body',model.center,0),glow=ctx.createRadialGradient(focus[0],focus[1],0,focus[0],focus[1],24);
- glow.addColorStop(0,rgba(255,174,90,.16+.13*p.energy+.12*p.pulse));glow.addColorStop(1,'rgba(255,130,37,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(focus[0],focus[1],24,0,TAU);ctx.fill();
+ const body=projectedSurfaces.find(v=>v.surface.layer.joint==='body');const focus=body?body.transform(body.surface.center):[model.center[0],model.center[1],0],glow=ctx.createRadialGradient(focus[0]!,focus[1]!,0,focus[0]!,focus[1]!,18);
+ glow.addColorStop(0,rgba(255,174,90,.16+.13*p.energy+.12*p.pulse));glow.addColorStop(1,'rgba(255,130,37,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(focus[0]!,focus[1]!,18,0,TAU);ctx.fill();
  ctx.restore();
 }
 type View={tick(now:number):boolean};
