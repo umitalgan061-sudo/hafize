@@ -1,7 +1,7 @@
 // Adapted from Okur v1.0 web/src/core (Copyright 2026 Ahmet Hakan Beşel; Apache-2.0).
 // Modified by Hafize: pinned config, bounded synthesis, local worker protocol and single-thread WASM.
 // See public/vendor/okur/NOTICE.txt and LICENSE.txt.
-import * as ort from 'onnxruntime-web/wasm';
+import * as ort from 'onnxruntime-web';
 import type { InferenceSession, Tensor } from 'onnxruntime-common';
 /**
  * The text frontend, compiled from Rust (frontend-rs) to WebAssembly: written Turkish in, the model's letters out.
