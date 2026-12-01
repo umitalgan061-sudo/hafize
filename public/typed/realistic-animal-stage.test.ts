@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {speciesProfiles,stageMotion,stageLayout,stageCircuit,plantedFoot} from './realistic-animal-locomotion.ts';
+import {speciesProfiles,stageMotion,stageLayout,stageCircuit,plantedFoot,stageDynamics,stanceDuty,gaitCycle} from './realistic-animal-locomotion.ts';
 import {rigPose,rigVertices,deformRig} from './realistic-animal-rig.ts';
 describe('animal stage choreography',()=>{
  for(const id of Object.keys(speciesProfiles)){
@@ -61,6 +61,30 @@ describe('animal stage choreography',()=>{
   expect(foot.weight).toBeGreaterThan(0);
   expect(plantedFoot('tiger',4.5,0,0).weight).toBe(0);
   expect(plantedFoot('frog',4.8,0).weight).toBe(0);
+ });
+ it('uses species-specific support times consistently in gait and path contacts',()=>{
+  expect(stanceDuty('turtle')).toBeGreaterThan(stanceDuty('doberman'));
+  for(const id of Object.keys(speciesProfiles)){
+   const duty=stanceDuty(id),p=speciesProfiles[id]!;
+   expect(gaitCycle(duty-.001,duty).contact).toBe(true);
+   expect(gaitCycle(duty+.001,duty).contact).toBe(false);
+   if(!p.cadence)continue;
+   for(let i=0;i<100;i++){const t=i*.097;for(let j=0;j<p.phases.length;j++){
+    const expected=gaitCycle(t/180*p.cadence+p.phases[j]!,duty);
+    expect(plantedFoot(id,t,j).contact).toBe(expected.contact);
+   }}
+  }
+ });
+ it('keeps inertia bounded, periodic and disabled in still mode',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   expect(stageDynamics(id,0)).toEqual(stageDynamics(id,180));
+   expect(stageDynamics(id,4.2,0)).toEqual({lean:0,bank:0,speed:0});
+   let peak=0;for(let t=0;t<180;t+=.1){
+    const d=stageDynamics(id,t);peak=Math.max(peak,d.speed);
+    for(const n of Object.values(d))expect(Math.abs(n)).toBeLessThanOrEqual(1);
+   }
+   expect(peak).toBeGreaterThan(.1);
+  }
  });
  it('moves frog only during jumps and holds position between hops',()=>{
   expect(stageMotion('frog',43).x).toBe(0);
