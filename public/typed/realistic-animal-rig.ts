@@ -1,0 +1,107 @@
+/** Single-texture 2.5D animal puppet. Coordinates measured from the approved
+ * original atlas at 320x320, not generic whole-image transforms.
+ * Each channel is periodic in 180 seconds; interactive overlays are separate.
+ */
+export const RIG_SIZE=320;
+export const RIG_LIFE_SECONDS=180;
+type P=readonly [number,number];
+type Region=readonly [cx:number,cy:number,rx:number,ry:number];
+type Bone={region:Region;pivot:P;strength:number};
+type Rig={head:Bone;chest:Region;eyes:readonly Region[];ears:readonly Bone[];tail?:Bone;wings?:readonly Bone[];limbs?:readonly Bone[];feet:readonly P[];breath:number;look:number;wind:number;phase:number;throat?:Region};
+const bone=(cx:number,cy:number,rx:number,ry:number,px:number,py:number,strength=1):Bone=>({region:[cx,cy,rx,ry],pivot:[px,py],strength});
+export const RIGS:Record<string,Rig>={
+ butterfly:{head:bone(160,138,17,24,160,157,.4),chest:[160,174,15,46],eyes:[],ears:[bone(132,102,30,35,155,136),bone(187,102,30,35,165,136)],wings:[bone(80,138,82,87,159,160,-1),bone(240,138,82,87,161,160,1),bone(106,202,62,62,159,166,-.8),bone(214,202,62,62,161,166,.8)],feet:[],breath:30,look:.4,wind:1.1,phase:.2},
+ vulture:{head:bone(113,55,36,52,113,112,1),chest:[113,169,53,75],eyes:[[107,44,8,6]],ears:[],wings:[bone(200,190,60,96,151,116,.65)],feet:[[112,281],[168,288]],breath:30,look:.85,wind:1.3,phase:1.1},
+ tiger:{head:bone(253,91,54,66,246,149,1),chest:[214,155,60,63],eyes:[[239,76,12,8],[271,76,11,8]],ears:[bone(228,47,19,22,237,60),bone(282,47,17,22,272,62,-1)],tail:bone(38,207,37,47,79,159,1),feet:[[70,274],[154,273],[234,281],[263,276]],breath:36,look:1,wind:.5,phase:.7},
+ frog:{head:bone(211,91,66,53,174,146,.7),chest:[166,164,64,51],eyes:[[196,81,19,15],[243,67,12,9]],ears:[],throat:[212,134,38,25],limbs:[bone(112,216,49,45,121,173,.3)],feet:[[42,253],[83,253],[177,258],[244,244]],breath:45,look:.55,wind:.17,phase:2.3},
+ turtle:{head:bone(270,145,47,38,223,165,.8),chest:[195,188,57,31],eyes:[[275,134,10,7]],ears:[],limbs:[bone(155,217,54,49,188,181,1),bone(263,212,36,49,242,180,-.6),bone(49,224,39,35,78,200,.4)],feet:[[44,243],[110,262],[280,246]],breath:24,look:.58,wind:.13,phase:1.8},
+ british_cat:{head:bone(186,77,64,65,183,129,1),chest:[190,177,58,71],eyes:[[170,72,12,8],[210,72,12,8]],ears:[bone(151,45,20,28,160,62),bone(220,43,19,27,212,61,-1)],tail:bone(111,284,50,22,156,279,1),feet:[[197,294],[228,294]],breath:36,look:.88,wind:1.05,phase:3.2},
+ doberman:{head:bone(253,70,39,61,246,125,1),chest:[239,157,43,66],eyes:[[243,61,8,6],[264,61,8,6]],ears:[bone(240,31,12,26,244,50),bone(270,32,12,26,265,50,-1)],tail:bone(99,147,19,13,114,149,.7),feet:[[49,291],[124,290],[227,293],[263,293]],breath:40,look:1,wind:.22,phase:2.5},
+ owl:{head:bone(186,79,55,59,183,126,1),chest:[190,159,47,63],eyes:[[170,64,13,11],[207,64,13,11]],ears:[bone(150,36,22,21,167,49),bone(218,35,18,22,207,49,-1)],wings:[bone(118,186,64,94,169,116,.5)],feet:[[172,251],[194,252],[158,285],[220,285]],breath:30,look:1.2,wind:1.25,phase:4.1},
+ fox:{head:bone(106,81,49,64,110,137,1),chest:[100,162,42,61],eyes:[[98,74,10,7],[124,73,8,6]],ears:[bone(86,42,17,29,93,64),bone(135,46,18,25,125,67,-1)],tail:bone(239,229,44,70,207,167,1),feet:[[84,291],[110,290],[163,283],[194,292]],breath:36,look:1,wind:1.15,phase:3.8}
+};
+const TAU=Math.PI*2;
+const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
+const finite=(x:number)=>Number.isFinite(x)?x:0;
+const ease=(x:number)=>{const u=clamp(x,0,1);return u*u*(3-2*u);};
+const loop=(t:number)=>((finite(t)%180)+180)%180;
+function bell(t:number,center:number,radius:number){const d=Math.abs(t-center);return ease(1-Math.min(d,180-d)/radius);}
+export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number};
+export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0):RigPose{
+ const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
+ const t=loop(seconds),a=t/180*TAU,p=r.phase;
+ const amount=intensity==='still'?0:intensity==='low'?.55:intensity==='high'?1.18:1;
+ const g=clamp(finite(gaze),-1,1),f=clamp(finite(attention),0,1),v=clamp(finite(voice),0,1);
+ const scan=.62*Math.sin(a*4+p)+.23*Math.sin(a*7-p)+.15*Math.sin(a*11+.4);
+ const posture=.7*Math.sin(a*3+p)+.3*Math.sin(a*8-p);
+ let blink=0;for(const center of [8,19,31,47,62,74,91,106,122,138,153,169])blink=Math.max(blink,bell(t,center+(p-2)*.6,id==='british_cat'?.36:.18));
+ const twitch=bell(t,25+p,1.1)-bell(t,82+p,1.2)+bell(t,144-p,1.4);
+ const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
+ return {
+  yaw:(scan*.22+g*.09)*r.look*amount,
+  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025)*amount,
+  roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018)*amount,
+  breath:(Math.sin(a*r.breath+p)*.027+Math.sin(a*(r.breath-3))*.005)*amount,
+  wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
+  balance:posture*2.7*amount,blink:blink*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018)*amount,
+  tail:(Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*amount,
+  wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08)*amount,
+  limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025)*amount,
+  throat:(Math.sin(a*45+p)*.045+v*.025)*amount,
+  lift:id==='butterfly'?Math.sin(a*12+p)*2.7*amount:0,amount,phase:a
+ };
+}
+function weight(x:number,y:number,r:Region){
+ const d=Math.hypot((x-r[0])/r[2],(y-r[1])/r[3]);return ease((1-d)/.62);
+}
+function rotate(x:number,y:number,b:Bone,angle:number){
+ const dx=x-b.pivot[0],dy=y-b.pivot[1],s=Math.sin(angle*b.strength),c=Math.cos(angle*b.strength);
+ return [dx*(c-1)-dy*s,dx*s+dy*(c-1)] as const;
+}
+/** Precomputed skin weights, independent of renderer. All coordinates in source
+ * pixel space. The original source UVs never change between animation frames. */
+type Vertex={x:number;y:number;head:number;chest:number;eye:number;ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number};
+export function rigVertices(id:string,divisions=28){
+ const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;const n=Math.max(8,Math.min(40,Math.round(divisions)));
+ const vertices:Vertex[]=[];
+ for(let iy=0;iy<=n;iy++)for(let ix=0;ix<=n;ix++){
+  const x=ix*320/n,y=iy*320/n;
+  const anchor=r.feet.length?Math.max(...r.feet.map(([px,py])=>weight(x,y,[px,py,25,18]))):0;
+  const edge=ease(Math.min(x,y,320-x,320-y)/14);
+  vertices.push({x,y,head:weight(x,y,r.head.region),chest:weight(x,y,r.chest),eye:Math.max(0,...r.eyes.map(e=>weight(x,y,e))),ear:r.ears.map(b=>weight(x,y,b.region)),tail:r.tail?weight(x,y,r.tail.region):0,wings:r.wings?.map(b=>weight(x,y,b.region))??[],limbs:r.limbs?.map(b=>weight(x,y,b.region))??[],throat:r.throat?weight(x,y,r.throat):0,anchor,edge});
+ }
+ return {rig:r,vertices,divisions:n};
+}
+export type RigMesh=ReturnType<typeof rigVertices>;
+export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.vertices.length*2)){
+ const r=mesh.rig;
+ for(let i=0;i<mesh.vertices.length;i++){
+  const v=mesh.vertices[i]!,{x,y}=v;let dx=0,dy=0;
+  const head=rotate(x,y,r.head,p.roll+p.pitch*.3);
+  dx+=(head[0]+p.yaw*(y-r.head.pivot[1])*.72-p.yaw*(x-r.head.region[0])*.28)*v.head;
+  dy+=(head[1]+p.pitch*(r.head.pivot[1]-y)*.8)*v.head;
+  dx+=(x-r.chest[0])*p.breath*v.chest;dy+=(y-r.chest[1])*p.breath*v.chest*.5;
+  // A narrow vertical contraction at the eyes, not a dark overlay or a new photo.
+  for(const eye of r.eyes){const w=weight(x,y,eye);dy+=(eye[1]-y)*Math.min(.82,p.blink*.82)*w;}
+  for(let j=0;j<r.ears.length;j++){const b=r.ears[j]!,d=rotate(x,y,b,p.ear);dx+=d[0]*v.ear[j]!;dy+=d[1]*v.ear[j]!;}
+  if(r.tail){const d=rotate(x,y,r.tail,p.tail);dx+=d[0]*v.tail;dy+=d[1]*v.tail;}
+  for(let j=0;j<(r.wings?.length??0);j++){
+   const b=r.wings![j]!,w=v.wings[j]!;
+   if(r.feet.length){const d=rotate(x,y,b,p.wing);dx+=d[0]*w;dy+=d[1]*w;}
+   else{
+    // Symmetric foreshortening around the thorax; wing tips lift as they close.
+    const horizontal=x-b.pivot[0],vertical=y-b.pivot[1],fold=1-Math.cos(p.wing*1.18);
+    dx-=horizontal*fold*w;dy+=(-Math.abs(horizontal)*Math.sin(p.wing)*.18+vertical*fold*.08)*w;
+   }
+  }
+  for(let j=0;j<(r.limbs?.length??0);j++){const b=r.limbs![j]!,d=rotate(x,y,b,p.limb);dx+=d[0]*v.limbs[j]!;dy+=d[1]*v.limbs[j]!;}
+  if(r.throat){dx+=(x-r.throat[0])*p.throat*v.throat;dy+=(y-r.throat[1]+8)*p.throat*v.throat;}
+  const upper=Math.pow(1-y/320,1.4);
+  dx+=p.balance*upper+p.wind*(Math.sin(x*.09+y*.048+p.phase*11)*.48+.4)*(v.head*.35+v.chest*.45+v.tail*.9+Math.max(0,...v.wings)*.9);
+  dy+=p.lift;
+  const movable=(1-v.anchor)*v.edge;
+  out[i*2]=x+dx*movable;out[i*2+1]=y+dy*movable;
+ }
+ return out;
+}
+export function rigIndices(n:number){const a=new Uint16Array(n*n*6);let k=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*(n+1)+x;a[k++]=i;a[k++]=i+1;a[k++]=i+n+1;a[k++]=i+1;a[k++]=i+n+2;a[k++]=i+n+1;}return a;}
