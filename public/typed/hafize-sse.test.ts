@@ -246,3 +246,9 @@ it('does not treat an unterminated final sentinel as delivered',async()=>{
  const stats=await consumeSseResponse(responseFromChunks(['data: one\n\ndata: [DONE]']),{onEvent:e=>{events.push(e.data);}});
  expect(events).toEqual(['one']);expect(stats.done).toBe(false);
 });
+
+it('retains only valid prior turn IDs from the specific admission conflict',async()=>{
+ for(const [status,error,activeTurnId,expected] of [[409,'AGENT_TURN_ALREADY_RUNNING','prior-turn','prior-turn'],[409,'AGENT_TURN_ALREADY_RUNNING','../other',null],[403,'AGENT_TURN_ALREADY_RUNNING','prior-turn',null],[409,'OTHER','prior-turn',null]] as const){
+  await expect(consumeSseResponse(new Response(JSON.stringify({error,activeTurnId}),{status}))).rejects.toMatchObject({activeTurnId:expected,retryable:false});
+ }
+});
