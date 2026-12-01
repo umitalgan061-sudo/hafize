@@ -84,7 +84,7 @@ export function animalLifeSignals(id:string,seconds:number,activity=0,rest=0){
  return {blink,breath,orient,ear:p.ear,tail:p.tail,sniff:p.sniff};
 }
 export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number;stage?:ReturnType<typeof stageMotion>;inertia?:ReturnType<typeof stageDynamics>;airStretch?:number};
-export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number}):RigPose{
+export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number;curiosity?:number;alert?:number}):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
  const amount=intensity==='still'?0:overlay?clamp(finite(overlay.amount),0,1.18):intensity==='low'?.55:intensity==='high'?1.18:1;
@@ -96,7 +96,9 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const scan=.62*Math.sin(a*4+p)+.23*Math.sin(a*7-p)+.15*Math.sin(a*11+.4);
  const posture=.7*Math.sin(a*3+p)+.3*Math.sin(a*8-p);
  const stage=stageMotion(id,t,amount),inertia=stageDynamics(id,t,amount);
- const life=animalLifeSignals(id,t,stage.walk,b.rest),blink=life.blink;
+ const curiosity=clamp(finite(overlay?.curiosity??0),0,1),alert=clamp(finite(overlay?.alert??0),0,1);
+ const groundedAttention=(1-b.jump)*(1-b.call*.7)*(1-stage.walk*.65);
+ const life=animalLifeSignals(id,t,Math.max(stage.walk,alert*.4),b.rest),blink=life.blink;
  const twitch=bell(t,25+p,1.1)-bell(t,82+p,1.2)+bell(t,144-p,1.4);
  // Small secondary movements follow each animal's posture, not a global wobble.
  const sniff=(mammal?bell(t,18+p,2.6)+bell(t,96-p,2.9):0)*(.65+.35*Math.sin(a*72+p)**2);
@@ -125,12 +127,12 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
-  yaw:((scan*.14+life.orient*.08)*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount-stage.heading*.20,
-  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08+sniff*.045*life.sniff+shake*.055)*amount,
+  yaw:((scan*.14+life.orient*.08)*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21)-g*curiosity*.08*groundedAttention)*r.look*amount-stage.heading*.20,
+  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08+sniff*.045*life.sniff+shake*.055-alert*.05*groundedAttention)*amount,
   roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018+g*.08*follow+b.inspect*.06*Math.sin(a*15)+shake*.075)*amount,
   breath:life.breath*amount,
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
-  balance:(posture*2.7+b.stride*3)*amount+clamp(stage.turnRate*4,-2,2),blink:Math.max(blink,b.rest*.33*(1-motionLoad),b.groom*.18*(1-motionLoad))*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount*life.ear,
+  balance:(posture*2.7+b.stride*3)*amount+clamp(stage.turnRate*4,-2,2),blink:Math.max(blink,b.rest*.33*(1-motionLoad),b.groom*.18*(1-motionLoad))*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08+alert*.08*groundedAttention)*amount*life.ear,
   tail:((Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*settled+b.stride*.16+b.stretch*.14+b.jump*.13+(id==='doberman'?follow*Math.sin(a*36)*.18:0))*amount*life.tail-stage.turnRate*.10,
   wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77*(1-b.rest*.88)+b.rest*.30:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+birdFlap*.3)*amount,
   limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025+b.stride*.28+b.jump*.2)*amount,
@@ -139,7 +141,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   rest:b.rest*amount*(1-motionLoad),stretch:b.stretch*amount*(1-motionLoad*.75),jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
   stride:b.stride*amount,groom:b.groom*amount*(1-motionLoad),
-  sniff:sniff*amount*life.sniff,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage,inertia,airStretch:b.jump*amount*(id==='frog'?1:bird?.5:.7)
+  sniff:(sniff+curiosity*.35*groundedAttention)*amount*life.sniff,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:(reach+(id==='turtle'||id==='frog'?curiosity*.45*groundedAttention:0))*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage,inertia,airStretch:b.jump*amount*(id==='frog'?1:bird?.5:.7)
  };
 }
 function weight(x:number,y:number,r:Region){
