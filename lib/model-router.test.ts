@@ -256,3 +256,78 @@ it('prefers fast voice candidates even when the requested model is a large defau
   expect(router.modelFor(result)).toBe('quick-lightning');
   await result.body?.cancel();
 });
+
+
+describe('bounded HTTP 400 compatibility recovery', () => {
+  const rejection = (code: string, param?: string) => new Response(JSON.stringify({
+    error: { code, param, message: 'private provider detail' }
+  }), { status: 400, headers: { 'content-type': 'application/json' } });
+  const tools = [{ type: 'function', function: { name: 'example', parameters: { type: 'object' } } }];
+
+  it('uses a different configured model after an explicit context-limit rejection', async () => {
+    const { router, deliver, calls, logs } = setup({ top: () => rejection('context_length_exceeded') });
+    expect((await router.send(request(), deliver)).ok).toBe(true);
+    expect(calls).toEqual(['top', 'middle']);
+    expect(router.status().chain[0]?.ready).toBe(true);
+    expect(logs.join(' ')).toContain('context_limit');
+    expect(logs.join(' ')).not.toContain('private provider detail');
+  });
+  it('preserves tool definitions and results during a tool compatibility fallback', async () => {
+    const { router } = setup({});
+    const messages = [{ role: 'user', content: 'x' }, { role: 'assistant', content: null, tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'example', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'call_1', content: 'result' }];
+    const seen: Record<string, unknown>[] = [];
+    const response = await router.send(request({ messages, tools, tool_choice: 'auto' }), async body => {
+      seen.push(JSON.parse(body));
+      return seen.length === 1 ? rejection('tools_not_supported') : answer(200);
+    });
+    expect(response.ok).toBe(true);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.messages).toEqual(messages);
+    expect(seen[1]?.tools).toEqual(tools);
+    expect(seen[1]?.tool_choice).toBe('auto');
+  });
+  it('removes only optional usage metadata on an explicit unsupported parameter', async () => {
+    const { router } = setup({});
+    const seen: Record<string, unknown>[] = [];
+    const response = await router.send(request({ tools, stream_options: { include_usage: true } }), async body => {
+      seen.push(JSON.parse(body));
+      return seen.length === 1 ? rejection('unsupported_parameter', 'stream_options') : answer(200);
+    });
+    expect(response.ok).toBe(true);
+    expect(seen.map(p => p.model)).toEqual(['top', 'top']);
+    expect(seen[1]?.stream_options).toBeUndefined();
+    expect(seen[1]?.tools).toEqual(tools);
+  });
+  it.each(['content_policy_violation','invalid_request_error','unknown_code'])('does not switch models on %s', async code => {
+    const { router, deliver, calls } = setup({ top: () => rejection(code) });
+    const response = await router.send(request({ tools }), deliver);
+    expect(calls).toEqual(['top']);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe(code);
+  });
+  it('bounds compatibility attempts to two extra requests', async () => {
+    const calls: string[] = [];
+    const router = createModelRouter({ chain: ['a','b','c','d','e'], log: () => {} });
+    const response = await router.send(request(), async body => {
+      calls.push(JSON.parse(body).model);
+      return rejection('context_length_exceeded');
+    });
+    expect(calls).toEqual(['a','b','c']);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('context_length_exceeded');
+  });
+  it('does not retry if the caller cancelled during the rejected request', async () => {
+    const {router} = setup({});
+    const controller = new AbortController();
+    let calls = 0;
+    await expect(router.send(request(), async () => {
+      calls++; controller.abort(); return rejection('context_length_exceeded');
+    }, controller.signal)).rejects.toThrow();
+    expect(calls).toBe(1);
+  });
+  it('does not alter the voice lane or retry oversized diagnostics', async () => {
+    const {router, calls, deliver} = setup({top: () => new Response(JSON.stringify({ error: { code: 'context_length_exceeded', message: 'x'.repeat(9000) } }), {status:400})});
+    expect((await router.send(request(), deliver)).status).toBe(400);
+    expect(calls).toEqual(['top']);
+  });
+});
