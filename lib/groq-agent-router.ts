@@ -12,7 +12,7 @@ function retryMs(value:string|null,now:number){
 }
 function durationMs(v:string|null){
   if(!v)return MINUTE;
-  let total=0,used='';for(const m of v.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d)/g)){used+=m[0];total+=Number(m[1])*({ms:1,s:1000,m:60000,h:3600000,d:DAY}[m[2]!]??0);}
+  let total=0,used='';for(const m of v.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d)/g)){used+=m[0];total+=Number(m[1])*(({ms:1,s:1000,m:60000,h:3600000,d:DAY} as Record<string,number>)[m[2]!]??0);}
   return used===v&&Number.isFinite(total)?Math.max(1000,total):MINUTE;
 }
 function shape(payload:Payload):Payload|null {
@@ -91,6 +91,7 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
         const v=r.headers.get(remaining!);if(v!==null&&Number(v)===0)s.pauseUntil=Math.max(s.pauseUntil,now()+durationMs(r.headers.get(reset!)));
       }
       const raw:unknown=await r.json();
+      combined.throwIfAborted();
       const result=validate(raw,s.model,p);
       if(result.usage?.total_tokens&&Number.isFinite(result.usage.total_tokens))reservation.count=result.usage.total_tokens;
       if(probe){
