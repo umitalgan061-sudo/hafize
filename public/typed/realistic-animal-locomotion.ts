@@ -55,7 +55,7 @@ export function stageMotion(id:string,seconds:number,amount=1){
  const dx=b[1]-a[1],dy=b[2]-a[2],dh=b[3]-a[3];
  const velocity=dx*speed,turnRate=dh*speed;
  const walk=clamp(Math.abs(velocity)/7+Math.abs(turnRate)*2.5);
- return {x:(a[1]+dx*q)*m||0,depth:(a[2]+dy*q)*m||0,heading:(a[3]+dh*q)*m||0,walk:walk*m||0,direction:clamp(velocity/3,-1,1)||0,turnRate:turnRate*m||0};
+ return {x:(a[1]+dx*q)*m||0,depth:(a[2]+dy*q)*m||0,heading:(a[3]+dh*q)*m||0,walk:walk*m||0,direction:m?clamp(velocity/3,-1,1)||0:0,turnRate:turnRate*m||0};
 }
 /** Reserve real motion space without clipping the full-body square. Close
  * framing remains a user preference and only uses the available margin. */
