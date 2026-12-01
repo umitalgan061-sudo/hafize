@@ -4,7 +4,7 @@ import {markCompletionOrigin} from './model-response-origin.ts';
 import {FREE_GROQ_MODELS} from './free-groq-budget.ts';
 const MODELS=FREE_GROQ_MODELS.slice(0,2);
 const MINUTE=60_000,DAY=86_400_000,PROBE_INTERVAL=30*MINUTE;
-type State={model:string;active:number;pauseUntil:number;attempts:number;successes:number;failures:number;meanMs:number;probeAt:number;probeOk:boolean;probing:boolean;requests:number[];tokens:{at:number;count:number}[];dayRequests:number[];dayTokens:{at:number;count:number}[]};
+type State={model:string;active:number;pauseUntil:number;attempts:number;successes:number;failures:number;meanMs:number;probeAt:number;nextProbeAt:number;probeOk:boolean;probing:boolean;requests:number[];tokens:{at:number;count:number}[];dayRequests:number[];dayTokens:{at:number;count:number}[]};
 type Payload=Record<string,unknown>;
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 function retryMs(value:string|null,now:number){
@@ -58,7 +58,7 @@ function validate(raw:unknown,model:string,payload:Payload){
 export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enabled=process.env.HAFIZE_GROQ_AGENT_ENABLED!=='false',send=fetch,now=Date.now,maxActive=4,rpm=20,tpm=7000,rpd=800,tpd=160000,models=MODELS}:{
   key?:string;enabled?:boolean;send?:typeof fetch;now?:()=>number;maxActive?:number;rpm?:number;tpm?:number;rpd?:number;tpd?:number;models?:readonly string[]
 }={}){
-  const states:State[]=[...new Set(models)].filter(m=>(FREE_GROQ_MODELS as readonly string[]).includes(m)).map(model=>({model,active:0,pauseUntil:0,attempts:0,successes:0,failures:0,meanMs:0,probeAt:0,probeOk:false,probing:false,requests:[],tokens:[],dayRequests:[],dayTokens:[]}));
+  const states:State[]=[...new Set(models)].filter(m=>(FREE_GROQ_MODELS as readonly string[]).includes(m)).map(model=>({model,active:0,pauseUntil:0,attempts:0,successes:0,failures:0,meanMs:0,probeAt:0,nextProbeAt:0,probeOk:false,probing:false,requests:[],tokens:[],dayRequests:[],dayTokens:[]}));
   let active=0,authPauseUntil=0;
   const configured=Boolean(key&&enabled);
   function prune(s:State){
@@ -114,8 +114,30 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
   }
   const probePayload:Payload={messages:[{role:'user',content:'Call hafize_probe with the integer value 42. Do not answer in prose.'}],tools:[{type:'function',function:{name:'hafize_probe',description:'Synthetic test only',parameters:{type:'object',properties:{value:{type:'integer'}},required:['value'],additionalProperties:false}}}],tool_choice:'required',parallel_tool_calls:false,stream:false,max_completion_tokens:256,reasoning_effort:'low',include_reasoning:false};
   async function probe(s:State,signal:AbortSignal){
-    if(s.probing||now()<s.pauseUntil||now()<authPauseUntil||s.probeAt&&now()-s.probeAt<PROBE_INTERVAL)return;
-    s.probing=true;try{const raw=await request(s,probePayload,signal,true);if(raw){s.probeOk=true;s.probeAt=now()||1;}else{s.probeOk=false;s.probeAt=now()-PROBE_INTERVAL+MINUTE;}}finally{s.probing=false;}
+    if(s.probing||now()<s.pauseUntil||now()<authPauseUntil||now()<s.nextProbeAt)return;
+    s.probing=true;
+    try{
+      const raw=await request(s,probePayload,signal,true);
+      let ok=Boolean(raw);
+      if(raw&&s.model==='qwen/qwen3.8-27b'){
+        // Preview model must also consume a real tool result and follow the exact output contract.
+        const normalized=normalizeNvidiaChatCompletion(raw);
+        const call=normalized.toolCalls[0];
+        if(!call)ok=false;
+        else{
+          const p:Payload={...probePayload,tools:undefined,tool_choice:undefined,
+            messages:[{role:'user',content:'Call hafize_probe with value 42. After the tool returns, output only the returned verification word.'},
+              {role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:call.name,arguments:call.arguments}}]},
+              {role:'tool',tool_call_id:call.id,content:'{"verification":"KEHRIBAR-739"}'}]};
+          // Keep the original tool specification for compatible tool history, but no more calls.
+          p.tools=probePayload.tools;p.tool_choice='none';
+          const follow=await request(s,p,signal);
+          ok=Boolean(follow&&normalizeNvidiaChatCompletion(follow).content.trim()==='KEHRIBAR-739');
+          console.info('hafize.groq_agent_followup '+JSON.stringify({model:s.model,success:ok}));
+        }
+      }
+      s.probeOk=ok;s.probeAt=now()||1;s.nextProbeAt=now()+(ok?PROBE_INTERVAL:MINUTE);
+    }finally{s.probing=false;}
   }
   async function open(payload:unknown,signal:AbortSignal):Promise<unknown|null>{
     if(!configured||!record(payload))return null;
