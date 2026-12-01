@@ -50,3 +50,8 @@ Copyright (c) 2009 Kazuhiko Arase. MIT License. Used to draw the install QR code
 ## Zerre Türkçe TTS (isteğe bağlı)
 
 Model, sözlük ve referans fonemleyici: [erkinemreta1/zerre-tts](https://github.com/erkinemreta1/zerre-tts/tree/cf3cdfaaa54a9e8ec541081bb5c2e97c3d563db4), Apache-2.0. Model dosyaları yalnızca kullanıcı indirme seçtiğinde alınır; ses metni cihazda işlenir. SES-A ve SES-B nötr etiketlerdir. Upstream eğitim verisi lisans ve kişilik haklarının bağımsız doğrulanmadığını bildirir; ticari kullanım öncesinde ayrıca değerlendirme gerekir. [Model kartı](https://huggingface.co/erkint/zerre-tts), [veri kaynakları](https://github.com/erkinemreta1/zerre-tts/blob/cf3cdfaaa54a9e8ec541081bb5c2e97c3d563db4/docs/data_sources.md).
+
+
+## Okur Türkçe TTS (isteğe bağlı)
+
+Okur v1.0, Copyright 2026 Ahmet Hakan Beşel. Kod Apache-2.0, ağırlıklar CC BY 4.0. [Kaynak kod](https://github.com/ahmethakanbesel/okur-tts), [model kartı](https://huggingface.co/ahakan/okur-tts), [tarayıcı paketi](https://huggingface.co/spaces/ahakan/okur-tts/tree/4556cb4/models). Hafize değişiklikleri: sabit model varlıkları, yerel önbellek, işlem sınırları ve worker protokolü. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Tam upstream lisans ve atıflar `public/vendor/okur/LICENSE.txt` ve `public/vendor/okur/NOTICE.txt` içinde. Model dosyaları yalnız kullanıcı indirme istediğinde alınır; seslendirme metni cihazda kalır.
