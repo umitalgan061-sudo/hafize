@@ -79,7 +79,7 @@ async function sync(){
 }
 function attach(){
  const host=document.querySelector('.settings-workspace');if(!host)return false;if(host.querySelector('#voiceAvatarSettings'))return true;
- previewView?.dispose();previewView=null;previewId='';controls=null;
+ controls?.cleanup?.();previewView?.dispose();previewView=null;previewId='';controls=null;
  const el=(tag,cls='',txt='')=>{const n=document.createElement(tag);n.className=cls;if(txt)n.textContent=txt;return n;};
  const panel=el('section','settings-panel hz-avatar-settings');panel.id='voiceAvatarSettings';panel.append(el('h2','','Sesli asistan görünümü'),el('p','','Kelebekle aynı ışık estetiğinde tasarlanmış canlı hayvanlar. Işıklı yüzeyler, nokta akışları ve türe özgü hareketler; gerçek zamanlı ve tamamen yazılımsal.'));
  const active=el('p','hz-avatar-active'),previewPanel=el('div','hz-avatar-live-preview'),previewHost=el('div','hz-avatar-preview-stage'),previewControls=el('div','hz-avatar-preview-controls');
@@ -108,10 +108,10 @@ function attach(){
  const info=el('small','hz-avatar-sync','Cihazda kayıtlı');info.setAttribute('role','status');
  panel.append(active,previewPanel,gallery,row('Avatar dönüşümü',rotation),row('Hareket yoğunluğu',intensity),row('Kadraj',framing),row('Çizim kalitesi',quality),row('Sahne ışığı',scene),row('Ana karşılama görselinde de göster',heroToggle),actionRow,info);
  const first=host.querySelector('.settings-panel');if(first)first.after(panel);else host.append(panel);
- controls={buttons,rotation,intensity,framing,quality,scene,hero:heroToggle,active,status:info,preview:previewHost};apply();schedule(100);return true;
+ controls={buttons,rotation,intensity,framing,quality,scene,hero:heroToggle,active,status:info,preview:previewHost,cleanup:()=>{thumbnailObserver?.disconnect();thumbnailQueue.length=0;}};apply();schedule(100);return true;
 }
 attach();
-const watcher=new MutationObserver(()=>{if(controls?.preview.isConnected)return;previewView?.dispose();previewView=null;previewId='';controls=null;attach();});watcher.observe(document.documentElement,{childList:true,subtree:true});
+const watcher=new MutationObserver(()=>{if(controls?.preview.isConnected)return;controls?.cleanup?.();previewView?.dispose();previewView=null;previewId='';controls=null;attach();});watcher.observe(document.documentElement,{childList:true,subtree:true});
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC){prefs=A.normalize(read(KEY));meta=read(SYNC)||{};dirty=meta.dirty===true;scope=meta.scope||'';revision=meta.revision||null;epoch++;apply();schedule();}});
 window.addEventListener('online',()=>schedule(100));window.addEventListener('pageshow',()=>{apply();schedule(100);});
 setInterval(()=>{if(!document.hidden){apply();if(!running)schedule(100);}},45000);
