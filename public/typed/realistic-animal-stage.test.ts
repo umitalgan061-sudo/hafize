@@ -5,7 +5,7 @@ describe('animal stage choreography',()=>{
  for(const id of Object.keys(speciesProfiles)){
   it(id+' travels and turns without teleporting or leaving the stage',()=>{
    const start=stageMotion(id,0);expect(start).toEqual(stageMotion(id,180));
-   expect(stageMotion(id,90,0)).toEqual({x:0,depth:0,heading:0,walk:0,direction:stageMotion(id,90,0).direction,turnRate:0});
+   expect(stageMotion(id,90,0)).toEqual({x:0,depth:0,heading:0,walk:0,direction:0,turnRate:0});
    let maxX=0,maxHeading=0,prev=start;
    for(let i=1;i<=3600;i++){
     const p=stageMotion(id,i/20,1.18);maxX=Math.max(maxX,Math.abs(p.x));maxHeading=Math.max(maxHeading,Math.abs(p.heading));
