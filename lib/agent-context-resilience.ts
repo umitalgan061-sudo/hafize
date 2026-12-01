@@ -12,7 +12,8 @@ export function compactGitHubRound<T>(payload:T,{targetBytes=48_000,keepRecent=2
  const before=bytes(payload);
  if(before<=targetBytes||!record(payload)||!Array.isArray(payload.messages))return {payload,evicted:0,before,after:before};
  const messages=payload.messages as unknown[];
- const lastAssistant=messages.findLastIndex(m=>record(m)&&m.role==='assistant'&&Array.isArray(m.tool_calls));
+ let lastAssistant=-1;
+ for(let i=messages.length-1;i>=0;i--){const m=messages[i];if(record(m)&&m.role==='assistant'&&Array.isArray(m.tool_calls)){lastAssistant=i;break;}}
  const candidates:{i:number;result:Row;value:Row}[]=[];
  for(const [i,m] of messages.entries()){
   if(i>=lastAssistant||!record(m)||m.role!=='tool'||m.name!=='github_read_file'||typeof m.content!=='string')continue;
