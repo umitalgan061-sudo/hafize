@@ -1,4 +1,3 @@
-import { KaleMuhafiziAR } from '../main.js';
 import * as THREE from 'three';
 
 export class Castle {
@@ -65,6 +64,11 @@ export class Castle {
     battlements.castShadow = true;
     group.add(battlements);
 
+    // Keep the castle miniature relative to the 1.5 × 1 metre arena.
+    group.scale.setScalar(.75);
+    const shieldGeo = new THREE.SphereGeometry(.29,24,12,0,Math.PI*2,0,Math.PI/2);
+    this.shieldMesh = new THREE.Mesh(shieldGeo,new THREE.MeshBasicMaterial({color:0x54c8ff,transparent:true,opacity:.23,wireframe:true,depthWrite:false}));
+    this.shieldMesh.visible=false; group.add(this.shieldMesh);
     this.mesh = group;
     this.game.scene.add(this.mesh);
   }
@@ -75,6 +79,8 @@ export class Castle {
       tower.rotation.y += deltaTime * 0.1 * (i % 2 === 0 ? 1 : -1);
     });
   }
+
+  setShield(active){if(this.shieldMesh)this.shieldMesh.visible=Boolean(active);}
 
   takeDamage(amount) {
     this.health = Math.max(0, this.health - amount);
@@ -93,6 +99,7 @@ export class Castle {
 
   reset() {
     this.health = this.maxHealth;
+    this.setShield(false);
     if (this.mesh && this.mesh.children[0]) {
       this.mesh.children[0].material.color.set(0x8b7355);
     }
