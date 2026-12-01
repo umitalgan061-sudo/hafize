@@ -26,29 +26,71 @@ const finite=(x:number)=>Number.isFinite(x)?x:0;
 const ease=(x:number)=>{const u=clamp(x,0,1);return u*u*(3-2*u);};
 const loop=(t:number)=>((finite(t)%180)+180)%180;
 function bell(t:number,center:number,radius:number){const d=Math.abs(t-center);return ease(1-Math.min(d,180-d)/radius);}
-export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number};
-export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0):RigPose{
+// Behavior windows are independently eased and return to neutral before the loop seam.
+type Action='rest'|'stretch'|'call'|'jump'|'step'|'inspect'|'groom';
+type Event=readonly [Action,number,number,number];
+const scores:Record<string,readonly Event[]>={
+ butterfly:[['inspect',12,5,.7],['jump',30,3,.6],['rest',47,12,.7],['step',69,8,.6],['inspect',95,7,.9],['rest',116,13,.6],['jump',145,4,.7],['step',158,7,.7]],
+ vulture:[['inspect',9,6,.8],['rest',24,10,.7],['stretch',43,8,1],['call',63,4,.6],['step',81,7,.6],['groom',103,9,.8],['jump',125,3,.45],['stretch',147,8,.9],['inspect',165,6,.7]],
+ tiger:[['rest',11,16,.9],['stretch',35,8,1],['call',53,5,1],['step',72,9,.8],['inspect',91,7,.9],['jump',108,2.3,.8],['groom',123,8,.7],['rest',143,15,.85],['stretch',164,6,.65]],
+ frog:[['rest',10,11,.9],['call',27,5,.8],['jump',43,1.7,1],['inspect',60,6,.8],['jump',79,1.6,.75],['stretch',95,7,.6],['call',117,5,.9],['jump',136,1.8,.9],['rest',151,12,.7]],
+ turtle:[['rest',12,15,.8],['inspect',35,9,.7],['step',54,14,.9],['stretch',77,10,.8],['rest',98,13,.75],['step',121,15,.8],['inspect',144,8,.9],['stretch',162,8,.6]],
+ british_cat:[['groom',10,9,.75],['rest',27,14,.8],['stretch',48,8,1],['call',67,4,.65],['jump',84,2.1,.75],['inspect',100,8,.9],['step',118,8,.65],['groom',138,9,.8],['rest',155,13,.75]],
+ doberman:[['rest',10,14,.9],['stretch',32,8,.8],['call',51,4,.85],['inspect',66,7,.9],['step',85,10,.8],['jump',106,2.2,.7],['groom',124,7,.55],['rest',142,14,.8],['stretch',163,7,.7]],
+ owl:[['inspect',10,8,1],['groom',29,9,.7],['stretch',49,8,1],['call',69,5,.7],['jump',87,3,.45],['rest',103,13,.6],['inspect',125,8,.95],['stretch',145,8,.8],['groom',165,6,.6]],
+ fox:[['rest',12,15,.85],['stretch',34,8,.9],['inspect',52,7,.9],['call',69,4,.65],['jump',86,2,.85],['step',104,9,.75],['groom',124,8,.75],['rest',143,14,.8],['stretch',165,6,.65]]
+};
+const quint=(x:number)=>{const u=clamp(x,0,1);return u*u*u*(u*(u*6-15)+10);};
+export function behaviorAt(id:string,seconds:number){
+ const t=loop(seconds);
+ const result={rest:0,stretch:0,call:0,jump:0,step:0,inspect:0,groom:0,anticipation:0,landing:0,stride:0};
+ for(const [action,start,duration,strength] of (Object.hasOwn(scores,id)?scores[id]!:scores.tiger!)){
+  const u=(t-start)/duration;if(u<=0||u>=1)continue;
+  const envelope=quint(u/.23)*quint((1-u)/.25)*strength;
+  if(action==='jump'){
+   const flight=clamp((u-.28)/.43,0,1);
+   result.jump=Math.sin(Math.PI*flight)**2*strength;
+   result.anticipation=quint(u/.13)*quint((.28-u)/.13)*strength;
+   result.landing=quint((u-.71)/.12)*quint((1-u)/.12)*strength;
+  }else if(action==='call'){
+   result.call=envelope*(.65+.35*Math.sin(u*Math.PI*4)**2);
+  }else{
+   result[action]=envelope;
+   if(action==='step')result.stride=Math.sin(u*Math.PI*8)*envelope;
+  }
+ }
+ return result;
+}
+export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number};
+export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
  const amount=intensity==='still'?0:intensity==='low'?.55:intensity==='high'?1.18:1;
  const g=clamp(finite(gaze),-1,1),f=clamp(finite(attention),0,1),v=clamp(finite(voice),0,1);
+ const b=behaviorAt(id,t),interest=clamp(finite(proximity),0,1);
+ const gy=clamp(finite(gazeY),-1,1),follow=interest*(.68+.32*Math.sin(a*3+p)**2);
+ const bird=id==='owl'||id==='vulture'||id==='butterfly';
+ const mammal=id==='tiger'||id==='british_cat'||id==='doberman'||id==='fox';
  const scan=.62*Math.sin(a*4+p)+.23*Math.sin(a*7-p)+.15*Math.sin(a*11+.4);
  const posture=.7*Math.sin(a*3+p)+.3*Math.sin(a*8-p);
  let blink=0;for(const center of [8,19,31,47,62,74,91,106,122,138,153,169])blink=Math.max(blink,bell(t,center+(p-2)*.6,id==='british_cat'?.36:.18));
  const twitch=bell(t,25+p,1.1)-bell(t,82+p,1.2)+bell(t,144-p,1.4);
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  return {
-  yaw:(scan*.22+g*.09)*r.look*amount,
-  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025)*amount,
-  roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018)*amount,
+  yaw:(scan*.22*(1-follow*.8)+-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount,
+  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08)*amount,
+  roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018+g*.08*follow+b.inspect*.06*Math.sin(a*15))*amount,
   breath:(Math.sin(a*r.breath+p)*.027+Math.sin(a*(r.breath-3))*.005)*amount,
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
-  balance:posture*2.7*amount,blink:blink*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018)*amount,
-  tail:(Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*amount,
-  wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08)*amount,
-  limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025)*amount,
-  throat:(Math.sin(a*45+p)*.045+v*.025)*amount,
-  lift:id==='butterfly'?Math.sin(a*12+p)*2.7*amount:0,amount,phase:a
+  balance:(posture*2.7+b.stride*3)*amount,blink:Math.max(blink,b.rest*.33,b.groom*.18)*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount,
+  tail:(Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045+b.stride*.16+b.stretch*.14+b.jump*.13)*amount,
+  wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+b.jump*.2)*amount,
+  limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025+b.stride*.28+b.jump*.2)*amount,
+  throat:(Math.sin(a*45+p)*.045+v*.025+(id==='frog'?b.call*.24:0))*amount,
+  lift:id==='butterfly'?Math.sin(a*12+p)*2.7*amount:0,amount,phase:a,
+  rest:b.rest*amount,stretch:b.stretch*amount,jaw:(mammal||bird?b.call*.85:0)*amount,
+  jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
+  stride:b.stride*amount,groom:b.groom*amount
  };
 }
 function weight(x:number,y:number,r:Region){
@@ -96,7 +138,25 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   }
   for(let j=0;j<(r.limbs?.length??0);j++){const b=r.limbs![j]!,d=rotate(x,y,b,p.limb);dx+=d[0]*v.limbs[j]!;dy+=d[1]*v.limbs[j]!;}
   if(r.throat){dx+=(x-r.throat[0])*p.throat*v.throat;dy+=(y-r.throat[1]+8)*p.throat*v.throat;}
+  // Anatomically localized postures; planted feet remain anchored. The source
+  // texture cannot reveal hidden anatomy, so large joint excursions are bounded.
+  const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,stride=p.stride??0,jaw=p.jaw??0,groom=p.groom??0;
   const upper=Math.pow(1-y/320,1.4);
+  const torso=weight(x,y,[r.chest[0],r.chest[1],Math.max(90,r.chest[2]*1.65),110]);
+  const rear=weight(x,y,[r.chest[0]<160?225:85,200,100,90]);
+  const isBird=r.wings!==undefined,grounded=r.feet.length>0;
+  if(grounded){
+   dy+=rest*(isBird?6:14)*Math.max(torso,rear*.8)+crouch*12*Math.max(torso,rear);
+   dx+=(x-r.chest[0])*stretch*.085*torso;
+   dy-=stretch*(v.head*8+torso*4);
+   const legRegion=weight(x,y,[160,251,145,70]);
+   dx+=stride*5*legRegion*Math.sin(x*.04);
+   dy-=Math.max(0,stride*Math.sin(x*.04))*5*legRegion;
+  }
+  const jawRegion=weight(x,y,[r.head.region[0],r.head.region[1]+r.head.region[3]*.43,r.head.region[2]*.68,r.head.region[3]*.42]);
+  dy+=jaw*9*jawRegion;
+  dy+=groom*6*v.head;
+  dx+=groom*Math.sin(p.phase*30)*3*v.head;
   dx+=p.balance*upper+p.wind*(Math.sin(x*.09+y*.048+p.phase*11)*.48+.4)*(v.head*.35+v.chest*.45+v.tail*.9+Math.max(0,...v.wings)*.9);
   dy+=p.lift;
   const movable=(1-v.anchor)*v.edge;
