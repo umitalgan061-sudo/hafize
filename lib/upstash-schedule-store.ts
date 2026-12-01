@@ -10,6 +10,12 @@ const CAS="local old=redis.call('HGET',KEYS[1],'revision'); if old==ARGV[2] then
 type Snapshot={entries:Record<string,unknown>[]};
 type Version={revision:string|null;snapshot:Snapshot};
 type StoreOptions={maxEntries?:number;now?:()=>Date};
+type Method='add'|'claimDue'|'complete'|'fail'|'defer'|'cancel';
+// The canonical schedule store is a migrated JS module whose inferred default
+// parameter type is null. Keep its runtime validation, and describe its actual
+// snapshot/operation interface at this typed boundary.
+type RestoredStore=Record<Method,(...args:unknown[])=>unknown>&{snapshot:()=>Snapshot;read:(id:string)=>unknown};
+const restoreStore=createTaskScheduleStore as unknown as (options:StoreOptions&{initialSnapshot:unknown})=>RestoredStore;
 const error=(code:string):never=>{throw Error(code);};
 export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, fetchImpl=globalThis.fetch}:{
  env:Record<string,string|undefined>;recoveryKey?:Buffer;storeOptions?:StoreOptions;fetchImpl?:typeof fetch
@@ -39,7 +45,7 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
  function validate(snapshot:unknown):Snapshot{
   try{
    if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot)||!Array.isArray((snapshot as Snapshot).entries))throw Error();
-   return createTaskScheduleStore({...storeOptions,initialSnapshot:snapshot}).snapshot();
+   return restoreStore({...storeOptions,initialSnapshot:snapshot}).snapshot();
   }catch{return error('SCHEDULE_CLOUD_CORRUPT');}
  }
  function seal(snapshot:Snapshot,rev:string){
@@ -104,12 +110,11 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
   if(value.revision===null)return error('SCHEDULE_CLOUD_UNINITIALIZED');
   return value;
  }
- type Method='add'|'claimDue'|'complete'|'fail'|'defer'|'cancel';
  function mutate(method:Method,...args:unknown[]){
   const task=queue.then(async()=>{
    for(let i=0;i<5;i++){
     const base=await current();
-    const candidate=createTaskScheduleStore({...storeOptions,initialSnapshot:base.snapshot});
+    const candidate=restoreStore({...storeOptions,initialSnapshot:base.snapshot});
     const fn=candidate[method] as (...values:unknown[])=>unknown;
     const result=fn(...args);
     if(method==='claimDue'&&Array.isArray(result)&&result.length===0)return result;
@@ -121,6 +126,6 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
   return task;
  }
  async function snapshot(){return (await current()).snapshot;}
- async function read(id:string){const value=await current();return createTaskScheduleStore({...storeOptions,initialSnapshot:value.snapshot}).read(id);}
+ async function read(id:string){const value=await current();return restoreStore({...storeOptions,initialSnapshot:value.snapshot}).read(id);}
  return Object.freeze({open,snapshot,read,add:(input:unknown)=>mutate('add',input),claimDue:(input:unknown)=>mutate('claimDue',input),complete:(id:string)=>mutate('complete',id),fail:(id:string,input:unknown)=>mutate('fail',id,input),defer:(id:string,input:unknown)=>mutate('defer',id,input),cancel:(id:string)=>mutate('cancel',id)});
 }
