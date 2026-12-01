@@ -26,6 +26,7 @@ import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standa
 import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
 import { createExplicitAgentCancellation } from './agent-cancellation.ts';
+import { isDirectQuizTurn, canRetryDirectChat } from './direct-chat-routing.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -1246,6 +1247,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     streamState.begin();
     renderStreamStatus();
     try {
+      const readStream = async () => {
       const stats = await hafizeSse.stream(endpoint, payload, {
       signal: stopper.signal,
       timeoutMs,
@@ -1269,6 +1271,17 @@ interface JsonPayload { readonly [key: string]: unknown; }
         }
       });
       if (!stats.done) throw Object.assign(new Error('STREAM_INTERRUPTED'), {code:'STREAM_INTERRUPTED'});
+      return stats;
+      };
+      let stats: HafizeSseStats;
+      try { stats = await readStream(); }
+      catch (error) {
+        if (!canRetryDirectChat(endpoint, content, stopper.signal.aborted, error)) throw error;
+        // Only a read-only chat with no visible answer can be retried. Never replay an agent turn.
+        await new Promise(resolve => setTimeout(resolve, 500));
+        if (stopper.signal.aborted) throw error;
+        stats = await readStream();
+      }
       streamState.complete({
         traceId: stats.traceId,
         bytesRead: stats.bytesRead,
@@ -1468,7 +1481,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
     render();
 
     try {
-      const useTools = ui.providerSelect.value !== 'local' && conversation.toolsEnabled !== false;
+      const latestUser = conversation.messages.slice(0,index).findLast(row => row.role === 'user');
+      const useTools = ui.providerSelect.value !== 'local' && conversation.toolsEnabled !== false && !isDirectQuizTurn(latestUser?.content);
       const endpoint = useTools ? '/api/agent/run' : '/api/chat';
       const recoveryToken=[...conversation.messages.slice(0,index)].reverse().map(m=>recoveryCapsule(m.agentRecoveryToken)).find(Boolean)||'';
       const stats = await consumeAssistantStream(
@@ -1569,7 +1583,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
         await streamAssistantReply(192, true);
-      } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value === 'nvidia') {
+      } else if (isDirectQuizTurn(clean)) {
+        await streamAssistantReply(2048);
+      } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
         const voice = document.documentElement.dataset.voiceMode === 'true';
         await streamAssistantReply(voice ? 384 : 2048, voice);
       } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools();
