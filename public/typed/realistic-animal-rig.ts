@@ -38,7 +38,7 @@ const scores:Record<string,readonly Event[]>={
  turtle:[['rest',12,15,.8],['inspect',35,9,.7],['step',54,14,.9],['stretch',77,10,.8],['rest',98,13,.75],['step',121,15,.8],['inspect',144,8,.9],['stretch',162,8,.6]],
  british_cat:[['groom',10,9,.75],['rest',27,14,.8],['stretch',48,8,1],['call',67,4,.65],['jump',84,2.1,.75],['inspect',100,8,.9],['step',118,8,.65],['groom',138,9,.8],['rest',155,13,.75]],
  doberman:[['rest',10,14,.9],['stretch',32,8,.8],['call',51,4,.85],['inspect',66,7,.9],['step',85,10,.8],['jump',106,2.2,.7],['groom',124,7,.55],['rest',142,14,.8],['stretch',163,7,.7]],
- owl:[['inspect',10,8,1],['groom',29,9,.7],['stretch',49,8,1],['call',69,5,.7],['jump',87,3,.45],['rest',103,13,.6],['inspect',125,8,.95],['stretch',145,8,.8],['groom',165,6,.6]],
+ owl:[['inspect',10,8,1],['groom',29,9,.7],['stretch',49,8,1],['call',69,5,.7],['jump',87,3,.45],['step',95,5,.55],['rest',103,13,.6],['inspect',125,8,.95],['stretch',145,8,.8],['groom',165,6,.6]],
  fox:[['rest',12,15,.85],['stretch',34,8,.9],['inspect',52,7,.9],['call',69,4,.65],['jump',86,2,.85],['step',104,9,.75],['groom',124,8,.75],['rest',143,14,.8],['stretch',165,6,.65]]
 };
 const quint=(x:number)=>{const u=clamp(x,0,1);return u*u*u*(u*(u*6-15)+10);};
@@ -84,6 +84,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const settled=1-.65*b.rest;
  const locomotion=speciesMotion(id,t,b.step,b.rest,b.jump,amount);
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
+ const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
   yaw:(scan*.22*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount,
   pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08+sniff*.045+shake*.055)*amount,
@@ -92,7 +93,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
   balance:(posture*2.7+b.stride*3)*amount,blink:Math.max(blink,b.rest*.33,b.groom*.18)*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount,
   tail:((Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*settled+b.stride*.16+b.stretch*.14+b.jump*.13+(id==='doberman'?follow*Math.sin(a*36)*.18:0))*amount,
-  wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+b.jump*.2)*amount,
+  wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77*(1-b.rest*.88)+b.rest*.30:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+birdFlap*.3)*amount,
   limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025+b.stride*.28+b.jump*.2)*amount,
   throat:(Math.sin(a*45+p)*.045+v*.025+(id==='frog'?b.call*.24:0))*amount,
   lift:id==='butterfly'?Math.sin(a*12+p)*2.7*amount:0,amount,phase:a,
