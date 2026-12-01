@@ -73,13 +73,13 @@ export async function measureStream(response: Response, started: number, expecte
 
 // Only fixed synthetic prompts, official hosts and an expiring operator-issued run.
 // A private router exercises Hafize's routing preferences without teaching production from synthetic traffic.
-export async function runProviderBenchmark(db: DatabaseSync, deadline: string, router: ReturnType<typeof createModelRouter>, textModel: string, voiceModel: string, isNvidiaRoute: boolean) {
+export async function runProviderBenchmark(db: DatabaseSync, deadline: string, router: ReturnType<typeof createModelRouter>, textModel: string, voiceModel: string, isNvidiaRoute: boolean, groqTransport:typeof fetch=fetch) {
   const remaining = Date.parse(deadline)-Date.now();
   if (!(remaining>0 && remaining<=600000)) return;
   db.exec('CREATE TABLE IF NOT EXISTS provider_speed_runs (deadline TEXT PRIMARY KEY)');
   if (!db.prepare('INSERT OR IGNORE INTO provider_speed_runs VALUES (?)').run(deadline).changes) return;
   const direct = modelLabConnection(process.env).connection;
-  const groq = createGroqChat();
+  const groq = createGroqChat(process.env.GROQ_API_KEY?.trim(),groqTransport);
   const run = deadline;
   const emit = (row: object) => console.info('hafize.provider_benchmark '+JSON.stringify({run,...row}));
   const overall = AbortSignal.timeout(remaining);
