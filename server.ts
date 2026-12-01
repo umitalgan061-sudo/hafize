@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
+import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
@@ -13,6 +14,7 @@ import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupComm
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
+import {deploymentGroqProbe} from './lib/deployment-groq-probe.ts';
 import {deploymentKimiProbe} from './lib/deployment-kimi-probe.ts';
 import {deploymentFreeModelProbe} from './lib/deployment-free-model-probe.ts';
 import {createProjectAiGateway} from './lib/project-ai-gateway.ts';
@@ -612,6 +614,7 @@ function normalizeRootCompletion(response) {
 }
 
 const DEDICATED_CHAT = createDedicatedChat();
+const GROQ_CHAT = createGroqChat();
 const MODEL_PROVIDER_RUNTIME = createModelProviderRuntime({
   env: process.env,
   nvidiaComplete: nvidiaJsonCompletion
@@ -2334,7 +2337,7 @@ async function handleChat(req, res) {
   if (voiceConversation && provider === 'nvidia') model = gateway?.model || process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel;
   const traceId = createTraceId();
   res.setHeader('X-Hafize-Trace-Id', traceId);
-  const requestAbort = attachDisconnectAbort(req, voiceConversation && provider === 'nvidia' ? Math.min(REQUEST_TIMEOUT_MS, 34_000) : REQUEST_TIMEOUT_MS);
+  const requestAbort = attachDisconnectAbort(req, voiceConversation && provider === 'nvidia' ? Math.min(REQUEST_TIMEOUT_MS, 34_000) : REQUEST_TIMEOUT_MS, res);
   const voiceInstruction = voiceConversation ? [{role:'system',content:'Bu canlı sesli Türkçe sohbet. Söyleneni bağlamıyla anla; ilk cümlede doğrudan karşılık ver. Kısa, gündelik ve akıcı konuş; doğal duraklar için noktalama kullan. Kullanıcının duygusuna ve konuşma hızına uyum sağla; her cümlede adını kullanma, gereksiz övgü veya sürekli takip sorusu sorma. Genellikle bir ila üç kısa cümle yeterli; detay istenirse uzat. Liste, markdown, düşünme açıklaması, yapay dolgu sesleri ve tekrar eden selamlaşma kullanma. İnsan olduğunu iddia etme; bilmediğin güncel bilgiyi uydurma.'}] : [];
   const preparedConversation = await prepareConversation(
     [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...voiceInstruction, ...messages],
@@ -2391,7 +2394,14 @@ async function handleChat(req, res) {
   try {
     upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
     if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');console.info('hafize.dedicated_chat first_text');}
-    else{res.setHeader('X-Hafize-Chat-Provider','nvidia');upstream = await nvidiaFetch('/chat/completions', {
+    else {
+      upstream = await GROQ_CHAT.open(payload, requestAbort.signal, voiceConversation);
+      if (upstream) {
+        res.setHeader('X-Hafize-Chat-Provider', 'groq');
+        res.setHeader('X-Hafize-Chat-Model', GROQ_CHAT_MODELS[voiceConversation ? 'voice' : 'text']);
+      }
+    }
+    if (!upstream) {res.setHeader('X-Hafize-Chat-Provider','nvidia');upstream = await nvidiaFetch('/chat/completions', {
       method: 'POST',
       signal: requestAbort.signal,
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
@@ -2630,6 +2640,7 @@ const server = createServer(async (req, res) => {
         nvidiaConfigured: Boolean(NVIDIA_API_KEY),
         localModelEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled,
         dedicatedChat: DEDICATED_CHAT.status(),
+        groqChat: {configured: GROQ_CHAT.configured, models: GROQ_CHAT_MODELS},
         githubReadConfigured: GITHUB_READ_CONFIGURED,
         githubWriteConfigured: GITHUB_WRITE_CONFIGURED,
         githubReadMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured',
@@ -2910,6 +2921,9 @@ const SHUTDOWN = createShutdownCoordinator({
 SHUTDOWN.installSignals();
 
 server.listen(PORT, HOST, () => {
+  if (process.env.HAFIZE_GROQ_PROBE_UNTIL) {
+    void deploymentGroqProbe(PLATFORM.db, process.env.HAFIZE_GROQ_PROBE_UNTIL).catch(() => console.warn('hafize.groq_probe unavailable'));
+  }
   console.log(`Hafize listening on http://${HOST}:${PORT}`);
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();

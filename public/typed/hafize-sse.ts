@@ -7,6 +7,7 @@ export interface HafizeSseEvent<T = unknown> {
 }
 
 export interface HafizeSseStats {
+  readonly servedModel?: string;
   readonly status: number;
   readonly traceId: string | null;
   readonly startedAt: string;
@@ -297,7 +298,9 @@ export async function consumeSseResponse(
   }
 
   const finished = new Date();
+  const servedModel = response.headers.get('X-Hafize-Chat-Model');
   return Object.freeze({
+    ...(servedModel ? {servedModel} : {}),
     status: response.status,
     traceId,
     startedAt: started.toISOString(),
