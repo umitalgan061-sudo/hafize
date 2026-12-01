@@ -160,7 +160,12 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
   stroke(ray,rgba(255,171,81,.19+.12*p.energy),3.2);stroke(ray,light?rgba(186,78,18,.80):rgba(255,182,91,.87),.95);
   for(let j=0;j<fine.length;j++){stroke(fine[j]!.map(transform),j%3===0?rgba(255,179,99,.32*gain):light?rgba(54,115,160,.40):rgba(147,204,247,.37*gain),.68);}
   // All internal markings are clipped; old paths cannot protrude as stray limbs.
-  for(let j=0;j<features.length;j++){const line=features[j]!.map(transform);stroke(line,j%3===0?rgba(255,171,85,.17):rgba(124,190,241,.12),2.2);stroke(line,j%3===0?amber:ice,j%3===0?1.15:.79);}
+  for(let j=0;j<features.length;j++){const line=features[j]!.map(transform);
+   // Flank and forehead stripes are the tiger's defining anatomy, not generic surface decoration.
+   const stripe=compiled.model===atlas.tiger&&((layer.joint==='body'&&j>=2)||(layer.joint==='head'&&j>=6&&j<=8));
+   if(stripe){stroke(line,light?rgba(152,65,26,.23):rgba(255,170,83,.19),3.8);stroke(line,light?'#ae541e':'#ffbc72',1.55);}
+   else{stroke(line,j%3===0?rgba(255,171,85,.17):rgba(124,190,241,.12),2.2);stroke(line,j%3===0?amber:ice,j%3===0?1.15:.79);}
+  }
   ctx.restore();
   // Omit the near-part seam where it attaches inside the torso or head.
   ctx.save();
