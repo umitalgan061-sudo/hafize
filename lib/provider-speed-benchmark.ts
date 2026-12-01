@@ -149,7 +149,7 @@ export function createQuickProviderComparison({
 }: {env?:Record<string,string|undefined>;send?:typeof fetch;now?:()=>number} = {}) {
   let active = false;
   let nextAllowed = 0;
-  const groq = createGroqChat(env.GROQ_API_KEY?.trim(),send,now);
+  const groq = createGroqChat(env.GROQ_API_KEY?.trim() || '',send,now);
   const direct = modelLabConnection(env).connection;
   return async (models:Record<Lane,string>, signal:AbortSignal):Promise<string> => {
     if (active || now() < nextAllowed) return 'Sağlayıcı hız testi zaten çalışıyor veya kısa kota koruması etkin. Yeni test başlatılmadı.';
