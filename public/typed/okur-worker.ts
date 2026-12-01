@@ -2,7 +2,7 @@
 // Modified by Hafize: pinned config, bounded synthesis, local worker protocol and single-thread WASM.
 // See public/vendor/okur/NOTICE.txt and LICENSE.txt.
 import * as ort from 'onnxruntime-web/wasm';
-import type { InferenceSession, Tensor, TypedTensor } from 'onnxruntime-common';
+import type { InferenceSession, Tensor } from 'onnxruntime-common';
 /**
  * The text frontend, compiled from Rust (frontend-rs) to WebAssembly: written Turkish in, the model's letters out.
  * Identical to the Python frontend used in training (tests/test_frontend_rs.py checks it on ~4k texts).
@@ -270,7 +270,7 @@ export class Tts {
     const n = chars.length;
     const ids = new Tensor("int64", int64(chars.map((c) => this.ids.get(c) ?? 1)), [1, n]);
     const text = await this.sessions.text.run({ ids });
-    const dur = Float32Array.from((text.dur as TypedTensor<"float32">).data,
+    const dur = Float32Array.from((text.dur as Tensor).data,
       (d, i) => (d / speed) * (pause !== 1 && PAUSE_SYMBOLS.has(chars[i] ?? "") ? pause : 1));
     if(dur.length!==n || !dur.every(d=>Number.isFinite(d)&&d>=0&&d<=100) || dur.reduce((a,b)=>a+b,0)>1000) throw Error('VOICE_TEXT_INVALID');
     const w = words(letters);
@@ -289,7 +289,7 @@ export class Tts {
       noise: new Tensor("float32", scaled(gaussianNoise(seed, steps * t * c), temperature), [steps, 1, t, c]),
     });
     const decoded = await this.sessions.decoder.run({ z: sampled.z as Tensor });
-    const audio = Float32Array.from((decoded.audio as TypedTensor<"float32">).data);
+    const audio = Float32Array.from((decoded.audio as Tensor).data);
     return { letters, dur, audio, seconds: audio.length / this.config.sample_rate, computeMs: performance.now() - started };
   }
 }
@@ -300,14 +300,15 @@ const config: ModelConfig={
   symbols:['<pad>','<unk>',' ','!','"','%','&',"'",'(',')',',','-','.','/',':',';','?',...'abcdefghijklmnopqrstuvwxyzçğıöşüâîû'],
   files:{text:'text.6a21984ac693.onnx',sample:'sample.3c2a91ee5faa.onnx',decoder:'decoder.8f42fa31155e.onnx',frontend:'frontend.1f03663afe58.wasm'},bytes:{text:5114579,sample:10987695,decoder:7102508,frontend:1284903}
 };
-ort.env.wasm.wasmPaths='/typed-build/vendor/ort/';
+if(typeof self!=='undefined')ort.env.wasm.wasmPaths='/typed-build/vendor/ort/';
 ort.env.wasm.numThreads=1;
 let engine:Tts|undefined;
 type Request={id:number;type:'load';assets:ArrayBuffer[]}|{id:number;type:'run';text:string;rate:number};
-async function handle(data:Request){
+export async function handleOkur(data:Request){
   if(data.type==='load'){
     if(data.assets.length!==4)throw Error('VOICE_CONFIG_INVALID');
     const [a,b,c,d]=data.assets;
+    if(!a||!b||!c||!d)throw Error('VOICE_CONFIG_INVALID');
     const options:ort.InferenceSession.SessionOptions={executionProviders:['wasm'],graphOptimizationLevel:'all'};
     const frontend=await Frontend.load(d);
     const sessions={text:await ort.InferenceSession.create(new Uint8Array(a),options),sample:await ort.InferenceSession.create(new Uint8Array(b),options),decoder:await ort.InferenceSession.create(new Uint8Array(c),options)};
@@ -332,9 +333,9 @@ async function handle(data:Request){
   return {pcm,sampleRate:48000};
 }
 let serial=Promise.resolve();
-self.onmessage=({data}:MessageEvent<Request>)=>{
+if(typeof self!=='undefined')self.onmessage=({data}:MessageEvent<Request>)=>{
   serial=serial.then(async()=>{
-    try{const result=await handle(data);(self as unknown as Worker).postMessage({id:data.id,...result},result.pcm?[result.pcm.buffer]:[]);}
+    try{const result=await handleOkur(data);(self as unknown as Worker).postMessage({id:data.id,...result},result.pcm?[result.pcm.buffer]:[]);}
     catch(error){(self as unknown as Worker).postMessage({id:data.id,error:String((error as Error)?.message||error)});}
   });
 };
