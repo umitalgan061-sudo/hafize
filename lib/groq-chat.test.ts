@@ -39,4 +39,44 @@ describe('Groq conversation routing', () => {
     await expect(chat.open(input,AbortSignal.abort())).rejects.toThrow();
     expect(send).toHaveBeenCalledTimes(2);
   });
+  it('does not block unrelated text requests after an empty reasoning-only answer', async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(event(GROQ_CHAT_MODELS.text,{reasoning:'budget exhausted'}))
+      .mockResolvedValueOnce(event(GROQ_CHAT_MODELS.text,{content:'Merhaba'}));
+    const chat = createGroqChat('test',send,()=>1000);
+    expect(await chat.open(input,signal)).toBeNull();
+    expect(await (await chat.open(input,signal))?.text()).toContain('Merhaba');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('honors HTTP-date retry-after and preserves voice availability', async () => {
+    let clock = Date.parse('2026-12-01T12:00:00Z');
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null,{status:429,headers:{'retry-after':new Date(clock+90_000).toUTCString()}}))
+      .mockResolvedValueOnce(event(GROQ_CHAT_MODELS.voice,{content:'Ses'}))
+      .mockResolvedValueOnce(event(GROQ_CHAT_MODELS.text,{content:'Metin'}));
+    const chat = createGroqChat('test',send,()=>clock);
+    expect(await chat.open(input,signal)).toBeNull();
+    clock += 60_000;
+    expect(await chat.open(input,signal)).toBeNull();
+    expect(await (await chat.open(input,signal,true))?.text()).toContain('Ses');
+    clock += 30_000;
+    expect(await (await chat.open(input,signal))?.text()).toContain('Metin');
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it('shares authentication cooldown between lanes', async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:401}));
+    const chat = createGroqChat('test',send,()=>1000);
+    expect(await chat.open(input,signal)).toBeNull();
+    expect(await chat.open(input,signal,true)).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('normalizes invalid completion limits without changing model identity', async () => {
+    const send = vi.fn<typeof fetch>(async () => event(GROQ_CHAT_MODELS.text,{content:'Merhaba'}));
+    const chat = createGroqChat('test',send);
+    await (await chat.open({...input,max_tokens:NaN},signal))?.text();
+    expect(JSON.parse(String(send.mock.calls[0]![1]?.body)).max_completion_tokens).toBe(4096);
+  });
 });
