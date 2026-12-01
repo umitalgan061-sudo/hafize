@@ -236,3 +236,17 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
  return out;
 }
 export function rigIndices(n:number){const a=new Uint16Array(n*n*6);let k=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*(n+1)+x;a[k++]=i;a[k++]=i+1;a[k++]=i+n+1;a[k++]=i+1;a[k++]=i+n+2;a[k++]=i+n+1;}return a;}
+
+/** Anatomical ground contacts in atlas coordinates. The shadow stays on the
+ * ground when the body rises; lifted paws fade continuously rather than pop. */
+export function rigGroundContacts(id:string,pose:RigPose){
+ const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
+ const lift=Math.max(0,finite(pose.jump??0));
+ const air=1-ease(lift/22);
+ return r.feet.map(([x,y],index)=>{
+  const foot=pose.locomotion?.feet[index];
+  const offset=finite(foot?.x??0);
+  const raised=Math.max(0,-finite(foot?.y??0));
+  return {x:x+offset,y,opacity:clamp(air*(1-ease(raised/9)),0,1),radius:8+(id==='tiger'||id==='doberman'?3:0)+raised*.15+lift*.06};
+ });
+}
