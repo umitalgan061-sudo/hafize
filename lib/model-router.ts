@@ -119,7 +119,9 @@ export function preferHealthyAgentModels(payload:Record<string,unknown>,ranked:r
  const slow='mistralai/mistral-large-4-1t-a52b';
  if(now>=pauseUntil||!Array.isArray(payload.tools)||!payload.tools.length||!Array.isArray(payload.messages)||!payload.messages.some(m=>m?.role==='tool'))return [...ranked];
  const alternatives=configured.filter(m=>m!==slow&&!SINGLE_PURPOSE.test(m));
- return [...new Set([...ranked.filter(m=>m!==slow),...alternatives,slow].filter(m=>configured.includes(m)||ranked.includes(m)))];
+ // Prefer the configured lightweight models over another large, slow model.
+ const fast=alternatives.filter(m=>/lightning|bolt|flash/i.test(m));
+ return [...new Set([...fast,...ranked.filter(m=>m!==slow),...alternatives,slow].filter(m=>configured.includes(m)||ranked.includes(m)))];
 }
 type Send = (body: string, signal: AbortSignal) => Promise<Response>;
 
