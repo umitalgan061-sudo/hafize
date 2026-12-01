@@ -10,7 +10,7 @@ it.skipIf(!chrome)('animates all nine original textures continuously in Chromium
  const folder=mkdtempSync(join(tmpdir(),'hafize-animal-rig-'));
  try{
   const src=(p:string)=>stripTypeScriptTypes(readFileSync(new URL(p,import.meta.url),'utf8'),{mode:'transform'}).replace(/^import .*$/gm,'').replace(/^export /gm,'');
-  const source='const {speciesProfile,speciesMotion}=(()=>{'+src('../public/typed/realistic-animal-locomotion.ts')+'\nreturn {speciesProfile,speciesMotion};})();\n'+src('../public/typed/realistic-animal-rig.ts')+'\n'+src('../public/typed/realistic-animal-renderer.ts');
+  const source='const {speciesProfile,speciesMotion,stageMotion}=(()=>{'+src('../public/typed/realistic-animal-locomotion.ts')+'\nreturn {speciesProfile,speciesMotion,stageMotion};})();\n'+src('../public/typed/realistic-animal-rig.ts')+'\n'+src('../public/typed/realistic-animal-renderer.ts');
   const images=[0,1,2].map(i=>'data:image/webp;base64,'+readFileSync(new URL('../public/avatars/realistic-v1/pack-'+i+'.webp',import.meta.url)).toString('base64'));
   const script=source+`\nwindow.addEventListener('load',()=>{try{
    const ids=Object.keys(RIGS),imgs=[...document.querySelectorAll('img')],c=document.createElement('canvas');c.width=c.height=192;const ctx=c.getContext('2d',{willReadFrequently:true});
