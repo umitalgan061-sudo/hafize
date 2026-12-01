@@ -21,7 +21,7 @@ const TAU=Math.PI*2;
 export const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 export const finite=(x:number)=>Number.isFinite(x)?x:0;
 export const wrapLife=(t:number)=>((finite(t)%LIFE_SECONDS)+LIFE_SECONDS)%LIFE_SECONDS;
-export const smooth=(x:number)=>{const u=clamp(x,0,1);return u*u*u*(u*(u*6-15)+10);};
+export const smooth=(x:number)=>{const u=clamp(x,0,1);return clamp(u*u*u*(u*(u*6-15)+10),0,1);};
 function poseAt(id:string,profile:Profile,t:number){
  if(id==='butterfly'){
   // The modulation is periodic; individual wing beats are not identical.
