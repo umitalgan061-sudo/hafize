@@ -74,3 +74,21 @@ describe('Groq agent provider',()=>{
     const second=q.run(async()=>{called=true;},a.signal);a.abort();await expect(second).rejects.toBeDefined();release();await first;expect(called).toBe(false);
   });
 });
+
+it('fits a large planning output ceiling into the existing free budget without removing tools or messages',async()=>{
+ const messages=[{role:'user',content:'a'.repeat(9000)}];
+ let observed:any;
+ const send:typeof fetch=async(_url,init)=>{
+  const p=JSON.parse(String(init?.body));
+  if(p.tools?.[0]?.function.name==='hafize_probe')return call(p.model,'hafize_probe');
+  observed=p;return answer(p.model);
+ };
+ const router=createGroqAgentRouter({key:'test',send,now:()=>10000});
+ const s=new AbortController().signal;
+ expect(await router.open({messages,max_tokens:6144},s)).not.toBeNull();
+ expect(observed.messages).toEqual(messages);
+ expect(observed.max_completion_tokens).toBeLessThan(4096);
+ expect(observed.max_completion_tokens).toBeGreaterThanOrEqual(512);
+ expect(await router.open({messages:[{role:'user',content:'x'.repeat(30000)}]},s)).toBeNull();
+ expect(router.status().skips.budget).toBe(1);
+});

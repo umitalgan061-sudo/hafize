@@ -90,6 +90,7 @@ import { createDailyImprovement } from './lib/daily-improvement.ts';
 import { auditExpertContracts } from './lib/expert-readiness.ts';
 import { expertModelTask, diversifyExpertModels } from './lib/expert-model-policy.ts';
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
+import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
 import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
@@ -1428,7 +1429,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   // Request-local list of actual model identities that returned no tool
   // during a verified delivery repair. Never override tool authorization.
   const stalledDeliveryModels=new Set<string>();
-  async function runRound(payload, bufferedRepair = false) {
+  async function runRoundRaw(payload, bufferedRepair = false) {
     // Buffer the complete Groq proposal before dispatch. NVIDIA fallback is safe only before tools execute.
     if(!bufferedRepair&&ownerId&&!ownerId.startsWith('connector:')&&!attachmentText){
       const raw=await GROQ_AGENT.open(payload,requestAbort.signal);
@@ -1495,6 +1496,26 @@ async function handleAgentRun(req, res, internalResume=null) {
       throw error;
     }
     return { content: round.content, toolCalls: round.toolCalls, wrote, routedModel:MODEL_ROUTER.modelFor(upstream)||model };
+  }
+  async function runRound(payload,bufferedRepair=false){
+    if(!durableId||!githubEvidenceMode)return runRoundRaw(payload,bufferedRepair);
+    const first=compactGitHubRound(payload);
+    if(first.evicted)console.info(JSON.stringify({event:'hafize.agent_context',stage:'compact',evicted:first.evicted,before:first.before,after:first.after}));
+    try{return await runRoundRaw(first.payload,bufferedRepair);}
+    catch(error){
+      requestAbort.signal.throwIfAborted();
+      const contextLimit=isExplicitContextLimit(error);
+      // Only retry a rejected model request, never the tools from an earlier round.
+      if(contextLimit){
+        const second=compactGitHubRound(payload,{targetBytes:0,keepRecent:0});
+        if(second.after<first.after){
+          console.info(JSON.stringify({event:'hafize.agent_context',stage:'context_retry',evicted:second.evicted,before:second.before,after:second.after}));
+          return runRoundRaw(second.payload,bufferedRepair);
+        }
+      }
+      if(error?.status===400)console.warn(JSON.stringify({event:'hafize.agent_context',stage:'rejected',contextLimit,requestBytes:first.after,messageCount:first.payload.messages?.length,toolCount:first.payload.tools?.length??0}));
+      throw error;
+    }
   }
   const failRound = async (error) => {
     interruptionDiagnostic=agentInterruptionDiagnostic(error,requestAbort.signal,'model_round');

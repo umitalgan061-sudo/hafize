@@ -60,6 +60,7 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
 }={}){
   const states:State[]=[...new Set(models)].filter(m=>(FREE_GROQ_MODELS as readonly string[]).includes(m)).map(model=>({model,active:0,pauseUntil:0,attempts:0,successes:0,failures:0,meanMs:0,probeAt:0,nextProbeAt:0,probeOk:false,probing:false,requests:[],tokens:[],dayRequests:[],dayTokens:[]}));
   let active=0,authPauseUntil=0;
+  const skips={unsupportedShape:0,budget:0,noVerifiedModel:0,providerUnavailable:0};
   const configured=Boolean(key&&enabled);
   function prune(s:State){
     const t=now();s.requests=s.requests.filter(x=>x>t-MINUTE);s.tokens=s.tokens.filter(x=>x.at>t-MINUTE);
@@ -142,18 +143,28 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
   async function open(payload:unknown,signal:AbortSignal):Promise<unknown|null>{
     if(!configured||!record(payload))return null;
     signal.throwIfAborted();
-    const p=shape(payload);if(!p||cost(p)>tpm)return null;
+    const p=shape(payload);
+    if(!p){skips.unsupportedShape++;return null;}
+    // The shared budget reserves 1000 tokens for interactive chat. A smaller
+    // output ceiling can admit planning rounds without removing any messages,
+    // tools or safeguards. Incomplete proposals still fail validation.
+    const inputCost=Math.ceil(new TextEncoder().encode(JSON.stringify(p)).length/3);
+    const available=Math.min(tpm,6000)-inputCost-100;
+    if(available<512){skips.budget++;return null;}
+    p.max_completion_tokens=Math.min(Number(p.max_completion_tokens),available);
+    if(cost(p)>tpm){skips.budget++;return null;}
     // A fixed synthetic tool call must pass before a model can propose real actions.
     await Promise.all(states.map(s=>probe(s,signal)));
     const eligible=states.filter(s=>s.probeOk&&now()-s.probeAt<2*PROBE_INTERVAL&&now()>=s.pauseUntil);
     const score=(s:State)=>s.meanMs*(1+s.active)+1000*s.failures/Math.max(1,s.attempts);
     // Prefer 120B for tool planning unless evidence/load favors its smaller peer.
     eligible.sort((a,b)=>score(a)+(a.model.endsWith('20b')?250:0)-score(b)-(b.model.endsWith('20b')?250:0));
+    if(!eligible.length){skips.noVerifiedModel++;return null;}
     for(const s of eligible){const raw=await request(s,p,signal);if(raw)return raw;}
-    return null;
+    skips.providerUnavailable++;return null;
   }
   async function refresh(signal:AbortSignal){if(configured)await Promise.all(states.map(s=>probe(s,signal)));}
-  const status=()=>({configured,active,maxActive,models:states.map(s=>{prune(s);return {model:s.model,active:s.active,probeOk:s.probeOk,probeAt:s.probeAt||null,attempts:s.attempts,successes:s.successes,failures:s.failures,meanMs:Math.round(s.meanMs),retryInMs:Math.max(0,Math.max(authPauseUntil,s.pauseUntil)-now()),requestsLastMinute:s.requests.length,tokensLastMinute:s.tokens.reduce((a,x)=>a+x.count,0),requestsLastDay:s.dayRequests.length,tokensLastDay:s.dayTokens.reduce((a,x)=>a+x.count,0)};})});
+  const status=()=>({configured,active,maxActive,skips:{...skips},models:states.map(s=>{prune(s);return {model:s.model,active:s.active,probeOk:s.probeOk,probeAt:s.probeAt||null,attempts:s.attempts,successes:s.successes,failures:s.failures,meanMs:Math.round(s.meanMs),retryInMs:Math.max(0,Math.max(authPauseUntil,s.pauseUntil)-now()),requestsLastMinute:s.requests.length,tokensLastMinute:s.tokens.reduce((a,x)=>a+x.count,0),requestsLastDay:s.dayRequests.length,tokensLastDay:s.dayTokens.reduce((a,x)=>a+x.count,0)};})});
   return {open,refresh,status};
 }
 
