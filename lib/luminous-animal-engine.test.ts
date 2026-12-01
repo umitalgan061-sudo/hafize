@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {atlas} from '../public/typed/luminous-animal-atlas.ts';
-import {lightPose,advanceLight,limbMotion,projectLightPoint} from '../public/typed/luminous-animal-engine.ts';
+import {lightPose,advanceLight,limbMotion,projectLightPoint,paintInterval} from '../public/typed/luminous-animal-engine.ts';
 import {normalize} from '../public/typed/animal-avatar-art.ts';
 import {validateAvatarPreferences} from './avatar-preferences.ts';
 describe('luminous atelier',()=>{
@@ -53,3 +53,12 @@ it('keeps rigid wing attachment fixed and inherits head motion for ears',()=>{
  for(const id of ['tiger','doberman','fox','frog','turtle'])expect(atlas[id]!.layers.filter(l=>l.joint==='leg')).toHaveLength(4);
  expect(atlas.vulture!.layers.filter(l=>l.joint==='leg')).toHaveLength(2);
 });
+
+ it('uses a bounded adaptive paint budget and sanitizes malformed timing and voice pulse',()=>{
+  expect(paintInterval('low',0,false)).toBeCloseTo(1000/30);
+  expect(paintInterval('high',3,false)).toBeCloseTo(1000/60);
+  expect(paintInterval('high',12,false)).toBeCloseTo(1000/45);
+  expect(paintInterval('ultra',18,true)).toBeCloseTo(1000/30);
+  const p=advanceLight(lightPose(),'constructor',NaN,NaN,'normal',1);expect(Object.values(p).every(Number.isFinite)).toBe(true);
+  expect(advanceLight(lightPose(),'speaking',.1,1,'normal',1).phase).toBeGreaterThan(advanceLight(lightPose(),'speaking',.05,1,'normal',1).phase);
+ });
