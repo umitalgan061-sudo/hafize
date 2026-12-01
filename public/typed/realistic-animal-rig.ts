@@ -102,6 +102,14 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   const movable=(1-v.anchor)*v.edge;
   out[i*2]=x+dx*movable;out[i*2+1]=y+dy*movable;
  }
+ // Protect the skin from triangle inversion during extreme combined motions.
+ const n=mesh.divisions,stride=n+1,area=(320/n)**2,minArea=area*.16;
+ const valid=(amount:number)=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const a=y*stride+x,b=a+1,c=a+stride,d=c+1;
+  const coord=(i:number,k:number)=>{const v=mesh.vertices[i]!,base=k?v.y:v.x;return base+(out[i*2+k]!-base)*amount;};
+  for(const [i,j,k] of [[a,b,c],[b,d,c]]){const ax=coord(i!,0),ay=coord(i!,1),bx=coord(j!,0)-ax,by=coord(j!,1)-ay,cx=coord(k!,0)-ax,cy=coord(k!,1)-ay;if(bx*cy-by*cx<minArea)return false;}
+ }return true;};
+ if(!valid(1)){let lo=0,hi=1;for(let j=0;j<7;j++){const mid=(lo+hi)/2;if(valid(mid))lo=mid;else hi=mid;}for(let i=0;i<mesh.vertices.length;i++){const v=mesh.vertices[i]!;out[i*2]=v.x+(out[i*2]!-v.x)*lo;out[i*2+1]=v.y+(out[i*2+1]!-v.y)*lo;}}
  return out;
 }
 export function rigIndices(n:number){const a=new Uint16Array(n*n*6);let k=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*(n+1)+x;a[k++]=i;a[k++]=i+1;a[k++]=i+n+1;a[k++]=i+1;a[k++]=i+n+2;a[k++]=i+n+1;}return a;}
