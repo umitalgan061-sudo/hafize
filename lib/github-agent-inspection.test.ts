@@ -128,3 +128,13 @@ it('audits exact verified blobs only inside configured static repos',async()=>{
  expect(await inspect({action:'site_audit',repository:site,sha})).toMatchObject({repository:site,sha,staticAuditPassed:false,browserTested:false,deployed:false,issues:expect.arrayContaining([expect.objectContaining({code:'LOCAL_RESOURCE_MISSING'})])});
  expect(fetchImpl).toHaveBeenCalledTimes(3);
 });
+
+it('resolves an explicit PR to its immutable head for directory and commit evidence',async()=>{
+ const {inspect,fetchImpl}=fixture();
+ const out=await inspect({action:'project',repository,number:64,path:'borsa-gunlugu/'});
+ expect(out).toMatchObject({ref:sha,selectedPull:{number:64,head:'feature',headSha:sha},directory:{ok:true},commits:{ok:true}});
+ const urls=vi.mocked(fetchImpl).mock.calls.map(([url])=>new URL(String(url)));
+ expect(urls.filter(u=>u.pathname.includes('/contents')).every(u=>u.searchParams.get('ref')===sha)).toBe(true);
+ expect(urls.find(u=>u.pathname.endsWith('/commits'))?.searchParams.get('sha')).toBe(sha);
+ await expect(inspect({action:'project',repository,number:64,ref:'main'})).rejects.toMatchObject({code:'INVALID_GITHUB_ARGUMENTS'});
+});
