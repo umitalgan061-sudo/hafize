@@ -44,6 +44,61 @@ function carriesImages(payload: Record<string, unknown>): boolean {
   return messages.some((message) => Array.isArray(message.content) && message.content.some((part) => ['image_url','input_audio','audio_url','video_url','input_video','input_image','file'].includes(String((part as { type?: unknown })?.type))));
 }
 
+
+type CompatibilityFailure = 'context_limit' | 'tool_unsupported' | 'stream_usage_unsupported' | 'unclassified';
+const MAX_COMPATIBILITY_RETRIES = 2;
+const DIAGNOSTIC_LIMIT = 8192;
+
+/** Read only a bounded diagnostic from a clone; the original error remains available.
+ * Never log provider text, messages, arguments, or credentials. */
+async function compatibilityFailure(response: Response): Promise<CompatibilityFailure> {
+  if (response.status !== 400 || !response.body) return 'unclassified';
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    reader = response.clone().body?.getReader();
+    if (!reader) return 'unclassified';
+    const current = reader;
+    const read = async () => {
+      let count = 0;
+      const decoder = new TextDecoder();
+      let raw = '';
+      while (count <= DIAGNOSTIC_LIMIT) {
+        const part = await current.read();
+        if (part.done) return raw + decoder.decode();
+        count += part.value.byteLength;
+        if (count > DIAGNOSTIC_LIMIT) return '';
+        raw += decoder.decode(part.value, { stream: true });
+      }
+      return '';
+    };
+    const raw = await Promise.race([read(), new Promise<string>(resolve => {
+      timer = setTimeout(() => resolve(''), 1500);
+    })]);
+    const envelope = JSON.parse(raw);
+    const error = envelope?.error;
+    if (!error || typeof error !== 'object') return 'unclassified';
+    const code = typeof error.code === 'string' ? error.code.toLowerCase() : '';
+    const param = typeof error.param === 'string' ? error.param.toLowerCase() : '';
+    // Explicit structured compatibility codes only. Unknown, malformed, auth,
+    // policy and content-filter errors are terminal, not alternate-model requests.
+    if (['context_length_exceeded', 'max_context_length_exceeded'].includes(code)) return 'context_limit';
+    if (['tool_use_not_supported', 'tools_not_supported', 'unsupported_tool_calling'].includes(code)) return 'tool_unsupported';
+    if (['unsupported_parameter', 'unknown_parameter', 'unsupported_value'].includes(code)) {
+      if (param === 'stream_options' || param === 'stream_options.include_usage') return 'stream_usage_unsupported';
+      if (param === 'tools' || param === 'tool_choice') return 'tool_unsupported';
+    }
+    return 'unclassified';
+  } catch {
+    return 'unclassified';
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    // A clone is a tee: waiting for cancellation before the original has
+    // been consumed can deadlock. Start cancellation without awaiting it.
+    if (reader) void reader.cancel().catch(() => {});
+  }
+}
+
 type Send = (body: string, signal: AbortSignal) => Promise<Response>;
 
 interface ModelState { cooldownUntil: number; lastFailure: FailureReason | null; lastFailureAt: number; lastSuccessAt: number }
@@ -105,6 +160,8 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     const attempts = voice ? [...learned,...allAttempts.filter(id=>!fast.includes(id))].slice(0,3) : allAttempts;
     const lane=voice?{lane:'voice' as const}:{};
     let lastError: unknown = null;
+    let compatibilityRetries = 0;
+    let omitStreamUsage = false;
     for (const [index, model] of attempts.entries()) {
       const isLast = index === attempts.length - 1;
       const attempt = new AbortController();
@@ -116,7 +173,28 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
       // streaming remains cancellable by the caller and is not subject to this timer.
       const timer = setTimeout(() => { timedOut = true; attempt.abort(); }, voice ? 8_000 : streaming ? FIRST_RESPONSE_MS.stream : FIRST_RESPONSE_MS.whole);
       try {
-        let response = await deliver(bodyFor(payload, model), requestSignal);
+        const requestBody = () => {
+          if (!omitStreamUsage) return bodyFor(payload, model);
+          const compatible = { ...payload };
+          delete compatible.stream_options;
+          return bodyFor(compatible, model);
+        };
+        let response = await deliver(requestBody(), requestSignal);
+        let compatibility: CompatibilityFailure = 'unclassified';
+        if (response.status === 400) {
+          compatibility = await compatibilityFailure(response);
+          signal?.throwIfAborted();
+          if (!voice && streaming && !omitStreamUsage && payload.stream_options !== undefined &&
+              compatibility === 'stream_usage_unsupported' && compatibilityRetries < MAX_COMPATIBILITY_RETRIES) {
+            compatibilityRetries++;
+            omitStreamUsage = true;
+            log(`hafize.model ${JSON.stringify({ model, status: 400, compatibility, action: 'omit_optional_usage' })}`);
+            await response.body?.cancel().catch(() => {});
+            response = await deliver(requestBody(), requestSignal);
+            compatibility = response.status === 400 ? await compatibilityFailure(response) : 'unclassified';
+            signal?.throwIfAborted();
+          }
+        }
         if(voice && response.ok)response=await waitForFirstVoiceText(response,requestSignal);
         if (timer) clearTimeout(timer);
         responseModels.set(response,model);
@@ -130,8 +208,21 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
           current = model;
           return response;
         }
+        if (response.status === 400) {
+          const canSwitch = !voice && !isLast && compatibilityRetries < MAX_COMPATIBILITY_RETRIES &&
+            Array.isArray(payload.messages) && payload.messages.length > 0 &&
+            (compatibility === 'context_limit' ||
+              (compatibility === 'tool_unsupported' && Array.isArray(payload.tools) && payload.tools.length > 0));
+          log(`hafize.model ${JSON.stringify({ model, status: 400, compatibility, action: canSwitch ? 'try_compatible_model' : 'stop' })}`);
+          if (!canSwitch) return response;
+          compatibilityRetries++;
+          // Request-dependent rejection is not a global model outage.
+          // Preserve the entire conversation, tool schemas and tool results.
+          await response.body?.cancel().catch(() => {});
+          continue;
+        }
         const reason = failureReason(response.status);
-        // A rejected key or a malformed request fails the same way everywhere.
+        // A rejected key or an unclassified malformed request is terminal.
         if (!reason) return response;
         observe({model,outcome:'provider_failure',latencyMs:Math.max(0,now()-started),...lane});
         const wait = response.headers.get('retry-after')?.trim() ?? '';
