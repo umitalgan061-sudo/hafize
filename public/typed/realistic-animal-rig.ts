@@ -85,10 +85,8 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const stage=stageMotion(id,t,amount);
  const locomotion=speciesMotion(id,t,Math.max(b.step,stage.walk*(1-b.rest)),b.rest,b.jump,amount);
  // Lead with the head during turning; the torso and feet follow.
- if(stage.walk>.001&&stage.direction!==0){
-  const direction=stage.direction*Math.sign(r.head.region[0]-160||1);
-  for(const foot of locomotion.feet)foot.x*=direction;
- }
+ const direction=stage.direction*Math.sign(r.head.region[0]-160||1),blend=clamp(stage.walk*2,0,1);
+ for(const foot of locomotion.feet)foot.x*=1+(direction-1)*blend;
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
