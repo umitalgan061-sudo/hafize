@@ -1,6 +1,7 @@
 import type {KineticOptions} from './kinetic-animal-engine.ts';
-import {realisticMotion,wrapLife,clamp,type State} from './realistic-animal-motion.ts';
-import {morphFrame} from './realistic-animal-morph.ts';
+import {wrapLife,clamp} from './realistic-animal-motion.ts';
+import {rigPose} from './realistic-animal-rig.ts';
+import {createAnimalRigRenderer} from './realistic-animal-renderer.ts';
 export {realisticMotion,LIFE_SECONDS} from './realistic-animal-motion.ts';
 /* Original generated transparent frame art; all processing is local, no media API.
  * Packs contain 3 animals × 6 poses, 320px per cell. */
@@ -19,48 +20,30 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const address=animalAddress(id);if(!address){onFailure();return null;}const a=address;
  const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx){onFailure();return null;}host.append(canvas);
- let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,last=0,lastPaint=0,time=0,w=0,h=0,dpr=1,gaze=0,target=0,failed=false,voice=0,attention=0,avgCost=0,morphFault=false;
+ let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,last=0,lastPaint=0,time=0,w=0,h=0,dpr=1,gaze=0,target=0,failed=false,voice=0,attention=0,avgCost=0;
+ let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
  const paused=()=>disposed||!visible||lost||document.hidden||host.hidden||options.paused?.()===true||!image||!host.isConnected||w<2||h<2;
  function fit(){const b=host.getBoundingClientRect();const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;}}
- function fail(){if(disposed||failed)return;failed=true;sleep(view);delete host.dataset.realisticReady;onFailure();}
+ function fail(){if(disposed||failed)return;failed=true;sleep(view);renderer?.dispose();renderer=null;delete host.dataset.realisticReady;delete host.dataset.realisticRig;onFailure();}
  function paint(){if(!image||w<2||h<2)return;
- const c=ctx!,isStill=still(),p=realisticMotion(id,time,options.state() as State,isStill?'still':options.intensity(),voice,gaze);
- const scene=options.scene?.()??'premium',close=options.framing?.()==='close',quality=options.quality?.()??'high';
- const s=Math.min(w,h)*(close?1.23:1),x=(w-s)/2,y=(h-s)/2,sy=s*(1+p.breath);
- const reaction=isStill?0:voice,focus=isStill?0:attention,unit=s/240;
+ const c=ctx!,isStill=still(),quality=options.quality?.()??'high',scene=options.scene?.()??'premium',close=options.framing?.()==='close';
+ if(!renderer||rendererQuality!==quality){renderer?.dispose();renderer=null;renderer=createAnimalRigRenderer(image,a.row,id,quality);rendererQuality=quality;}
+ const p=rigPose(id,time,isStill?'still':options.intensity(),gaze,attention,voice);
+ renderer.draw(p);
+ const s=Math.min(w,h)*(close?1.23:1),x=(w-s)/2,y=(h-s)/2,reaction=isStill?0:voice;
  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- // The feet/base stay planted. Upper-body balance, neck and breathing use
- // independent, gentle continuous curves; a butterfly is allowed to drift.
- const strips=quality==='low'?8:24;
- const draw=(source:CanvasImageSource,sx:number,oy:number,sz:number,alpha=1)=>{
-  if(alpha<=0)return;c.globalAlpha=alpha;
-  for(let k=0;k<strips;k++){
-   const begin=Math.floor(k*sz/strips),end=Math.floor((k+1)*sz/strips),top=(begin+end)/(2*sz);
-   const upper=(1-top)*(1-top),neck=Math.pow(Math.max(0,1-top/.57),2);
-   const wind=p.wind*upper*(.45+.55*Math.sin(top*7+p.flutter));
-   const shift=(p.drift*(id==='butterfly'?1:upper)+p.head*neck+wind+p.tail*Math.sin(top*Math.PI)*.22)*unit;
-   const stretch=1+(p.breath*.38+focus*.0015)*Math.sin(top*Math.PI);
-   const dy=y+begin/sz*sy-(sy-s)+(id==='butterfly'?p.drift*.28*unit:0);
-   const width=s*stretch;
-   c.drawImage(source,sx,oy+begin,sz,end-begin,x+shift+(s-width)/2,dy,width,(end-begin)/sz*sy+.22);
-  }c.globalAlpha=1;
- };
- if(scene!=='clean'){const light=c.createRadialGradient(w/2,h*.81,0,w/2,h*.81,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.09*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
- let intermediate:HTMLCanvasElement|null=null;
- if(!morphFault&&p.frame!==p.next&&p.mix>.0005&&p.mix<.9995){
-  try{intermediate=morphFrame(image,a.row,p.frame,p.next,p.mix,avgCost>13?'low':quality);}catch{morphFault=true;}
+ if(scene!=='clean'){const light=c.createRadialGradient(w/2,h*.81,0,w/2,h*.81,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.075*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality=quality==='low'?'low':'high';
+ c.drawImage(renderer.canvas,x,y,s,s);
+ if(scene!=='clean'&&p.amount&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.phase*5+i*Math.PI*2/7,xx=w/2+Math.cos(theta)*s*.42,yy=h*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.65+.25*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.40)':'rgba(255,164,70,.48)';c.fill();}}
+ if(host.dataset.realisticRig!==renderer.kind)host.dataset.realisticRig=renderer.kind;
+ if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
  }
- if(intermediate)draw(intermediate,0,0,intermediate.width);
- else if(p.mix>=.9995)draw(image,p.next*CELL,a.row*CELL,CELL);
- else if(p.frame===p.next||p.mix<=.0005)draw(image,p.frame*CELL,a.row*CELL,CELL);
- else {draw(image,p.frame*CELL,a.row*CELL,CELL,1-p.mix);draw(image,p.next*CELL,a.row*CELL,CELL,p.mix);}
- if(scene!=='clean'&&p.m&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.orbit+i*Math.PI*2/7,xx=w/2+Math.cos(theta)*s*.42,yy=h*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.7+.35*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.46)':'rgba(255,164,70,.53)';c.fill();}}
- host.dataset.realisticReady='true';}
  const view:View={tick(now){
   if(paused()||still()||failed){last=lastPaint=0;return false;}
-  const interval=options.quality?.()==='low'||avgCost>15?1000/30:1000/60;
+  const interval=options.quality?.()==='low'||renderer?.kind==='software'||avgCost>15?1000/30:1000/60;
   if(lastPaint&&now-lastPaint<interval-1)return true;
   const dt=last?clamp((now-last)/1000,0,.12):0;last=now;lastPaint=lastPaint?Math.max(now-interval,lastPaint+interval):now;
   time=wrapLife(time+dt);gaze+=(target-gaze)*(1-Math.exp(-dt*1.6));
@@ -79,5 +62,5 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',sync,{passive:true});
  void load(a.pack).then(v=>{if(!disposed){image=v;sync();}}).catch(fail);
- return {sync,dispose(){disposed=true;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('resize',sync);canvas.remove();delete host.dataset.realisticReady;}};
+ return {sync,dispose(){disposed=true;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('resize',sync);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}};
 }
