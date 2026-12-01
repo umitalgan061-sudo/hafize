@@ -27,3 +27,31 @@ export function dampAnimal(value:number,target:number,dt:number,rate:number){
  const d=Math.max(0,Math.min(.15,Number.isFinite(dt)?dt:0));
  return value+(target-value)*(-Math.expm1(-d*Math.max(0,rate)));
 }
+
+/** Critically damped spring: exact integration for constant target over dt.
+ * Velocity survives target changes so the head does not snap on direction reversal. */
+export function animalSpring(position:number,velocity:number,target:number,dt:number,frequency:number){
+ const d=Math.max(0,Math.min(.15,Number.isFinite(dt)?dt:0)),w=Math.max(.1,Math.min(30,frequency));
+ const offset=position-target,c=velocity+w*offset,e=Math.exp(-w*d);
+ return {position:target+(offset+c*d)*e,velocity:(velocity-w*c*d)*e};
+}
+export function motionIntensity(value:string){return value==='still'?0:value==='low'?.55:value==='high'?1.18:1;}
+/** Fast ocular attention followed by a slower neck response. Voice attention
+ * does not interrupt the autonomous life clock, and takes priority over the mouse. */
+export function createAnimalReaction(){
+ let x=0,y=0,vx=0,vy=0,eyeX=0,eyeY=0,interest=0,voice=0,focus=0,amount=1;
+ return {
+  reset(intensity=1){x=y=vx=vy=eyeX=eyeY=interest=voice=focus=0;amount=intensity;},
+  update(dt:number,targetX:number,targetY:number,near:number,pulse:number,attention:number,intensity:number){
+   voice=dampAnimal(voice,pulse,dt,pulse>voice?4:2.4);
+   focus=dampAnimal(focus,attention,dt,1.7);
+   interest=dampAnimal(interest,near,dt,near>interest?2.1:1.2);
+   const priority=1-focus*.45;
+   eyeX=dampAnimal(eyeX,targetX*priority,dt,11);eyeY=dampAnimal(eyeY,targetY*priority,dt,11);
+   const sx=animalSpring(x,vx,eyeX,dt,4.2),sy=animalSpring(y,vy,eyeY,dt,4.2);
+   x=sx.position;vx=sx.velocity;y=sy.position;vy=sy.velocity;
+   amount=dampAnimal(amount,intensity,dt,3.2);
+   return {x,y,eyeX,eyeY,interest,voice,focus,amount};
+  }
+ };
+}

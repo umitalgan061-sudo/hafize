@@ -1,4 +1,4 @@
-import {createAnimalTiming,dampAnimal} from './realistic-animal-timing.ts';
+import {createAnimalTiming,createAnimalReaction,motionIntensity} from './realistic-animal-timing.ts';
 import type {KineticOptions} from './kinetic-animal-engine.ts';
 import {wrapLife,clamp} from './realistic-animal-motion.ts';
 import {rigPose} from './realistic-animal-rig.ts';
@@ -21,8 +21,10 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const address=animalAddress(id);if(!address){onFailure();return null;}const a=address;
  const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx){onFailure();return null;}host.append(canvas);
- let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,time=0,w=0,h=0,dpr=1,gaze=0,target=0,gazeY=0,targetY=0,proximity=0,targetProximity=0,pointerAt=-Infinity,failed=false,voice=0,attention=0;
- const timing=createAnimalTiming();
+ let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,time=0,w=0,h=0,dpr=1,target=0,targetY=0,targetProximity=0,pointerAt=-Infinity,failed=false;
+ const timing=createAnimalTiming(),reaction=createAnimalReaction();
+ reaction.reset(motionIntensity(options.intensity()));
+ let motion=reaction.update(0,0,0,0,0,0,motionIntensity(options.intensity()));
  let pointerX=0,pointerY=0,pointerPending=false;
  let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
@@ -33,9 +35,11 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  function paint(){if(!image||w<2||h<2)return;
  const c=ctx!,isStill=still(),quality=options.quality?.()??'high',scene=options.scene?.()??'premium',close=options.framing?.()==='close';
  if(!renderer||rendererQuality!==quality){renderer?.dispose();renderer=null;renderer=createAnimalRigRenderer(image,a.row,id,quality);rendererQuality=quality;}
- const p=rigPose(id,time,isStill?'still':options.intensity(),gaze,attention,voice,gazeY,proximity);
+ const p=rigPose(id,time,isStill?'still':options.intensity(),motion.x,motion.focus,motion.voice,motion.y,motion.interest,motion);
  renderer.draw(p);
- const s=Math.min(w,h)*(close?1.23:.96),x=(w-s)/2,y=(h-s)/2,reaction=isStill?0:voice;
+ const s=Math.min(w,h)*(close?1.23:.96),x=(w-s)/2,y=(h-s)/2,reaction=isStill?0:motion.voice;
+ const travel=close?0:(p.travel??0)*s/CELL;
+ const hover=(p.hover??0)*s/CELL*(close?.5:1);
  const jump=(p.jump??0)*s/CELL; const jumpSafe=close?jump*.55:Math.min(jump,Math.max(0,y+s*.075));
  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
  if(scene!=='clean'){const light=c.createRadialGradient(w/2,h*.81,0,w/2,h*.81,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.075*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
@@ -43,13 +47,11 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  // Subtle contact shadow responds to lift, without introducing a background.
  if(scene!=='clean'&&id!=='butterfly'){
   const lift=clamp(jumpSafe/Math.max(1,s*.13),0,1);
-  c.save();c.translate(w*.5,y+s*.91);c.scale(1,.23);
+  c.save();c.translate(w*.5+travel,y+s*.91);c.scale(1,.23);
   const contact=c.createRadialGradient(0,0,0,0,0,s*(.26+lift*.035));
   contact.addColorStop(0,'rgba(24,12,7,'+(.17*(1-lift*.65))+')');contact.addColorStop(1,'rgba(24,12,7,0)');
   c.fillStyle=contact;c.fillRect(-s*.34,-s*.34,s*.68,s*.68);c.restore();
  }
- const travel=close?0:(p.travel??0)*s/CELL;
- const hover=(p.hover??0)*s/CELL*(close?.5:1);
  c.drawImage(renderer.canvas,x+travel,y-jumpSafe-hover,s,s);
  if(scene!=='clean'&&p.amount&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.phase*5+i*Math.PI*2/7,xx=w/2+Math.cos(theta)*s*.42,yy=h*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.65+.25*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.40)':'rgba(255,164,70,.48)';c.fill();}}
  if(host.dataset.realisticRig!==renderer.kind)host.dataset.realisticRig=renderer.kind;
@@ -68,15 +70,12 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
   // Nearby pointer attention is independent of the 180-second score. A stale
   // stationary pointer releases smoothly, with no reset or sudden head snap.
   if(now-pointerAt>5500){target=targetY=targetProximity=0;}
-  gaze=dampAnimal(gaze,target,dt,2.8);gazeY=dampAnimal(gazeY,targetY,dt,2.8);
-  proximity=dampAnimal(proximity,targetProximity,dt,targetProximity>proximity?2.1:1.2);
   const speaking=options.state()==='speaking',raw=options.pulse(),targetVoice=speaking?clamp(Number.isFinite(raw)?raw:0,0,1):0;
-  voice=dampAnimal(voice,targetVoice,dt,targetVoice>voice?4:2.4);
   const focus=options.state()==='listening'?.8:options.state()==='thinking'?.35:speaking?.5:0;
-  attention=dampAnimal(attention,focus,dt,1.7);
+  motion=reaction.update(dt,target,targetY,targetProximity,targetVoice,focus,motionIntensity(options.intensity()));
   try{const begin=performance.now();paint();timing.record(performance.now()-begin);return true;}catch{fail();return false;}
  }};
- function sync(){if(disposed||failed)return;fit();if(paused()){sleep(view);timing.reset();target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;return;}if(still()){sleep(view);timing.reset();try{paint();}catch{fail();}return;}try{if(!host.dataset.realisticReady)paint();wake(view);}catch{fail();}}
+ function sync(){if(disposed||failed)return;fit();if(paused()){sleep(view);timing.reset();target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;return;}if(still()){sleep(view);timing.reset();reaction.reset(0);motion=reaction.update(0,0,0,0,0,0,0);try{paint();}catch{fail();}return;}try{if(!host.dataset.realisticReady)paint();wake(view);}catch{fail();}}
  const ro=typeof ResizeObserver==='function'?new ResizeObserver(sync):null;ro?.observe(host);
  const io=typeof IntersectionObserver==='function'?new IntersectionObserver(e=>{visible=e[e.length-1]?.isIntersecting??false;sync();}):null;io?.observe(host);
  const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-reduced-motion']});

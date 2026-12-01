@@ -63,10 +63,10 @@ export function behaviorAt(id:string,seconds:number){
  return result;
 }
 export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number};
-export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0):RigPose{
+export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number}):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
- const amount=intensity==='still'?0:intensity==='low'?.55:intensity==='high'?1.18:1;
+ const amount=intensity==='still'?0:overlay?clamp(finite(overlay.amount),0,1.18):intensity==='low'?.55:intensity==='high'?1.18:1;
  const g=clamp(finite(gaze),-1,1),f=clamp(finite(attention),0,1),v=clamp(finite(voice),0,1);
  const b=behaviorAt(id,t),interest=clamp(finite(proximity),0,1);
  const gy=clamp(finite(gazeY),-1,1),follow=interest*(.68+.32*Math.sin(a*3+p)**2);
@@ -100,16 +100,14 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   rest:b.rest*amount,stretch:b.stretch*amount,jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
   stride:b.stride*amount,groom:b.groom*amount,
-  sniff:sniff*amount,settle:b.rest*amount,eyeX:g*follow*amount,eyeY:gy*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:locomotion.travel,hover:locomotion.hover
+  sniff:sniff*amount,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:locomotion.travel,hover:locomotion.hover
  };
 }
 function weight(x:number,y:number,r:Region){
  const d=Math.hypot((x-r[0])/r[2],(y-r[1])/r[3]);return ease((1-d)/.62);
 }
-function rotate(x:number,y:number,b:Bone,angle:number){
- const dx=x-b.pivot[0],dy=y-b.pivot[1],s=Math.sin(angle*b.strength),c=Math.cos(angle*b.strength);
- return [dx*(c-1)-dy*s,dx*s+dy*(c-1)] as const;
-}
+function rotation(b:Bone,angle:number){const a=angle*b.strength;return {px:b.pivot[0],py:b.pivot[1],s:Math.sin(a),c:Math.cos(a)-1};}
+function rotate(x:number,y:number,b:ReturnType<typeof rotation>){const dx=x-b.px,dy=y-b.py;return [dx*b.c-dy*b.s,dx*b.s+dy*b.c] as const;}
 /** Precomputed skin weights, independent of renderer. All coordinates in source
  * pixel space. The original source UVs never change between animation frames. */
 type Vertex={x:number;y:number;head:number;chest:number;eye:number;eyes:readonly number[];ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number;torso:number;rear:number;leg:number;jaw:number;nose:number;wingWeight:number;upper:number;legWave:number;footWeights:readonly number[];contactFoot:number};
@@ -134,32 +132,34 @@ export function rigVertices(id:string,divisions=28){
 export type RigMesh=ReturnType<typeof rigVertices>;
 export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.vertices.length*2)){
  const r=mesh.rig,sp:SpeciesProfile=mesh.species,loc=p.locomotion;
+ const headRotation=rotation(r.head,p.roll+p.pitch*.3),ears=r.ears.map(b=>rotation(b,p.ear)),tailRotation=r.tail?rotation(r.tail,p.tail*sp.tail):null,wings=r.wings?.map(b=>rotation(b,p.wing*sp.wing))??[],limbs=r.limbs?.map(b=>rotation(b,p.limb))??[];
+ const wingFold=1-Math.cos(p.wing*1.18),wingSin=Math.sin(p.wing),groomWave=Math.sin(p.phase*30)*3;
+ const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,jaw=p.jaw??0,groom=p.groom??0;
+ const grounded=r.feet.length>0;
  for(let i=0;i<mesh.vertices.length;i++){
   const v=mesh.vertices[i]!,{x,y}=v;let dx=0,dy=0;
-  const head=rotate(x,y,r.head,p.roll+p.pitch*.3);
+  const head=rotate(x,y,headRotation);
   dx+=(head[0]+p.yaw*(y-r.head.pivot[1])*.72-p.yaw*(x-r.head.region[0])*.28)*v.head;
   dy+=(head[1]+p.pitch*(r.head.pivot[1]-y)*.8)*v.head;
   dx+=(x-r.chest[0])*p.breath*v.chest;dy+=(y-r.chest[1])*p.breath*v.chest*.5;
   // A narrow vertical contraction at the eyes, not a dark overlay or a new photo.
   for(let j=0;j<r.eyes.length;j++){const eye=r.eyes[j]!,w=v.eyes[j]!;dy+=(eye[1]-y)*Math.min(.82,p.blink*.82)*w;dx+=(p.eyeX??0)*1.8*w*(1-Math.min(1,p.blink));dy+=(p.eyeY??0)*1.2*w*(1-Math.min(1,p.blink));}
-  for(let j=0;j<r.ears.length;j++){const b=r.ears[j]!,d=rotate(x,y,b,p.ear);dx+=d[0]*v.ear[j]!;dy+=d[1]*v.ear[j]!;}
-  if(r.tail){const d=rotate(x,y,r.tail,p.tail*sp.tail);dx+=d[0]*v.tail;dy+=d[1]*v.tail;}
+  for(let j=0;j<r.ears.length;j++){const d=rotate(x,y,ears[j]!);dx+=d[0]*v.ear[j]!;dy+=d[1]*v.ear[j]!;}
+  if(tailRotation){const d=rotate(x,y,tailRotation);dx+=d[0]*v.tail;dy+=d[1]*v.tail;}
   for(let j=0;j<(r.wings?.length??0);j++){
    const b=r.wings![j]!,w=v.wings[j]!;
-   if(r.feet.length){const d=rotate(x,y,b,p.wing*sp.wing);dx+=d[0]*w;dy+=d[1]*w;}
+   if(r.feet.length){const d=rotate(x,y,wings[j]!);dx+=d[0]*w;dy+=d[1]*w;}
    else{
     // Symmetric foreshortening around the thorax; wing tips lift as they close.
-    const horizontal=x-b.pivot[0],vertical=y-b.pivot[1],fold=1-Math.cos(p.wing*1.18);
-    dx-=horizontal*fold*w;dy+=(-Math.abs(horizontal)*Math.sin(p.wing)*.18+vertical*fold*.08)*w;
+    const horizontal=x-b.pivot[0],vertical=y-b.pivot[1],fold=wingFold;
+    dx-=horizontal*fold*w;dy+=(-Math.abs(horizontal)*wingSin*.18+vertical*fold*.08)*w;
    }
   }
-  for(let j=0;j<(r.limbs?.length??0);j++){const b=r.limbs![j]!,d=rotate(x,y,b,p.limb);dx+=d[0]*v.limbs[j]!;dy+=d[1]*v.limbs[j]!;}
+  for(let j=0;j<(r.limbs?.length??0);j++){const d=rotate(x,y,limbs[j]!);dx+=d[0]*v.limbs[j]!;dy+=d[1]*v.limbs[j]!;}
   if(r.throat){dx+=(x-r.throat[0])*p.throat*v.throat;dy+=(y-r.throat[1]+8)*p.throat*v.throat;}
   // Anatomically localized postures; planted feet remain anchored. The source
   // texture cannot reveal hidden anatomy, so large joint excursions are bounded.
-  const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,jaw=p.jaw??0,groom=p.groom??0;
   const {upper,torso,rear}=v;
-  const grounded=r.feet.length>0;
   if(grounded){
    dy+=rest*(sp.restHip*rear+sp.restShoulder*torso)*.75+crouch*12*Math.max(torso,rear);
    dx+=(x-r.chest[0])*stretch*.085*torso+(x-r.chest[0])*stretch*.035*rear;
@@ -173,7 +173,7 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   dy-=(p.reach??0)*5*v.head;
   dx+=(p.shake??0)*2.8*v.head;
   dy+=groom*sp.groom*v.head;
-  dx+=groom*Math.sin(p.phase*30)*3*v.head;
+  dx+=groom*groomWave*v.head;
   dx+=p.balance*upper+p.wind*(Math.sin(x*.09+y*.048+p.phase*11)*.48+.4)*(v.head*.35+v.chest*.45+v.tail*.9+v.wingWeight*.9);
   dy+=p.lift;
   const movable=(1-v.anchor)*v.edge;
