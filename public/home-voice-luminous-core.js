@@ -575,7 +575,7 @@
   let inView = true;
   const butterfly = window.HafizeButterfly?.mount(orb, {
     state: dialogueState,
-    paused: () => document.hidden || !inView || card.dataset.cinematicRenderer === 'webgl' || Boolean(card.dataset.avatarSelection && card.dataset.avatarSelection!=='butterfly'),
+    paused: () => document.hidden || !inView || card.dataset.cinematicRenderer === 'webgl' || Boolean(card.dataset.avatarAppearance==='realistic' || (card.dataset.avatarSelection && card.dataset.avatarSelection!=='butterfly')),
     motionOff: () => motionOff() || card.dataset.avatarIntensity==='still' || matchMedia('(forced-colors: active)').matches,
     intensity:()=>card.dataset.avatarIntensity==='low'?.55:card.dataset.avatarIntensity==='high'?1.5:1,
     pulse: () => Math.max(0, 1 - (performance.now() - lastVoiceBoundary) / 240),
