@@ -86,6 +86,24 @@ describe('animal stage choreography',()=>{
    expect(peak).toBeGreaterThan(.1);
   }
  });
+ it('preserves visible roaming even in a square close-up viewport',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   const center=stageLayout(200,200,true,stageMotion(id,0));
+   let delta=0;
+   for(let t=0;t<=10;t+=.1){
+    const g=stageLayout(200,200,true,stageMotion(id,t));
+    delta=Math.max(delta,Math.abs(g.groundX-center.groundX));
+    expect(Math.abs(g.groundX-100)).toBeLessThanOrEqual(15);
+   }
+   expect(delta,id).toBeGreaterThan(3);
+  }
+ });
+ it('sanitizes unavailable stage dimensions and nonfinite vertical inputs',()=>{
+  const p=stageMotion('tiger',5);
+  const g=stageLayout(NaN,Infinity,false,p,NaN,Infinity);
+  expect(Object.values(g).every(Number.isFinite)).toBe(true);
+  expect(g.size).toBe(0);
+ });
  it('moves frog only during jumps and holds position between hops',()=>{
   expect(stageMotion('frog',43).x).toBe(0);
   expect(stageMotion('frog',45).x).toBe(28);
