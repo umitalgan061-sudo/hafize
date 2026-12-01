@@ -1,7 +1,7 @@
 /** Hand-authored anatomical silhouettes for the butterfly-style light atlas.
  * Each path is expressed in the same 320x240 stage; no external media. */
 export type Limb='body'|'head'|'wingL'|'wingR'|'tail'|'earL'|'earR'|'leg'|'throat';
-export type Layer={outline:string;detail:string[];pivot:[number,number];joint:Limb;parent?:'head';texture:'feather'|'fur'|'shell'|'skin';fine?:string[];};
+export type Layer={outline:string;detail:string[];pivot:[number,number];joint:Limb;parent?:'head';texture:'feather'|'fur'|'shell'|'skin';fine?:string[];external?:string[];};
 export type Atlas={layers:Layer[];tempo:number;center:[number,number];eyes?:[number,number][];order?:number[];};
 const layer=(outline:string,detail:string[],pivot:[number,number],joint:Limb='body',texture:Layer['texture']='fur'):Layer=>({outline,detail,pivot,joint,texture});
 const vulture:Atlas={tempo:1.1,center:[160,116],layers:[
@@ -9,7 +9,9 @@ const vulture:Atlas={tempo:1.1,center:[160,116],layers:[
  layer('M162 104 C188 83 210 62 235 53 Q262 44 297 42 Q304 40 308 35 Q309 50 287 61 L302 58 Q301 71 273 80 L290 77 Q284 92 254 98 L272 97 Q262 109 234 115 L248 116 Q232 129 200 131 Q181 133 165 126 Z',['M171 111 Q215 58 295 40','M178 119 Q224 76 273 64','M185 125 Q224 95 263 89','M197 132 Q229 113 244 113','M198 91 Q215 103 226 113','M228 63 Q241 75 244 89'],[166,111],'wingR','feather'),
  layer('M146 145 Q160 141 174 145 L185 183 Q184 190 177 188 L168 183 Q166 193 160 191 Q154 193 152 183 L143 188 Q136 190 135 183 Z',['M160 151 L160 184','M148 151 L143 177','M172 151 L177 177'],[160,147],'tail','feather'),
  layer('M134 107 Q135 94 150 91 Q160 86 170 91 Q185 94 186 107 Q190 134 178 151 Q170 166 160 172 Q150 166 142 151 Q130 134 134 107 Z',['M138 118 Q160 135 182 118','M139 130 Q160 147 181 130','M145 142 Q160 156 175 142'],[160,119],'body','feather'),
- layer('M143 110 Q136 101 144 86 L152 71 Q156 60 168 58 Q181 57 187 66 Q196 67 198 75 Q195 84 188 87 L190 78 Q181 79 177 74 Q169 84 174 96 Q179 101 181 111 Q160 120 143 110 Z',['M150 90 Q158 98 173 95','M166 68 Q172 64 178 70','M181 72 L189 73'],[160,108],'head','skin')]};
+ layer('M143 110 Q136 101 144 86 L152 71 Q156 60 168 58 Q181 57 187 66 Q196 67 198 75 Q195 84 188 87 L190 78 Q181 79 177 74 Q169 84 174 96 Q179 101 181 111 Q160 120 143 110 Z',['M150 90 Q158 98 173 95','M166 68 Q172 64 178 70','M181 72 L189 73'],[160,108],'head','skin'),
+ layer('M146 145 Q151 145 154 150 L154 163 Q151 167 147 164 L143 168 Q140 169 140 166 L143 158 Z',['M147 155 L147 163','M151 155 L151 162'],[149,151],'leg','skin'),
+ layer('M166 150 Q169 145 174 145 L177 158 180 166 Q180 169 177 168 L173 164 Q169 167 166 163 Z',['M169 155 L169 162','M173 155 L173 163'],[171,151],'leg','skin')]};
 const tiger:Atlas={tempo:.86,center:[160,123],layers:[
  layer('M238 106 C269 107 280 96 284 79 Q288 64 275 57 Q271 54 275 50 Q279 47 286 52 Q303 64 295 87 Q285 118 248 126 Z',['M253 121 Q280 116 288 91','M272 112 L280 116','M285 96 L293 99','M283 73 L290 70'],[236,121],'tail'),
  layer('M210 131 Q232 126 237 143 Q240 154 226 172 L229 195 Q240 198 241 205 Q240 211 232 211 L211 211 Q205 209 206 201 L207 178 Q190 164 194 149 Z',['M219 152 L231 163 219 181','M214 196 L231 199'],[219,146],'leg'),
@@ -104,8 +106,14 @@ const etching:Record<string,Record<number,string[]>>={
 const gaze:Record<string,[number,number][]>={
  vulture:[[172,69]],tiger:[[65,91]],british_cat:[[110,104],[160,104]],doberman:[[81,84]],frog:[[109,83],[211,83]],turtle:[[149,50],[171,50]],owl:[[133,85],[187,85]],fox:[[75,87]]
 };
+// Only explicitly authored whisker curves may extend beyond the silhouette.
+const whiskers:Record<string,string[]>={
+ tiger:['M52 113 Q39 112 23 116','M54 117 Q40 119 25 127','M57 120 Q45 126 34 135'],
+ british_cat:['M109 124 Q89 118 66 116','M109 130 Q86 130 62 132','M112 136 Q90 142 72 153','M161 124 Q183 118 204 116','M161 130 Q184 130 208 132','M158 136 Q180 142 198 153'],
+ fox:['M49 106 Q36 107 24 111','M53 110 Q40 115 29 123','M56 113 Q45 120 38 128']
+};
 const base:Record<string,Atlas>={vulture,tiger,frog,turtle,british_cat:cat,doberman:dog,owl,fox};
 // Explicit anatomical painter order: far limbs, torso, near limbs and head.
-const orders:Record<string,number[]>={vulture:[2,0,1,3,4],tiger:[0,1,2,3,4,5,6],frog:[0,1,2,3,4,5,6],turtle:[0,1,2,3,4,5,6],british_cat:[0,1,2,3,4],doberman:[0,1,2,3,4,5,6,7,8],owl:[0,5,6,1,2,3,4],fox:[0,1,2,3,4,5,6]};
-export const atlas:Readonly<Record<string,Atlas>>=Object.freeze(Object.fromEntries(Object.entries(base).map(([id,model])=>[id,{...model,eyes:gaze[id]||[],order:orders[id],layers:model.layers.map((layer,index)=>({...layer,...(layer.joint==='earL'||layer.joint==='earR'?{parent:'head' as const}:{}),fine:etching[id]?.[index]||[]}))}])));
+const orders:Record<string,number[]>={vulture:[2,0,1,3,5,6,4],tiger:[0,1,2,3,4,5,6],frog:[0,1,2,3,4,5,6],turtle:[0,1,2,3,4,5,6],british_cat:[0,1,2,3,4],doberman:[0,1,2,3,4,5,6,7,8],owl:[0,5,6,1,2,3,4],fox:[0,1,2,3,4,5,6]};
+export const atlas:Readonly<Record<string,Atlas>>=Object.freeze(Object.fromEntries(Object.entries(base).map(([id,model])=>[id,{...model,eyes:gaze[id]||[],order:orders[id],layers:model.layers.map((layer,index)=>({...layer,...(layer.joint==='earL'||layer.joint==='earR'?{parent:'head' as const}:{}),fine:etching[id]?.[index]||[],external:layer.joint==='head'?whiskers[id]||[]:[]}))}])));
 
