@@ -123,7 +123,7 @@ import { freeLlmGateway } from './lib/freellm-gateway.ts';
 import { markCompletionOrigin, completionOrigin } from './lib/model-response-origin.ts';
 import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
-import { createModelRouter, parseModelChain } from './lib/model-router.ts';
+import { createModelRouter, parseModelChain, normalizeMistralAgentMessages } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -3005,6 +3005,22 @@ server.listen(PORT, HOST, () => {
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();
   if(SCOPED_WORKER_MODE==='worker')return;
+  // One bounded synthetic tool-history probe per deployment. No actual tool
+  // executes, no repository or user data is sent, no new paid provider.
+  const mistralProbeModel='mistralai/mistral-large-4-1t-a52b';
+  if(!gateway&&NVIDIA_API_KEY&&CONFIGURED_MODEL_CHAIN.includes(mistralProbeModel)){
+    void (async()=>{
+      const started=Date.now();
+      try{
+        const p=normalizeMistralAgentMessages({model:mistralProbeModel,stream:false,max_tokens:128,
+          messages:[{role:'system',content:'This is a synthetic verification task. Do not call any tools.'},{role:'user',content:'Output the verification word returned by hafize_probe, with no other text.'},{role:'assistant',content:'',tool_calls:[{id:'Probe0001',type:'function',function:{name:'hafize_probe',arguments:'{}'}}]},{role:'tool',tool_call_id:'Probe0001',name:'hafize_probe',content:'{"verification":"KEHRIBAR739"}'},{role:'system',content:'Reply with the returned verification word exactly. Do not perform any action.'}],
+          tools:[{type:'function',function:{name:'hafize_probe',description:'Synthetic verification only',parameters:{type:'object',properties:{},additionalProperties:false}}}],tool_choice:'none'},mistralProbeModel);
+        const raw=await nvidiaJsonCompletion(p,AbortSignal.timeout(20_000),undefined,true);
+        const result=normalizeRootCompletion(raw);
+        console.info(JSON.stringify({event:'hafize.mistral_protocol_probe',success:result.model===mistralProbeModel&&result.toolCalls.length===0&&result.content.trim()==='KEHRIBAR739',ms:Date.now()-started}));
+      }catch(error){console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
+    })();
+  }
   const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed'));};
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}

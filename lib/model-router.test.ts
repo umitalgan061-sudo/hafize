@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain } from './model-router.ts';
+import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages } from './model-router.ts';
 
 const chain = ['top', 'middle', 'bottom'];
 const request = (extra: Record<string, unknown> = {}) => JSON.stringify({ model: 'anything', stream: true, messages: [{ role: 'user', content: 'x' }], ...extra });
@@ -330,4 +330,46 @@ describe('bounded HTTP 400 compatibility recovery', () => {
     expect((await router.send(request(), deliver)).status).toBe(400);
     expect(calls).toEqual(['top']);
   });
+});
+
+describe('Mistral Large 4 agent message ordering',()=>{
+ const mistral='mistralai/mistral-large-4-1t-a52b';
+ const messages=[
+  {role:'system',content:'Original authority and tool restrictions'},
+  {role:'user',content:'Inspect repository'},
+  {role:'assistant',content:'',tool_calls:[{id:'call_1',type:'function',function:{name:'github_read_file',arguments:'{}'}}]},
+  {role:'tool',name:'github_read_file',tool_call_id:'call_1',content:'{"ok":true}'},
+  {role:'system',content:'Server progress reminder; do not repeat writes'},
+  {role:'assistant',content:'',tool_calls:[{id:'call_2',type:'function',function:{name:'github_inspect',arguments:'{}'}}]},
+  {role:'tool',name:'github_inspect',tool_call_id:'call_2',content:'{"ok":true}'},
+  {role:'system',content:'Latest server reminder: authorization is unchanged'}
+ ];
+ it('preserves all instructions and non-system rows with original tool IDs and arguments',()=>{
+  const payload={messages,tools:[{type:'function',function:{name:'github_read_file'}}],max_tokens:6144};
+  const snapshot=JSON.stringify(payload);
+  const next=normalizeMistralAgentMessages(payload,mistral);
+  expect(next.messages).toEqual([...messages.filter(m=>m.role==='system'),...messages.filter(m=>m.role!=='system')]);
+  expect(next.tools).toBe(payload.tools);
+  expect(next.max_tokens).toBe(6144);
+  expect(JSON.stringify(payload)).toBe(snapshot);
+  expect(normalizeMistralAgentMessages(next,mistral)).toBe(next);
+  expect(normalizeMistralAgentMessages(payload,'nvidia/nemotron-3.5-lightning-30b-a3b')).toBe(payload);
+ });
+ it('sends a provider-compatible history instead of a template-rejected model round',async()=>{
+  const router=createModelRouter({chain:[mistral],log:()=>{}});
+  let sent=0;
+  const response=await router.send(request({messages,tools:[{type:'function',function:{name:'github_read_file'}}]}),async raw=>{
+   sent++;
+   const p=JSON.parse(raw);
+   const invalid=p.messages.some((m:any,i:number)=>m.role==='system'&&i>0&&['tool','assistant'].includes(p.messages[i-1].role));
+   return invalid?Response.json({error:{message:'Unexpected role'}},{status:400}):Response.json({ok:true});
+  });
+  expect(response.ok).toBe(true);expect(sent).toBe(1);
+ });
+ it('does not rewrite unknown roles or non-text system instructions',()=>{
+  for(const row of [{role:'developer',content:'note'},{role:'system',content:[{type:'text',text:'note'}]}]){
+   const p={messages:[...messages,row]};
+   expect(normalizeMistralAgentMessages(p,mistral)).toBe(p);
+  }
+ });
 });

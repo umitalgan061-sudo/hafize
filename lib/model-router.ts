@@ -99,6 +99,20 @@ async function compatibilityFailure(response: Response): Promise<CompatibilityFa
   }
 }
 
+
+// Mistral Large 4's published template rejects system messages immediately
+// after assistant/tool messages. Keep system authority and relative order,
+// but place them at the beginning of the provider-only copy. Never change
+// tool call IDs, tool results, arguments or the canonical conversation.
+export function normalizeMistralAgentMessages(payload:Record<string,unknown>,model:string):Record<string,unknown>{
+  if(model!=='mistralai/mistral-large-4-1t-a52b'||!Array.isArray(payload.messages))return payload;
+  const rows=payload.messages as Record<string,unknown>[];
+  if(rows.some(r=>!r||typeof r!=='object'||!['system','user','assistant','tool'].includes(String(r.role))))return payload;
+  const misplaced=rows.some((r,i)=>r.role==='system'&&i>0&&['assistant','tool'].includes(String(rows[i-1]?.role)));
+  if(!misplaced||!rows.some(r=>r.role==='user')||rows.some(r=>r.role==='system'&&typeof r.content!=='string'))return payload;
+  return {...payload,messages:[...rows.filter(r=>r.role==='system'),...rows.filter(r=>r.role!=='system')]};
+}
+
 type Send = (body: string, signal: AbortSignal) => Promise<Response>;
 
 interface ModelState { cooldownUntil: number; lastFailure: FailureReason | null; lastFailureAt: number; lastSuccessAt: number }
@@ -140,7 +154,9 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
   const shouldRoute = (payload: Record<string, unknown>) => typeof payload.model === 'string' && !SINGLE_PURPOSE.test(payload.model) && !carriesImages(payload) && chain.length > 0;
 
   function bodyFor(payload: Record<string, unknown>, model: string): string {
-    const next: Record<string, unknown> = { ...payload, model };
+    const normalized=normalizeMistralAgentMessages(payload,model);
+    const next: Record<string, unknown> = { ...normalized, model };
+    if(normalized!==payload)log(`hafize.model ${JSON.stringify({model,action:'normalize_system_order'})}`);
     // Reasoning models think before the first word; a chat reply wants the word. Others reject the field.
     if (/lightning/i.test(model)) next.chat_template_kwargs = { enable_thinking: false };
     else delete next.chat_template_kwargs;
