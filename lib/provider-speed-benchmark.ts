@@ -89,7 +89,7 @@ export async function runProviderBenchmark(db: DatabaseSync, deadline: string, r
     const signal = AbortSignal.any([timeout,overall]);
     const voice = test.lane==='voice';
     let model = String(GROQ_CHAT_MODELS[test.lane]);
-    const payload = {model,messages:[{role:'system',content:'Sen Hafize, Türkçe konuşan bir asistansın. Kullanıcının istediği biçimde yanıt ver.'},{role:'user',content:test.prompt}],stream:true,max_tokens:512,temperature:0};
+    const payload = {model,messages:[{role:'system',content:'Sen Hafize, Türkçe konuşan bir asistansın. Kullanıcının istediği biçimde yanıt ver.'},{role:'user',content:test.prompt}],stream:true,max_tokens:voice?768:2048,temperature:0};
     try {
       let response: Response | null;
       if (provider==='groq') {
