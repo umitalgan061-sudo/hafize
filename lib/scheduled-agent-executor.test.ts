@@ -13,4 +13,13 @@ describe('scheduled agent executor',()=>{
     const runtime=createScheduledAgentExecutor({registry,model:'m',complete:async()=>({}),runAgentTask:async()=>({ok:true,content:'x'})});
     expect(await runtime.executeAgentTask({traceId:'t1',agent,task:'NVIDIA_API_KEY=abc123'})).toMatchObject({ok:false,error:'SCHEDULE_AGENT_TASK_CREDENTIAL_BLOCKED'});
   });
+  it('passes cancellation into the agent and rejects a late successful result',async()=>{
+    const controller=new AbortController();
+    const runtime=createScheduledAgentExecutor({registry,model:'m',complete:async()=>({}),runAgentTask:async(input)=>{
+      expect(input.signal).toBe(controller.signal);
+      controller.abort();
+      return {ok:true,content:'late'};
+    }});
+    expect(await runtime.executeAgentTask({traceId:'t1',agent,task:'x',signal:controller.signal})).toMatchObject({ok:false,error:'SCHEDULE_LEASE_LOST'});
+  });
 });
