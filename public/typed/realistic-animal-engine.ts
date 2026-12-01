@@ -2,7 +2,7 @@ import {createAnimalTiming,createAnimalReaction,motionIntensity} from './realist
 import type {KineticOptions} from './kinetic-animal-engine.ts';
 import {wrapLife,clamp} from './realistic-animal-motion.ts';
 import {stageLayout,stageMotion} from './realistic-animal-locomotion.ts';
-import {rigPose} from './realistic-animal-rig.ts';
+import {rigPose,rigGroundContacts} from './realistic-animal-rig.ts';
 import {createAnimalRigRenderer} from './realistic-animal-renderer.ts';
 export {realisticMotion,LIFE_SECONDS} from './realistic-animal-motion.ts';
 /* Original generated transparent frame art; all processing is local, no media API.
@@ -43,18 +43,30 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const s=stage.size,x=stage.x,y=stage.y,reaction=isStill?0:motion.voice,jumpSafe=stage.jump;
  animalX=x+s*.5;animalY=y+s*.5;animalSize=s;
  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- if(scene!=='clean'){const light=c.createRadialGradient(stage.groundX,stage.groundY,0,stage.groundX,stage.groundY,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.075*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
+ if(scene!=='clean'){const light=c.createRadialGradient(stage.groundX,stage.groundY,0,stage.groundX,stage.groundY,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.045+.035*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality=quality==='low'?'low':'high';
- // Subtle contact shadow responds to lift, without introducing a background.
+ // Ground shadows use the actual species' foot locations, not a fixed
+ // generic oval. Feet fade continuously while rising, and ground contacts
+ // never follow the body into the air.
  if(scene!=='clean'&&id!=='butterfly'){
+  const contacts=rigGroundContacts(id,p),unit=s/CELL,groundTop=stage.groundY-s*.91;
   const lift=clamp(jumpSafe/Math.max(1,s*.13),0,1);
-  c.save();c.translate(stage.groundX,stage.groundY);c.scale(1,.23);
-  const contact=c.createRadialGradient(0,0,0,0,0,s*(.26+lift*.035));
-  contact.addColorStop(0,'rgba(24,12,7,'+(.17*(1-lift*.65))+')');contact.addColorStop(1,'rgba(24,12,7,0)');
-  c.fillStyle=contact;c.fillRect(-s*.34,-s*.34,s*.68,s*.68);c.restore();
+  const ellipse=(cx:number,cy:number,rx:number,ry:number,opacity:number)=>{
+   if(rx<=0||ry<=0||opacity<=.001)return;
+   c.save();c.translate(cx,cy);c.scale(rx,ry);
+   const shade=c.createRadialGradient(0,0,0,0,0,1);
+   shade.addColorStop(0,'rgba(24,12,7,'+opacity+')');shade.addColorStop(1,'rgba(24,12,7,0)');
+   c.fillStyle=shade;c.fillRect(-1,-1,2,2);c.restore();
+  };
+  if(contacts.length){
+   const cx=contacts.reduce((sum,q)=>sum+q.x,0)/contacts.length;
+   const cy=contacts.reduce((sum,q)=>sum+q.y,0)/contacts.length;
+   const span=Math.max(...contacts.map(q=>q.x))-Math.min(...contacts.map(q=>q.x));
+   ellipse(x+cx*unit,groundTop+cy*unit,(span*.58+28+lift*15)*unit,(13+lift*5)*unit,.14*(1-lift*.6));
+   if(quality!=='low')for(const q of contacts)ellipse(x+q.x*unit,groundTop+q.y*unit,q.radius*unit,q.radius*.38*unit,.19*q.opacity);
+  }
  }
  c.drawImage(renderer.canvas,x,y,s,s);
- if(scene!=='clean'&&p.amount&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.phase*5+i*Math.PI*2/7,xx=x+s*.5+Math.cos(theta)*s*.42,yy=y+s*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.65+.25*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.40)':'rgba(255,164,70,.48)';c.fill();}}
  if(host.dataset.realisticRig!==renderer.kind)host.dataset.realisticRig=renderer.kind;
  if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
  }
