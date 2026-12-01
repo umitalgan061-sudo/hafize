@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {speciesProfiles,stageMotion,stageLayout,stageCircuit,plantedFoot,stageDynamics,stanceDuty,gaitCycle} from './realistic-animal-locomotion.ts';
-import {rigPose,rigVertices,deformRig,rigGroundContacts} from './realistic-animal-rig.ts';
+import {rigPose,rigVertices,deformRig,rigGroundContacts,animalLifeSignals} from './realistic-animal-rig.ts';
 describe('animal stage choreography',()=>{
  for(const id of Object.keys(speciesProfiles)){
   it(id+' travels and turns without teleporting or leaving the stage',()=>{
@@ -139,5 +139,24 @@ describe('natural perspective and ground contact',()=>{
     expect(raised(3).y).toBe(rest[0]!.y);
    }
   }
+ });
+});
+
+describe('species-specific life rhythms',()=>{
+ it('keeps every life rhythm periodic and finite even at invalid input',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   expect(animalLifeSignals(id,0)).toEqual(animalLifeSignals(id,180));
+   expect(animalLifeSignals(id,NaN,NaN,Infinity)).toEqual(animalLifeSignals(id,0));
+   for(let t=0;t<180;t+=.5){const a=animalLifeSignals(id,t,1,0);expect(Object.values(a).every(Number.isFinite)).toBe(true);expect(a.blink).toBeGreaterThanOrEqual(0);expect(a.blink).toBeLessThanOrEqual(1);}
+  }
+ });
+ it('uses different blinking, breathing and sensory rhythms for each animal',()=>{
+  expect(animalLifeSignals('butterfly',6).blink).toBe(0);
+  expect(animalLifeSignals('british_cat',6).blink).toBe(1);
+  expect(animalLifeSignals('tiger',7).blink).toBe(1);
+  expect(animalLifeSignals('turtle',7).blink).toBe(0);
+  expect(animalLifeSignals('doberman',1).sniff).toBeGreaterThan(animalLifeSignals('british_cat',1).sniff);
+  expect(Math.abs(animalLifeSignals('tiger',1,1).breath)).toBeGreaterThan(Math.abs(animalLifeSignals('tiger',1,0,1).breath));
+  expect(rigPose('tiger',7,'still',1,1,1).blink).toBe(0);
  });
 });
