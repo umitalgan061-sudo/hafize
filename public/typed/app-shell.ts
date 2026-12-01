@@ -1342,13 +1342,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
       '/api/chat',
       { model, agentId, messages: requestMessages, memory: memoryForRequest(), max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
       assistantId,
-      ui.providerSelect.value === 'local' ? 'Yerel model boş bir yanıt döndürdü.' : 'NVIDIA modeli boş bir yanıt döndürdü.',
+      ui.providerSelect.value === 'local' ? 'Yerel model boş bir yanıt döndürdü.' : 'Model boş bir yanıt döndürdü.',
       ui.providerSelect.value === 'local' ? 180_000 : voiceConversation ? 35_000 : 60_000
     );
     const generated = conversation.messages.find((entry) => entry.id === assistantId);
     if (generated) {
       generated.generation = {
-        model,
+        model: stats.servedModel || model,
         agentId,
         toolsEnabled: false,
         generatedAt: new Date().toISOString(),
@@ -1461,19 +1461,19 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const useTools = ui.providerSelect.value !== 'local' && conversation.toolsEnabled !== false;
       const endpoint = useTools ? '/api/agent/run' : '/api/chat';
       const recoveryToken=[...conversation.messages.slice(0,index)].reverse().map(m=>recoveryCapsule(m.agentRecoveryToken)).find(Boolean)||'';
-      await consumeAssistantStream(
+      const stats = await consumeAssistantStream(
         endpoint,
         { model, agentId, conversationId: conversation.id, messages: requestMessages, memory: memoryForRequest(), max_tokens: 4096, ...(useTools ? {agentTurnId:uid(),...(recoveryToken?{agentRecoveryToken:recoveryToken}:{})} : { provider: ui.providerSelect.value }) },
         message.id,
         useTools
           ? 'Ajan araçları çalıştırdı ancak model boş bir yanıt döndürdü.'
-          : 'NVIDIA modeli boş bir yanıt döndürdü.',
+          : 'Model boş bir yanıt döndürdü.',
         useTools ? AGENT_RUN_TIMEOUT_MS : 60_000,
         useTools ? AGENT_IDLE_TIMEOUT_MS : undefined
       );
       message.alternates = rememberResponseAlternate(message.alternates, previousContent);
       message.generation = createGenerationSnapshot(
-        model,
+        stats.servedModel || model,
         agentId,
         useTools,
         performance.now() - startedAt
