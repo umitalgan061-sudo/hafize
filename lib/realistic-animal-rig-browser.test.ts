@@ -18,6 +18,10 @@ it.skipIf(!chrome)('animates all nine original textures continuously in Chromium
    const delta=(a,b)=>{let d=0;for(let k=0;k<a.length;k++){d+=Math.abs(a[k]-b[k]);}return d/a.length;};
    let total=0,hardware=0,softwareCount=0;
    for(let i=0;i<ids.length;i++){const id=ids[i],img=imgs[Math.floor(i/3)],row=i%3;
+    const tex=textureFor(img,row),mesh=rigVertices(id,40),pixels=tex.getContext('2d').getImageData(0,0,320,320).data;
+    const retained=visibleRigIndices(pixels,mesh),full=rigIndices(mesh.divisions);
+    if(!retained.length||retained.length>=full.length)throw Error('transparent culling '+id);
+    tex.width=tex.height=1;
     for(const force of [false,true]){const r=createAnimalRigRenderer(img,row,id,'high',force);try{
      if(force&&r.kind!=='software')throw Error('fallback not used');
      if(!force&&r.kind==='webgl')hardware++;
@@ -34,7 +38,7 @@ it.skipIf(!chrome)('animates all nine original textures continuously in Chromium
      let movement=0;for(const t of [20,43,79,124,161])movement=Math.max(movement,delta(start,capture(r,rigPose(id,t,'normal'))));
      if(movement<.18)throw Error('frozen '+id+' '+movement);
      total++;
-    }finally{r.dispose();}}
+    }finally{r.dispose();r.dispose();r.draw(rigPose(id,0,'normal'));}}
    }document.body.textContent='RIG_BROWSER_OK '+total+' GPU '+hardware+' SOFTWARE '+softwareCount;
   }catch(e){document.body.textContent='RIG_BROWSER_FAILED '+e.message;}});`;
   const html=join(folder,'test.html');writeFileSync(html,'<!doctype html><html><body>'+images.map(s=>'<img src="'+s+'" hidden>').join('')+'<script>'+script+'</script></body></html>');
