@@ -13,6 +13,7 @@ export function realisticMotion(id:string,t:number,state:State,intensity:string,
  t=Math.max(0,finite(t));const m=intensity==='still'?0:intensity==='low'?.5:intensity==='high'?1.25:1;
  const speed=id==='butterfly'?1.65:id==='turtle'?.5:.82;
  const energy=state==='speaking'?1.15:state==='listening'?.9:state==='thinking'?.72:.75;
+ if(!m)return {frame:0,next:1,mix:0,breath:0,wind:0,drift:0,voice:0,energy,m:0};
  const phase=(t*speed*energy*m)%6;
  const frame=m?Math.floor(phase):0,next=(frame+1)%6;
  const mix=m?clamp((phase-frame-.68)/.32,0,1):0;
@@ -27,7 +28,7 @@ function wake(v:View){active.add(v);if(!raf)raf=requestAnimationFrame(tick);}
 function sleep(v:View){active.delete(v);if(!active.size&&raf){cancelAnimationFrame(raf);raf=0;}}
 export function drawRealisticThumbnail(host:HTMLElement,id:string,fallback?:()=>void){const a=animalAddress(id);if(!a){fallback?.();return;}void load(a.pack).then(img=>{if(!host.isConnected)return;const c=document.createElement('canvas');c.className='hz-realistic-thumbnail';c.width=c.height=CELL;const ctx=c.getContext('2d');if(!ctx){fallback?.();return;}ctx.drawImage(img,0,a.row*CELL,CELL,CELL,0,0,CELL,CELL);host.append(c);host.dataset.realisticThumbnail='true';}).catch(()=>fallback?.());}
 export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticOptions,onFailure:()=>void){
- const a=animalAddress(id);if(!a){onFailure();return null;}
+ const address=animalAddress(id);if(!address){onFailure();return null;}const a=address;
  const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx){onFailure();return null;}host.append(canvas);
  let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,last=0,lastPaint=0,time=0,w=0,h=0,dpr=1,gaze=0,target=0,failed=false;
