@@ -103,15 +103,15 @@ export function stageMotion(id:string,seconds:number,amount=1){
 /** Reserve real motion space without clipping the full-body square. Close
  * framing remains a user preference and only uses the available margin. */
 export function stageLayout(width:number,height:number,close:boolean,stage:ReturnType<typeof stageMotion>,hover=0,jump=0){
- const w=Math.max(0,width),h=Math.max(0,height),base=Math.min(w,h),size=base*(close?1.23:.73),scale=size/320;
- const roomX=Math.max(0,(w-size)/2-1),roomY=Math.max(0,(h-size)/2-1);
+ const w=Math.max(0,Number.isFinite(width)?width:0),h=Math.max(0,Number.isFinite(height)?height:0),base=Math.min(w,h),size=base*(close?1.08:.73),scale=size/320;
+ const roomX=Math.max(close?base*.075:0,(w-size)/2-1),roomY=Math.max(close?base*.035:0,(h-size)/2-1);
  // Smooth limiting avoids a hard stop against the viewport edge. Wide stages
  // have more room; close mode retains intentionally cropped framing.
  const limit=(v:number,room:number)=>room>0?room*Math.tanh(v/room):0;
  const x=limit(stage.x*scale,roomX),depth=limit(stage.depth*scale,roomY);
- const lift=Math.max(0,jump)*scale*(close?.55:1);
+ const lift=Math.max(0,Number.isFinite(jump)?jump:0)*scale*(close?.55:1);
  const safeLift=close?lift:Math.min(lift,Math.max(0,roomY+depth));
- const top=(h-size)/2+depth-safeLift-hover*scale*(close?.5:1);
+ const top=(h-size)/2+depth-safeLift-(Number.isFinite(hover)?hover:0)*scale*(close?.5:1);
  return {size,x:(w-size)/2+x,y:close?top:clamp(top,0,Math.max(0,h-size)),groundX:w/2+x,groundY:(h-size)/2+depth+size*.91,jump:safeLift};
 }
 
