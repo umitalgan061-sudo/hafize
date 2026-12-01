@@ -2,6 +2,7 @@
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
+import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
@@ -619,14 +620,15 @@ function normalizeRootCompletion(response) {
 }
 
 const DEDICATED_CHAT = createDedicatedChat();
-const GROQ_CHAT = createGroqChat();
-const GROQ_AGENT = createGroqAgentRouter();
+const FREE_GROQ_BUDGET=createFreeGroqBudget();
+const GROQ_CHAT = createGroqChat(process.env.GROQ_API_KEY?.trim(),FREE_GROQ_BUDGET.transport('chat'));
+const GROQ_AGENT = createGroqAgentRouter({send:FREE_GROQ_BUDGET.transport('agent'),models:FREE_GROQ_MODELS});
 const AGENT_FALLBACK_QUEUE=createAgentFallbackQueue();
 async function agentModelCompletion(payload,signal,expertId){
   const raw=await GROQ_AGENT.open(payload,signal??AbortSignal.timeout(30_000));
   return raw??AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,signal,expertId),signal);
 }
-const QUICK_PROVIDER_COMPARISON = createQuickProviderComparison();
+const QUICK_PROVIDER_COMPARISON = createQuickProviderComparison({send:FREE_GROQ_BUDGET.transport('probe')});
 const MODEL_PROVIDER_RUNTIME = createModelProviderRuntime({
   env: process.env,
   nvidiaComplete: nvidiaJsonCompletion
@@ -2685,6 +2687,7 @@ const server = createServer(async (req, res) => {
         dedicatedChat: DEDICATED_CHAT.status(),
         groqChat: {configured: GROQ_CHAT.configured, models: GROQ_CHAT_MODELS},
         groqAgent: {...GROQ_AGENT.status(),fallbackQueue:AGENT_FALLBACK_QUEUE.status()},
+        freeGroqBudget:FREE_GROQ_BUDGET.status(),
         githubReadConfigured: GITHUB_READ_CONFIGURED,
         githubWriteConfigured: GITHUB_WRITE_CONFIGURED,
         githubReadMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured',
@@ -2967,7 +2970,7 @@ SHUTDOWN.installSignals();
 server.listen(PORT, HOST, () => {
   if (process.env.HAFIZE_PROVIDER_BENCHMARK_UNTIL) {
     const benchRouter = createModelRouter({...routingPreferences, log: () => {}});
-    void runProviderBenchmark(PLATFORM.db, process.env.HAFIZE_PROVIDER_BENCHMARK_UNTIL, benchRouter, NVIDIA_DEFAULT_MODEL, process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel, !gateway)
+    void runProviderBenchmark(PLATFORM.db, process.env.HAFIZE_PROVIDER_BENCHMARK_UNTIL, benchRouter, NVIDIA_DEFAULT_MODEL, process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel, !gateway, FREE_GROQ_BUDGET.transport('probe'))
       .catch(() => console.warn('hafize.provider_benchmark aborted'));
   }
   if (process.env.HAFIZE_GROQ_PROBE_UNTIL) {
