@@ -38,7 +38,7 @@ function poseAt(id:string,profile:Profile,t:number){
  return {frame:0,next:0,mix:0};
 }
 export function realisticMotion(id:string,t:number,state:State,intensity:string,pulse:number,gaze=0){
- const p=profiles[id]??profiles.tiger!;
+ const p=Object.hasOwn(profiles,id)?profiles[id]!:profiles.tiger!;
  const seconds=wrapLife(t),a=seconds/LIFE_SECONDS*TAU;
  const m=intensity==='still'?0:intensity==='low'?.55:intensity==='high'?1.2:1;
  const energy=state==='speaking'?1.15:state==='listening'?.9:state==='thinking'?.72:.75;
