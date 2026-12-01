@@ -1,4 +1,4 @@
-import { KaleMuhafiziAR } from '../main.js';
+import * as THREE from 'three';
 
 export class UIManager {
   constructor(gameInstance) {
@@ -25,12 +25,12 @@ export class UIManager {
       cameraPrompt: document.getElementById('camera-prompt'),
       hud: document.getElementById('hud'),
       castleHealth: document.getElementById('castle-health'),
-      castleHealthBar: document.getElementById('castle-health-bar'),
-      score: document.getElementById('score'),
-      wave: document.getElementById('wave'),
-      handPower: document.getElementById('hand-power'),
+      castleHealthBar: document.getElementById('castle-health-fill'),
+      score: document.getElementById('score-display'),
+      wave: document.getElementById('wave-display'),
+      handPower: document.getElementById('hand-power-display'),
       handPowerBar: document.getElementById('hand-power-bar'),
-      enemyCount: document.getElementById('enemy-count'),
+      enemyCount: document.getElementById('enemies-display'),
       controlsHelp: document.getElementById('controls-help'),
       gameOver: document.getElementById('game-over'),
       finalScore: document.getElementById('final-score'),
@@ -81,6 +81,7 @@ export class UIManager {
   }
 
   updateCastleHealth(current, max) {
+    this.elements.castleHealth?.setAttribute('aria-valuenow',String(Math.round(current)));
     if (this.elements.castleHealthBar) {
       const percent = (current / max) * 100;
       this.elements.castleHealthBar.style.width = `${percent}%`;
@@ -97,6 +98,7 @@ export class UIManager {
   }
 
   updateHandPower(current, max) {
+    if(this.elements.handPower)this.elements.handPower.textContent=Math.round(current/max*100)+'%';
     if (this.elements.handPowerBar) {
       const percent = (current / max) * 100;
       this.elements.handPowerBar.style.width = `${percent}%`;
