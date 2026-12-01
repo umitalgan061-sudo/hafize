@@ -17,12 +17,15 @@ export class PhysicsWorld{
   update(dt){
     this.accumulator=Math.min(.1,this.accumulator+Math.min(.1,dt));
     while(this.accumulator>=1/60){
+      // Cache velocity before contact impulses so a thrown enemy still registers impact.
+      const speeds=new Map([...this.bodies].filter(([,e])=>!e.isDead&&e.rigid).map(([id,e])=>[id,e.rigid.linvel()]));
       this.world.step(this.events);this.accumulator-=1/60;
       this.events.drainCollisionEvents((a,b,started)=>{
         if(!started)return;const x=this.bodies.get(a),y=this.bodies.get(b);
-        if(!x||!y||x.isDead||y.isDead)return;
+        if(!x||!y||x.isDead||y.isDead||['held','climbing'].includes(x.state)||['held','climbing'].includes(y.state))return;
         if(x.state==='thrown'||y.state==='thrown'){
-          const v=x.rigid.linvel(),w=y.rigid.linvel(),speed=Math.hypot(v.x-w.x,v.y-w.y,v.z-w.z);
+          const v=speeds.get(a),w=speeds.get(b);if(!v||!w)return;
+          const speed=Math.hypot(v.x-w.x,v.y-w.y,v.z-w.z);
           if(speed>1.1){x.takeDamage(speed*30);y.takeDamage(speed*30);this.game.audioManager.playEnemyCollision();}
         }
       });
