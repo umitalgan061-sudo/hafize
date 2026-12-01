@@ -245,17 +245,25 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   const fy=footY/norm*(1-lock)+(contact?.y??0)*lock;
   out[i*2]=x+dx*movable+fx*v.edge;out[i*2+1]=y+dy*movable+fy*v.edge;
  }
- // Protect the skin from triangle inversion during extreme combined motions.
- const n=mesh.divisions,stride=n+1,area=(320/n)**2,minArea=area*.16;
- const valid=(amount:number)=>{
-  const coord=(i:number,k:number)=>{const v=mesh.vertices[i]!,base=k?v.y:v.x;return base+(out[i*2+k]!-base)*amount;};
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-   const a=y*stride+x,b=a+1,c=a+stride,d=c+1;
-   const ax=coord(a,0),ay=coord(a,1),bx=coord(b,0),by=coord(b,1),cx=coord(c,0),cy=coord(c,1),dx=coord(d,0),dy=coord(d,1);
-   if((bx-ax)*(cy-ay)-(by-ay)*(cx-ax)<minArea||(dx-bx)*(cy-by)-(dy-by)*(cx-bx)<minArea)return false;
-  }return true;
+ // The first area crossing is computed analytically per triangle.
+ // This avoids quantized whole-body snapping from the old 7-step search.
+ const n=mesh.divisions,stride=n+1,area=(320/n)**2;
+ let safe=1;
+ const triangle=(i:number,j:number,k:number)=>{
+  const a=mesh.vertices[i]!,b=mesh.vertices[j]!,c=mesh.vertices[k]!;
+  const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y;
+  const dx=out[j*2]!-out[i*2]!-ux,dy=out[j*2+1]!-out[i*2+1]!-uy;
+  const ex=out[k*2]!-out[i*2]!-vx,ey=out[k*2+1]!-out[i*2+1]!-vy;
+  const linear=ux*ey+dx*vy-uy*ex-dy*vx,quadratic=dx*ey-dy*ex;
+  safe=Math.min(safe,rigSafeAreaScale(linear/area,quadratic/area));
  };
- if(!valid(1)){let lo=0,hi=1;for(let j=0;j<7;j++){const mid=(lo+hi)/2;if(valid(mid))lo=mid;else hi=mid;}for(let i=0;i<mesh.vertices.length;i++){const v=mesh.vertices[i]!;out[i*2]=v.x+(out[i*2]!-v.x)*lo;out[i*2+1]=v.y+(out[i*2+1]!-v.y)*lo;}}
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const a=y*stride+x,b=a+1,c=a+stride,d=c+1;triangle(a,b,c);triangle(b,d,c);
+ }
+ if(safe<1)for(let i=0;i<mesh.vertices.length;i++){
+  const v=mesh.vertices[i]!;out[i*2]=v.x+(out[i*2]!-v.x)*safe;out[i*2+1]=v.y+(out[i*2+1]!-v.y)*safe;
+ }
+
  return out;
 }
 export function rigIndices(n:number){const a=new Uint16Array(n*n*6);let k=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*(n+1)+x;a[k++]=i;a[k++]=i+1;a[k++]=i+n+1;a[k++]=i+1;a[k++]=i+n+2;a[k++]=i+n+1;}return a;}
@@ -272,4 +280,22 @@ export function rigGroundContacts(id:string,pose:RigPose){
   const raised=Math.max(0,-finite(foot?.y??0));
   return {x:x+offset,y,opacity:clamp(air*(1-ease(raised/9)),0,1),radius:8+(id==='tiger'||id==='doberman'?3:0)+raised*.15+lift*.06};
  });
+}
+
+/** Earliest crossing of the 16% minimum signed area. A(t)/A(0) is
+ * 1 + linear*t + quadratic*t*t. Protect the entire displacement interval,
+ * even when the final area recovers after an intermediate collapse. */
+export function rigSafeAreaScale(linear:number,quadratic:number){
+ if(!Number.isFinite(linear)||!Number.isFinite(quadratic))return 0;
+ const c=.84;
+ if(Math.abs(quadratic)<1e-10)return linear < -c?Math.max(0,Math.min(1,-c/linear-1e-6)):1;
+ const vertex=-linear/(2*quadratic);
+ if(1+linear+quadratic>=.16&&!(quadratic>0&&vertex>0&&vertex<1&&1+linear*vertex+quadratic*vertex*vertex<.16))return 1;
+ const disc=linear*linear-4*quadratic*c;
+ if(disc<0)return 1;
+ // Stable quadratic formula avoids cancellation near the linear case.
+ const q=-.5*(linear+(linear>=0?1:-1)*Math.sqrt(disc));
+ let first=Infinity;
+ for(const root of [q/quadratic,q!==0?c/q:Infinity])if(root>=0&&root<=1)first=Math.min(first,root);
+ return Number.isFinite(first)?Math.max(0,first-1e-6):1;
 }
