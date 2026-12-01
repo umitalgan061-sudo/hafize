@@ -143,3 +143,12 @@ html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dial
 .hz-avatar-preview-stage[data-preview-state=thinking]>.hz-animal-svg .av-orbit{animation-duration:4s}
 .hz-avatar-preview-stage[data-preview-state=speaking]>.hz-animal-svg .av-body{filter:drop-shadow(0 0 4px currentColor)}
 @media(prefers-reduced-motion:reduce){.hz-avatar-preview-stage *{animation:none!important;transition:none!important}}
+
+/* Original realistic collection, transparent assets, no background rectangles. */
+.hz-realistic-canvas,.hz-realistic-thumbnail{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;object-fit:contain}
+.hz-realistic-canvas{visibility:hidden;opacity:0}
+[data-realistic-ready=true]>.hz-realistic-canvas{visibility:visible;opacity:1}
+[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{visibility:hidden!important}
+[data-realistic-ready=true]>.hz-animal-svg *{animation:none!important}
+.main .utility-rail .voice-card[data-avatar-appearance=realistic]:not([data-cinematic-renderer=webgl]) .hz-butterfly-stage-inner{display:none!important}
+@media(forced-colors:active){[data-realistic-ready=true]>.hz-realistic-canvas,.hz-realistic-thumbnail{visibility:hidden!important}[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{visibility:visible!important}}
