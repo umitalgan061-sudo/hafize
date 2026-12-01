@@ -4,6 +4,7 @@ import {wrapLife,clamp} from './realistic-animal-motion.ts';
 import {stageLayout,stageMotion} from './realistic-animal-locomotion.ts';
 import {rigPose,rigGroundContacts} from './realistic-animal-rig.ts';
 import {createAnimalRigRenderer} from './realistic-animal-renderer.ts';
+import {APPROVED_ANIMAL_ASSETS} from './animal-3d-assets.ts';
 export {realisticMotion,LIFE_SECONDS} from './realistic-animal-motion.ts';
 /* Original generated transparent frame art; all processing is local, no media API.
  * Packs contain 3 animals × 6 poses, 320px per cell. */
@@ -29,16 +30,20 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  let pointerX=0,pointerY=0,pointerPending=false;
  let animalX=0,animalY=0,animalSize=0,hostLeft=0,hostTop=0,geometryDirty=true;
  let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
+ let model3d:Awaited<ReturnType<typeof import('./animal-3d-renderer.ts').createAnimal3DRenderer>>|null=null;
+ const modelAbort=new AbortController();
+ const approved=APPROVED_ANIMAL_ASSETS.find(a=>a.id===id);
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
  const paused=()=>disposed||!visible||lost||document.hidden||host.hidden||options.paused?.()===true||!image||!host.isConnected||w<2||h<2;
  function fit(){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;}}
- function fail(){if(disposed||failed)return;failed=true;sleep(view);renderer?.dispose();renderer=null;delete host.dataset.realisticReady;delete host.dataset.realisticRig;onFailure();}
+ function fail(){if(disposed||failed)return;failed=true;sleep(view);modelAbort.abort();model3d?.dispose();model3d=null;renderer?.dispose();renderer=null;delete host.dataset.realisticReady;delete host.dataset.realisticRig;onFailure();}
  function paint(){if(!image||w<2||h<2)return;
  const c=ctx!,isStill=still(),quality=options.quality?.()??'high',scene=options.scene?.()??'premium',close=options.framing?.()==='close';
  if(!renderer||rendererQuality!==quality){renderer?.dispose();renderer=null;renderer=createAnimalRigRenderer(image,a.row,id,quality);rendererQuality=quality;}
  const p=rigPose(id,time,isStill?'still':options.intensity(),motion.x,motion.focus,motion.voice,motion.y,motion.interest,motion);
- renderer.draw(p);
+ let drawn=renderer.canvas,kind:string=renderer.kind;
+ if(model3d){try{model3d.draw(p,time);drawn=model3d.canvas;kind=model3d.kind;}catch{model3d.dispose();model3d=null;renderer.draw(p);drawn=renderer.canvas;kind=renderer.kind;}}else{renderer.draw(p);drawn=renderer.canvas;kind=renderer.kind;}
  const stage=stageLayout(w,h,close,p.stage??stageMotion(id,0,0),p.hover??0,p.jump??0);
  const s=stage.size,x=stage.x,y=stage.y,reaction=isStill?0:motion.voice,jumpSafe=stage.jump;
  animalX=x+s*.5;animalY=y+s*.5;animalSize=s;
@@ -48,7 +53,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  // Ground shadows use the actual species' foot locations, not a fixed
  // generic oval. Feet fade continuously while rising, and ground contacts
  // never follow the body into the air.
- if(scene!=='clean'&&id!=='butterfly'){
+ if(scene!=='clean'&&id!=='butterfly'&&kind!=='webgl3d'){
   const contacts=rigGroundContacts(id,p),unit=s/CELL,groundTop=stage.groundY-s*.91;
   const lift=clamp(jumpSafe/Math.max(1,s*.13),0,1);
   const ellipse=(cx:number,cy:number,rx:number,ry:number,opacity:number)=>{
@@ -66,8 +71,8 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
    if(quality!=='low')for(const q of contacts)ellipse(x+q.x*unit,groundTop+q.y*unit,q.radius*unit,q.radius*.38*unit,.19*q.opacity);
   }
  }
- c.drawImage(renderer.canvas,x,y,s,s);
- if(host.dataset.realisticRig!==renderer.kind)host.dataset.realisticRig=renderer.kind;
+ c.drawImage(drawn,x,y,s,s);
+ if(host.dataset.realisticRig!==kind)host.dataset.realisticRig=kind;
  if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
  }
  const view:View={tick(now){
@@ -101,5 +106,8 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);timing.reset();delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',sync,{passive:true});
  void load(a.pack).then(v=>{if(!disposed){image=v;sync();}}).catch(fail);
- return {sync,dispose(){disposed=true;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',leave);document.removeEventListener('pointercancel',leave);window.removeEventListener('resize',sync);window.removeEventListener('scroll',markGeometry,true);canvas.removeEventListener('contextlost',contextLost);canvas.removeEventListener('contextrestored',contextRestored);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}};
+ // Never fetch a model for an unapproved species. Keep the existing renderer
+ // visible until the verified 3D model has loaded; failure is nonfatal.
+ if(approved)void import('./animal-3d-renderer.ts').then(m=>m.createAnimal3DRenderer(approved,options.quality?.()??'high',modelAbort.signal)).then(m=>{if(disposed||failed||modelAbort.signal.aborted){m.dispose();return;}model3d=m;delete host.dataset.realisticReady;sync();}).catch(()=>{});
+ return {sync,dispose(){disposed=true;modelAbort.abort();model3d?.dispose();model3d=null;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',leave);document.removeEventListener('pointercancel',leave);window.removeEventListener('resize',sync);window.removeEventListener('scroll',markGeometry,true);canvas.removeEventListener('contextlost',contextLost);canvas.removeEventListener('contextrestored',contextRestored);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}};
 }
