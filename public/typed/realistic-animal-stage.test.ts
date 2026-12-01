@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {speciesProfiles,stageMotion,stageLayout} from './realistic-animal-locomotion.ts';
+import {speciesProfiles,stageMotion,stageLayout,stageCircuit} from './realistic-animal-locomotion.ts';
 import {rigPose,rigVertices,deformRig} from './realistic-animal-rig.ts';
 describe('animal stage choreography',()=>{
  for(const id of Object.keys(speciesProfiles)){
@@ -21,6 +21,21 @@ describe('animal stage choreography',()=>{
    for(let t=0;t<180;t+=2)expect(deformRig(mesh,rigPose(id,t,'high',1,1,1,1,1)).every(Number.isFinite)).toBe(true);
   });
  }
+ it('traces a full local oval with continuous entry and exit, not a flat sprite spin',()=>{
+  for(const [id,start,duration] of [['butterfly',3,8],['tiger',28,7],['turtle',28,6],['british_cat',36,10],['doberman',24,7],['vulture',35,7],['owl',19,8],['fox',27,7]] as const){
+   const a=stageCircuit(id,start),b=stageCircuit(id,start+duration);expect(a).toEqual(b);
+   let left=0,right=0,depth=0;
+   for(let i=0;i<=100;i++){const p=stageCircuit(id,start+duration*i/100);left=Math.min(left,p.x);right=Math.max(right,p.x);depth=Math.max(depth,p.depth);}
+   expect(left).toBeLessThan(-10);expect(right).toBeGreaterThan(10);expect(depth).toBeGreaterThan(3);
+   const end=stageCircuit(id,start+duration-.001);expect(Math.abs(end.velocity)).toBeLessThan(.01);
+  }
+ });
+ it('uses larger bilateral travel and retains an anatomically bounded pivot',()=>{
+  const a=stageMotion('tiger',75);expect(a.x).toBeGreaterThan(40);
+  expect(Math.abs(stageMotion('tiger',94,1.18).heading)).toBeLessThanOrEqual(.85);
+  const p=rigPose('tiger',76,'normal'),q=rigPose('tiger',76.001,'normal');
+  for(let i=0;i<p.locomotion!.feet.length;i++)expect(Math.abs(p.locomotion!.feet[i]!.x-q.locomotion!.feet[i]!.x)).toBeLessThan(.5);
+ });
  it('moves frog only during jumps and holds position between hops',()=>{
   expect(stageMotion('frog',43).x).toBe(0);
   expect(stageMotion('frog',45).x).toBe(28);
