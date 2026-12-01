@@ -21,7 +21,7 @@ import { mountChatScroll, type ChatScrollController } from './chat-scroll.ts';
 import { decorateUserAttachments } from './user-attachments.ts';
 import { askChoice, askConfirm } from './theme-polish.ts';
 import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult } from './notice-target.ts';
-import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
+import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, busyAgentTurn, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
@@ -1317,7 +1317,20 @@ interface JsonPayload { readonly [key: string]: unknown; }
         updateMessage(assistantId, content || (activeAgentCheckpoint?'Durdurma istendi; sunucu durumu tekrar doğrulanacak.':'Yanıt durduruldu.'), { persist: true });
         return { durationMs: 0 } as HafizeSseStats;
       }
-      const message=getActiveConversation()?.messages.find(item=>item.id===assistantId);
+      const conversation=getActiveConversation();
+      const message=conversation?.messages.find(item=>item.id===assistantId);
+      const busy=activeAgentCheckpoint&&message&&!message.agentCheckpointConfirmed?busyAgentTurn(error):null;
+      if(busy){
+        // This turn was refused before admission. Follow the authoritative
+        // prior ID, never poll a fictitious new turn or replay its POST.
+        delete message.agentCheckpoint;delete message.agentCheckpointConfirmed;delete message.agentCheckpointEvidence;delete message.agentRecoveryToken;
+        if(busy.activeTurnId&&!conversation.messages.some(item=>item!==message&&item.agentCheckpoint===busy.activeTurnId)){
+          message.agentCheckpoint=busy.activeTurnId;message.agentCheckpointConfirmed=true;
+        }
+        message.toolActivities=settleToolActivities(message.toolActivities);
+        updateMessage(assistantId,busy.message,{persist:true});
+        return {durationMs:0,done:false} as HafizeSseStats;
+      }
       if(message)message.toolActivities=settleToolActivities(message.toolActivities);
       const imageActivity = message && getMessageToolActivities(message).find(item => item.tool === 'image_generate');
       const failure=imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : activeAgentCheckpoint?agentStreamFailure(error,message?.agentCheckpointConfirmed===true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?INTERRUPTED_TEXT:describeChatFailure(error);

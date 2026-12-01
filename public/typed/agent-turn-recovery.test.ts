@@ -48,3 +48,11 @@ it('retains bounded journal evidence across missing server checkpoints without d
 it('retains only bounded opaque encrypted recovery capsules',()=>{expect(recoveryCapsule('v1.abc.def.ghi')).toBe('v1.abc.def.ghi');expect(recoveryCapsule('v1.abc.def.'+'a'.repeat(64000))).toBe('');expect(recoveryCapsule({token:'v1.a.b.c'})).toBe('');expect(recoveryCapsule('v1.a.b.c\n')).toBe('');});
 
 it('displays verified historical evidence without claiming the old task is live or completed',()=>{const text=recoveredCheckpointAnswer('STREAM_INTERRUPTED',{receipts:[{line:'commit abc'}],pending:[{}]},'local evidence');expect(text).toContain('STREAM_INTERRUPTED');expect(text).toContain('commit abc');expect(text).toContain('local evidence');expect(text).toContain('Sonucu belirsiz');expect(text).toContain('güncel GitHub durumu veya tamamlanmış görev anlamına gelmez');});
+
+it('distinguishes a rejected duplicate from a missing admitted checkpoint',async()=>{
+ const {busyAgentTurn}=await import('./agent-turn-recovery.ts');
+ expect(busyAgentTurn({status:409,code:'AGENT_TURN_ALREADY_RUNNING',activeTurnId:'prior-turn'})).toMatchObject({activeTurnId:'prior-turn'});
+ expect(busyAgentTurn({status:409,code:'AGENT_TURN_ALREADY_RUNNING',activeTurnId:'../other'})).toMatchObject({activeTurnId:null});
+ expect(busyAgentTurn({status:400,code:'AGENT_TURN_ALREADY_RUNNING',activeTurnId:'prior-turn'})).toBeNull();
+ expect(busyAgentTurn({status:409,code:'AGENT_TURN_ALREADY_RECORDED'})).toBeNull();
+});

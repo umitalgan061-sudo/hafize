@@ -71,3 +71,10 @@ it('allows explicit version-only package repair and a one-file scoped job, not a
  expect(jobMayResume(old,start)).toBe(true);
  expect(jobMayResume({...old,autoJob:{...job,restarts:8}},start)).toBe(false);
 });
+
+it('admits a Turkish existing-branch Python practice maintenance request without allowing publication',()=>{
+ const python='GitHub deposu: owner/USB-Question-Assistant-v1.0\n\nMevcut hafize/auto-usb-practice-reliability dalında projeyi geliştir.\n\nAşağıdaki dosyaları düzenle ve commit et:\n1. core.py\n2. app.py\n3. tests/test_core.py\n\nGörünür alıştırma modunda OCR doğruluğunu, yerel model performansını, arayüzü ve hata yönetimini kapsamlı şekilde geliştir. Regresyon testlerini artır. Gerçek dosya değişikliklerini ve commit kayıtlarını doğrula.\n\nYeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
+ expect(requestedFileList(python)).toEqual(['core.py','app.py','tests/test_core.py']);
+ expect(createScopedJob(python,model,sessionId,start)).not.toBeNull();
+ expect(createScopedJob(python+'\nPR oluştur.',model,sessionId,start)).toBeNull();
+});

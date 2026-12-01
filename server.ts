@@ -123,7 +123,7 @@ import { freeLlmGateway } from './lib/freellm-gateway.ts';
 import { markCompletionOrigin, completionOrigin } from './lib/model-response-origin.ts';
 import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
-import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels } from './lib/model-router.ts';
+import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -542,9 +542,14 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
     let payload = null;
     if (pathname === '/chat/completions' && typeof init.body === 'string') { try { payload = JSON.parse(init.body); } catch { payload = null; } }
     // One bad model must not trip the breaker for the rest; only a chain that failed as a whole counts.
-    const response = !exactModel && payload && MODEL_ROUTER.shouldRoute(payload)
+    const routed=Boolean(!exactModel&&payload&&MODEL_ROUTER.shouldRoute(payload));
+    const response = routed
       ? await MODEL_ROUTER.send(init.body, deliver, init.signal, expertId, voiceFast)
       : await deliver(init.body, init.signal);
+    if(!routed&&response.status===400&&payload){
+      const compatibility=await compatibilityFailure(response);
+      console.info(JSON.stringify({event:'hafize.model.direct_rejection',status:400,compatibility,exactModel:Boolean(exactModel),messageCount:Array.isArray(payload.messages)?payload.messages.length:0,toolCount:Array.isArray(payload.tools)?payload.tools.length:0}));
+    }
     if (response.ok) {
       NVIDIA_CIRCUIT.recordSuccess();
     } else if (response.status === 408 || response.status === 429 || response.status >= 500) {
@@ -1108,7 +1113,10 @@ async function handleAgentRun(req, res, internalResume=null) {
   try{
     if(journal){
       remoteLoaded=await journal.load(ownerId,conversationId);
-      if(journal.isBusy(remoteLoaded)||(!internalResume&&journal.isQueued(remoteLoaded))){sendJson(res,409,{error:'AGENT_TURN_ALREADY_RUNNING'});return;}
+      if(journal.isBusy(remoteLoaded)||(!internalResume&&journal.isQueued(remoteLoaded))){
+        const activeTurnId=remoteLoaded?.record?.snapshot?.id;
+        sendJson(res,409,{error:'AGENT_TURN_ALREADY_RUNNING',...(isAgentTurnId(activeTurnId)?{activeTurnId}:{})});return;
+      }
     }
   }catch(error){sendJson(res,503,{error:error?.code||'AGENT_JOURNAL_UNAVAILABLE'});return;}
   const remotePrior=remoteLoaded?.record?.snapshot;
@@ -1136,6 +1144,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   const allowedAuto=Boolean(journal?.configured&&safeGitHubAutonomy&&!recoveryReadOnly&&SCOPED_WORKER_MODE!=='off'&&autoTarget&&GITHUB_AGENT_REPOS.some(repo=>repo.toLowerCase()===autoTarget.repository.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(repo=>repo.toLowerCase()===autoTarget.repository.toLowerCase())&&(!Array.isArray(body.attachments)||!body.attachments.length));
   if(internalResume&&!allowedAuto){sendJson(res,403,{error:'AGENT_JOB_SCOPE_REVOKED'});return;}
   const autoJob=allowedAuto?(resumedJob??createScopedJob(developmentRequest,model,principal?.sessionId,Date.now(),AGENT_TIMEOUT_MS)):null;
+  if(durable)console.info(JSON.stringify({event:'hafize.agent.scope',eligible:Boolean(autoJob),reason:autoJob?'accepted':recoveryReadOnly?'read_only_recovery':!journal?.configured?'journal_unavailable':SCOPED_WORKER_MODE==='off'?'worker_disabled':!autoTarget?'explicit_scope_missing':!allowedAuto?'repository_or_attachment_restriction':'job_validation_rejected'}));
   let inheritedPending = durable ? prior?.pending ?? [] : [];
   const resumeFiles=durable?resumeFileCandidates(developmentRequest,serverPrior,Boolean(continuing)):[];
   // Admission may have awaited Redis while shutdown began. Do not create a
@@ -1143,7 +1152,8 @@ async function handleAgentRun(req, res, internalResume=null) {
   if(AGENT_REQUEST_DRAIN.closing()){sendJson(res,503,{error:'AGENT_TURN_SERVER_SHUTDOWN'});return;}
   const checkpoint = durable ? PLATFORM.agentTurns.begin(ownerId,conversationId,requestedTurnId,inheritedPending,taskDigest?{taskDigest,resumeFiles,...(autoJob?{autoJob}:{}),resumeSameTurn:Boolean(resumedJob)}:undefined) : null;
   if(checkpoint && !checkpoint.accepted){
-    sendJson(res,409,{error:checkpoint.reason});return;
+    const activeTurnId=checkpoint.reason==='AGENT_TURN_ALREADY_RUNNING'?PLATFORM.agentTurns.previous(ownerId,conversationId)?.id:undefined;
+    sendJson(res,409,{error:checkpoint.reason,...(isAgentTurnId(activeTurnId)?{activeTurnId}:{})});return;
   }
   const remoteSession=journal&&remoteLoaded&&checkpoint?.accepted?journal.session(ownerId,conversationId,remoteLoaded):null;
   const persistAgentTurn=()=>remoteSession?remoteSession.save(()=>PLATFORM.agentTurns.get(ownerId,requestedTurnId)):Promise.resolve();

@@ -51,7 +51,7 @@ const DIAGNOSTIC_LIMIT = 8192;
 
 /** Read only a bounded diagnostic from a clone; the original error remains available.
  * Never log provider text, messages, arguments, or credentials. */
-async function compatibilityFailure(response: Response): Promise<CompatibilityFailure> {
+export async function compatibilityFailure(response: Response): Promise<CompatibilityFailure> {
   if (response.status !== 400 || !response.body) return 'unclassified';
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
