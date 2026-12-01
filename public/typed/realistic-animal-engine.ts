@@ -27,12 +27,12 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  reaction.reset(motionIntensity(options.intensity()));
  let motion=reaction.update(0,0,0,0,0,0,motionIntensity(options.intensity()));
  let pointerX=0,pointerY=0,pointerPending=false;
- let animalX=0,animalY=0,animalSize=0;
+ let animalX=0,animalY=0,animalSize=0,hostLeft=0,hostTop=0,geometryDirty=true;
  let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
  const paused=()=>disposed||!visible||lost||document.hidden||host.hidden||options.paused?.()===true||!image||!host.isConnected||w<2||h<2;
- function fit(){const b=host.getBoundingClientRect();const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;}}
+ function fit(){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;}}
  function fail(){if(disposed||failed)return;failed=true;sleep(view);renderer?.dispose();renderer=null;delete host.dataset.realisticReady;delete host.dataset.realisticRig;onFailure();}
  function paint(){if(!image||w<2||h<2)return;
  const c=ctx!,isStill=still(),quality=options.quality?.()??'high',scene=options.scene?.()??'premium',close=options.framing?.()==='close';
@@ -59,10 +59,10 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
  }
  const view:View={tick(now){
-  if(paused()||still()||failed){timing.reset();return false;}
+  if(paused()||failed){timing.reset();return false;}if(still()){timing.reset();reaction.reset(0);motion=reaction.update(0,0,0,0,0,0,0);try{paint();}catch{fail();}return false;}
   const frame=timing.sample(now,options.quality?.()==='low'||renderer?.kind==='software');if(!frame)return true;
   const dt=frame.dt;
-  if(pointerPending||now-pointerAt<=5500){pointerPending=false;const b=host.getBoundingClientRect(),dx=(pointerX-b.left-(animalSize?animalX:b.width*.5))/Math.max(1,animalSize*.5||b.width*.5),dy=(pointerY-b.top-(animalSize?animalY:b.height*.5))/Math.max(1,animalSize*.5||b.height*.5);
+  if(pointerPending||now-pointerAt<=5500){pointerPending=false;if(geometryDirty){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;}const dx=(pointerX-hostLeft-(animalSize?animalX:w*.5))/Math.max(1,animalSize*.5||w*.5),dy=(pointerY-hostTop-(animalSize?animalY:h*.5))/Math.max(1,animalSize*.5||h*.5);
    const distance=Math.hypot(dx,dy),limit=targetProximity>.05?2.1:1.65;
    targetProximity=distance<limit?clamp((limit-distance)/.85,0,1):0;
    target=targetProximity?clamp(dx,-1,1):0;targetY=targetProximity?clamp(dy,-1,1):0;
@@ -82,11 +82,12 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-reduced-motion']});
  const pointer=(event:PointerEvent)=>{
   if(event.pointerType==='touch'||paused()||still())return;
-  pointerX=event.clientX;pointerY=event.clientY;pointerPending=true;pointerAt=performance.now();
+  pointerX=event.clientX;pointerY=event.clientY;pointerPending=true;geometryDirty=true;pointerAt=performance.now();
  };
  const leave=()=>{target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;};document.addEventListener('pointermove',pointer,{passive:true});document.addEventListener('pointerleave',leave);window.addEventListener('blur',leave);document.addEventListener('pointercancel',leave);
- const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
+ const markGeometry=()=>{geometryDirty=true;};window.addEventListener('scroll',markGeometry,{capture:true,passive:true});
+ const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);timing.reset();delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',sync,{passive:true});
  void load(a.pack).then(v=>{if(!disposed){image=v;sync();}}).catch(fail);
- return {sync,dispose(){disposed=true;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',leave);document.removeEventListener('pointercancel',leave);window.removeEventListener('resize',sync);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}};
+ return {sync,dispose(){disposed=true;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',leave);document.removeEventListener('pointercancel',leave);window.removeEventListener('resize',sync);window.removeEventListener('scroll',markGeometry,true);canvas.removeEventListener('contextlost',contextLost);canvas.removeEventListener('contextrestored',contextRestored);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}};
 }
