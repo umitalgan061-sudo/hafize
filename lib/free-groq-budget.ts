@@ -40,9 +40,13 @@ export function createFreeGroqBudget({send=fetch,now=Date.now,rpm=24,tpm=7000,rp
     const output=Number(p.max_completion_tokens??p.max_tokens);
     if(!Number.isSafeInteger(output)||output<1)return new Response(null,{status:400});
     const tokens=Math.ceil(new TextEncoder().encode(JSON.stringify(p)).length/3)+output;
-    // Keep one transport slot available for interactive speech/chat. No paid-tier spillover.
+    // Keep one transport slot and a modest token/request reserve on the two chat models.
+    const reserve=lane!=='chat'&&p.model!=='qwen/qwen3.8-27b';
+    const tokenCap=reserve?Math.max(1,tpm-1000):tpm;
+    const requestCap=reserve?Math.max(1,rpm-3):rpm;
+    // No paid-tier spillover.
     if(t<Math.max(authUntil,b.pausedUntil)||totalActive>=maxActive||lane!=='chat'&&agentActive>=Math.max(1,maxActive-1)||
-       u.rpm>=rpm||u.rpd>=rpd||u.tpm+tokens>tpm||u.tpd+tokens>tpd||
+       u.rpm>=requestCap||u.rpd>=rpd||u.tpm+tokens>tokenCap||u.tpd+tokens>tpd||
        b.remainingTokens!==null&&b.remainingTokens<tokens||b.remainingRequests!==null&&b.remainingRequests<1)return limited();
     const entry={at:t,tokens};b.entries.push(entry);
     if(b.remainingTokens!==null)b.remainingTokens=Math.max(0,b.remainingTokens-tokens);
@@ -53,6 +57,7 @@ export function createFreeGroqBudget({send=fetch,now=Date.now,rpm=24,tpm=7000,rp
     init?.signal?.addEventListener('abort',release,{once:true});
     try{
       const r=await send(input,init);
+      if(init?.signal?.aborted){await r.body?.cancel().catch(()=>{});init.signal.throwIfAborted();}
       const at=now();
       if(r.status===401||r.status===403)authUntil=Math.max(authUntil,at+MINUTE);
       if(r.status===429)b.pausedUntil=Math.max(b.pausedUntil,retryUntil(r.headers.get('retry-after'),at));
