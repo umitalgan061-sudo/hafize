@@ -6,10 +6,10 @@ const TAU=Math.PI*2,clamp=(x:number)=>Math.min(1,Math.max(0,x));
 const targets:Record<string,number[]>={idle:[.16,0,0,0],listening:[.48,1,0,0],thinking:[.66,0,1,0],speaking:[.83,0,0,1]};
 export const lightPose=():LightPose=>({phase:0,energy:.16,listen:0,think:0,speak:0,pulse:0,motion:1});
 export function advanceLight(p:LightPose,state:string,dt:number,pulse:number,intensity:Level,tempo:number):LightPose{
- const t=Math.max(0,Math.min(.05,dt)),a=1-Math.exp(-t*7),v=targets[state]||targets.idle!;
+ const t=Math.max(0,Math.min(.10,Number.isFinite(dt)?dt:0)),a=1-Math.exp(-t*7),v=Object.hasOwn(targets,state)?targets[state]!:targets.idle!;
  const m=intensity==='still'?0:intensity==='low'?.55:intensity==='high'?1.45:1;
  const mix=(x:number,y:number)=>x+(y-x)*a;
- return {phase:(p.phase+t*2.8*tempo*m*(1+.4*p.energy))%10000,energy:mix(p.energy,v[0]!),listen:mix(p.listen,v[1]!),think:mix(p.think,v[2]!),speak:mix(p.speak,v[3]!),pulse:mix(p.pulse,clamp(pulse)),motion:m};
+ return {phase:(p.phase+t*2.8*tempo*m*(1+.4*p.energy))%10000,energy:mix(p.energy,v[0]!),listen:mix(p.listen,v[1]!),think:mix(p.think,v[2]!),speak:mix(p.speak,v[3]!),pulse:mix(p.pulse,clamp(Number.isFinite(pulse)?pulse:0)),motion:m};
 }
 type Point=[number,number,number];
 type Dot={x:number;y:number;offset:number;z:number};
@@ -36,7 +36,8 @@ export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality
   if(edge.length<4)throw Error('LUMINOUS_OUTLINE');
   let maxD=0,ax=layer.pivot[0],ay=layer.pivot[1],sumX=0,sumY=0;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);
-  for(let y=step/2;y<240;y+=step){for(let x=step/2+(Math.round(y/step)%2)*step*.5;x<320;x+=step){if(!ctx.isPointInPath(outline,x,y))continue;const distance=edgeDistance(x,y,edge);dots.push({x,y,offset:x*.047+y*.071,z:distance});sumX+=x;sumY+=y;if(distance>maxD){maxD=distance;ax=x;ay=y;}}}
+  const minX=Math.max(0,Math.min(...edge.map(v=>v[0]))-step),maxX=Math.min(320,Math.max(...edge.map(v=>v[0]))+step),minY=Math.max(0,Math.min(...edge.map(v=>v[1]))-step),maxY=Math.min(240,Math.max(...edge.map(v=>v[1]))+step);
+  for(let y=step/2+Math.max(0,Math.floor(minY/step)-1)*step;y<maxY;y+=step){const offset=step/2+(Math.round(y/step)%2)*step*.5;for(let x=offset+Math.max(0,Math.floor(minX/step)-1)*step;x<maxX;x+=step){if(!ctx.isPointInPath(outline,x,y))continue;const distance=edgeDistance(x,y,edge);dots.push({x,y,offset:x*.047+y*.071,z:distance});sumX+=x;sumY+=y;if(distance>maxD){maxD=distance;ax=x;ay=y;}}}
   const meanX=dots.length?sumX/dots.length:ax,meanY=dots.length?sumY/dots.length:ay;
   const mx=ax*.55+meanX*.45,my=ay*.55+meanY*.45;if(ctx.isPointInPath(outline,mx,my)){ax=mx;ay=my;}
   // All attachment edges share the same reference plane. Interior depth is anatomical, not a layer-number offset.
@@ -64,6 +65,11 @@ export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality
  return {model,surfaces};
 }
 type Compiled=NonNullable<ReturnType<typeof compileLightAtlas>>;
+// Geometry is immutable after compilation and independent of the target canvas.
+// Bounded LRU avoids re-sampling every Bezier on each preview or avatar switch.
+const geometryCache=new Map<string,Compiled>();
+export function cachedLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality:Level){const key=id+':'+quality;const hit=geometryCache.get(key);if(hit){geometryCache.delete(key);geometryCache.set(key,hit);return hit;}const value=compileLightAtlas(ctx,id,quality);if(value){geometryCache.set(key,value);if(geometryCache.size>12)geometryCache.delete(geometryCache.keys().next().value!);}return value;}
+export function paintInterval(quality:Level,averageCost:number,adaptive:boolean){return quality==='low'||adaptive?1000/30:averageCost>10?1000/45:1000/60;}
 const rgba=(r:number,g:number,b:number,a:number)=>'rgba('+r+','+g+','+b+','+clamp(a)+')';
 export function limbMotion(layer:Layer,p:LightPose,index:number){
  if(p.motion===0)return {angle:0,sx:1,sy:1,dx:0,dy:0};
@@ -117,7 +123,7 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
  const s=framing==='close'?Math.min(w/342,h/260)*1.42:Math.min(w/(sx*2),h/(sy*2));
  ctx.translate(w/2,h/2);ctx.scale(s,s);ctx.translate(-cx,-cy);
  ctx.lineCap='round';ctx.lineJoin='round';
- const ice=light?'#397dad':'#b9e3ff',amber=light?'#a9481b':'#ffca88';
+ const ice=light?'#397dad':'#a9d9f6',amber=light?'#aa481b':'#ffd09a';
  const gain=scene==='clean'?.70:scene==='cinematic'?1.18:1;
  const path=(points:Point[],close=false)=>{if(!points.length)return;ctx.beginPath();ctx.moveTo(points[0]![0],points[0]![1]);for(let j=1;j<points.length;j++)ctx.lineTo(points[j]![0],points[j]![1]);if(close)ctx.closePath();};
  const stroke=(points:Point[],color:string,width:number,close=false)=>{path(points,close);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();};
@@ -134,9 +140,9 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
   const curves=rings.map(r=>r.map(transform)),root=transform(center);
   const far=outer.reduce((a,b)=>Math.hypot(b[0]-root[0],b[1]-root[1])>Math.hypot(a[0]-root[0],a[1]-root[1])?b:a,outer[0]!);
   const gradient=ctx.createLinearGradient(root[0],root[1],far[0],far[1]);
-  gradient.addColorStop(0,light?'rgba(255,151,67,.25)':'rgba(255,137,45,.25)');
-  gradient.addColorStop(.36,light?'rgba(53,132,185,.20)':'rgba(45,124,205,.24)');
-  gradient.addColorStop(1,light?'rgba(99,156,200,.12)':'rgba(139,206,255,.07)');
+  gradient.addColorStop(0,light?'rgba(255,151,67,.28)':'rgba(255,137,45,.32)');
+  gradient.addColorStop(.48,light?'rgba(211,112,48,.16)':'rgba(220,111,45,.20)');
+  gradient.addColorStop(1,light?'rgba(99,156,200,.10)':'rgba(139,206,255,.09)');
   // A single visible surface replaces hidden anatomy. Translucency is to the backdrop, not to the bones behind it.
   ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';path(outer,true);ctx.fill();ctx.restore();
   path(outer,true);ctx.fillStyle=gradient;ctx.fill();
@@ -148,11 +154,13 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
    stroke(veins[j]!.map(transform),light?rgba(45,116,168,layer.joint==='head'?.14:.25):rgba(116,184,238,(layer.joint==='head'?.12:.23)*gain),.62);
    if(j%2===0)stroke([root,outer[Math.min(outer.length-1,j*7)]!],rgba(255,166,80,.19*gain),.62);
   }
-  const projected=dots.map(d=>({point:transform([d.x,d.y,d.z]),wave:.5+.5*Math.cos(p.phase*(1.7+p.think*.9)-d.offset+i*.34)}));
+  const projected:[Point,number][][]=[[],[],[],[]];
+  const wavePhase=p.phase*(1.7+p.think*.9)+i*.34;
+  for(const d of dots){const wave=.5+.5*Math.cos(wavePhase-d.offset),band=Math.min(3,Math.floor(wave*4));projected[band]!.push([transform([d.x,d.y,d.z]),wave]);}
   for(let band=0;band<4;band++){
    ctx.beginPath();
-   for(const d of projected){if(Math.min(3,Math.floor(d.wave*4))!==band)continue;const [x,y,z]=d.point,r=(band===3?1.04:band===2?.82:.57)*Math.max(.75,Math.min(1.3,550/(550-z)));ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,TAU);}
-   ctx.fillStyle=light?[rgba(49,115,163,.36),rgba(52,127,182,.57),rgba(67,145,193,.78),rgba(190,81,23,.89)][band]!:[rgba(100,170,234,.40),rgba(133,196,248,.62),rgba(185,227,255,.83),rgba(255,211,155,.96)][band]!;ctx.fill();
+   for(const [point] of projected[band]!){const [x,y,z]=point,r=(band===3?1.04:band===2?.82:.57)*Math.max(.75,Math.min(1.3,550/(550-z)));ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,TAU);}
+   ctx.fillStyle=light?[rgba(49,115,163,.36),rgba(164,91,49,.58),rgba(193,98,33,.78),rgba(190,81,23,.89)][band]!:[rgba(100,170,234,.40),rgba(212,133,78,.62),rgba(255,182,104,.83),rgba(255,220,175,.96)][band]!;ctx.fill();
   }
   // A coherent traveling light ray follows the radial surface geometry.
   const travel=((p.phase*(.21+.17*p.think)+i*.113)%1)*(outer.length-2),index=Math.floor(travel),mix=travel-index;
@@ -191,28 +199,28 @@ function sleep(v:View){activeViews.delete(v);if(!activeViews.size&&raf){cancelAn
 export function drawLuminousThumbnail(host:HTMLElement,id:string){
  if(!Object.hasOwn(atlas,id))return false;
  const c=host.ownerDocument.createElement('canvas');c.width=320;c.height=240;c.className='hz-luminous-thumbnail';c.setAttribute('aria-hidden','true');
- try{const ctx=c.getContext('2d');if(!ctx)return false;const data=compileLightAtlas(ctx,id,'normal');if(!data)return false;drawLightAtlas(ctx,320,240,1,data,{...lightPose(),motion:0},document.documentElement.dataset.theme==='light');host.append(c);host.dataset.luminousThumbnail='true';return true;}catch{return false;}
+ try{const ctx=c.getContext('2d');if(!ctx)return false;const data=cachedLightAtlas(ctx,id,'normal');if(!data)return false;drawLightAtlas(ctx,320,240,1,data,{...lightPose(),motion:0},document.documentElement.dataset.theme==='light');host.append(c);host.dataset.luminousThumbnail='true';return true;}catch{return false;}
 }
 export function mountLuminousAnimal(host:HTMLElement,id:string,options:KineticOptions){
  if(!Object.hasOwn(atlas,id))return null;
  const canvas=host.ownerDocument.createElement('canvas');canvas.className='hz-luminous-animal';canvas.setAttribute('aria-hidden','true');
  let ctx:CanvasRenderingContext2D|null=null;try{ctx=canvas.getContext('2d',{alpha:true});}catch{}
  if(!ctx)return null;
- let quality:Level=options.quality?.()??'high',data:ReturnType<typeof compileLightAtlas>;try{data=compileLightAtlas(ctx,id,quality);}catch{return null;}if(!data)return null;
+ let quality:Level=options.quality?.()??'high',data:ReturnType<typeof compileLightAtlas>;try{data=cachedLightAtlas(ctx,id,quality);}catch{return null;}if(!data)return null;
  host.append(canvas);
- let disposed=false,visible=true,lost=false,fault=false,w=0,h=0,dpr=1,last=0,lastPaint=0,p=lightPose(),slowFrames=0,fastFrames=0,adaptive=false;
+ let disposed=false,visible=true,lost=false,fault=false,w=0,h=0,dpr=1,last=0,lastPaint=0,p=lightPose(),slowFrames=0,fastFrames=0,adaptive=false,averageCost=0;
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
  const paused=()=>disposed||!visible||lost||fault||document.hidden||host.hidden||options.paused?.()===true||w<2||h<2;
  function fit(){const r=host.getBoundingClientRect(),nw=Math.round(r.width),nh=Math.round(r.height);if(nw<2||nh<2){w=h=0;return;}const nd=Math.max(1,Math.min(quality==='low'?1.25:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);delete host.dataset.luminousReady;}}
  function paint(){try{drawLightAtlas(ctx!,w,h,dpr,data!,p,document.documentElement.dataset.theme==='light',options.framing?.()??'full',options.scene?.()??'premium');if(host.dataset.luminousReady!=='true')host.dataset.luminousReady='true';return true;}catch{fault=true;delete host.dataset.luminousReady;return false;}}
- const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=quality==='low'||adaptive?1000/30:1000/60;if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?(now-last)/1000:0;last=lastPaint=now;p=advanceLight(p,options.state(),dt,options.pulse(),options.intensity(),data!.model.tempo);const begin=performance.now(),ok=paint(),elapsed=performance.now()-begin;if(elapsed>17){slowFrames++;fastFrames=0;}else if(elapsed<8){fastFrames++;slowFrames=0;}else{slowFrames=0;fastFrames=0;}if(slowFrames>=10)adaptive=true;if(fastFrames>=90)adaptive=false;return ok;}};
- function sync(){if(disposed)return;const next=options.quality?.()??'high';if(next!==quality){quality=next;try{data=compileLightAtlas(ctx!,id,quality);if(!data)throw Error();}catch{fault=true;delete host.dataset.luminousReady;}}fit();if(paused()){sleep(view);last=0;return;}if(still()){sleep(view);last=0;p={...lightPose(),motion:0};paint();return;}if(!host.dataset.luminousReady&&!paint())return;wake(view);}
- const onResize=()=>{fault=false;sync();},ro=typeof ResizeObserver==='function'?new ResizeObserver(onResize):null;ro?.observe(host);
+ const view:View={tick(now){if(paused()||still()){last=0;return false;}const interval=paintInterval(quality,averageCost,adaptive);if(lastPaint&&now-lastPaint<interval-1)return true;const dt=last?(now-last)/1000:0;last=lastPaint=now;p=advanceLight(p,options.state(),dt,options.pulse(),options.intensity(),data!.model.tempo);const begin=performance.now(),ok=paint(),elapsed=performance.now()-begin;averageCost=averageCost?averageCost*.92+elapsed*.08:elapsed;if(averageCost>15){slowFrames++;fastFrames=0;}else if(averageCost<8){fastFrames++;slowFrames=0;}else{slowFrames=0;fastFrames=0;}if(slowFrames>=10)adaptive=true;if(fastFrames>=90)adaptive=false;return ok;}};
+ function sync(){if(disposed)return;const next=options.quality?.()??'high';if(next!==quality){quality=next;fault=false;averageCost=0;slowFrames=fastFrames=0;adaptive=false;try{data=cachedLightAtlas(ctx!,id,quality);if(!data)throw Error();}catch{fault=true;delete host.dataset.luminousReady;}}fit();if(paused()){sleep(view);last=0;return;}if(still()){sleep(view);last=0;p={...lightPose(),motion:0};paint();return;}if(!host.dataset.luminousReady&&!paint())return;wake(view);}
+ const onResize=()=>{if(fault){fault=false;try{data=cachedLightAtlas(ctx!,id,quality);if(!data)fault=true;}catch{fault=true;}}sync();},ro=typeof ResizeObserver==='function'?new ResizeObserver(onResize):null;ro?.observe(host);
  const io=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{visible=entries[entries.length-1]?.isIntersecting??false;sync();}):null;io?.observe(host);
  const theme=new MutationObserver(sync);theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-reduced-motion']});
  canvas.addEventListener('contextlost',e=>{e.preventDefault();lost=true;delete host.dataset.luminousReady;sleep(view);});
- canvas.addEventListener('contextrestored',()=>{lost=false;fault=false;try{data=compileLightAtlas(ctx!,id,quality);}catch{fault=true;}sync();});
+ canvas.addEventListener('contextrestored',()=>{lost=false;fault=false;try{data=cachedLightAtlas(ctx!,id,quality);}catch{fault=true;}sync();});
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',onResize,{passive:true});
  sync();return {sync,dispose(){disposed=true;sleep(view);ro?.disconnect();io?.disconnect();theme.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);window.removeEventListener('resize',onResize);canvas.remove();delete host.dataset.luminousReady;}};
 }
