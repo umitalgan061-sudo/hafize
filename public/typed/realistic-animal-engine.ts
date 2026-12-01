@@ -27,6 +27,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  reaction.reset(motionIntensity(options.intensity()));
  let motion=reaction.update(0,0,0,0,0,0,motionIntensity(options.intensity()));
  let pointerX=0,pointerY=0,pointerPending=false;
+ let animalX=0,animalY=0,animalSize=0;
  let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
@@ -40,6 +41,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  renderer.draw(p);
  const stage=stageLayout(w,h,close,p.stage??stageMotion(id,0,0),p.hover??0,p.jump??0);
  const s=stage.size,x=stage.x,y=stage.y,reaction=isStill?0:motion.voice,jumpSafe=stage.jump;
+ animalX=x+s*.5;animalY=y+s*.5;animalSize=s;
  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
  if(scene!=='clean'){const light=c.createRadialGradient(stage.groundX,stage.groundY,0,stage.groundX,stage.groundY,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.075*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality=quality==='low'?'low':'high';
@@ -60,7 +62,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
   if(paused()||still()||failed){timing.reset();return false;}
   const frame=timing.sample(now,options.quality?.()==='low'||renderer?.kind==='software');if(!frame)return true;
   const dt=frame.dt;
-  if(pointerPending){pointerPending=false;const b=host.getBoundingClientRect(),dx=(pointerX-b.left-b.width/2)/Math.max(1,b.width*.5),dy=(pointerY-b.top-b.height/2)/Math.max(1,b.height*.5);
+  if(pointerPending||now-pointerAt<=5500){pointerPending=false;const b=host.getBoundingClientRect(),dx=(pointerX-b.left-(animalSize?animalX:b.width*.5))/Math.max(1,animalSize*.5||b.width*.5),dy=(pointerY-b.top-(animalSize?animalY:b.height*.5))/Math.max(1,animalSize*.5||b.height*.5);
    const distance=Math.hypot(dx,dy),limit=targetProximity>.05?2.1:1.65;
    targetProximity=distance<limit?clamp((limit-distance)/.85,0,1):0;
    target=targetProximity?clamp(dx,-1,1):0;targetY=targetProximity?clamp(dy,-1,1):0;

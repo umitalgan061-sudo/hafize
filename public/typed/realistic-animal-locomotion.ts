@@ -47,22 +47,53 @@ const stageScores:Record<string,readonly StageKey[]>={
  owl:[[0,0,0,0],[10,0,0,0],[13,0,0,.48],[15,0,0,-.48],[18,0,0,0],[95,0,0,0],[97,-14,1,-.28],[98,-14,1,.38],[100,0,0,0],[125,0,0,0],[129,0,0,.55],[133,0,0,0],[180,0,0,0]],
  fox:[[0,0,0,0],[52,0,0,0],[55,0,0,-.55],[59,0,0,0],[104,0,0,0],[107,-30,3,-.38],[109,-30,3,.55],[113,0,0,0],[180,0,0,0]]
 };
+/** Additional excursions in previously idle periods. One complete oval is
+ * a path around the local center, not an unsupported 360-degree body render. */
+type Circuit=readonly [start:number,duration:number,radiusX:number,radiusDepth:number,hand:number];
+const circuits:Record<string,readonly Circuit[]>={
+ butterfly:[[3,8,58,19,1],[83,10,58,20,-1],[132,9,48,16,1]],
+ vulture:[[35,7,24,7,1],[138,7,28,7,-1]],
+ tiger:[[28,7,48,10,1],[132,9,48,10,-1]],
+ frog:[],
+ turtle:[[28,6,19,5,1],[109,11,22,7,-1]],
+ british_cat:[[36,10,38,8,1],[128,9,42,10,-1]],
+ doberman:[[24,7,50,11,1],[133,8,52,12,-1]],
+ owl:[[19,8,25,6,1],[136,8,26,6,-1]],
+ fox:[[27,7,44,9,1],[134,8,45,10,-1]]
+};
+export function stageCircuit(id:string,seconds:number){
+ const t=((Number.isFinite(seconds)?seconds:0)%180+180)%180;
+ for(const [start,duration,rx,ry,hand] of (Object.hasOwn(circuits,id)?circuits[id]!:circuits.tiger!)){
+  const u=(t-start)/duration;if(u<=0||u>=1)continue;
+  const q=ease(u),phase=TAU*q,s=Math.sin(phase),c=Math.cos(phase);
+  const speed=TAU*30*u*u*(1-u)*(1-u)/duration;
+  const envelope=Math.sin(Math.PI*u)**2;
+  return {x:hand*rx*s,depth:ry*(1-c)*.5,velocity:hand*rx*c*speed,
+   heading:hand*.65*s,turnRate:hand*.65*c*speed,walk:envelope};
+ }
+ return {x:0,depth:0,velocity:0,heading:0,turnRate:0,walk:0};
+}
 export function stageMotion(id:string,seconds:number,amount=1){
  const t=((Number.isFinite(seconds)?seconds:0)%180+180)%180,m=clamp(amount,0,1.18);
  const keys=Object.hasOwn(stageScores,id)?stageScores[id]!:stageScores.tiger!;
  let i=1;while(i<keys.length-1&&t>keys[i]![0])i++;
  const a=keys[i-1]!,b=keys[i]!,span=b[0]-a[0],u=clamp((t-a[0])/span),q=ease(u),speed=30*u*u*(1-u)*(1-u)/span;
  const dx=b[1]-a[1],dy=b[2]-a[2],dh=b[3]-a[3];
- const velocity=dx*speed,turnRate=dh*speed;
- const walk=clamp(Math.abs(velocity)/7+Math.abs(turnRate)*2.5);
- return {x:(a[1]+dx*q)*m||0,depth:(a[2]+dy*q)*m||0,heading:(a[3]+dh*q)*m||0,walk:walk*m||0,direction:m?clamp(velocity/3,-1,1)||0:0,turnRate:turnRate*m||0};
+ const circle=stageCircuit(id,t);
+ const velocity=dx*speed+circle.velocity,turnRate=dh*speed+circle.turnRate;
+ const walk=clamp(Math.abs(velocity)/10+Math.abs(turnRate)*2+circle.walk*.25);
+ const range=id==='frog'?1:1.40;
+ return {x:(a[1]+dx*q+circle.x)*m*range||0,depth:(a[2]+dy*q+circle.depth)*m||0,heading:clamp((a[3]+dh*q+circle.heading)*m,-.85,.85)||0,walk:walk*m||0,direction:m?clamp(velocity/5,-1,1)||0:0,turnRate:turnRate*m||0};
 }
 /** Reserve real motion space without clipping the full-body square. Close
  * framing remains a user preference and only uses the available margin. */
 export function stageLayout(width:number,height:number,close:boolean,stage:ReturnType<typeof stageMotion>,hover=0,jump=0){
- const w=Math.max(0,width),h=Math.max(0,height),size=Math.min(w,h)*(close?1.23:.80),scale=size/320;
+ const w=Math.max(0,width),h=Math.max(0,height),base=Math.min(w,h),size=base*(close?1.23:.73),scale=size/320;
  const roomX=Math.max(0,(w-size)/2-1),roomY=Math.max(0,(h-size)/2-1);
- const x=clamp(stage.x*scale,-roomX,roomX),depth=clamp(stage.depth*scale,-roomY,roomY);
+ // Smooth limiting avoids a hard stop against the viewport edge. Wide stages
+ // have more room; close mode retains intentionally cropped framing.
+ const limit=(v:number,room:number)=>room>0?room*Math.tanh(v/room):0;
+ const x=limit(stage.x*scale,roomX),depth=limit(stage.depth*scale,roomY);
  const lift=Math.max(0,jump)*scale*(close?.55:1);
  const safeLift=close?lift:Math.min(lift,Math.max(0,roomY+depth));
  const top=(h-size)/2+depth-safeLift-hover*scale*(close?.5:1);

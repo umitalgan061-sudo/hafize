@@ -86,7 +86,16 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const locomotion=speciesMotion(id,t,Math.max(b.step,stage.walk*(1-b.rest)),b.rest,b.jump,amount);
  // Lead with the head during turning; the torso and feet follow.
  const direction=stage.direction*Math.sign(r.head.region[0]-160||1),blend=clamp(stage.walk*2,0,1);
- for(const foot of locomotion.feet)foot.x*=1+(direction-1)*blend;
+ const pivot=clamp(stage.turnRate*2,-1,1);
+ for(let j=0;j<locomotion.feet.length;j++){
+  const foot=locomotion.feet[j]!,contact=r.feet[j]!;
+  const lever=clamp((contact[0]-160)/100,-1,1);
+  // Outer foot takes a larger arc; inner foot supports the pivot.
+  foot.x*=1+(direction-1)*blend;
+  const swing=clamp(-foot.y/Math.max(1,speciesProfile(id).stepY),0,1);
+  foot.x+=pivot*lever*(1.5+2.5*swing);
+  foot.y-=Math.abs(pivot*lever)*2*swing;
+ }
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
@@ -95,8 +104,8 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018+g*.08*follow+b.inspect*.06*Math.sin(a*15)+shake*.075)*amount,
   breath:(Math.sin(a*r.breath+p)*.027+Math.sin(a*(r.breath-3))*.005)*amount,
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
-  balance:(posture*2.7+b.stride*3)*amount,blink:Math.max(blink,b.rest*.33,b.groom*.18)*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount,
-  tail:((Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*settled+b.stride*.16+b.stretch*.14+b.jump*.13+(id==='doberman'?follow*Math.sin(a*36)*.18:0))*amount,
+  balance:(posture*2.7+b.stride*3)*amount+clamp(stage.turnRate*4,-2,2),blink:Math.max(blink,b.rest*.33,b.groom*.18)*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount,
+  tail:((Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*settled+b.stride*.16+b.stretch*.14+b.jump*.13+(id==='doberman'?follow*Math.sin(a*36)*.18:0))*amount-stage.turnRate*.10,
   wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77*(1-b.rest*.88)+b.rest*.30:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+birdFlap*.3)*amount,
   limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025+b.stride*.28+b.jump*.2)*amount,
   throat:(Math.sin(a*45+p)*.045+v*.025+(id==='frog'?b.call*.24:0))*amount,
@@ -168,8 +177,11 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   // Local perspective cue: deform the torso and head around their anatomical
   // pivots, not a flat spinning billboard or a mirrored image.
   const turnWeight=Math.max(torso,rear*.7,v.head*.85,v.wingWeight*.65);
-  dx+=(x-160)*turnCos*.45*turnWeight+turnSin*(y-r.chest[1])*.12*turnWeight;
-  dy+=turnSin*(x-r.chest[0])*.07*turnWeight;
+  dx+=(x-160)*turnCos*.70*turnWeight+turnSin*(y-r.chest[1])*.20*turnWeight;
+  dy+=turnSin*(x-r.chest[0])*.10*turnWeight;
+  // Neck and shoulder lead, hindquarters lag slightly as weight transfers.
+  dx+=turnSin*(v.head*6-torso*2-rear*3);
+  dy+=turnSin*(torso-rear)*2;
   if(grounded){
    dy+=rest*(sp.restHip*rear+sp.restShoulder*torso)*.75+crouch*12*Math.max(torso,rear);
    dx+=(x-r.chest[0])*stretch*.085*torso+(x-r.chest[0])*stretch*.035*rear;
