@@ -44,7 +44,7 @@ const quint=(x:number)=>{const u=clamp(x,0,1);return u*u*u*(u*(u*6-15)+10);};
 export function behaviorAt(id:string,seconds:number){
  const t=loop(seconds);
  const result={rest:0,stretch:0,call:0,jump:0,step:0,inspect:0,groom:0,anticipation:0,landing:0,stride:0};
- for(const [action,start,duration,strength] of scores[id]??scores.tiger!){
+ for(const [action,start,duration,strength] of (Object.hasOwn(scores,id)?scores[id]!:scores.tiger!)){
   const u=(t-start)/duration;if(u<=0||u>=1)continue;
   const envelope=quint(u/.23)*quint((1-u)/.25)*strength;
   if(action==='jump'){
@@ -77,8 +77,8 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const twitch=bell(t,25+p,1.1)-bell(t,82+p,1.2)+bell(t,144-p,1.4);
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  return {
-  yaw:(scan*.22*(1-follow*.8)+g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount,
-  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025-gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08)*amount,
+  yaw:(scan*.22*(1-follow*.8)+-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount,
+  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08)*amount,
   roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018+g*.08*follow+b.inspect*.06*Math.sin(a*15))*amount,
   breath:(Math.sin(a*r.breath+p)*.027+Math.sin(a*(r.breath-3))*.005)*amount,
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
