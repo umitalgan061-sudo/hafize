@@ -40,3 +40,16 @@ describe('luminous atelier',()=>{
 });
 
 it('projects a curved surface with real depth and independent wing rotation',()=>{const p={...lightPose(),phase:2.1,energy:.7};const center:[number,number]=[160,120],pivot:[number,number]=[154,111];const near=projectLightPoint([90,80,28],p,center,'wingL',pivot,0),far=projectLightPoint([90,80,0],p,center,'wingL',pivot,0);expect(near[2]).not.toBeCloseTo(far[2]);expect(near.every(Number.isFinite)).toBe(true);expect(projectLightPoint([90,80,0],p,center,'wingR',pivot,0)).not.toEqual(far);const staticPose={...p,motion:0};expect(projectLightPoint([90,80,0],staticPose,center,'wingL',pivot,0)).toEqual([90,80,0]);for(const model of Object.values(atlas)){expect(model.eyes!.length).toBeGreaterThan(0);expect(model.layers.reduce((n,l)=>n+(l.fine?.length||0),0)).toBeGreaterThan(5);}});
+
+it('keeps rigid wing attachment fixed and inherits head motion for ears',()=>{
+ const p={...lightPose(),phase:2.3,energy:.83,listen:1,speak:1,pulse:1,motion:1.45};
+ const center:[number,number]=[160,120],pivot:[number,number]=[154,111];
+ const root:[number,number,number]=[...pivot,0];
+ expect(projectLightPoint(root,p,center,'wingL',pivot,0)).toEqual(projectLightPoint(root,p,center,'body',pivot,0));
+ const dog=atlas.doberman!,head=dog.layers[6]!,ear=dog.layers[7]!,earRoot:[number,number,number]=[...ear.pivot,0];
+ expect(ear.parent).toBe('head');
+ expect(projectLightPoint(earRoot,p,dog.center,ear.joint,ear.pivot,7,{pivot:head.pivot,index:6})).toEqual(projectLightPoint(earRoot,p,dog.center,'head',head.pivot,6));
+ for(const model of Object.values(atlas))expect([...model.order!].sort((a,b)=>a-b)).toEqual(model.layers.map((_,i)=>i));
+ for(const id of ['tiger','doberman','fox','frog','turtle'])expect(atlas[id]!.layers.filter(l=>l.joint==='leg')).toHaveLength(4);
+ expect(atlas.vulture!.layers.filter(l=>l.joint==='leg')).toHaveLength(2);
+});
