@@ -499,3 +499,18 @@ it('builds a bounded delivery plan only from current authorized request and veri
  expect(missingBroadFiles(plan,[...receipts,...written])).toEqual(['app.py','tests/test_core.py']);
  expect(broadPullRequested(request)).toBe(true);
 });
+
+it('routes the exact natural Turkish game repair request to the scoped editor rather than repeated inspection',()=>{
+ const game='umitalgan061-sudo/kale-muhafizi-ar',branch='import/pr-1151';
+ const request='GitHub deposu: '+game+'\n\nMevcut '+branch+' dalında çalış.\n\nDüzenlenecek dosyalar:\n1. src/ar/HandTracker.js\n2. src/main.js\n\nCI #46665019553 mobil tarayıcı testi, browser-smoke.mjs satır 27’de el takibi zaman aşımına uğruyor. Hatanın gerçek nedenini gider. Yerel MediaPipe modelinin başlatılmasını ve kamera yaşam döngüsünü düzelt. Testi devre dışı bırakma. Gerçek commit oluştur ve yeni CI sonucunu doğrula.';
+ expect(requestedFileList(request)).toEqual(['src/ar/HandTracker.js','src/main.js']);
+ expect(initialRequestedFileTarget(request,new Set())).toEqual({repository:game,branch,path:'src/ar/HandTracker.js'});
+ expect(initialRequestedFileTarget(request,new Set(['src/ar/HandTracker.js']))).toEqual({repository:game,branch,path:'src/main.js'});
+ expect(initialRequestedFileTarget(request.replace('Düzenlenecek dosyalar:','Örnek dosyalar:'),new Set())).toBeNull();
+ expect(initialRequestedFileTarget(request+'\nCommit etme.',new Set())).toBeNull();
+ expect(initialRequestedFileTarget(request.replace(game,'owner/other'),new Set())).toBeNull();
+ const read=githubReceipt('github_read_file',{ok:true,value:{repository:game,path:'src/ar/HandTracker.js',ref:branch,sha:blob}});
+ const badRef=githubReceipt('github_inspect',{ok:false,error:'INVALID_GITHUB_REF',status:400});
+ expect(shouldRecoverReadOnlyWrite(request,[...read,...badRef],[{name:'github_inspect',ok:false,error:'INVALID_GITHUB_REF',status:400}])).toBe(true);
+ expect(shouldRecoverReadOnlyWrite(request,[...read,...githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:403})],[])).toBe(false);
+});
