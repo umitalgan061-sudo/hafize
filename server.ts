@@ -92,7 +92,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.ts';
@@ -1364,11 +1364,11 @@ async function handleAgentRun(req, res, internalResume=null) {
     registry: AGENT_REGISTRY,
     nvidiaConfigured: Boolean(NVIDIA_API_KEY),
     githubReadConfigured: GITHUB_READ_CONFIGURED,
-    githubReadFile: GITHUB_READ_FILE,
+    githubReadFile: GITHUB_READ_FILE?(args,signal)=>GITHUB_READ_FILE(scopedDevelopmentRead(args,requestedRepository,requestedBranch,'file'),signal):undefined,
     githubDevelopment: GITHUB_AGENT_DEVELOPMENT?{enabled:GITHUB_AGENT_DEVELOPMENT.enabled,execute:(args,context)=>GITHUB_AGENT_DEVELOPMENT.execute(args,{...context,...(durableId?{onPreparedBranch:async(target)=>{PLATFORM.agentTurns.preparedBranch(ownerId,durableId,target);await persistAgentTurn();requestAbort.signal.throwIfAborted();emitCheckpointProgress();},onPreparedFile:async(target)=>{PLATFORM.agentTurns.preparedFile(ownerId,durableId,target);await persistAgentTurn();requestAbort.signal.throwIfAborted();emitCheckpointProgress();}}:{})})}:undefined,
     githubRelease: GITHUB_AGENT_RELEASE?{enabled:GITHUB_AGENT_RELEASE.enabled,execute:(args,context)=>GITHUB_AGENT_RELEASE.execute(args,{...context,expectedBranch:requestedBranch??recoveryBranch?.branch??undefined,reserveRender:()=>Boolean(durableId&&PLATFORM.agentTurns.reserveDeployment(ownerId,durableId))})}:undefined,
     githubReleaseAuthorization: safeGitHubAutonomy&&durableId ? releaseAuthorizationForRequest(lastUserText, /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_RELEASE_AUTONOMY || '').trim())) : undefined,
-    githubInspect: GITHUB_INSPECT,
+    githubInspect: GITHUB_INSPECT?(args,signal)=>GITHUB_INSPECT(scopedDevelopmentRead(args,requestedRepository,requestedBranch,'inspect'),signal):undefined,
     nvidiaWorkspace,
     projectHealth:ownerId?PROJECT_DELIVERY_HEALTH:undefined,
     githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, staticPreviewRepositories: STATIC_PREVIEW_ENABLED?STATIC_PREVIEW_TARGETS.map(t=>t.repository):[], staticLiveRepositories: STATIC_LIVE_ENABLED?STATIC_PREVIEW_TARGETS.map(t=>t.repository):[], developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
@@ -1440,7 +1440,7 @@ async function handleAgentRun(req, res, internalResume=null) {
         return {content:completion.content,toolCalls:completion.toolCalls,wrote:false,routedModel:completionOrigin(raw)};
       }
     }
-    if (!streamResponse || bufferedRepair) {
+    if (!streamResponse || bufferedRepair || (durableId && githubEvidenceMode)) {
       const alternate=bufferedRepair?deliveryRepairModel(MODEL_ROUTER.status().chain,stalledDeliveryModels):null;
       const repairPayload=bufferedRepair?{...payload,max_tokens:deliveryRepairTokenBudget(payload.max_tokens)}:payload;
       let raw;
