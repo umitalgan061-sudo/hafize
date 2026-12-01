@@ -22,10 +22,12 @@ export function createScheduleLeaseGuardedExecutor({lease,executeAgentTask,renew
     if(acquired.status==='busy')return{ok:false as const,error:LEASE_BUSY,retryAt:acquired.retryAt};
     if(acquired.status==='completed')return{ok:true as const,deduplicated:true,leaseStatus:'completed'};
     let stopped=false,leaseLost=false,renewing:Promise<void>|null=null;
-    const renewOnce=async()=>{if(stopped||leaseLost||renewing)return renewing;renewing=(async()=>{try{const value=await lease.renew({scheduleId,fence:acquired.fence});if(value.status!=='renewed')leaseLost=true;}catch{leaseLost=true;}finally{renewing=null;}})();return renewing;};
+    const controller=new AbortController();
+    const loseLease=()=>{leaseLost=true;controller.abort(new Error(LEASE_LOST));};
+    const renewOnce=async()=>{if(stopped||leaseLost||renewing)return renewing;renewing=(async()=>{try{const value=await lease.renew({scheduleId,fence:acquired.fence});if(value.status!=='renewed')loseLease();}catch{loseLease();}finally{renewing=null;}})();return renewing;};
     const timer=setInterval(()=>{void renewOnce();},renewEvery);timer.unref?.();
     let result:unknown;
-    try{result=await executeAgentTask(input);}catch{result={ok:false,error:DEFAULT_ERROR};}
+    try{result=await executeAgentTask({...data,signal:controller.signal});}catch{result={ok:false,error:DEFAULT_ERROR};}
     finally{stopped=true;clearInterval(timer);if(renewing)await renewing;}
     if(leaseLost)return{ok:false as const,error:LEASE_LOST};
     const resultOk=result&&typeof result==='object'&&(result as {ok?:boolean}).ok===true;

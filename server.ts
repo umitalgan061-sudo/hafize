@@ -724,12 +724,12 @@ const SCHEDULED_AGENT_EXECUTOR = createScheduledAgentExecutor({
   githubReadConfigured: GITHUB_READ_CONFIGURED,
   githubReadFile: GITHUB_READ_FILE,
   skillsRuntime: SKILLS_RUNTIME,
-  async complete(payload) {
+  async complete(payload, signal) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), SCHEDULE_RUN_TIMEOUT_MS);
     timeout.unref?.();
     try {
-      return await nvidiaJsonCompletion(payload, controller.signal);
+      return await nvidiaJsonCompletion(payload, signal ? AbortSignal.any([signal, controller.signal]) : controller.signal);
     } finally {
       clearTimeout(timeout);
     }
@@ -744,6 +744,7 @@ const SCHEDULE_RECORDING_EXECUTOR = Object.freeze({
     const startedAt = Date.now();
     console.log(`hafize.schedule start ${JSON.stringify({ scheduleId: input.scheduleId, attempt: input.attempt })}`);
     const result = await SCHEDULED_AGENT_EXECUTOR.executeAgentTask(input);
+    if (input.signal?.aborted) return { ok: false, error: 'SCHEDULE_LEASE_LOST' };
     console.log(`hafize.schedule end ${JSON.stringify({ scheduleId: input.scheduleId, ok: Boolean(result?.ok), error: result?.error ?? null, ms: Date.now() - startedAt })}`);
     try {
       if (result?.ok) PLATFORM.taskResults.record({ ownerId: input.ownerId, task: input.task, ok: true, content: result.content });
