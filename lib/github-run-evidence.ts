@@ -18,7 +18,7 @@ export function bareDevelopmentContinuation(value:unknown):boolean{
  // A quality preference is not a new project or release authorization.
  // Strip only this exact scope-free prefix, never arbitrary comparative text.
  s=s.replace(/^artik claude['’]dan daha iyi gelistirme yapmani istiyorum[.!]\s+/, '');
- if(/^(?:kaldigin yerden devam et|devam et|tamamla|continue|resume|gelistirmeye devam et|(?:gerekli |tum |butun )?gelistirmeleri (?:kapsamli sekilde )?yap)(?: lutfen)?$/.test(s))return true;
+ if(/^(?:kaldigin yerden devam et|devam et|tamamla|continue|resume|gelistirmeye devam et|(?:gerekli |tum |butun )?gelistirmeleri (?:kapsamli sekilde )?yap|(?:gerekli|tum|butun) islemleri yap)(?: lutfen)?$/.test(s))return true;
  return /^(?:kaldigin yerden devam et|devam et|gelistirmeye devam et)[,.!]\s*(?:gerekli |tum |butun )?gelistirmeleri (?:kapsamli sekilde )?yap(?: lutfen)?$/.test(s);
 }
 function substantivePrior(previous:readonly unknown[]):unknown{
@@ -93,7 +93,8 @@ function unfencedRequestLines(request:string):string[]{
 export function explicitDevelopmentRepository(request:unknown):string|null{
  if(typeof request!=='string')return null;
  const matches=[...new Set(unfencedRequestLines(request).flatMap(line=>{
-  const match=line.match(/^\s*(?:GitHub deposu|GitHub repository|Repository|Depo)\s*:\s*`?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)`?\s*$/i);
+  const match=line.match(/^\s*(?:GitHub deposu|GitHub repository|Repository|Depo)\s*:\s*`?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)`?\s*$/i)
+    ??line.match(/^\s*(?:(?:GitHub deposu|GitHub repository|Repository|Depo)\s*:\s*)?`?https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)\/?`?\s*$/i);
   return match?[match[1]!]:[];
  }))];
  return matches.length===1&&REPO.test(matches[0]!)?matches[0]!:null;
@@ -263,9 +264,62 @@ export function incompleteFileReleaseGate(request:unknown,receipts:readonly GitH
  try{a=rec(typeof args==='string'?JSON.parse(args):args);}catch{return false;}
  return (tool==='github_develop'&&a.operation==='pull')||(tool==='github_release'&&['open','merge','publish'].includes(String(a.action)));
 }
+
+/** A bounded delivery plan, not a new grant or a persisted executable job.
+ * Only a current explicit write request and trusted read/branch receipts
+ * can select files. A new full snapshot and independent review are required. */
+export type BroadDevelopmentPlan={repository:string;branch:string;paths:readonly string[]};
+const broadSourcePath=(path:string)=>path.length<=400&&/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:js|mjs|cjs|ts|mts|cts|tsx|jsx|py|css|html)$/.test(path)&&!path.split('/').some(part=>part==='.'||part==='..'||part.startsWith('.'))&&!/(?:^|\/)(?:node_modules|vendor|dist|build|coverage)(?:\/|$)/i.test(path);
+function broadWriteRequest(request:unknown):string|null{
+ if(typeof request!=='string'||request.length>16000||requestedFileList(request).length||!explicitDevelopmentRepository(request)||!githubWorkRequested(request))return null;
+ const s=currentDirectiveForRestrictions(normal(unfencedRequestLines(request).join('\n')));
+ if(/\b(?:commit etme|commit yapma|commit atma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma|yazma|ornek olarak)\b/.test(s))return null;
+ if(!/\b(?:gelistir|iyilestir|duzelt|guncelle|duzenle|implement|update|patch|improve)\w*/.test(s)||!/\b(?:commit (?:et|at|yap|olustur)|pr (?:olustur|ac|hazirla)|pull request (?:olustur|ac|hazirla))\b/.test(s))return null;
+ // Do not turn an explicit but malformed file-list request into broader authority.
+ if(/\b(?:asagidaki|su) dosyalari\b/.test(s)||/\b(?:sadece|yalnizca|only)\b/.test(s))return null;
+ return s;
+}
+function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
+ return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&broadSourcePath(r.path)&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,6);
+}
+/** Explicitly requested branch creation can be scheduled after actual
+ * repository source reads. The usual mutation intent and writer still run. */
+export function broadBranchTarget(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):string|null{
+ const s=broadWriteRequest(request),repository=explicitDevelopmentRepository(request);
+ if(!s||!repository||requestedExistingFeatureBranch(request)||/\bhafize\/auto-/.test(s))return null;
+ if(!/\b(?:(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)?|gelistirme dali) (?:olustur|ac)\b/.test(s)||/\b(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)? (?:olusturma|acma)\b/.test(s))return null;
+ if(receipts.some(r=>r.repository&&r.repository!==repository||r.kind==='error'&&!recoverableReadReceipt(r)||['branch','file','pull','merge','dispatch'].includes(r.kind))||calls.some(c=>c.name==='github_develop'||c.name==='github_release'))return null;
+ return broadReads(repository,receipts).length?repository:null;
+}
+export function verifiedBroadDevelopmentPlan(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):BroadDevelopmentPlan|null{
+ const s=broadWriteRequest(request),repository=explicitDevelopmentRepository(request);
+ if(!s||!repository)return null;
+ const named=requestedExistingFeatureBranch(request),created=verifiedCreatedFeatureBranch(receipts);
+ const target=named?namedReadTarget(request,receipts):created;
+ if(!target||target.repository!==repository||named&&created&&named!==created.branch)return null;
+ if(!shouldRecoverReadOnlyWrite(request,receipts,calls))return null;
+ const paths=broadReads(repository,receipts,target.branch);
+ return paths.length?{...target,paths}:null;
+}
+export function missingBroadFiles(plan:BroadDevelopmentPlan|null,receipts:readonly GitHubReceipt[]):readonly string[]{
+ if(!plan)return [];
+ return plan.paths.filter(path=>!receipts.some(r=>r.kind==='file'&&r.repository===plan.repository&&r.branch===plan.branch&&r.path===path&&sha(r.blobSha)&&sha(r.commitSha)));
+}
+export function broadPlanMutationGate(plan:BroadDevelopmentPlan|null,receipts:readonly GitHubReceipt[],tool:string,args:unknown):string|null{
+ if(!plan||!['github_develop','github_release'].includes(tool))return null;
+ let a:Record<string,unknown>;try{a=rec(typeof args==='string'?JSON.parse(args):args);}catch{return 'GITHUB_BROAD_PLAN_SCOPE';}
+ if(typeof a.repository!=='string'||a.repository.toLowerCase()!==plan.repository.toLowerCase())return 'GITHUB_BROAD_PLAN_SCOPE';
+ if(tool==='github_develop'){
+  if(a.operation==='branch'||a.branch!==plan.branch||a.operation==='file'&&!plan.paths.includes(String(a.path)))return 'GITHUB_BROAD_PLAN_SCOPE';
+  if(a.operation==='pull'&&missingBroadFiles(plan,receipts).length)return 'GITHUB_FILES_INCOMPLETE';
+ }
+ if(tool==='github_release'&&['open','merge','publish'].includes(String(a.action))&&missingBroadFiles(plan,receipts).length)return 'GITHUB_FILES_INCOMPLETE';
+ return null;
+}
+
 export function explicitPullRequested(request:unknown):boolean{
  const s=normal(request);
- return Boolean(requestedExistingFeatureBranch(request))&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s));
+ return Boolean(requestedExistingFeatureBranch(request)||explicitDevelopmentRepository(request))&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s));
 }
 export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):boolean{
  const created=verifiedCreatedFeatureBranch(receipts);

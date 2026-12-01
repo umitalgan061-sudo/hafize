@@ -466,3 +466,33 @@ it('recognizes only the explicitly scoped existing game import branch and fills 
  expect(scopedDevelopmentRead(pr,game,branch,'inspect')).toBe(pr);
  expect(scopedDevelopmentRead({repository:game,action:'project',path:'.'},game,branch,'inspect')).toEqual({repository:game,action:'project',path:'.',ref:branch});
 });
+
+it('uses a standalone repository URL without treating arbitrary links as a repository',()=>{
+ expect(explicitDevelopmentRepository('https://github.com/owner/repo\nKodu geliştir.')).toBe('owner/repo');
+ expect(explicitDevelopmentRepository('https://github.com/owner/repo/pull/1')).toBeNull();
+ expect(explicitDevelopmentRepository('https://github.com/owner/repo\nGitHub deposu: other/repo')).toBeNull();
+ expect(explicitDevelopmentRepository('> https://github.com/owner/repo')).toBeNull();
+ expect(bareDevelopmentContinuation('Bütün işlemleri yap')).toBe(true);
+});
+it('builds a bounded delivery plan only from current authorized request and verified branch/read receipts',async()=>{
+ const {broadBranchTarget,verifiedBroadDevelopmentPlan,missingBroadFiles,broadPlanMutationGate}=await import('./github-run-evidence.ts');
+ const request='https://github.com/owner/repo\nGörünür alıştırma modunu kapsamlı şekilde geliştir. Geliştirme dalı oluştur, kodları güncelle, test et, commit at ve PR oluştur.';
+ const repository='owner/repo',branch='hafize/auto-example';
+ const reads=['core.py','app.py','tests/test_core.py','README.md','.github/secret.js','dist/output.js'].flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path,ref:'main',sha:blob}}));
+ const calls=reads.map(()=>({name:'github_read_file',ok:true}));
+ expect(broadBranchTarget(request,reads,calls)).toBe(repository);
+ expect(broadBranchTarget(request+'\nCommit etme.',reads,calls)).toBeNull();
+ expect(broadBranchTarget(request,[],[])).toBeNull();
+ expect(broadBranchTarget(request,reads,[...calls,{name:'github_develop',operation:'branch',ok:false}])).toBeNull();
+ const branchRows=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
+ const receipts=[...reads,...branchRows],after=[...calls,{name:'github_develop',operation:'branch',ok:true}];
+ const plan=verifiedBroadDevelopmentPlan(request,receipts,after);
+ expect(plan).toEqual({repository,branch,paths:['core.py','app.py','tests/test_core.py']});
+ expect(verifiedBroadDevelopmentPlan(request+'\nSadece oku.',receipts,after)).toBeNull();
+ expect(verifiedBroadDevelopmentPlan(request,[...receipts,...githubReceipt('github_read_file',{ok:true,value:{repository:'other/repo',path:'app.py',sha:blob}})],after)).toBeNull();
+ expect(broadPlanMutationGate(plan,receipts,'github_develop',{operation:'pull',repository,branch})).toBe('GITHUB_FILES_INCOMPLETE');
+ expect(broadPlanMutationGate(plan,receipts,'github_develop',{operation:'file',repository,branch,path:'unread.py'})).toBe('GITHUB_BROAD_PLAN_SCOPE');
+ const written=githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path:'core.py',commitSha:commit,blobSha:blob,verified:true}});
+ expect(missingBroadFiles(plan,[...receipts,...written])).toEqual(['app.py','tests/test_core.py']);
+ expect(explicitPullRequested(request)).toBe(true);
+});
