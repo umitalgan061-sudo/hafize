@@ -40,6 +40,7 @@
     "pdfjs-dist": "6.4.299",
     "qrcode-generator": "^2.0.4",
     "redis": "^6.1.0",
+    "three": "0.180.0",
     "vega": "6.4.0",
     "vega-embed": "7.3.0",
     "vega-interpreter": "2.3.2",
