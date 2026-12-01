@@ -20,6 +20,6 @@ describe('scheduled agent executor',()=>{
       controller.abort();
       return {ok:true,content:'late'};
     }});
-    expect(await runtime.executeAgentTask({traceId:'t1',agent,task:'x',signal:controller.signal})).toMatchObject({ok:false,error:'SCHEDULE_LEASE_LOST'});
+    expect(await runtime.executeAgentTask({traceId:'123e4567-e89b-42d3-a456-426614174000',agent,task:'x',signal:controller.signal})).toMatchObject({ok:false,error:'SCHEDULE_LEASE_LOST'});
   });
 });
