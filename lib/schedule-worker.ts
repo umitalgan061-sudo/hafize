@@ -16,8 +16,12 @@ export function createScheduleWorker({store,registry,executeAgentTask,now=()=>ne
   const retryAt=(value:unknown)=>{const current=date();const parsed=new Date(String(value||''));return!Number.isNaN(parsed.getTime())&&parsed.getTime()>current.getTime()?parsed.toISOString():new Date(current.getTime()+delay).toISOString();};
   async function runDue({limit=batch}:{readonly limit?:number}={}){
     const safeLimit=Number.isInteger(limit)?Math.min(Math.max(Number(limit),1),batch):batch;
-    const claimed=await store.claimDue({limit:safeLimit});const results:unknown[]=[];
-    for(const schedule of claimed){
+    const results:unknown[]=[];let claimed=0;
+    // Claim just before execution: a failed terminal write must not strand the rest of a preclaimed batch.
+    for(let i=0;i<safeLimit;i++){
+      const due=await store.claimDue({limit:1});
+      const schedule=due[0];if(!schedule)break;
+      claimed++;
       const agent=registry.agents.find(item=>item.id===schedule.agentId);
       if(!agent){await store.fail(schedule.scheduleId,{error:'SCHEDULE_AGENT_NOT_FOUND'});results.push({scheduleId:schedule.scheduleId,ok:false,error:'SCHEDULE_AGENT_NOT_FOUND'});continue;}
       let result:{readonly ok?:boolean;readonly error?:unknown;readonly retryAt?:unknown};
@@ -29,7 +33,7 @@ export function createScheduleWorker({store,registry,executeAgentTask,now=()=>ne
       if(canRetry)await store.fail(schedule.scheduleId,{error,retryAt:new Date(date().getTime()+delay).toISOString()});else await store.fail(schedule.scheduleId,{error});
       results.push({scheduleId:schedule.scheduleId,ok:false,error,retryScheduled:canRetry});
     }
-    return {claimed:claimed.length,results};
+    return {claimed,results};
   }
   return Object.freeze({runDue});
 }
