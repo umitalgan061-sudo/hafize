@@ -13,7 +13,7 @@ export function advanceLight(p:LightPose,state:string,dt:number,pulse:number,int
 }
 type Point=[number,number,number];
 type Dot={x:number;y:number;offset:number;z:number};
-type Surface={layer:Layer;outline:Path2D;detail:Path2D[];dots:Dot[];edge:Point[];rings:Point[][];veins:Point[][];features:Point[][];fine:Point[][];eyes:Point[];center:Point;depth:number};
+type Surface={layer:Layer;outline:Path2D;detail:Path2D[];dots:Dot[];edge:Point[];rings:Point[][];veins:Point[][];features:Point[][];fine:Point[][];external:Point[][];eyes:Point[];center:Point;depth:number};
 const spacing=(q:Level)=>q==='low'?9:q==='ultra'?4.8:q==='high'?6:7.5;
 /** Sample the actual authored Bezier/arc geometry, not its bounding box. SVG
  * measurement never inserts a DOM element, loads a resource, or rasterizes art. */
@@ -56,9 +56,10 @@ export function compileLightAtlas(ctx:CanvasRenderingContext2D,id:string,quality
   for(let i=0;i<edge.length-1;i+=stride)veins.push([center,...rings.map(r=>r[i]!)]);
   const features=layer.detail.flatMap(d=>d.match(/[Mm][^Mm]*/g)||[]).map(d=>samplePath(d,3).map(([x,y]):Point=>[x,y,zAt(x,y)+.8])).filter(a=>a.length>1);
   const fine=(layer.fine||[]).flatMap(d=>d.match(/[Mm][^Mm]*/g)||[]).map(d=>samplePath(d,3.5).map(([x,y]):Point=>[x,y,zAt(x,y)+.45])).filter(a=>a.length>1);
+  const external=(layer.external||[]).map(d=>samplePath(d,2.8).map(([x,y]):Point=>[x,y,base+1])).filter(a=>a.length>1);
   const eyes:Point[]=layer.joint==='head'?(model.eyes||[]).filter(([x,y])=>ctx.isPointInPath(outline,x,y)).map(([x,y])=>[x,y,zAt(x,y)+1.8]):[];
   ctx.restore();
-  return {layer,outline,detail,dots,edge:outer,rings,veins,features,fine,eyes,center,depth:base};
+  return {layer,outline,detail,dots,edge:outer,rings,veins,features,fine,external,eyes,center,depth:base};
  });
  return {model,surfaces};
 }
@@ -129,7 +130,7 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
  // Fixed anatomical occlusion avoids limbs jumping in front of the head when yaw changes.
  const order=(model.order??surfaces.map((_,i)=>i)).map(i=>projectedSurfaces[i]!);
  for(const {surface,i,transform,outer} of order){
-  const {layer,rings,veins,dots,features,fine,eyes,center}=surface;
+  const {layer,rings,veins,dots,features,fine,external,eyes,center}=surface;
   const curves=rings.map(r=>r.map(transform)),root=transform(center);
   const far=outer.reduce((a,b)=>Math.hypot(b[0]-root[0],b[1]-root[1])>Math.hypot(a[0]-root[0],a[1]-root[1])?b:a,outer[0]!);
   const gradient=ctx.createLinearGradient(root[0],root[1],far[0],far[1]);
@@ -143,7 +144,8 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
   // True surface curves rather than the rectangular grid in the prior version.
   for(let j=0;j<curves.length-1;j++)stroke(curves[j]!,light?rgba(47,115,170,j%2?.19:.29):rgba(119,191,244,(j%2?.13:.24)*gain),.62,true);
   for(let j=0;j<veins.length;j++){
-   stroke(veins[j]!.map(transform),light?rgba(45,116,168,.27):rgba(116,184,238,.24*gain),.62);
+   if(layer.joint==='head'&&j%2===1)continue;
+   stroke(veins[j]!.map(transform),light?rgba(45,116,168,layer.joint==='head'?.14:.25):rgba(116,184,238,(layer.joint==='head'?.12:.23)*gain),.62);
    if(j%2===0)stroke([root,outer[Math.min(outer.length-1,j*7)]!],rgba(255,166,80,.19*gain),.62);
   }
   const projected=dots.map(d=>({point:transform([d.x,d.y,d.z]),wave:.5+.5*Math.cos(p.phase*(1.7+p.think*.9)-d.offset+i*.34)}));
@@ -166,6 +168,7 @@ export function drawLightAtlas(ctx:CanvasRenderingContext2D,w:number,h:number,dp
   if(attachment&&attachment.i!==i&&(model.order??[]).indexOf(attachment.i)<(model.order??[]).indexOf(i)){ctx.beginPath();ctx.rect(-500,-500,1320,1240);const pts=attachment.outer;ctx.moveTo(pts[0]![0],pts[0]![1]);for(let k=1;k<pts.length;k++)ctx.lineTo(pts[k]![0],pts[k]![1]);ctx.closePath();ctx.clip('evenodd');}
   stroke(outer,light?rgba(61,136,191,.21):rgba(105,184,245,.31*gain),2.1,true);
   stroke(outer,light?rgba(52,114,158,.81):rgba(191,226,255,.91),.88,true);ctx.restore();
+  for(const whisker of external)stroke(whisker.map(transform),light?rgba(48,111,154,.77):rgba(192,224,250,.82),.78);
   // Tiny gaze highlights and eyelid motion stay attached to the head.
   for(const eye of eyes){const [ex,ey]=transform(eye),blink=Math.pow(Math.max(0,Math.cos(p.phase*.23+2.4)),48)*p.motion,open=1-.92*blink;const glint=ctx.createRadialGradient(ex,ey,0,ex,ey,5.2);glint.addColorStop(0,rgba(255,197,119,.45*open));glint.addColorStop(1,'rgba(255,155,66,0)');ctx.fillStyle=glint;ctx.beginPath();ctx.arc(ex,ey,5.2,0,TAU);ctx.fill();ctx.save();ctx.translate(ex,ey);ctx.scale(1,Math.max(.12,open));ctx.beginPath();ctx.arc(0,0,1.55+p.listen*.35,0,TAU);ctx.fillStyle=light?'#b54c18':'#ffe5b8';ctx.fill();ctx.restore();}
   // No artificial luminous 'eye' on every paw or wing. Eye highlights are only anatomical.
