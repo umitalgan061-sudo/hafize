@@ -14,6 +14,7 @@ import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupComm
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
+import {runProviderBenchmark} from './lib/provider-speed-benchmark.ts';
 import {deploymentGroqProbe} from './lib/deployment-groq-probe.ts';
 import {deploymentKimiProbe} from './lib/deployment-kimi-probe.ts';
 import {deploymentFreeModelProbe} from './lib/deployment-free-model-probe.ts';
@@ -152,14 +153,17 @@ const MODEL_LAB = LAB_DIRECT ? createModelLab({
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;
 let VOICE_RUNTIME_EVIDENCE;
-const MODEL_ROUTER = createModelRouter({
+const routingPreferences = {
   chain: CONFIGURED_MODEL_CHAIN,
   extraCandidates: MODEL_LAB && !gateway ? productionLabCandidates(MODEL_LAB_EXTRA_CANDIDATES) : [],
   preferredModels: (payload, candidates, expertId) => {const verified=gateway?[]:MODEL_LAB?.preferred(expertModelTask(expertId) ?? modelTaskKind(payload), candidates) ?? [];try{return diversifyExpertModels(expertId,RUNTIME_EVIDENCE?.reorder(verified)??verified);}catch{return diversifyExpertModels(expertId,verified);}},
-  observeAttempt: event=>event.lane==='voice'?VOICE_RUNTIME_EVIDENCE?.record(event):RUNTIME_EVIDENCE?.record(event),
   preferVoice:ids=>VOICE_RUNTIME_EVIDENCE?.reorderVoice(ids)??ids,
   // Background helpers stay on the quick model unless it is unavailable.
   keepFirst: gateway ? [] : [process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel]
+};
+const MODEL_ROUTER = createModelRouter({
+  ...routingPreferences,
+  observeAttempt: event=>event.lane==='voice'?VOICE_RUNTIME_EVIDENCE?.record(event):RUNTIME_EVIDENCE?.record(event)
 });
 const NVIDIA_DEFAULT_MODEL = MODEL_ROUTER.top();
 const WEATHER_LOOKUP = createWeatherLookup();
@@ -2921,6 +2925,11 @@ const SHUTDOWN = createShutdownCoordinator({
 SHUTDOWN.installSignals();
 
 server.listen(PORT, HOST, () => {
+  if (process.env.HAFIZE_PROVIDER_BENCHMARK_UNTIL) {
+    const benchRouter = createModelRouter({...routingPreferences, log: () => {}});
+    void runProviderBenchmark(PLATFORM.db, process.env.HAFIZE_PROVIDER_BENCHMARK_UNTIL, benchRouter, NVIDIA_DEFAULT_MODEL, process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel, !gateway)
+      .catch(() => console.warn('hafize.provider_benchmark aborted'));
+  }
   if (process.env.HAFIZE_GROQ_PROBE_UNTIL) {
     void deploymentGroqProbe(PLATFORM.db, process.env.HAFIZE_GROQ_PROBE_UNTIL).catch(() => console.warn('hafize.groq_probe unavailable'));
   }
