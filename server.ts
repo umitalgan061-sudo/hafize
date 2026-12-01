@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
-import {createGroqAgentRouter} from './lib/groq-agent-router.ts';
+import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
@@ -621,9 +621,10 @@ function normalizeRootCompletion(response) {
 const DEDICATED_CHAT = createDedicatedChat();
 const GROQ_CHAT = createGroqChat();
 const GROQ_AGENT = createGroqAgentRouter();
+const AGENT_FALLBACK_QUEUE=createAgentFallbackQueue();
 async function agentModelCompletion(payload,signal,expertId){
   const raw=await GROQ_AGENT.open(payload,signal??AbortSignal.timeout(30_000));
-  return raw??nvidiaJsonCompletion(payload,signal,expertId);
+  return raw??AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,signal,expertId),signal);
 }
 const QUICK_PROVIDER_COMPARISON = createQuickProviderComparison();
 const MODEL_PROVIDER_RUNTIME = createModelProviderRuntime({
@@ -2683,7 +2684,7 @@ const server = createServer(async (req, res) => {
         localModelEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled,
         dedicatedChat: DEDICATED_CHAT.status(),
         groqChat: {configured: GROQ_CHAT.configured, models: GROQ_CHAT_MODELS},
-        groqAgent: GROQ_AGENT.status(),
+        groqAgent: {...GROQ_AGENT.status(),fallbackQueue:AGENT_FALLBACK_QUEUE.status()},
         githubReadConfigured: GITHUB_READ_CONFIGURED,
         githubWriteConfigured: GITHUB_WRITE_CONFIGURED,
         githubReadMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured',
@@ -2980,7 +2981,9 @@ server.listen(PORT, HOST, () => {
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}else tick();
-  dailyTimer=setInterval(tick,15*60_000);dailyTimer.unref?.();
+  // Fixed synthetic probes only; no user data or external tool execution.
+  void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});
+  dailyTimer=setInterval(()=>{tick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});},15*60_000);dailyTimer.unref?.();
 });
 // Off unless asked for: this is the only listener that reaches beyond this computer.
 const LOCAL_HTTPS = startLocalHttps({
