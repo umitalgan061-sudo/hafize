@@ -116,8 +116,6 @@ export function plantedFoot(id:string,seconds:number,index:number,amount=1){
  const worldX=first.x+(next.x-first.x)*blend,worldY=first.depth+(next.depth-first.depth)*blend;
  const reach=Math.max(3,p.stepX*1.6),limit=(v:number,r:number)=>r*Math.tanh(v/r);
  // When the root is stationary, preserve existing idle foot motions.
- const activity=clamp((root.walk+first.walk+next.walk)/1.2);
- const travel=Math.abs(first.x-root.x)+Math.abs(next.x-first.x)+Math.abs(first.depth-root.depth)+Math.abs(next.depth-first.depth);
- const weight=activity*ease(travel/5);
+ const weight=ease(root.walk*1.4)*ease(Math.abs(root.direction));
  return {x:limit(worldX-root.x,reach)||0,y:limit(worldY-root.depth,Math.max(2,p.stepY*.5))||0,contact,weight};
 }
