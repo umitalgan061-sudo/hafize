@@ -112,13 +112,14 @@ function rotate(x:number,y:number,b:Bone,angle:number){
 }
 /** Precomputed skin weights, independent of renderer. All coordinates in source
  * pixel space. The original source UVs never change between animation frames. */
-type Vertex={x:number;y:number;head:number;chest:number;eye:number;eyes:readonly number[];ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number;torso:number;rear:number;leg:number;jaw:number;nose:number;wingWeight:number;upper:number;legWave:number;footWeights:readonly number[]};
+type Vertex={x:number;y:number;head:number;chest:number;eye:number;eyes:readonly number[];ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number;torso:number;rear:number;leg:number;jaw:number;nose:number;wingWeight:number;upper:number;legWave:number;footWeights:readonly number[];contactFoot:number};
 export function rigVertices(id:string,divisions=28){
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;const n=Math.max(8,Math.min(40,Math.round(divisions)));
  const vertices:Vertex[]=[];
  for(let iy=0;iy<=n;iy++)for(let ix=0;ix<=n;ix++){
   const x=ix*320/n,y=iy*320/n;
-  const anchor=r.feet.length?Math.max(...r.feet.map(([px,py])=>weight(x,y,[px,py,25,18]))):0;
+  const anchors=r.feet.map(([px,py])=>weight(x,y,[px,py,25,18]));
+  const anchor=Math.max(0,...anchors),contactFoot=anchor>0?anchors.indexOf(anchor):-1;
   const edge=ease(Math.min(x,y,320-x,320-y)/14);
   const eyes=r.eyes.map(e=>weight(x,y,e)),wings=r.wings?.map(b=>weight(x,y,b.region))??[];
   vertices.push({x,y,head:weight(x,y,r.head.region),chest:weight(x,y,r.chest),eye:Math.max(0,...eyes),eyes,ear:r.ears.map(b=>weight(x,y,b.region)),tail:r.tail?weight(x,y,r.tail.region):0,wings,limbs:r.limbs?.map(b=>weight(x,y,b.region))??[],throat:r.throat?weight(x,y,r.throat):0,anchor,edge,
@@ -126,7 +127,7 @@ export function rigVertices(id:string,divisions=28){
    rear:weight(x,y,[r.chest[0]<160?225:85,200,100,90]),leg:weight(x,y,[160,251,145,70]),
    jaw:weight(x,y,[r.head.region[0],r.head.region[1]+r.head.region[3]*.43,r.head.region[2]*.68,r.head.region[3]*.42]),
    nose:weight(x,y,[r.head.region[0],r.head.region[1]+r.head.region[3]*.28,r.head.region[2]*.43,r.head.region[3]*.35]),
-   wingWeight:Math.max(0,...wings),upper:Math.pow(1-y/320,1.4),legWave:Math.sin(x*.04),footWeights:r.feet.map(([px,py])=>weight(x,y,[px,py-13,30,48]))});
+   wingWeight:Math.max(0,...wings),upper:Math.pow(1-y/320,1.4),legWave:Math.sin(x*.04),footWeights:r.feet.map(([px,py])=>weight(x,y,[px,py-13,30,48])),contactFoot});
  }
  return {rig:r,vertices,divisions:n,species:speciesProfile(id)};
 }
@@ -181,7 +182,12 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   // Feet move independently during swing; outside a gait the original anchors
   // remain exactly stationary. Normalize overlap to avoid double displacement.
   const norm=Math.max(1,footTotal);
-  out[i*2]=x+dx*movable+footX/norm*v.edge;out[i*2+1]=y+dy*movable+footY/norm*v.edge;
+  const contact=loc?.feet[v.contactFoot],lock=ease((v.anchor-.7)/.29);
+  // A planted foot owns its contact patch. Neighbouring swing feet cannot
+  // lift it; only the selected foot's local gait displacement is applied.
+  const fx=footX/norm*(1-lock)+(contact?.x??0)*lock;
+  const fy=footY/norm*(1-lock)+(contact?.y??0)*lock;
+  out[i*2]=x+dx*movable+fx*v.edge;out[i*2+1]=y+dy*movable+fy*v.edge;
  }
  // Protect the skin from triangle inversion during extreme combined motions.
  const n=mesh.divisions,stride=n+1,area=(320/n)**2,minArea=area*.16;
