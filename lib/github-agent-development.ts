@@ -61,8 +61,11 @@ function required(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) return invalid();
   return value.trim();
 }
-function featureBranch(raw: unknown): string {
+function featureBranch(raw: unknown,repository:string,operation:Operation): string {
   const value = required(raw);
+  // The owner-approved imported game PR is an existing source-only edit target.
+  // Never create, merge or publish this imported branch through this exception.
+  if(repository.toLowerCase()===KALE_REPOSITORY&&operation==='file'&&value==='import/pr-1151')return value;
   if (!FEATURE_BRANCH.test(value) || value.includes('..') || value.endsWith('.lock')) {
     throw new GitHubWorkspaceWriteError('INVALID_GITHUB_BRANCH', 400);
   }
@@ -107,7 +110,7 @@ export function createGitHubAgentDevelopment(options: Options) {
     }
     // Missing branch on creation means a new safe branch, never an existing ref.
     // All subsequent edits and PRs still require an explicit valid branch.
-    const branch = operation==='branch'&&args.branch===undefined?'hafize/auto-'+randomUUID().replace(/-/g,''):featureBranch(args.branch);
+    const branch = operation==='branch'&&args.branch===undefined?'hafize/auto-'+randomUUID().replace(/-/g,''):featureBranch(args.branch,repository,operation);
     // No model tool argument can request autonomous write access. The
     // authenticated server alone decides whether its owner opted into
     // preapproved, bounded draft-PR development actions.
