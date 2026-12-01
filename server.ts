@@ -92,7 +92,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.ts';
@@ -1540,6 +1540,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     requestAbort.cancel();
     deliverRequestFailure(res, error);
   };
+  let broadPlan:BroadDevelopmentPlan|null=null;
   const functionalReviewPaths=new Set<string>(durableId&&initialRequestedFileTarget(developmentRequest,new Set())&&(Boolean(autoJob)||functionalChangeRequired(developmentRequest,true))?requestedFileList(developmentRequest).filter(path=>functionalReviewSourcePath(path)||(isPackageManifest(path)&&packageVersionRepairRequested(developmentRequest))):[]);
   const functionalReviewIssues=new Map<string,PatchRejection>();
   const packageVerificationNotes=new Map<string,string>();
@@ -1553,11 +1554,12 @@ async function handleAgentRun(req, res, internalResume=null) {
       if(packageVerificationNotes.size)content+='\n\nPaket kayıt denetimi (npm, kurulum veya derleme değildir):\n'+[...packageVerificationNotes].map(([path,note])=>'- '+path+': '+note).join('\n');
       if(interruptionDiagnostic)content+='\n\nKesinti nedeni: '+interruptionDiagnostic+'.';
       if(restoredPrior)content+='\n\nÖnceki görevin şifreli tarayıcı yedeği doğrulandı.'+(recoveryReadOnly?' Sunucu kaydı kayıp olduğundan bu tur yalnız inceleme yapılabilir.':'');
-      const missingFiles=missingRequestedFiles(developmentRequest,githubReceipts);
+      const missingFiles=[...new Set([...missingRequestedFiles(developmentRequest,githubReceipts),...missingBroadFiles(broadPlan,githubReceipts)])];
+      if(broadPlan)content+='\n\nDoğrulanmış kaynak okumalarından oluşturulan sınırlı plan: '+broadPlan.paths.length+' dosya. Plan yalnız bu turdaki hedefleri kapsar; tüm proje veya testlerin tamamlandığı anlamına gelmez.';
       if(missingFiles.length){content+='\n\nİstenen dosyalardan bu tur commit ile doğrulanmayanlar:\n'+missingFiles.map(path=>'- '+path).join('\n')+'\nBu liste dosyaların depoda bulunmadığını değil, bu tur istenen değişikliğin doğrulanmadığını gösterir.';unresolved=true;}
       const reviewPending=missingFiles.filter(path=>functionalReviewIssues.has(path));
       if(reviewPending.length){content+='\n\nİşlevsel kod denetiminden geçemeyen dosyalar (commit doğrulanmadı):\n'+reviewPending.map(path=>'- '+path+' — '+functionalReviewIssues.get(path)).join('\n');unresolved=true;}
-      if(explicitPullRequested(developmentRequest)&&!githubReceipts.some(r=>r.kind==='pull'||r.kind==='merge')){
+      if((explicitPullRequested(developmentRequest)||broadPullRequested(developmentRequest))&&!githubReceipts.some(r=>r.kind==='pull'||r.kind==='merge')){
         content+='\n\nİstenen PR bu turda doğrulanmadı; görev tamamlanmış sayılmıyor.';unresolved=true;
       }
       // Root Hafize CI cannot establish the game build. Read only the
@@ -1754,6 +1756,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   let explicitPatchNext:{repository:string;branch:string;path:string}|null=null;
   const explicitPath=explicitFileEditPath(developmentRequest);
   let branchStageAnnounced=false;
+  let broadBranchAttempted=false;
   let missingPullRecoveryUsed=false;
   let missingFileRecoveryRounds=0;
   let lastMissingFileCount=Infinity;
@@ -1812,9 +1815,31 @@ async function handleAgentRun(req, res, internalResume=null) {
       roundPayload.tool_choice = 'auto';
     }
 
+    // Turn a broad, explicitly authorized task into a bounded delivery
+    // plan only from current trusted reads. No journal or permission fence
+    // is bypassed, and the model never mints a repository or file scope.
+    const canPlan=Boolean(!explicitMerge&&durableId&&safeGitHubAutonomy&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file'));
+    const repoAllowed=(repo:string)=>GITHUB_AGENT_REPOS.some(r=>r.toLowerCase()===repo.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(r=>r.toLowerCase()===repo.toLowerCase());
+    let plannedBranch:string|null=null;
+    if(canPlan&&!autoJob&&!broadPlan){
+      const candidate=verifiedBroadDevelopmentPlan(developmentRequest,githubReceipts,toolSummary);
+      if(candidate&&repoAllowed(candidate.repository)){
+        broadPlan=candidate;recoveryBranch={repository:candidate.repository,branch:candidate.branch};
+        for(const path of candidate.paths)functionalReviewPaths.add(path);
+        console.info(JSON.stringify({event:'hafize.github.broad_plan',stage:'bound',files:candidate.paths.length}));
+      }else if(!broadBranchAttempted){
+        const repo=broadBranchTarget(developmentRequest,githubReceipts,toolSummary);
+        if(repo&&repoAllowed(repo)){plannedBranch=repo;broadBranchAttempted=true;console.info(JSON.stringify({event:'hafize.github.broad_plan',stage:'branch'}));}
+      }
+    }
+    if(broadPlan&&canPlan&&!explicitPatchNext){
+      const path=missingBroadFiles(broadPlan,githubReceipts).find(p=>!attemptedQueuedFiles.has(p));
+      if(path){queuedMode=true;attemptedQueuedFiles.add(path);explicitPatchNext={repository:broadPlan.repository,branch:broadPlan.branch,path};}
+      else if(missingBroadFiles(broadPlan,githubReceipts).length){await finishWithAnswer('',false,true);return;}
+    }
     // Prefer the scoped editor as soon as trusted target evidence exists.
     // Do not let exploratory reads consume the entire development budget.
-    if(!explicitMerge&&!explicitPatchAttempted&&explicitPath&&durableId&&!recoveryReadOnly&&
+    if(!plannedBranch&&!broadPlan&&!explicitMerge&&!explicitPatchAttempted&&explicitPath&&durableId&&!recoveryReadOnly&&
       !requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&
       tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file')){
       const target=explicitPatchRecoveryTarget(developmentRequest,githubReceipts,toolSummary);
@@ -1823,7 +1848,7 @@ async function handleAgentRun(req, res, internalResume=null) {
         console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'scheduled',trigger:'verified_target'}));
       }
     }
-    if(!explicitPatchNext&&!explicitMerge&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file')){
+    if(!plannedBranch&&!broadPlan&&!explicitPatchNext&&!explicitMerge&&durableId&&!recoveryReadOnly&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file')){
       const next=autoJob?initialRequestedFileTarget(developmentRequest,attemptedQueuedFiles):nextRequestedFileRecovery(developmentRequest,githubReceipts,toolSummary,attemptedQueuedFiles)??(!toolSummary.length&&!githubReceipts.length?initialRequestedFileTarget(developmentRequest,attemptedQueuedFiles):null);
       if(next&&(!requestedBranch||requestedBranch===next.branch)){queuedMode=true;recoveryBranch={repository:next.repository,branch:next.branch};attemptedQueuedFiles.add(next.path);explicitPatchNext=next;}
       else queuedMode=false;
@@ -1833,7 +1858,9 @@ async function handleAgentRun(req, res, internalResume=null) {
     bufferedRepairNext=false;
     let completion;
     try {
-      if(explicitPatchNext){
+      if(plannedBranch){
+        completion={toolCalls:[{id:'planned-branch-'+randomUUID(),name:'github_develop',arguments:JSON.stringify({operation:'branch',repository:plannedBranch})}],content:'',wrote:false};
+      }else if(explicitPatchNext){
         const target=explicitPatchNext;explicitPatchNext=null;
         completion={toolCalls:[],content:'',wrote:false};
         // Read the exact branch through the existing authorized reader, then
@@ -2058,6 +2085,10 @@ async function handleAgentRun(req, res, internalResume=null) {
 
     if (!normalizedCalls.length) {
       if(autoJob){if(initialRequestedFileTarget(developmentRequest,attemptedQueuedFiles)&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length)continue;await finishWithAnswer('',false,true);return;}
+      if(broadPlan&&missingBroadFiles(broadPlan,githubReceipts).length&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
+        if(missingBroadFiles(broadPlan,githubReceipts).some(path=>!attemptedQueuedFiles.has(path)))continue;
+        await finishWithAnswer('',false,true);return;
+      }
       // When the model stops before the owner's explicit file list is
       // delivered, switch from free-form tool generation to a scoped editor.
       // Each file gets a fresh verified snapshot and at most two proposals.
@@ -2150,8 +2181,9 @@ async function handleAgentRun(req, res, internalResume=null) {
       if (!toolContext.advertisedToolNames.includes(call.function.name)) return { ok: false, tool: call.function.name, error: 'TOOL_NOT_ADVERTISED', durationMs: 0 };
       const toolTask = runLedger.recordToolStart(call.function.name);
       if (streamResponse) writeSseEvent(res, 'hafize-tool-activity', getPublicToolRunningActivity(call.function.name));
-      if(incompleteFileReleaseGate(developmentRequest,githubReceipts,call.function.name,call.function.arguments)){
-        const result={ok:false,tool:call.function.name,error:'GITHUB_FILES_INCOMPLETE',durationMs:0};
+      const broadGate=broadPlanMutationGate(broadPlan,githubReceipts,call.function.name,call.function.arguments);
+      if(broadGate||incompleteFileReleaseGate(developmentRequest,githubReceipts,call.function.name,call.function.arguments)){
+        const result={ok:false,tool:call.function.name,error:broadGate||'GITHUB_FILES_INCOMPLETE',durationMs:0};
         runLedger.recordToolFinish(toolTask.taskId,result);
         if(streamResponse)writeSseEvent(res,'hafize-tool-activity',getPublicToolActivity(call.function.name,result));
         return result;
