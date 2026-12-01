@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {speciesProfiles,stageMotion,stageLayout,stageCircuit,plantedFoot,stageDynamics,stanceDuty,gaitCycle} from './realistic-animal-locomotion.ts';
-import {rigPose,rigVertices,deformRig} from './realistic-animal-rig.ts';
+import {rigPose,rigVertices,deformRig,rigGroundContacts} from './realistic-animal-rig.ts';
 describe('animal stage choreography',()=>{
  for(const id of Object.keys(speciesProfiles)){
   it(id+' travels and turns without teleporting or leaving the stage',()=>{
@@ -110,5 +110,34 @@ describe('animal stage choreography',()=>{
   expect(stageMotion('frog',70).x).toBe(28);
   expect(stageMotion('frog',81).x).toBe(-18);
   expect(stageMotion('frog',138).x).toBe(0);
+ });
+});
+
+describe('natural perspective and ground contact',()=>{
+ it('keeps a small continuous perspective change without clipping the full-body stage',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   const initial=stageMotion(id,0),base=stageLayout(200,200,false,initial).size;
+   const nearer=stageLayout(200,200,false,{...initial,depth:15});
+   const further=stageLayout(200,200,false,{...initial,depth:-15});
+   expect(nearer.size).toBeGreaterThan(base);expect(further.size).toBeLessThan(base);
+   expect(nearer.size/base).toBeLessThan(1.04);expect(further.size/base).toBeGreaterThan(.96);
+  }
+ });
+ it('uses anatomical contacts and smoothly fades raised limbs and airborne shadows',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   const pose=rigPose(id,0,'still'),rest=rigGroundContacts(id,pose);
+   expect(rest.length).toBe(speciesProfiles[id]!.phases.length);
+   expect(rest.every(q=>q.opacity===1)).toBe(true);
+   expect(rigGroundContacts(id,{...pose,jump:35}).every(q=>q.opacity===0)).toBe(true);
+   if(rest.length){
+    const locomotion=pose.locomotion!;
+    const first=locomotion.feet[0]!;
+    const raised=(height:number)=>rigGroundContacts(id,{...pose,locomotion:{...locomotion,feet:[{...first,y:-height,x:3},...locomotion.feet.slice(1)]}})[0]!;
+    expect(raised(3).opacity).toBeLessThan(raised(0).opacity);
+    expect(raised(6).opacity).toBeLessThan(raised(3).opacity);
+    expect(raised(3).x).toBeCloseTo(rest[0]!.x+3);
+    expect(raised(3).y).toBe(rest[0]!.y);
+   }
+  }
  });
 });
