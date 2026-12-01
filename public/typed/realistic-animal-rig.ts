@@ -104,11 +104,14 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
  }
  // Protect the skin from triangle inversion during extreme combined motions.
  const n=mesh.divisions,stride=n+1,area=(320/n)**2,minArea=area*.16;
- const valid=(amount:number)=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const a=y*stride+x,b=a+1,c=a+stride,d=c+1;
+ const valid=(amount:number)=>{
   const coord=(i:number,k:number)=>{const v=mesh.vertices[i]!,base=k?v.y:v.x;return base+(out[i*2+k]!-base)*amount;};
-  for(const [i,j,k] of [[a,b,c],[b,d,c]]){const ax=coord(i!,0),ay=coord(i!,1),bx=coord(j!,0)-ax,by=coord(j!,1)-ay,cx=coord(k!,0)-ax,cy=coord(k!,1)-ay;if(bx*cy-by*cx<minArea)return false;}
- }return true;};
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const a=y*stride+x,b=a+1,c=a+stride,d=c+1;
+   const ax=coord(a,0),ay=coord(a,1),bx=coord(b,0),by=coord(b,1),cx=coord(c,0),cy=coord(c,1),dx=coord(d,0),dy=coord(d,1);
+   if((bx-ax)*(cy-ay)-(by-ay)*(cx-ax)<minArea||(dx-bx)*(cy-by)-(dy-by)*(cx-bx)<minArea)return false;
+  }return true;
+ };
  if(!valid(1)){let lo=0,hi=1;for(let j=0;j<7;j++){const mid=(lo+hi)/2;if(valid(mid))lo=mid;else hi=mid;}for(let i=0;i<mesh.vertices.length;i++){const v=mesh.vertices[i]!;out[i*2]=v.x+(out[i*2]!-v.x)*lo;out[i*2+1]=v.y+(out[i*2+1]!-v.y)*lo;}}
  return out;
 }
