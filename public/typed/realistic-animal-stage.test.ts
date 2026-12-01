@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {speciesProfiles,stageMotion,stageLayout,stageCircuit} from './realistic-animal-locomotion.ts';
+import {speciesProfiles,stageMotion,stageLayout,stageCircuit,plantedFoot} from './realistic-animal-locomotion.ts';
 import {rigPose,rigVertices,deformRig} from './realistic-animal-rig.ts';
 describe('animal stage choreography',()=>{
  for(const id of Object.keys(speciesProfiles)){
@@ -35,6 +35,32 @@ describe('animal stage choreography',()=>{
   expect(Math.abs(stageMotion('tiger',94,1.18).heading)).toBeLessThanOrEqual(.85);
   const p=rigPose('tiger',76,'normal'),q=rigPose('tiger',76.001,'normal');
   for(let i=0;i<p.locomotion!.feet.length;i++)expect(Math.abs(p.locomotion!.feet[i]!.x-q.locomotion!.feet[i]!.x)).toBeLessThan(.5);
+ });
+ it('starts moving every species within the first ten seconds',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   let distance=0;for(let t=0;t<=10;t+=.1)distance=Math.max(distance,Math.abs(stageMotion(id,t).x));
+   expect(distance,id).toBeGreaterThan(10);
+  }
+ });
+ it('uses bounded path-relative stance compensation and smooth swing targets',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   const profile=speciesProfiles[id]!;
+   for(let j=0;j<profile.phases.length;j++){
+    expect(plantedFoot(id,0,j)).toEqual(plantedFoot(id,180,j));
+    let previous=plantedFoot(id,2,j);
+    for(let i=1;i<=480;i++){
+     const p=plantedFoot(id,2+i/60,j);
+     expect(Number.isFinite(p.x)&&Number.isFinite(p.y)).toBe(true);
+     expect(Math.abs(p.x)).toBeLessThanOrEqual(Math.max(3,profile.stepX*1.6));
+     expect(Math.abs(p.x-previous.x)).toBeLessThan(8);
+     expect(p.weight).toBeGreaterThanOrEqual(0);expect(p.weight).toBeLessThanOrEqual(1);previous=p;
+    }
+   }
+  }
+  const foot=plantedFoot('tiger',4.5,0);
+  expect(foot.weight).toBeGreaterThan(0);
+  expect(plantedFoot('tiger',4.5,0,0).weight).toBe(0);
+  expect(plantedFoot('frog',4.8,0).weight).toBe(0);
  });
  it('moves frog only during jumps and holds position between hops',()=>{
   expect(stageMotion('frog',43).x).toBe(0);
