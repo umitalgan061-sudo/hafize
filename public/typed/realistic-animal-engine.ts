@@ -45,7 +45,9 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
   contact.addColorStop(0,'rgba(24,12,7,'+(.17*(1-lift*.65))+')');contact.addColorStop(1,'rgba(24,12,7,0)');
   c.fillStyle=contact;c.fillRect(-s*.34,-s*.34,s*.68,s*.68);c.restore();
  }
- c.drawImage(renderer.canvas,x,y-jumpSafe,s,s);
+ const travel=close?0:(p.travel??0)*s/CELL;
+ const hover=(p.hover??0)*s/CELL*(close?.5:1);
+ c.drawImage(renderer.canvas,x+travel,y-jumpSafe-hover,s,s);
  if(scene!=='clean'&&p.amount&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.phase*5+i*Math.PI*2/7,xx=w/2+Math.cos(theta)*s*.42,yy=h*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.65+.25*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.40)':'rgba(255,164,70,.48)';c.fill();}}
  if(host.dataset.realisticRig!==renderer.kind)host.dataset.realisticRig=renderer.kind;
  if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
