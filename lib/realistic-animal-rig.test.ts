@@ -22,10 +22,10 @@ describe('continuous anatomical animal rig',()=>{
   for(const id of REALISTIC_IDS){
    const mesh=rigVertices(id,24),idx=rigIndices(mesh.divisions),base=mesh.vertices;let maximum=0;
    for(let t=0;t<180;t+=1.13){
-    const out=deformRig(mesh,rigPose(id,t,'high',Math.sin(t),.8,.6));let min=Infinity;
+    const pose=rigPose(id,t,'high',Math.sin(t),.8,.6),out=deformRig(mesh,pose);let min=Infinity;
     for(let k=0;k<idx.length;k+=3){const i=idx[k]!*2,j=idx[k+1]!*2,l=idx[k+2]!*2;min=Math.min(min,(out[j]!-out[i]!)*(out[l+1]!-out[i+1]!)-(out[j+1]!-out[i+1]!)*(out[l]!-out[i]!));}
     expect(min).toBeGreaterThan(0);
-    for(let i=0;i<base.length;i++){const v=base[i]!,dx=out[i*2]!-v.x,dy=out[i*2+1]!-v.y;maximum=Math.max(maximum,Math.hypot(dx,dy));if(v.anchor>.99||v.edge===0)expect(Math.hypot(dx,dy)).toBeLessThan(.5);}
+    for(let i=0;i<base.length;i++){const v=base[i]!,dx=out[i*2]!-v.x,dy=out[i*2+1]!-v.y;maximum=Math.max(maximum,Math.hypot(dx,dy));if(v.edge===0)expect(Math.hypot(dx,dy)).toBeLessThan(.5);if(v.anchor>.99){const foot=pose.locomotion?.feet[v.contactFoot];if(!foot||Math.hypot(foot.x,foot.y)<.001)expect(Math.hypot(dx,dy)).toBeLessThan(.5);else{expect(Math.abs(dx)).toBeLessThanOrEqual(Math.abs(foot.x)+.5);expect(Math.abs(dy)).toBeLessThanOrEqual(Math.abs(foot.y)+.5);if(foot.contact)expect(Math.abs(dy)).toBeLessThan(.5);}}}
    }
    expect(maximum).toBeGreaterThan(2);
   }

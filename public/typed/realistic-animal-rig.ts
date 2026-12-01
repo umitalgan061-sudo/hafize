@@ -1,3 +1,4 @@
+import {speciesMotion,speciesProfile,type SpeciesProfile} from './realistic-animal-locomotion.ts';
 /** Single-texture 2.5D animal puppet. Coordinates measured from the approved
  * original atlas at 320x320, not generic whole-image transforms.
  * Each channel is periodic in 180 seconds; interactive overlays are separate.
@@ -37,7 +38,7 @@ const scores:Record<string,readonly Event[]>={
  turtle:[['rest',12,15,.8],['inspect',35,9,.7],['step',54,14,.9],['stretch',77,10,.8],['rest',98,13,.75],['step',121,15,.8],['inspect',144,8,.9],['stretch',162,8,.6]],
  british_cat:[['groom',10,9,.75],['rest',27,14,.8],['stretch',48,8,1],['call',67,4,.65],['jump',84,2.1,.75],['inspect',100,8,.9],['step',118,8,.65],['groom',138,9,.8],['rest',155,13,.75]],
  doberman:[['rest',10,14,.9],['stretch',32,8,.8],['call',51,4,.85],['inspect',66,7,.9],['step',85,10,.8],['jump',106,2.2,.7],['groom',124,7,.55],['rest',142,14,.8],['stretch',163,7,.7]],
- owl:[['inspect',10,8,1],['groom',29,9,.7],['stretch',49,8,1],['call',69,5,.7],['jump',87,3,.45],['rest',103,13,.6],['inspect',125,8,.95],['stretch',145,8,.8],['groom',165,6,.6]],
+ owl:[['inspect',10,8,1],['groom',29,9,.7],['stretch',49,8,1],['call',69,5,.7],['jump',87,3,.45],['step',95,5,.55],['rest',103,13,.6],['inspect',125,8,.95],['stretch',145,8,.8],['groom',165,6,.6]],
  fox:[['rest',12,15,.85],['stretch',34,8,.9],['inspect',52,7,.9],['call',69,4,.65],['jump',86,2,.85],['step',104,9,.75],['groom',124,8,.75],['rest',143,14,.8],['stretch',165,6,.65]]
 };
 const quint=(x:number)=>{const u=clamp(x,0,1);return u*u*u*(u*(u*6-15)+10);};
@@ -61,7 +62,7 @@ export function behaviorAt(id:string,seconds:number){
  }
  return result;
 }
-export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number};
+export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number};
 export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
@@ -81,7 +82,9 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const reach=id==='turtle'?b.stretch*.8+b.inspect*.5:id==='frog'?b.inspect*.4:0;
  const flight=bird?b.jump:0;
  const settled=1-.65*b.rest;
+ const locomotion=speciesMotion(id,t,b.step,b.rest,b.jump,amount);
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
+ const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
   yaw:(scan*.22*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount,
   pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08+sniff*.045+shake*.055)*amount,
@@ -90,14 +93,14 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
   balance:(posture*2.7+b.stride*3)*amount,blink:Math.max(blink,b.rest*.33,b.groom*.18)*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount,
   tail:((Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*settled+b.stride*.16+b.stretch*.14+b.jump*.13+(id==='doberman'?follow*Math.sin(a*36)*.18:0))*amount,
-  wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+b.jump*.2)*amount,
+  wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77*(1-b.rest*.88)+b.rest*.30:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+birdFlap*.3)*amount,
   limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025+b.stride*.28+b.jump*.2)*amount,
   throat:(Math.sin(a*45+p)*.045+v*.025+(id==='frog'?b.call*.24:0))*amount,
   lift:id==='butterfly'?Math.sin(a*12+p)*2.7*amount:0,amount,phase:a,
   rest:b.rest*amount,stretch:b.stretch*amount,jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
   stride:b.stride*amount,groom:b.groom*amount,
-  sniff:sniff*amount,settle:b.rest*amount,eyeX:g*follow*amount,eyeY:gy*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount
+  sniff:sniff*amount,settle:b.rest*amount,eyeX:g*follow*amount,eyeY:gy*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:locomotion.travel,hover:locomotion.hover
  };
 }
 function weight(x:number,y:number,r:Region){
@@ -109,13 +112,14 @@ function rotate(x:number,y:number,b:Bone,angle:number){
 }
 /** Precomputed skin weights, independent of renderer. All coordinates in source
  * pixel space. The original source UVs never change between animation frames. */
-type Vertex={x:number;y:number;head:number;chest:number;eye:number;eyes:readonly number[];ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number;torso:number;rear:number;leg:number;jaw:number;nose:number;wingWeight:number;upper:number;legWave:number};
+type Vertex={x:number;y:number;head:number;chest:number;eye:number;eyes:readonly number[];ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number;torso:number;rear:number;leg:number;jaw:number;nose:number;wingWeight:number;upper:number;legWave:number;footWeights:readonly number[];contactFoot:number};
 export function rigVertices(id:string,divisions=28){
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;const n=Math.max(8,Math.min(40,Math.round(divisions)));
  const vertices:Vertex[]=[];
  for(let iy=0;iy<=n;iy++)for(let ix=0;ix<=n;ix++){
   const x=ix*320/n,y=iy*320/n;
-  const anchor=r.feet.length?Math.max(...r.feet.map(([px,py])=>weight(x,y,[px,py,25,18]))):0;
+  const anchors=r.feet.map(([px,py])=>weight(x,y,[px,py,25,18]));
+  const anchor=Math.max(0,...anchors),contactFoot=anchor>0?anchors.indexOf(anchor):-1;
   const edge=ease(Math.min(x,y,320-x,320-y)/14);
   const eyes=r.eyes.map(e=>weight(x,y,e)),wings=r.wings?.map(b=>weight(x,y,b.region))??[];
   vertices.push({x,y,head:weight(x,y,r.head.region),chest:weight(x,y,r.chest),eye:Math.max(0,...eyes),eyes,ear:r.ears.map(b=>weight(x,y,b.region)),tail:r.tail?weight(x,y,r.tail.region):0,wings,limbs:r.limbs?.map(b=>weight(x,y,b.region))??[],throat:r.throat?weight(x,y,r.throat):0,anchor,edge,
@@ -123,13 +127,13 @@ export function rigVertices(id:string,divisions=28){
    rear:weight(x,y,[r.chest[0]<160?225:85,200,100,90]),leg:weight(x,y,[160,251,145,70]),
    jaw:weight(x,y,[r.head.region[0],r.head.region[1]+r.head.region[3]*.43,r.head.region[2]*.68,r.head.region[3]*.42]),
    nose:weight(x,y,[r.head.region[0],r.head.region[1]+r.head.region[3]*.28,r.head.region[2]*.43,r.head.region[3]*.35]),
-   wingWeight:Math.max(0,...wings),upper:Math.pow(1-y/320,1.4),legWave:Math.sin(x*.04)});
+   wingWeight:Math.max(0,...wings),upper:Math.pow(1-y/320,1.4),legWave:Math.sin(x*.04),footWeights:r.feet.map(([px,py])=>weight(x,y,[px,py-13,30,48])),contactFoot});
  }
- return {rig:r,vertices,divisions:n};
+ return {rig:r,vertices,divisions:n,species:speciesProfile(id)};
 }
 export type RigMesh=ReturnType<typeof rigVertices>;
 export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.vertices.length*2)){
- const r=mesh.rig;
+ const r=mesh.rig,sp:SpeciesProfile=mesh.species,loc=p.locomotion;
  for(let i=0;i<mesh.vertices.length;i++){
   const v=mesh.vertices[i]!,{x,y}=v;let dx=0,dy=0;
   const head=rotate(x,y,r.head,p.roll+p.pitch*.3);
@@ -139,10 +143,10 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   // A narrow vertical contraction at the eyes, not a dark overlay or a new photo.
   for(let j=0;j<r.eyes.length;j++){const eye=r.eyes[j]!,w=v.eyes[j]!;dy+=(eye[1]-y)*Math.min(.82,p.blink*.82)*w;dx+=(p.eyeX??0)*1.8*w*(1-Math.min(1,p.blink));dy+=(p.eyeY??0)*1.2*w*(1-Math.min(1,p.blink));}
   for(let j=0;j<r.ears.length;j++){const b=r.ears[j]!,d=rotate(x,y,b,p.ear);dx+=d[0]*v.ear[j]!;dy+=d[1]*v.ear[j]!;}
-  if(r.tail){const d=rotate(x,y,r.tail,p.tail);dx+=d[0]*v.tail;dy+=d[1]*v.tail;}
+  if(r.tail){const d=rotate(x,y,r.tail,p.tail*sp.tail);dx+=d[0]*v.tail;dy+=d[1]*v.tail;}
   for(let j=0;j<(r.wings?.length??0);j++){
    const b=r.wings![j]!,w=v.wings[j]!;
-   if(r.feet.length){const d=rotate(x,y,b,p.wing);dx+=d[0]*w;dy+=d[1]*w;}
+   if(r.feet.length){const d=rotate(x,y,b,p.wing*sp.wing);dx+=d[0]*w;dy+=d[1]*w;}
    else{
     // Symmetric foreshortening around the thorax; wing tips lift as they close.
     const horizontal=x-b.pivot[0],vertical=y-b.pivot[1],fold=1-Math.cos(p.wing*1.18);
@@ -153,28 +157,37 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   if(r.throat){dx+=(x-r.throat[0])*p.throat*v.throat;dy+=(y-r.throat[1]+8)*p.throat*v.throat;}
   // Anatomically localized postures; planted feet remain anchored. The source
   // texture cannot reveal hidden anatomy, so large joint excursions are bounded.
-  const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,stride=p.stride??0,jaw=p.jaw??0,groom=p.groom??0;
+  const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,jaw=p.jaw??0,groom=p.groom??0;
   const {upper,torso,rear}=v;
-  const isBird=r.wings!==undefined,grounded=r.feet.length>0;
+  const grounded=r.feet.length>0;
   if(grounded){
-   dy+=rest*(isBird?6:14)*Math.max(torso,rear*.8)+crouch*12*Math.max(torso,rear);
-   dx+=(x-r.chest[0])*stretch*.085*torso;
-   dy-=stretch*(v.head*8+torso*4);
-   dx+=stride*5*v.leg*v.legWave;
-   dy-=Math.max(0,stride*v.legWave)*5*v.leg;
+   dy+=rest*(sp.restHip*rear+sp.restShoulder*torso)*.75+crouch*12*Math.max(torso,rear);
+   dx+=(x-r.chest[0])*stretch*.085*torso+(x-r.chest[0])*stretch*.035*rear;
+   dy-=stretch*(v.head*sp.stretchHead+torso*4+rear*sp.stretchHip);
+   dy+=(loc?.hip??0)*rear+(loc?.shoulder??0)*torso;
    dy-=(p.flight??0)*4*v.leg;
   }
-  dy+=jaw*9*v.jaw;
+  dy+=jaw*sp.call*v.jaw;
   dy-=(p.sniff??0)*1.8*v.nose;
-  dx+=(p.reach??0)*(r.head.region[0]-r.head.pivot[0])*0.3*v.head;
+  dx+=(p.reach??0)*Math.sign(r.head.region[0]-r.head.pivot[0])*sp.neck*v.head;
   dy-=(p.reach??0)*5*v.head;
   dx+=(p.shake??0)*2.8*v.head;
-  dy+=groom*6*v.head;
+  dy+=groom*sp.groom*v.head;
   dx+=groom*Math.sin(p.phase*30)*3*v.head;
   dx+=p.balance*upper+p.wind*(Math.sin(x*.09+y*.048+p.phase*11)*.48+.4)*(v.head*.35+v.chest*.45+v.tail*.9+v.wingWeight*.9);
   dy+=p.lift;
   const movable=(1-v.anchor)*v.edge;
-  out[i*2]=x+dx*movable;out[i*2+1]=y+dy*movable;
+  let footX=0,footY=0,footTotal=0;
+  if(loc)for(let j=0;j<loc.feet.length;j++){const w=v.footWeights[j]??0,foot=loc.feet[j]!;footX+=foot.x*w;footY+=foot.y*w;footTotal+=w;}
+  // Feet move independently during swing; outside a gait the original anchors
+  // remain exactly stationary. Normalize overlap to avoid double displacement.
+  const norm=Math.max(1,footTotal);
+  const contact=loc?.feet[v.contactFoot],lock=ease((v.anchor-.7)/.29);
+  // A planted foot owns its contact patch. Neighbouring swing feet cannot
+  // lift it; only the selected foot's local gait displacement is applied.
+  const fx=footX/norm*(1-lock)+(contact?.x??0)*lock;
+  const fy=footY/norm*(1-lock)+(contact?.y??0)*lock;
+  out[i*2]=x+dx*movable+fx*v.edge;out[i*2+1]=y+dy*movable+fy*v.edge;
  }
  // Protect the skin from triangle inversion during extreme combined motions.
  const n=mesh.divisions,stride=n+1,area=(320/n)**2,minArea=area*.16;

@@ -1,3 +1,4 @@
+import {createAnimalTiming,dampAnimal} from './realistic-animal-timing.ts';
 import type {KineticOptions} from './kinetic-animal-engine.ts';
 import {wrapLife,clamp} from './realistic-animal-motion.ts';
 import {rigPose} from './realistic-animal-rig.ts';
@@ -20,7 +21,9 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const address=animalAddress(id);if(!address){onFailure();return null;}const a=address;
  const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx){onFailure();return null;}host.append(canvas);
- let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,last=0,lastPaint=0,time=0,w=0,h=0,dpr=1,gaze=0,target=0,gazeY=0,targetY=0,proximity=0,targetProximity=0,pointerAt=-Infinity,failed=false,voice=0,attention=0,avgCost=0;
+ let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,time=0,w=0,h=0,dpr=1,gaze=0,target=0,gazeY=0,targetY=0,proximity=0,targetProximity=0,pointerAt=-Infinity,failed=false,voice=0,attention=0;
+ const timing=createAnimalTiming();
+ let pointerX=0,pointerY=0,pointerPending=false;
  let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
@@ -45,43 +48,43 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
   contact.addColorStop(0,'rgba(24,12,7,'+(.17*(1-lift*.65))+')');contact.addColorStop(1,'rgba(24,12,7,0)');
   c.fillStyle=contact;c.fillRect(-s*.34,-s*.34,s*.68,s*.68);c.restore();
  }
- c.drawImage(renderer.canvas,x,y-jumpSafe,s,s);
+ const travel=close?0:(p.travel??0)*s/CELL;
+ const hover=(p.hover??0)*s/CELL*(close?.5:1);
+ c.drawImage(renderer.canvas,x+travel,y-jumpSafe-hover,s,s);
  if(scene!=='clean'&&p.amount&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.phase*5+i*Math.PI*2/7,xx=w/2+Math.cos(theta)*s*.42,yy=h*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.65+.25*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.40)':'rgba(255,164,70,.48)';c.fill();}}
  if(host.dataset.realisticRig!==renderer.kind)host.dataset.realisticRig=renderer.kind;
  if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
  }
  const view:View={tick(now){
-  if(paused()||still()||failed){last=lastPaint=0;return false;}
-  const interval=options.quality?.()==='low'||renderer?.kind==='software'||avgCost>15?1000/30:1000/60;
-  if(lastPaint&&now-lastPaint<interval-1)return true;
-  const dt=last?clamp((now-last)/1000,0,.12):0;last=now;lastPaint=lastPaint?Math.max(now-interval,lastPaint+interval):now;
+  if(paused()||still()||failed){timing.reset();return false;}
+  const frame=timing.sample(now,options.quality?.()==='low'||renderer?.kind==='software');if(!frame)return true;
+  const dt=frame.dt;
+  if(pointerPending){pointerPending=false;const b=host.getBoundingClientRect(),dx=(pointerX-b.left-b.width/2)/Math.max(1,b.width*.5),dy=(pointerY-b.top-b.height/2)/Math.max(1,b.height*.5);
+   const distance=Math.hypot(dx,dy),limit=targetProximity>.05?2.1:1.65;
+   targetProximity=distance<limit?clamp((limit-distance)/.85,0,1):0;
+   target=targetProximity?clamp(dx,-1,1):0;targetY=targetProximity?clamp(dy,-1,1):0;
+  }
   time=wrapLife(time+dt);
   // Nearby pointer attention is independent of the 180-second score. A stale
   // stationary pointer releases smoothly, with no reset or sudden head snap.
   if(now-pointerAt>5500){target=targetY=targetProximity=0;}
-  const damp=1-Math.exp(-dt*2.8);
-  gaze+=(target-gaze)*damp;gazeY+=(targetY-gazeY)*damp;
-  proximity+=(targetProximity-proximity)*(1-Math.exp(-dt*(targetProximity>proximity?2.1:1.2)));
+  gaze=dampAnimal(gaze,target,dt,2.8);gazeY=dampAnimal(gazeY,targetY,dt,2.8);
+  proximity=dampAnimal(proximity,targetProximity,dt,targetProximity>proximity?2.1:1.2);
   const speaking=options.state()==='speaking',raw=options.pulse(),targetVoice=speaking?clamp(Number.isFinite(raw)?raw:0,0,1):0;
-  voice+=(targetVoice-voice)*(1-Math.exp(-dt*(targetVoice>voice?4:2.4)));
+  voice=dampAnimal(voice,targetVoice,dt,targetVoice>voice?4:2.4);
   const focus=options.state()==='listening'?.8:options.state()==='thinking'?.35:speaking?.5:0;
-  attention+=(focus-attention)*(1-Math.exp(-dt*1.7));
-  try{const begin=performance.now();paint();const cost=performance.now()-begin;avgCost=avgCost?avgCost*.94+cost*.06:cost;return true;}catch{fail();return false;}
+  attention=dampAnimal(attention,focus,dt,1.7);
+  try{const begin=performance.now();paint();timing.record(performance.now()-begin);return true;}catch{fail();return false;}
  }};
- function sync(){if(disposed||failed)return;fit();if(paused()){sleep(view);last=lastPaint=0;target=targetY=targetProximity=0;pointerAt=-Infinity;return;}if(still()){sleep(view);last=lastPaint=0;try{paint();}catch{fail();}return;}try{if(!host.dataset.realisticReady)paint();wake(view);}catch{fail();}}
+ function sync(){if(disposed||failed)return;fit();if(paused()){sleep(view);timing.reset();target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;return;}if(still()){sleep(view);timing.reset();try{paint();}catch{fail();}return;}try{if(!host.dataset.realisticReady)paint();wake(view);}catch{fail();}}
  const ro=typeof ResizeObserver==='function'?new ResizeObserver(sync):null;ro?.observe(host);
  const io=typeof IntersectionObserver==='function'?new IntersectionObserver(e=>{visible=e[e.length-1]?.isIntersecting??false;sync();}):null;io?.observe(host);
  const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-reduced-motion']});
  const pointer=(event:PointerEvent)=>{
   if(event.pointerType==='touch'||paused()||still())return;
-  const b=host.getBoundingClientRect(),dx=(event.clientX-b.left-b.width/2)/Math.max(1,b.width*.5),dy=(event.clientY-b.top-b.height/2)/Math.max(1,b.height*.5);
-  const distance=Math.hypot(dx,dy),limit=targetProximity>.05?2.1:1.65;
-  pointerAt=performance.now();
-  targetProximity=distance<limit?clamp((limit-distance)/.85,0,1):0;
-  target=targetProximity?clamp(dx,-1,1):0;
-  targetY=targetProximity?clamp(dy,-1,1):0;
+  pointerX=event.clientX;pointerY=event.clientY;pointerPending=true;pointerAt=performance.now();
  };
- const leave=()=>{target=targetY=targetProximity=0;pointerAt=-Infinity;};document.addEventListener('pointermove',pointer,{passive:true});document.addEventListener('pointerleave',leave);window.addEventListener('blur',leave);document.addEventListener('pointercancel',leave);
+ const leave=()=>{target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;};document.addEventListener('pointermove',pointer,{passive:true});document.addEventListener('pointerleave',leave);window.addEventListener('blur',leave);document.addEventListener('pointercancel',leave);
  const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',sync,{passive:true});
  void load(a.pack).then(v=>{if(!disposed){image=v;sync();}}).catch(fail);
