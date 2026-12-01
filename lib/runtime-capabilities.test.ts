@@ -85,13 +85,15 @@ describe('owner project discovery', () => {
 
 describe('complete owner project inventory',()=>{
   it('covers every inspected repository, distinguishes subprojects and does not invent unknown URLs',()=>{
-    expect(OWNER_REPOSITORIES.length).toBe(14);
+    expect(OWNER_REPOSITORIES.length).toBe(15);
+    expect(OWNER_REPOSITORIES).toContain('umitalgan061-sudo/kale-muhafizi-ar');
+    expect(OWNER_PROJECTS.find(p=>p.id==='kale-ar')?.urls).toEqual([]);
     expect(OWNER_PROJECTS.filter(p=>p.repository.endsWith('/hafize-siteler')).length).toBe(3);
     expect(OWNER_PROJECTS.find(p=>p.id==='westeros')?.urls).toEqual([]);
     expect(OWNER_PROJECTS.find(p=>p.id==='tarim')?.urls).toEqual([]);
   });
   it('resolves Turkish project names and URLs without mistaking similar names',()=>{
-    for (const [query,id] of [['Borsa Günlüğü sitesini incele','borsa'],['borsa-gunlugu-ua.web.app','borsa'],['Tiyatro Günlüğü','etkinlik'],['Westeros haritası','westeros'],['Ankara 3D haritası','ankara3d'],['hafize-weight-space-demo-2.web.app','weight2'],['Retake06-ua','retake']]) {
+    for (const [query,id] of [['Kale Muhafızı AR','kale-ar'],['Borsa Günlüğü sitesini incele','borsa'],['borsa-gunlugu-ua.web.app','borsa'],['Tiyatro Günlüğü','etkinlik'],['Westeros haritası','westeros'],['Ankara 3D haritası','ankara3d'],['hafize-weight-space-demo-2.web.app','weight2'],['Retake06-ua','retake']]) {
       expect(matchOwnerProjects(query).map(p=>p.id)).toEqual([id]);
     }
     expect(matchOwnerProjects('bilinmeyen proje')).toEqual([]);
