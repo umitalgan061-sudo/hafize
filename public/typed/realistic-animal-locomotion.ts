@@ -16,18 +16,33 @@ export function speciesProfile(id:string){return Object.hasOwn(speciesProfiles,i
 const TAU=Math.PI*2;
 const clamp=(v:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(v)?v:0));
 const ease=(v:number)=>{const u=clamp(v);return u*u*u*(u*(u*6-15)+10);};
-export function gaitCycle(phase:number){
+/** Slow heavy animals spend longer on support; agile species transfer
+ * weight faster. The same duty factor is shared by the gait and contact solver. */
+export function stanceDuty(id:string){
+ switch(id){
+  case 'turtle':return .78;
+  case 'vulture':return .71;
+  case 'owl':return .70;
+  case 'tiger':return .66;
+  case 'british_cat':return .65;
+  case 'doberman':return .57;
+  case 'fox':return .60;
+  default:return .62;
+ }
+}
+export function gaitCycle(phase:number,duty=.62){
  const u=Number.isFinite(phase)?((phase%1)+1)%1:0;
  // 62% stance: foot traverses backwards on the ground. Swing is lifted and
  // has zero vertical speed at take-off and landing.
- if(u<.62)return {x:1-2*ease(u/.62),y:0,contact:true};
- const swing=(u-.62)/.38;
+ const stance=clamp(duty,.45,.85);
+ if(u<stance)return {x:1-2*ease(u/stance),y:0,contact:true};
+ const swing=(u-stance)/(1-stance);
  return {x:-1+2*ease(swing),y:Math.sin(Math.PI*swing)**2,contact:false};
 }
 export function speciesMotion(id:string,seconds:number,step:number,rest:number,jump:number,amount:number){
  const p=speciesProfile(id),t=((Number.isFinite(seconds)?seconds:0)%180+180)%180,a=t/180*TAU;
  const active=clamp(step)*clamp(amount,0,1.18),resting=clamp(rest),air=clamp(jump);
- const feet=p.phases.map(offset=>{const g=gaitCycle(t/180*p.cadence+offset);return {x:g.x*p.stepX*active||0,y:-g.y*p.stepY*active||0,contact:g.contact};});
+ const feet=p.phases.map(offset=>{const g=gaitCycle(t/180*p.cadence+offset,stanceDuty(id));return {x:g.x*p.stepX*active||0,y:-g.y*p.stepY*active||0,contact:g.contact};});
  return {feet,hip:Math.sin(a*p.cadence)*p.hip*active||0,shoulder:Math.sin(a*p.cadence+Math.PI)*p.shoulder*active||0,
   travel:Math.sin(a*4)*p.travel*active||0,hover:p.float*(.65*Math.sin(a*12)+.35*Math.sin(a*19))*(1-resting*.9)*clamp(amount,0,1.18)||0,
   airborne:air,wingScale:p.wing};
@@ -111,11 +126,22 @@ export function plantedFoot(id:string,seconds:number,index:number,amount=1){
  const phase=t*hz+p.phases[index]!,u=((phase%1)+1)%1;
  const base=t-u/hz,root=stageMotion(id,t,amount);
  const anchor=(time:number)=>stageMotion(id,time,amount);
- const first=anchor(base+.31/hz),next=anchor(base+1.31/hz);
- const contact=u<.62,blend=contact?0:ease((u-.62)/.38);
+ const duty=stanceDuty(id),middle=duty*.5;
+ const first=anchor(base+middle/hz),next=anchor(base+(1+middle)/hz);
+ const contact=u<duty,blend=contact?0:ease((u-duty)/(1-duty));
  const worldX=first.x+(next.x-first.x)*blend,worldY=first.depth+(next.depth-first.depth)*blend;
  const reach=Math.max(3,p.stepX*1.6),limit=(v:number,r:number)=>r*Math.tanh(v/r);
  // When the root is stationary, preserve existing idle foot motions.
  const weight=ease(root.walk*1.4)*ease(Math.abs(root.direction));
  return {x:limit(worldX-root.x,reach)||0,y:limit(worldY-root.depth,Math.max(2,p.stepY*.5))||0,contact,weight};
+}
+
+/** Derivatives of the authored root path, with a periodic central sample.
+ * Used for small inertial body lean and banking, not arbitrary canvas spins. */
+export function stageDynamics(id:string,seconds:number,amount=1){
+ const dt=.04,a=stageMotion(id,seconds-dt,amount),b=stageMotion(id,seconds,amount),c=stageMotion(id,seconds+dt,amount);
+ const vx=(c.x-a.x)/(2*dt),vz=(c.depth-a.depth)/(2*dt);
+ const ax=(c.x-2*b.x+a.x)/(dt*dt);
+ const turn=(c.heading-a.heading)/(2*dt);
+ return {lean:clamp(ax/90,-1,1)||0,bank:clamp(turn*.7+vz/45,-1,1)||0,speed:clamp(Math.hypot(vx,vz)/55)||0};
 }

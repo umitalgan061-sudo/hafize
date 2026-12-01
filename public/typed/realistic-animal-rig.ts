@@ -1,4 +1,4 @@
-import {speciesMotion,speciesProfile,stageMotion,plantedFoot,type SpeciesProfile} from './realistic-animal-locomotion.ts';
+import {speciesMotion,speciesProfile,stageMotion,plantedFoot,stageDynamics,type SpeciesProfile} from './realistic-animal-locomotion.ts';
 /** Single-texture 2.5D animal puppet. Coordinates measured from the approved
  * original atlas at 320x320, not generic whole-image transforms.
  * Each channel is periodic in 180 seconds; interactive overlays are separate.
@@ -62,7 +62,7 @@ export function behaviorAt(id:string,seconds:number){
  }
  return result;
 }
-export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number;stage?:ReturnType<typeof stageMotion>};
+export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number;stage?:ReturnType<typeof stageMotion>;inertia?:ReturnType<typeof stageDynamics>;airStretch?:number};
 export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number}):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
@@ -82,7 +82,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const reach=id==='turtle'?b.stretch*.8+b.inspect*.5:id==='frog'?b.inspect*.4:0;
  const flight=bird?b.jump:0;
  const settled=1-.65*b.rest;
- const stage=stageMotion(id,t,amount);
+ const stage=stageMotion(id,t,amount),inertia=stageDynamics(id,t,amount);
  const locomotion=speciesMotion(id,t,Math.max(b.step,stage.walk*(1-b.rest)),b.rest,b.jump,amount);
  // Lead with the head during turning; the torso and feet follow.
  const direction=stage.direction*Math.sign(r.head.region[0]-160||1),blend=clamp(stage.walk*2,0,1);
@@ -100,6 +100,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   foot.y-=Math.abs(pivot*lever)*2*swing;
   foot.y+=plant.y*swing*lock*.35;
  }
+ const motionLoad=clamp(stage.walk*.75,0,1);
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
@@ -108,16 +109,16 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018+g*.08*follow+b.inspect*.06*Math.sin(a*15)+shake*.075)*amount,
   breath:(Math.sin(a*r.breath+p)*.027+Math.sin(a*(r.breath-3))*.005)*amount,
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
-  balance:(posture*2.7+b.stride*3)*amount+clamp(stage.turnRate*4,-2,2),blink:Math.max(blink,b.rest*.33,b.groom*.18)*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount,
+  balance:(posture*2.7+b.stride*3)*amount+clamp(stage.turnRate*4,-2,2),blink:Math.max(blink,b.rest*.33*(1-motionLoad),b.groom*.18*(1-motionLoad))*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount,
   tail:((Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*settled+b.stride*.16+b.stretch*.14+b.jump*.13+(id==='doberman'?follow*Math.sin(a*36)*.18:0))*amount-stage.turnRate*.10,
   wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77*(1-b.rest*.88)+b.rest*.30:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+birdFlap*.3)*amount,
   limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025+b.stride*.28+b.jump*.2)*amount,
   throat:(Math.sin(a*45+p)*.045+v*.025+(id==='frog'?b.call*.24:0))*amount,
   lift:id==='butterfly'?Math.sin(a*12+p)*2.7*amount:0,amount,phase:a,
-  rest:b.rest*amount,stretch:b.stretch*amount,jaw:(mammal||bird?b.call*.85:0)*amount,
+  rest:b.rest*amount*(1-motionLoad),stretch:b.stretch*amount*(1-motionLoad*.75),jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
-  stride:b.stride*amount,groom:b.groom*amount,
-  sniff:sniff*amount,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage
+  stride:b.stride*amount,groom:b.groom*amount*(1-motionLoad),
+  sniff:sniff*amount,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage,inertia,airStretch:b.jump*amount*(id==='frog'?1:bird?.5:.7)
  };
 }
 function weight(x:number,y:number,r:Region){
@@ -186,6 +187,12 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   // Neck and shoulder lead, hindquarters lag slightly as weight transfers.
   dx+=turnSin*(v.head*6-torso*2-rear*3);
   dy+=turnSin*(torso-rear)*2;
+  const inertia=p.inertia,air=p.airStretch??0;
+  // Acceleration leads the upper body, with a lighter counter-motion at the hips.
+  dx+=(inertia?.lean??0)*(-4*v.head-3*torso+2*rear);
+  dy+=(inertia?.bank??0)*(x-160)*.035*turnWeight;
+  dy-=air*5*(v.head*.7+torso*.6);
+  dx+=air*(x-r.chest[0])*.025*Math.max(torso,rear,v.leg);
   if(grounded){
    dy+=rest*(sp.restHip*rear+sp.restShoulder*torso)*.75+crouch*12*Math.max(torso,rear);
    dx+=(x-r.chest[0])*stretch*.085*torso+(x-r.chest[0])*stretch*.035*rear;
