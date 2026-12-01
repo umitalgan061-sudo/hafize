@@ -38,20 +38,41 @@ export function animalSpring(position:number,velocity:number,target:number,dt:nu
 export function motionIntensity(value:string){return value==='still'?0:value==='low'?.55:value==='high'?1.18:1;}
 /** Fast ocular attention followed by a slower neck response. Voice attention
  * does not interrupt the autonomous life clock, and takes priority over the mouse. */
-export function createAnimalReaction(){
- let x=0,y=0,vx=0,vy=0,eyeX=0,eyeY=0,interest=0,voice=0,focus=0,amount=1;
+export function createAnimalReaction(id='tiger'){
+ const profile=animalReactionProfile(id);
+ let x=0,y=0,vx=0,vy=0,eyeX=0,eyeY=0,interest=0,voice=0,focus=0,amount=1,curiosity=0,alert=0;
  return {
-  reset(intensity=1){x=y=vx=vy=eyeX=eyeY=interest=voice=focus=0;amount=intensity;},
+  reset(intensity=1){x=y=vx=vy=eyeX=eyeY=interest=voice=focus=curiosity=alert=0;amount=Number.isFinite(intensity)?Math.max(0,Math.min(1.18,intensity)):1;},
   update(dt:number,targetX:number,targetY:number,near:number,pulse:number,attention:number,intensity:number){
+   const safe=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(n)?n:0));
+   targetX=safe(targetX,-1,1);targetY=safe(targetY,-1,1);near=safe(near);pulse=safe(pulse);attention=safe(attention);intensity=safe(intensity,0,1.18);
    voice=dampAnimal(voice,pulse,dt,pulse>voice?4:2.4);
    focus=dampAnimal(focus,attention,dt,1.7);
    interest=dampAnimal(interest,near,dt,near>interest?2.1:1.2);
+   // First notice, then sustained inspection; excitement subsides more slowly.
+   curiosity=dampAnimal(curiosity,near*(1-focus*.7),dt,profile.curiosity);
+   alert=dampAnimal(alert,Math.max(voice*.35,near*(1-curiosity)),dt,near>alert?profile.alert:1.2);
    const priority=1-focus*.45;
-   eyeX=dampAnimal(eyeX,targetX*priority,dt,11);eyeY=dampAnimal(eyeY,targetY*priority,dt,11);
-   const sx=animalSpring(x,vx,eyeX,dt,4.2),sy=animalSpring(y,vy,eyeY,dt,4.2);
+   eyeX=dampAnimal(eyeX,targetX*priority,dt,profile.eye);eyeY=dampAnimal(eyeY,targetY*priority,dt,profile.eye);
+   const sx=animalSpring(x,vx,eyeX,dt,profile.neck),sy=animalSpring(y,vy,eyeY,dt,profile.neck);
    x=sx.position;vx=sx.velocity;y=sy.position;vy=sy.velocity;
    amount=dampAnimal(amount,intensity,dt,3.2);
-   return {x,y,eyeX,eyeY,interest,voice,focus,amount};
+   return {x,y,eyeX,eyeY,interest,voice,focus,amount,curiosity,alert};
   }
  };
+}
+
+/** Species-specific visual response tuning, independent of rendering cadence. */
+export function animalReactionProfile(id:string){
+ switch(id){
+ case 'turtle':return {eye:5,neck:2.2,curiosity:1.1,alert:2};
+ case 'owl':return {eye:5,neck:6,curiosity:2,alert:5};
+ case 'butterfly':return {eye:10,neck:5,curiosity:2.8,alert:6};
+ case 'frog':return {eye:8,neck:3.5,curiosity:1.8,alert:5};
+ case 'vulture':return {eye:10,neck:4.6,curiosity:2,alert:4};
+ case 'british_cat':return {eye:13,neck:4.4,curiosity:2.1,alert:5};
+ case 'doberman':return {eye:12,neck:5.4,curiosity:3,alert:6};
+ case 'fox':return {eye:14,neck:5,curiosity:2.5,alert:6};
+ default:return {eye:11,neck:4.2,curiosity:2,alert:4};
+ }
 }
