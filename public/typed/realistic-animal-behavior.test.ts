@@ -33,6 +33,21 @@ describe('living rig behavior',()=>{
   expect(left.rest).toEqual(right.rest);
   expect(left.jump).toEqual(right.jump);
  });
+ it('adds species-specific secondary reactions and safe precomputed weights',()=>{
+  const turtle=rigPose('turtle',82,'normal',0,0,0,0,0);
+  expect(turtle.reach).toBeGreaterThan(0);
+  expect(rigPose('tiger',20,'normal',1,0,0,1,1).eyeX).toBeGreaterThan(0);
+  expect(rigPose('tiger',20,'normal',1,0,0,1,0).eyeX).toBe(0);
+  expect(rigPose('turtle',20,'still',1,1,1,1,1).reach).toBe(0);
+  for(const id of ids){
+   const mesh=rigVertices(id,40);
+   for(const v of mesh.vertices){
+    for(const w of [v.torso,v.rear,v.leg,v.jaw,v.nose,v.wingWeight,v.upper,...v.eyes]){
+     expect(w).toBeGreaterThanOrEqual(0);expect(w).toBeLessThanOrEqual(1);
+    }
+   }
+  }
+ });
  it('keeps every sampled mesh finite and non-inverted at high intensity',()=>{
   for(const id of ids){
    const mesh=rigVertices(id,12),n=mesh.divisions,stride=n+1;
