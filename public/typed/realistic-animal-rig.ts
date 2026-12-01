@@ -92,8 +92,9 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   const lever=clamp((contact[0]-160)/100,-1,1);
   // Outer foot takes a larger arc; inner foot supports the pivot.
   foot.x*=1+(direction-1)*blend;
-  foot.x+=pivot*lever*(foot.contact?1.5:4);
-  if(!foot.contact)foot.y-=Math.abs(pivot*lever)*2;
+  const swing=clamp(-foot.y/Math.max(1,speciesProfile(id).stepY),0,1);
+  foot.x+=pivot*lever*(1.5+2.5*swing);
+  foot.y-=Math.abs(pivot*lever)*2*swing;
  }
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
