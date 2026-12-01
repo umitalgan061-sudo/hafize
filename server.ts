@@ -318,7 +318,10 @@ async function publishStaticPreview(repository,sha,signal){
   return {...result,sourceAudit:{errorCount:audit.errorCount,warningCount:audit.warningCount,browserTested:false}};
  }finally{staticPreviewBusy=false;}
 }
-const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS]);
+// Dedicated owner-approved game source access; never enables the UI writer or deployment.
+const GITHUB_KALE_AGENT_REPO='umitalgan061-sudo/kale-muhafizi-ar';
+const GITHUB_KALE_AGENT_ENABLED=Boolean(GITHUB_APP_AUTH)&&/^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_KALE_AGENT_DEVELOPMENT||'').trim());
+const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS,...(GITHUB_KALE_AGENT_ENABLED?[GITHUB_KALE_AGENT_REPO]:[])]);
 const GITHUB_WRITE_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_WRITE_REPOS || '');
 // Agent access is narrower than the UI writer; Retake is not enabled by default.
 const GITHUB_EXISTING_AGENT_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_AGENT_REPOS ?? 'umitalgan061-sudo/hafize')
@@ -328,7 +331,7 @@ const GITHUB_EXISTING_AGENT_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_
 const GITHUB_BORSA_AGENT_REPO = 'umitalgan061-sudo/hafize-siteler';
 const GITHUB_BORSA_AGENT_ENABLED = /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_BORSA_AGENT_DEVELOPMENT || '').trim())
   && GITHUB_ALLOWED_REPOS.some(repo=>repo.toLowerCase()===GITHUB_BORSA_AGENT_REPO);
-const GITHUB_AGENT_REPOS = parseGitHubRepoAllowlist([...GITHUB_EXISTING_AGENT_REPOS, ...(GITHUB_BORSA_AGENT_ENABLED?[GITHUB_BORSA_AGENT_REPO]:[]), ...GITHUB_STATIC_SITE_REPOS]);
+const GITHUB_AGENT_REPOS = parseGitHubRepoAllowlist([...GITHUB_EXISTING_AGENT_REPOS, ...(GITHUB_BORSA_AGENT_ENABLED?[GITHUB_BORSA_AGENT_REPO]:[]), ...(GITHUB_KALE_AGENT_ENABLED?[GITHUB_KALE_AGENT_REPO]:[]), ...GITHUB_STATIC_SITE_REPOS]);
 const GITHUB_PUBLIC_READ = /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_PUBLIC_READ || '').trim());
 const GITHUB_READ_CONFIGURED = Boolean((GITHUB_TOKEN || GITHUB_PUBLIC_READ) && GITHUB_ALLOWED_REPOS.length);
 const GITHUB_WRITE_CONFIGURED = Boolean(GITHUB_TOKEN && GITHUB_WRITE_REPOS.length);
@@ -365,7 +368,7 @@ const GITHUB_WORKSPACE_WRITER = createGitHubWorkspaceWriter({
   commitIdentity: GITHUB_APP_AUTH ? GITHUB_APP_AUTH.botCommitIdentity : undefined,
   allowedRepositories: GITHUB_WRITE_REPOS
 });
-const GITHUB_AGENT_WRITER = (GITHUB_BORSA_AGENT_ENABLED || GITHUB_STATIC_SITE_REPOS.length>0) ? createGitHubWorkspaceWriter({
+const GITHUB_AGENT_WRITER = (GITHUB_BORSA_AGENT_ENABLED || GITHUB_KALE_AGENT_ENABLED || GITHUB_STATIC_SITE_REPOS.length>0) ? createGitHubWorkspaceWriter({
   token: GITHUB_TOKEN, fetchImpl: GITHUB_FETCH,
   commitIdentity: GITHUB_APP_AUTH ? GITHUB_APP_AUTH.botCommitIdentity : undefined,
   allowedRepositories: GITHUB_AGENT_REPOS
