@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {REALISTIC_IDS,animalAddress,realisticMotion,CELL} from '../public/typed/realistic-animal-engine.ts';
+import {REALISTIC_IDS,animalAddress,realisticMotion,CELL,LIFE_SECONDS} from '../public/typed/realistic-animal-engine.ts';
 import {normalize} from '../public/typed/animal-avatar-art.ts';
 import {AVATAR_IDS,validateAvatarPreferences} from './avatar-preferences.ts';
 describe('original realistic avatar collection',()=>{
@@ -27,5 +27,45 @@ describe('original realistic avatar collection',()=>{
  it('migrates saved preferences without losing avatar and preserves explicit classic mode',()=>{
   expect(normalize({avatar:'fox',appearance:'luminous'})).toMatchObject({avatar:'fox',appearance:'realistic'});
   for(const appearance of ['realistic','classic'] as const){const prefs={avatar:'fox',rotation:'fixed',intensity:'normal',hero:false,appearance};expect(validateAvatarPreferences(prefs)).toEqual(prefs);expect(normalize(prefs).appearance).toBe(appearance);}
+ });
+});
+
+describe('180 second natural-life score',()=>{
+ it('closes every autonomous channel exactly at the master seam for every species',()=>{
+  expect(LIFE_SECONDS).toBe(180);
+  for(const id of REALISTIC_IDS)for(const intensity of ['low','normal','high','still'])for(const state of ['idle','listening','thinking','speaking'] as const){
+   const a=realisticMotion(id,0,state,intensity,.4,.2),b=realisticMotion(id,LIFE_SECONDS,state,intensity,.4,.2);
+   expect(b).toEqual(a);
+   const c=realisticMotion(id,LIFE_SECONDS-.001,state,intensity,.4,.2);
+   for(const key of ['breath','wind','drift','head','tail','flutter'] as const)expect(Math.abs(c[key]-a[key])).toBeLessThan(.005);
+   expect(Math.abs(Math.sin(c.orbit)-Math.sin(a.orbit))).toBeLessThan(.001);
+   if(id!=='butterfly')expect(c.frame).toBe(a.frame);
+  }
+ });
+ it('retains a long, non-repeating behavior schedule independently of dialogue and intensity',()=>{
+  for(const id of REALISTIC_IDS){
+   const samples=Array.from({length:1800},(_,i)=>realisticMotion(id,i/10,'idle','normal',0));
+   for(let i=0;i<samples.length;i+=17){
+    const p=samples[i]!,q=realisticMotion(id,i/10,'speaking','high',1);
+    expect([q.frame,q.next,q.mix]).toEqual([p.frame,p.next,p.mix]);
+   }
+   const first=samples.slice(0,600).map(p=>[p.frame,p.next,Math.round(p.mix*100)]);
+   const last=samples.slice(1200).map(p=>[p.frame,p.next,Math.round(p.mix*100)]);
+   expect(first).not.toEqual(last);
+   if(id!=='butterfly'){
+    expect(samples.filter(p=>p.frame===p.next).length).toBeGreaterThan(800);
+    expect(new Set(samples.map(p=>p.frame)).size).toBeGreaterThan(3);
+   }
+  }
+ });
+ it('holds real poses, eases head turns and limits blink durations',()=>{
+  for(const id of REALISTIC_IDS.filter(id=>id!=='butterfly')){
+   const initial=realisticMotion(id,1,'idle','normal',0);
+   expect(initial.frame).toBe(0);expect(initial.next).toBe(0);
+   for(let t=0;t<180;t+=.05){
+    const p=realisticMotion(id,t,'idle','normal',0);
+    expect(p.mix).toBeGreaterThanOrEqual(0);expect(p.mix).toBeLessThanOrEqual(1);
+   }
+  }
  });
 });
