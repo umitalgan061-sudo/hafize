@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages } from './model-router.ts';
+import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels } from './model-router.ts';
 
 const chain = ['top', 'middle', 'bottom'];
 const request = (extra: Record<string, unknown> = {}) => JSON.stringify({ model: 'anything', stream: true, messages: [{ role: 'user', content: 'x' }], ...extra });
@@ -372,4 +372,12 @@ describe('Mistral Large 4 agent message ordering',()=>{
    expect(normalizeMistralAgentMessages(p,mistral)).toBe(p);
   }
  });
+});
+
+it('prioritizes other configured chat models only for tool-history rounds during a failed probe cooldown',()=>{
+ const slow='mistralai/mistral-large-4-1t-a52b',fast='nvidia/nemotron-3.5-lightning-30b-a3b',vision='example/vision';
+ const p={tools:[{}],messages:[{role:'tool',content:'result'}]};
+ expect(preferHealthyAgentModels(p,[slow],[slow,fast,vision],1000,500)).toEqual([fast,slow]);
+ expect(preferHealthyAgentModels(p,[slow],[slow,fast],1000,1001)).toEqual([slow]);
+ expect(preferHealthyAgentModels({messages:[{role:'user',content:'hi'}]},[slow],[slow,fast],1000,500)).toEqual([slow]);
 });

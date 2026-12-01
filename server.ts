@@ -123,7 +123,7 @@ import { freeLlmGateway } from './lib/freellm-gateway.ts';
 import { markCompletionOrigin, completionOrigin } from './lib/model-response-origin.ts';
 import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
-import { createModelRouter, parseModelChain, normalizeMistralAgentMessages } from './lib/model-router.ts';
+import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -155,11 +155,12 @@ const MODEL_LAB = LAB_DIRECT ? createModelLab({
 }) : null;
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;
+let mistralAgentPauseUntil=0;
 let VOICE_RUNTIME_EVIDENCE;
 const routingPreferences = {
   chain: CONFIGURED_MODEL_CHAIN,
   extraCandidates: MODEL_LAB && !gateway ? productionLabCandidates(MODEL_LAB_EXTRA_CANDIDATES) : [],
-  preferredModels: (payload, candidates, expertId) => {const verified=gateway?[]:MODEL_LAB?.preferred(expertModelTask(expertId) ?? modelTaskKind(payload), candidates) ?? [];try{return diversifyExpertModels(expertId,RUNTIME_EVIDENCE?.reorder(verified)??verified);}catch{return diversifyExpertModels(expertId,verified);}},
+  preferredModels: (payload, candidates, expertId) => {const verified=gateway?[]:MODEL_LAB?.preferred(expertModelTask(expertId) ?? modelTaskKind(payload), candidates) ?? [];try{return preferHealthyAgentModels(payload,diversifyExpertModels(expertId,RUNTIME_EVIDENCE?.reorder(verified)??verified),CONFIGURED_MODEL_CHAIN,mistralAgentPauseUntil);}catch{return preferHealthyAgentModels(payload,diversifyExpertModels(expertId,verified),CONFIGURED_MODEL_CHAIN,mistralAgentPauseUntil);}},
   preferVoice:ids=>VOICE_RUNTIME_EVIDENCE?.reorderVoice(ids)??ids,
   // Background helpers stay on the quick model unless it is unavailable.
   keepFirst: gateway ? [] : [process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel]
@@ -3017,8 +3018,10 @@ server.listen(PORT, HOST, () => {
           tools:[{type:'function',function:{name:'hafize_probe',description:'Synthetic verification only',parameters:{type:'object',properties:{},additionalProperties:false}}}],tool_choice:'none'},mistralProbeModel);
         const raw=await nvidiaJsonCompletion(p,AbortSignal.timeout(20_000),undefined,true);
         const result=normalizeRootCompletion(raw);
-        console.info(JSON.stringify({event:'hafize.mistral_protocol_probe',success:result.model===mistralProbeModel&&result.toolCalls.length===0&&result.content.trim()==='KEHRIBAR739',ms:Date.now()-started}));
-      }catch(error){console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
+        const success=result.model===mistralProbeModel&&result.toolCalls.length===0&&result.content.trim()==='KEHRIBAR739';
+        mistralAgentPauseUntil=success?0:Date.now()+15*60_000;
+        console.info(JSON.stringify({event:'hafize.mistral_protocol_probe',success,ms:Date.now()-started}));
+      }catch(error){mistralAgentPauseUntil=Date.now()+15*60_000;console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
     })();
   }
   const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed'));};
