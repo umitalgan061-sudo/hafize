@@ -103,7 +103,11 @@ export function stageMotion(id:string,seconds:number,amount=1){
 /** Reserve real motion space without clipping the full-body square. Close
  * framing remains a user preference and only uses the available margin. */
 export function stageLayout(width:number,height:number,close:boolean,stage:ReturnType<typeof stageMotion>,hover=0,jump=0){
- const w=Math.max(0,Number.isFinite(width)?width:0),h=Math.max(0,Number.isFinite(height)?height:0),base=Math.min(w,h),size=base*(close?1.08:.73),scale=size/320;
+ const w=Math.max(0,Number.isFinite(width)?width:0),h=Math.max(0,Number.isFinite(height)?height:0),base=Math.min(w,h);
+ // A small perspective change follows actual forward/backward movement.
+ // It is deliberately bounded: the approved silhouette must not pulse.
+ const perspective=1+clamp(stage.depth/320,-.045,.045)*.8;
+ const size=base*(close?1.08:.73)*perspective,scale=size/320;
  const roomX=Math.max(close?base*.075:0,(w-size)/2-1),roomY=Math.max(close?base*.035:0,(h-size)/2-1);
  // Smooth limiting avoids a hard stop against the viewport edge. Wide stages
  // have more room; close mode retains intentionally cropped framing.
