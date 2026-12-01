@@ -4,7 +4,7 @@ export class HandTracker{
   constructor(game){this.game=game;this.samples=new Map();this.tracking=false;this.busy=false;this.generation=0;this.lastFrame=0;}
   async init(){
     if(!Hands)throw Error('El takip motoru yüklenemedi');
-    this.hands=new Hands({locateFile:file=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+file});
+    this.hands=new Hands({locateFile:file=>new URL((import.meta.env.DEV?'/node_modules/@mediapipe/hands/':'mediapipe-hands/')+file,document.baseURI).href});
     this.hands.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:.65,minTrackingConfidence:.65,selfieMode:false});
     this.hands.onResults(r=>this.onResults(r));
   }
