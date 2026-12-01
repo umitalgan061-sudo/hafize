@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {speciesProfiles,stageMotion,stageLayout,stageCircuit,plantedFoot,stageDynamics,stanceDuty,gaitCycle} from './realistic-animal-locomotion.ts';
-import {rigPose,rigVertices,deformRig,rigGroundContacts,animalLifeSignals} from './realistic-animal-rig.ts';
+import {rigPose,rigVertices,deformRig,rigGroundContacts,animalLifeSignals,rigSafeAreaScale} from './realistic-animal-rig.ts';
 describe('animal stage choreography',()=>{
  for(const id of Object.keys(speciesProfiles)){
   it(id+' travels and turns without teleporting or leaving the stage',()=>{
@@ -158,5 +158,27 @@ describe('species-specific life rhythms',()=>{
   expect(animalLifeSignals('doberman',1).sniff).toBeGreaterThan(animalLifeSignals('british_cat',1).sniff);
   expect(Math.abs(animalLifeSignals('tiger',1,1).breath)).toBeGreaterThan(Math.abs(animalLifeSignals('tiger',1,0,1).breath));
   expect(rigPose('tiger',7,'still',1,1,1).blink).toBe(0);
+ });
+});
+
+describe('continuous anatomical mesh safety',()=>{
+ it('limits linear and quadratic collapse before the first crossing, including recovery at the endpoint',()=>{
+  expect(rigSafeAreaScale(0,0)).toBe(1);
+  expect(rigSafeAreaScale(-2,0)).toBeCloseTo(.42,5);
+  expect(rigSafeAreaScale(0,-2)).toBeCloseTo(Math.sqrt(.42),5);
+  const recovered=rigSafeAreaScale(-5,5);
+  expect(recovered).toBeLessThan(.5);
+  expect(1-5*recovered+5*recovered*recovered).toBeGreaterThanOrEqual(.16);
+  expect(rigSafeAreaScale(NaN,0)).toBe(0);
+ });
+ it('maintains positive signed triangle areas under combined high intensity and attention',()=>{
+  for(const id of Object.keys(speciesProfiles)){
+   const mesh=rigVertices(id,16),n=mesh.divisions,w=n+1,minimum=(320/n)**2*.1599;
+   for(const t of [3.8,5.5,19,36,53,79,94,108,132,145,169]){
+    const a=deformRig(mesh,rigPose(id,t,'high',1,1,1,1,1,{eyeX:1,eyeY:1,amount:1.18,curiosity:1,alert:1}));
+    const area=(i:number,j:number,k:number)=>(a[j*2]!-a[i*2]!)*(a[k*2+1]!-a[i*2+1]!)-(a[j*2+1]!-a[i*2+1]!)*(a[k*2]!-a[i*2]!);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*w+x;expect(area(i,i+1,i+w)).toBeGreaterThanOrEqual(minimum);expect(area(i+1,i+w+1,i+w)).toBeGreaterThanOrEqual(minimum);}
+   }
+  }
  });
 });

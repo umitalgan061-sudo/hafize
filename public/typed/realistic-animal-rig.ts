@@ -84,7 +84,7 @@ export function animalLifeSignals(id:string,seconds:number,activity=0,rest=0){
  return {blink,breath,orient,ear:p.ear,tail:p.tail,sniff:p.sniff};
 }
 export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number;stage?:ReturnType<typeof stageMotion>;inertia?:ReturnType<typeof stageDynamics>;airStretch?:number};
-export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number}):RigPose{
+export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number;curiosity?:number;alert?:number}):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
  const amount=intensity==='still'?0:overlay?clamp(finite(overlay.amount),0,1.18):intensity==='low'?.55:intensity==='high'?1.18:1;
@@ -96,7 +96,9 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const scan=.62*Math.sin(a*4+p)+.23*Math.sin(a*7-p)+.15*Math.sin(a*11+.4);
  const posture=.7*Math.sin(a*3+p)+.3*Math.sin(a*8-p);
  const stage=stageMotion(id,t,amount),inertia=stageDynamics(id,t,amount);
- const life=animalLifeSignals(id,t,stage.walk,b.rest),blink=life.blink;
+ const curiosity=clamp(finite(overlay?.curiosity??0),0,1),alert=clamp(finite(overlay?.alert??0),0,1);
+ const groundedAttention=(1-b.jump)*(1-b.call*.7)*(1-stage.walk*.65);
+ const life=animalLifeSignals(id,t,Math.max(stage.walk,alert*.4),b.rest),blink=life.blink;
  const twitch=bell(t,25+p,1.1)-bell(t,82+p,1.2)+bell(t,144-p,1.4);
  // Small secondary movements follow each animal's posture, not a global wobble.
  const sniff=(mammal?bell(t,18+p,2.6)+bell(t,96-p,2.9):0)*(.65+.35*Math.sin(a*72+p)**2);
@@ -125,12 +127,12 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  const birdFlap=b.jump*(.35+.65*Math.sin(a*144+p)**2);
  return {
-  yaw:((scan*.14+life.orient*.08)*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount-stage.heading*.20,
-  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08+sniff*.045*life.sniff+shake*.055)*amount,
+  yaw:((scan*.14+life.orient*.08)*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21)-g*curiosity*.08*groundedAttention)*r.look*amount-stage.heading*.20,
+  pitch:(Math.sin(a*6+p)*.055+Math.sin(a*9-p)*.024-f*.025+gy*.17*follow-b.stretch*.13+b.groom*.18-b.call*.08+sniff*.045*life.sniff+shake*.055-alert*.05*groundedAttention)*amount,
   roll:(Math.sin(a*5+p)*.035+Math.sin(a*8)*.018+g*.08*follow+b.inspect*.06*Math.sin(a*15)+shake*.075)*amount,
   breath:life.breath*amount,
   wind:(Math.sin(a*5+p)*.62+Math.sin(a*13-p)*.26+Math.sin(a*29+.7)*.12)*r.wind*amount,
-  balance:(posture*2.7+b.stride*3)*amount+clamp(stage.turnRate*4,-2,2),blink:Math.max(blink,b.rest*.33*(1-motionLoad),b.groom*.18*(1-motionLoad))*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08)*amount*life.ear,
+  balance:(posture*2.7+b.stride*3)*amount+clamp(stage.turnRate*4,-2,2),blink:Math.max(blink,b.rest*.33*(1-motionLoad),b.groom*.18*(1-motionLoad))*amount,ear:(twitch*.16+Math.sin(a*17+p)*.018+g*follow*.1+b.call*.08+alert*.08*groundedAttention)*amount*life.ear,
   tail:((Math.sin(a*10+p)*.11+Math.sin(a*17-p)*.045)*settled+b.stride*.16+b.stretch*.14+b.jump*.13+(id==='doberman'?follow*Math.sin(a*36)*.18:0))*amount*life.tail-stage.turnRate*.10,
   wing:(id==='butterfly'?(Math.sin(wingPhase)*.5+.5)*.77*(1-b.rest*.88)+b.rest*.30:bell(t,53+p,5)*.10+bell(t,126-p,6)*.08+b.stretch*.35+birdFlap*.3)*amount,
   limb:(Math.sin(a*4+p)*.07+Math.sin(a*9)*.025+b.stride*.28+b.jump*.2)*amount,
@@ -139,7 +141,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   rest:b.rest*amount*(1-motionLoad),stretch:b.stretch*amount*(1-motionLoad*.75),jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
   stride:b.stride*amount,groom:b.groom*amount*(1-motionLoad),
-  sniff:sniff*amount*life.sniff,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage,inertia,airStretch:b.jump*amount*(id==='frog'?1:bird?.5:.7)
+  sniff:(sniff+curiosity*.35*groundedAttention)*amount*life.sniff,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:(reach+(id==='turtle'||id==='frog'?curiosity*.45*groundedAttention:0))*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage,inertia,airStretch:b.jump*amount*(id==='frog'?1:bird?.5:.7)
  };
 }
 function weight(x:number,y:number,r:Region){
@@ -243,17 +245,25 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   const fy=footY/norm*(1-lock)+(contact?.y??0)*lock;
   out[i*2]=x+dx*movable+fx*v.edge;out[i*2+1]=y+dy*movable+fy*v.edge;
  }
- // Protect the skin from triangle inversion during extreme combined motions.
- const n=mesh.divisions,stride=n+1,area=(320/n)**2,minArea=area*.16;
- const valid=(amount:number)=>{
-  const coord=(i:number,k:number)=>{const v=mesh.vertices[i]!,base=k?v.y:v.x;return base+(out[i*2+k]!-base)*amount;};
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-   const a=y*stride+x,b=a+1,c=a+stride,d=c+1;
-   const ax=coord(a,0),ay=coord(a,1),bx=coord(b,0),by=coord(b,1),cx=coord(c,0),cy=coord(c,1),dx=coord(d,0),dy=coord(d,1);
-   if((bx-ax)*(cy-ay)-(by-ay)*(cx-ax)<minArea||(dx-bx)*(cy-by)-(dy-by)*(cx-bx)<minArea)return false;
-  }return true;
+ // The first area crossing is computed analytically per triangle.
+ // This avoids quantized whole-body snapping from the old 7-step search.
+ const n=mesh.divisions,stride=n+1,area=(320/n)**2;
+ let safe=1;
+ const triangle=(i:number,j:number,k:number)=>{
+  const a=mesh.vertices[i]!,b=mesh.vertices[j]!,c=mesh.vertices[k]!;
+  const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y;
+  const dx=out[j*2]!-out[i*2]!-ux,dy=out[j*2+1]!-out[i*2+1]!-uy;
+  const ex=out[k*2]!-out[i*2]!-vx,ey=out[k*2+1]!-out[i*2+1]!-vy;
+  const linear=ux*ey+dx*vy-uy*ex-dy*vx,quadratic=dx*ey-dy*ex;
+  safe=Math.min(safe,rigSafeAreaScale(linear/area,quadratic/area));
  };
- if(!valid(1)){let lo=0,hi=1;for(let j=0;j<7;j++){const mid=(lo+hi)/2;if(valid(mid))lo=mid;else hi=mid;}for(let i=0;i<mesh.vertices.length;i++){const v=mesh.vertices[i]!;out[i*2]=v.x+(out[i*2]!-v.x)*lo;out[i*2+1]=v.y+(out[i*2+1]!-v.y)*lo;}}
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const a=y*stride+x,b=a+1,c=a+stride,d=c+1;triangle(a,b,c);triangle(b,d,c);
+ }
+ if(safe<1)for(let i=0;i<mesh.vertices.length;i++){
+  const v=mesh.vertices[i]!;out[i*2]=v.x+(out[i*2]!-v.x)*safe;out[i*2+1]=v.y+(out[i*2+1]!-v.y)*safe;
+ }
+
  return out;
 }
 export function rigIndices(n:number){const a=new Uint16Array(n*n*6);let k=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*(n+1)+x;a[k++]=i;a[k++]=i+1;a[k++]=i+n+1;a[k++]=i+1;a[k++]=i+n+2;a[k++]=i+n+1;}return a;}
@@ -270,4 +280,22 @@ export function rigGroundContacts(id:string,pose:RigPose){
   const raised=Math.max(0,-finite(foot?.y??0));
   return {x:x+offset,y,opacity:clamp(air*(1-ease(raised/9)),0,1),radius:8+(id==='tiger'||id==='doberman'?3:0)+raised*.15+lift*.06};
  });
+}
+
+/** Earliest crossing of the 16% minimum signed area. A(t)/A(0) is
+ * 1 + linear*t + quadratic*t*t. Protect the entire displacement interval,
+ * even when the final area recovers after an intermediate collapse. */
+export function rigSafeAreaScale(linear:number,quadratic:number){
+ if(!Number.isFinite(linear)||!Number.isFinite(quadratic))return 0;
+ const c=.84;
+ if(Math.abs(quadratic)<1e-10)return linear < -c?Math.max(0,Math.min(1,-c/linear-1e-6)):1;
+ const vertex=-linear/(2*quadratic);
+ if(1+linear+quadratic>=.16&&!(quadratic>0&&vertex>0&&vertex<1&&1+linear*vertex+quadratic*vertex*vertex<.16))return 1;
+ const disc=linear*linear-4*quadratic*c;
+ if(disc<0)return 1;
+ // Stable quadratic formula avoids cancellation near the linear case.
+ const q=-.5*(linear+(linear>=0?1:-1)*Math.sqrt(disc));
+ let first=Infinity;
+ for(const root of [q/quadratic,q!==0?c/q:Infinity])if(root>=0&&root<=1)first=Math.min(first,root);
+ return Number.isFinite(first)?Math.max(0,first-1e-6):1;
 }

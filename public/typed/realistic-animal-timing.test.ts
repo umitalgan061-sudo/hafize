@@ -46,6 +46,6 @@ describe('natural reaction mixer',()=>{
   for(let i=0;i<360;i++)state=mixer.update(1/60,1,0,1,1,1,1);
   expect(state.x).toBeLessThan(.6);expect(state.voice).toBeCloseTo(1,3);
   mixer.reset(0);state=mixer.update(0,0,0,0,0,0,0);
-  expect(state).toEqual({x:0,y:0,eyeX:0,eyeY:0,interest:0,voice:0,focus:0,amount:0});
+  expect(state).toEqual({x:0,y:0,eyeX:0,eyeY:0,interest:0,voice:0,focus:0,amount:0,curiosity:0,alert:0});
  });
 });
