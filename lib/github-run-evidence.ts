@@ -41,7 +41,8 @@ export type GitHubReceipt={readonly tool:string;readonly line:string;readonly ki
 export function requestedExistingFeatureBranch(request:unknown):string|null{
  if(typeof request!=='string')return null;
  const s=normal(request);
- const matches=[...new Set(s.match(/\bhafize\/auto-[a-z0-9][a-z0-9._-]{0,100}\b/g)??[])];
+ const matches=[...new Set(s.match(/\b(?:hafize\/auto-[a-z0-9][a-z0-9._-]{0,100}|import\/pr-1151)\b/g)??[])];
+ if(matches.includes('import/pr-1151')&&explicitDevelopmentRepository(request)?.toLowerCase()!=='umitalgan061-sudo/kale-muhafizi-ar')return null;
  if(matches.length!==1||matches[0].includes('..')||matches[0].endsWith('.lock'))return null;
  if(!s.includes(matches[0])||!/\b(?:dalinda|dalini (?:kullan|kontrol et|koru|duzenle)|dalindan devam et|mevcut dal|ayni dal)\b/.test(s))return null;
  if(/\b(?:yeni (?:bir )?dal (?:ac|olustur)|yeni (?:bir )?gelistirme dali (?:ac|olustur))\b/.test(s))return null;
@@ -363,4 +364,18 @@ export function pullDeliveryInstruction(authorization:{repositories:readonly str
  const ready=advertisedTools.includes('github_release')&&authorization?.actions.includes('open')&&authorization.actions.includes('merge')&&authorization.repositories.length===1&&(!repository||authorization.repositories[0]===repository.toLowerCase());
  if(ready)return 'Birleştirme açıkça yetkili: gerekli tüm kod değişiklikleri ve testler tamamlandıktan sonra github_release action=open ile aynı dalda incelemeye hazır PR aç veya mevcut PR durumunu doğrula. github_develop operation=pull yalnız taslak oluşturur ve merge edilemez. Mevcut taslak PR varsa tekrar PR açma; incelemeye hazır duruma geçmesi gerektiğini açıkça bildir. Kesin PR head SHA ve gerçek CI ile ilerle.';
  return 'Yalnız izinli PR işlemini kullan. github_develop operation=pull taslak PR oluşturur; merge/yayın yetkisi yoksa bunları başlatma. Mevcut PR varsa tekrar oluşturma.';
+}
+
+
+/** Restrict an omitted read ref to the explicitly selected repository/branch.
+ * Never overwrite a conflicting explicit ref; the model must resolve it.
+ * This is only read routing, not permission or proof that a branch exists. */
+export function scopedDevelopmentRead(raw:unknown,repository:string|null,branch:string|null,kind:'file'|'inspect'):unknown{
+ if(!repository||!branch||!raw||typeof raw!=='object'||Array.isArray(raw))return raw;
+ const args=raw as Record<string,unknown>;
+ if(typeof args.repository!=='string'||args.repository.toLowerCase()!==repository.toLowerCase())return raw;
+ if(kind==='inspect'&&!['project','directory','commits'].includes(String(args.action)))return raw;
+ if(args.ref!==undefined&&args.ref!==null&&args.ref!=='')return raw;
+ if(kind==='inspect'&&args.action==='project'&&args.number!==undefined&&args.number!==null&&args.number!=='')return raw;
+ return {...args,ref:branch};
 }
