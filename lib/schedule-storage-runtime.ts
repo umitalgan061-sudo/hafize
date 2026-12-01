@@ -3,6 +3,7 @@ import { createEncryptedFileScheduleAdapter } from './encrypted-file-schedule-ad
 import { readEncryptedScheduleStorageConfig } from './encrypted-schedule-config.mjs';
 import { createTaskSchedulePersistence } from './task-schedule-persistence.mjs';
 import { createTaskScheduleStore } from './task-schedule-store.mjs';
+import { createUpstashScheduleStore } from './upstash-schedule-store.ts';
 
 function requireFactory(value, label) {
   if (typeof value !== 'function') throw new Error(`INVALID_SCHEDULE_STORAGE_RUNTIME:${label}`);
@@ -26,6 +27,23 @@ export async function createScheduleStorageRuntime({
   }
 
   const config = readConfig({ env });
+  const mode = String(env.HAFIZE_SCHEDULE_STORAGE_MODE || '').trim();
+  if (mode && mode !== 'upstash') throw new Error('INVALID_SCHEDULE_STORAGE_MODE');
+  if (mode === 'upstash') {
+    // Never silently discard or replace an explicitly configured file store.
+    if (config) throw new Error('SCHEDULE_STORAGE_MIGRATION_REQUIRED');
+    const master = String(env.HAFIZE_MASTER_KEY || '').trim();
+    const fallback = String(env.HAFIZE_AUTH_TOKEN || '');
+    let key = master ? (/^[0-9a-f]{64}$/i.test(master) ? Buffer.from(master,'hex') : Buffer.from(master,'base64')) : Buffer.from(fallback,'utf8');
+    try {
+      if ((master && key.length !== 32) || key.length < 32) throw new Error('SCHEDULE_CLOUD_KEY_REQUIRED');
+      const store = createUpstashScheduleStore({ env, recoveryKey:key, storeOptions });
+      await store.open();
+      return Object.freeze({ store, durable: true, backend: 'upstash' });
+    } catch {
+      throw new Error('SCHEDULE_STORAGE_STARTUP_FAILED');
+    } finally { key.fill(0); }
+  }
   if (!config) {
     return Object.freeze({
       store: createMemoryStore(storeOptions),
