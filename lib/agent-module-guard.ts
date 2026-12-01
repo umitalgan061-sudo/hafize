@@ -172,10 +172,32 @@ function addedIssues(before:readonly Issue[],after:readonly Issue[]):Issue[]{
  for(const i of before){const k=i.code+':'+i.subject;old.set(k,(old.get(k)??0)+1);}
  return after.filter(i=>{const k=i.code+':'+i.subject,n=old.get(k)??0;if(n){old.set(k,n-1);return false;}return true;});
 }
+
+function pythonFlatImportIssues(path:string,source:string,related:readonly Source[]):Issue[]{
+ const dir=path.includes('/')?path.slice(0,path.lastIndexOf('/')+1):'';
+ const out:Issue[]=[];
+ // Match only standalone simple import statements; do not assert external
+ // package availability or infer arbitrary symbols. A verified sibling
+ // module is not evidence of a newly invented package of the same name.
+ for(const row of related.slice(0,16)){
+  if(!row.path.startsWith(dir)||row.path===path)continue;
+  const local=row.path.slice(dir.length).match(/^([A-Za-z_][A-Za-z0-9_]*)\.py$/)?.[1];
+  if(!local||related.some(r=>r.path.startsWith(dir+local+'/')))continue;
+  const matches=source.matchAll(/^\s*(?:from\s+([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+)\s+import\s+|import\s+([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+)(?=\s|,|$))/gm);
+  for(const match of matches){
+   const name=match[1]??match[2];
+   if(name?.startsWith(local+'.'))out.push({code:'unverified_import',subject:dir+name.replace(/\./g,'/')});
+  }
+ }
+ return out.slice(0,12);
+}
+
 export function currentModuleIssues(path:string,source:string,related:readonly Source[]):Issue[]{
+ if(/\.py$/i.test(path))return pythonFlatImportIssues(path,source,related);
  return JS.test(path)?issues(path,source,related,new Set(localModuleDependencies(path,source))).slice(0,12):[];
 }
 export function newModuleIssues(path:string,before:string,after:string,related:readonly Source[]):Issue[]{
+ if(/\.py$/i.test(path))return addedIssues(pythonFlatImportIssues(path,before,related),pythonFlatImportIssues(path,after,related));
  if(!JS.test(path))return [];
  const known=new Set(localModuleDependencies(path,before));
  const out=addedIssues(issues(path,before,related,known),issues(path,after,related,known));

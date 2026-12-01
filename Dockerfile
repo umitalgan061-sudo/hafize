@@ -8,6 +8,10 @@ COPY . .
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24.21.0-bookworm-slim
+# Static Python quality gate only; generated Python is never executed.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pyflakes \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/bin/python3 -I -c 'import pyflakes.api'
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080 \
