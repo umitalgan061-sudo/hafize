@@ -475,7 +475,7 @@ it('uses a standalone repository URL without treating arbitrary links as a repos
  expect(bareDevelopmentContinuation('Bütün işlemleri yap')).toBe(true);
 });
 it('builds a bounded delivery plan only from current authorized request and verified branch/read receipts',async()=>{
- const {broadBranchTarget,verifiedBroadDevelopmentPlan,missingBroadFiles,broadPlanMutationGate}=await import('./github-run-evidence.ts');
+ const {broadBranchTarget,verifiedBroadDevelopmentPlan,missingBroadFiles,broadPlanMutationGate,broadPullRequested}=await import('./github-run-evidence.ts');
  const request='https://github.com/owner/repo\nGörünür alıştırma modunu kapsamlı şekilde geliştir. Geliştirme dalı oluştur, kodları güncelle, test et, commit at ve PR oluştur.';
  const repository='owner/repo',branch='hafize/auto-example';
  const reads=['core.py','app.py','tests/test_core.py','README.md','.github/secret.js','dist/output.js'].flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path,ref:'main',sha:blob}}));
@@ -483,6 +483,9 @@ it('builds a bounded delivery plan only from current authorized request and veri
  expect(broadBranchTarget(request,reads,calls)).toBe(repository);
  expect(broadBranchTarget(request+'\nCommit etme.',reads,calls)).toBeNull();
  expect(broadBranchTarget(request,[],[])).toBeNull();
+ expect(broadBranchTarget(request,reads.slice(0,1),calls.slice(0,1))).toBeNull();
+ expect(broadBranchTarget(request+'\nYeni dal veya PR oluşturma.',reads,calls)).toBeNull();
+ expect(broadBranchTarget(request+'\ncore.py dosyasını düzenle.',reads,calls)).toBeNull();
  expect(broadBranchTarget(request,reads,[...calls,{name:'github_develop',operation:'branch',ok:false}])).toBeNull();
  const branchRows=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
  const receipts=[...reads,...branchRows],after=[...calls,{name:'github_develop',operation:'branch',ok:true}];
@@ -494,5 +497,5 @@ it('builds a bounded delivery plan only from current authorized request and veri
  expect(broadPlanMutationGate(plan,receipts,'github_develop',{operation:'file',repository,branch,path:'unread.py'})).toBe('GITHUB_BROAD_PLAN_SCOPE');
  const written=githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path:'core.py',commitSha:commit,blobSha:blob,verified:true}});
  expect(missingBroadFiles(plan,[...receipts,...written])).toEqual(['app.py','tests/test_core.py']);
- expect(explicitPullRequested(request)).toBe(true);
+ expect(broadPullRequested(request)).toBe(true);
 });

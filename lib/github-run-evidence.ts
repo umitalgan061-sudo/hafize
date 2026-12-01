@@ -277,6 +277,7 @@ function broadWriteRequest(request:unknown):string|null{
  if(!/\b(?:gelistir|iyilestir|duzelt|guncelle|duzenle|implement|update|patch|improve)\w*/.test(s)||!/\b(?:commit (?:et|at|yap|olustur)|pr (?:olustur|ac|hazirla)|pull request (?:olustur|ac|hazirla))\b/.test(s))return null;
  // Do not turn an explicit but malformed file-list request into broader authority.
  if(/\b(?:asagidaki|su) dosyalari\b/.test(s)||/\b(?:sadece|yalnizca|only)\b/.test(s))return null;
+ if(/(?:^|[\s`(,])(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:js|mjs|cjs|ts|mts|cts|tsx|jsx|py|css|html|json|md)(?=$|[\s`),.!:])/i.test(s))return null;
  return s;
 }
 function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
@@ -287,9 +288,9 @@ function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:
 export function broadBranchTarget(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):string|null{
  const s=broadWriteRequest(request),repository=explicitDevelopmentRepository(request);
  if(!s||!repository||requestedExistingFeatureBranch(request)||/\bhafize\/auto-/.test(s))return null;
- if(!/\b(?:(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)?|gelistirme dali) (?:olustur|ac)\b/.test(s)||/\b(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)? (?:olusturma|acma)\b/.test(s))return null;
+ if(!/\b(?:(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)?|gelistirme dali) (?:olustur|ac)\b/.test(s)||/\b(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)? (?:olusturma|acma|veya pr olusturma)\b/.test(s))return null;
  if(receipts.some(r=>r.repository&&r.repository!==repository||r.kind==='error'&&!recoverableReadReceipt(r)||['branch','file','pull','merge','dispatch'].includes(r.kind))||calls.some(c=>c.name==='github_develop'||c.name==='github_release'))return null;
- return broadReads(repository,receipts).length?repository:null;
+ return broadReads(repository,receipts).length>=2?repository:null;
 }
 export function verifiedBroadDevelopmentPlan(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):BroadDevelopmentPlan|null{
  const s=broadWriteRequest(request),repository=explicitDevelopmentRepository(request);
@@ -299,11 +300,11 @@ export function verifiedBroadDevelopmentPlan(request:unknown,receipts:readonly G
  if(!target||target.repository!==repository||named&&created&&named!==created.branch)return null;
  if(!shouldRecoverReadOnlyWrite(request,receipts,calls))return null;
  const paths=broadReads(repository,receipts,target.branch);
- return paths.length?{...target,paths}:null;
+ return paths.length>=2?{...target,paths}:null;
 }
 export function missingBroadFiles(plan:BroadDevelopmentPlan|null,receipts:readonly GitHubReceipt[]):readonly string[]{
  if(!plan)return [];
- return plan.paths.filter(path=>!receipts.some(r=>r.kind==='file'&&r.repository===plan.repository&&r.branch===plan.branch&&r.path===path&&sha(r.blobSha)&&sha(r.commitSha)));
+ return plan.paths.filter(path=>!receipts.some(r=>r.kind==='file'&&r.repository===plan.repository&&r.branch===plan.branch&&r.path===path&&token(r.blobSha,SHA)&&token(r.commitSha,SHA)));
 }
 export function broadPlanMutationGate(plan:BroadDevelopmentPlan|null,receipts:readonly GitHubReceipt[],tool:string,args:unknown):string|null{
  if(!plan||!['github_develop','github_release'].includes(tool))return null;
@@ -317,9 +318,13 @@ export function broadPlanMutationGate(plan:BroadDevelopmentPlan|null,receipts:re
  return null;
 }
 
+export function broadPullRequested(request:unknown):boolean{
+ const s=broadWriteRequest(request);
+ return Boolean(s&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b/.test(s));
+}
 export function explicitPullRequested(request:unknown):boolean{
  const s=normal(request);
- return Boolean(requestedExistingFeatureBranch(request)||explicitDevelopmentRepository(request))&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s));
+ return Boolean(requestedExistingFeatureBranch(request))&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s));
 }
 export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):boolean{
  const created=verifiedCreatedFeatureBranch(receipts);
