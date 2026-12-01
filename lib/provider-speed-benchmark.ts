@@ -130,3 +130,60 @@ export async function runProviderBenchmark(db: DatabaseSync, deadline: string, r
   }
   emit({state:'complete'});
 }
+
+
+// Only an explicit, standalone provider speed comparison takes this path.
+// No arbitrary prompts, model IDs, tool calls or write operations reach providers.
+export function isDirectProviderComparison(value: unknown): boolean {
+  if (typeof value !== 'string' || value.length > 600) return false;
+  const s = value.normalize('NFC').toLocaleLowerCase('tr-TR');
+  return /\b(?:nvidia|nıvıdıa|nvıdıa)\b/u.test(s) && /\bgroq\b/u.test(s) &&
+    /hız|performans|benchmark|gecikme|test|karşılaştır/u.test(s) &&
+    !/github|commit|merge|deploy|yayın|canlıya|geliştir|entegre|dosya|api anahtar|kurulum|değiştir|ekle|sil\b/u.test(s);
+}
+
+type QuickResult = {provider:string;lane:Lane;model:string;firstMs?:number;totalMs?:number;pass?:boolean;error?:string};
+
+export function createQuickProviderComparison({
+  env = process.env, send = fetch, now = Date.now
+}: {env?:Record<string,string|undefined>;send?:typeof fetch;now?:()=>number} = {}) {
+  let active = false;
+  let nextAllowed = 0;
+  const groq = createGroqChat(env.GROQ_API_KEY?.trim() || '',send,now);
+  const direct = modelLabConnection(env).connection;
+  return async (models:Record<Lane,string>, signal:AbortSignal):Promise<string> => {
+    if (active || now() < nextAllowed) return 'Sağlayıcı hız testi zaten çalışıyor veya kısa kota koruması etkin. Yeni test başlatılmadı.';
+    active = true;
+    nextAllowed = now() + 30_000;
+    const runAt = new Date(now()).toISOString();
+    try {
+      const selected = cases.filter(c=>c.id==='code'||c.id==='short');
+      const rows = await Promise.all(selected.flatMap(test=>['Groq','NVIDIA'].map(async provider=>{
+        const model = provider==='Groq'?GROQ_CHAT_MODELS[test.lane]:models[test.lane];
+        const row:QuickResult={provider,lane:test.lane,model};
+        const started=performance.now();
+        const limit=AbortSignal.any([signal,AbortSignal.timeout(12_000)]);
+        const messages=[{role:'system',content:'Türkçe yanıtla ve istenen biçime uy.'},{role:'user',content:test.prompt}];
+        try {
+          if(provider==='Groq'&&!groq.configured) throw Error('GROQ_NOT_CONFIGURED');
+          if(provider==='NVIDIA'&&!direct) throw Error('NVIDIA_NOT_CONFIGURED');
+          const max_tokens=test.lane==='voice'?768:2048;
+          const response=provider==='Groq'
+            ? await groq.open({messages,max_tokens,temperature:0},limit,test.lane==='voice')
+            : await send(direct!.baseUrl+'/chat/completions',{method:'POST',redirect:'error',signal:limit,headers:{Authorization:'Bearer '+direct!.apiKey,'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify({model,messages,stream:true,max_tokens,temperature:0})});
+          if(!response) throw Error('NO_VERIFIED_FIRST_TEXT');
+          const result=await measureStream(response,started,model,test.check);
+          return {...row,firstMs:result.firstMs,totalMs:result.totalMs,pass:result.pass};
+        } catch(e) {
+          const code=e instanceof Error?e.message:'';
+          return {...row,error:limit.aborted?'TIMEOUT':/^(HTTP_\d+|MODEL_MISMATCH|INCOMPLETE|FRAME_LIMIT|OUTPUT_LIMIT|STREAM_ERROR|NO_VERIFIED_FIRST_TEXT|GROQ_NOT_CONFIGURED|NVIDIA_NOT_CONFIGURED)$/.test(code)?code:'REQUEST_ERROR',totalMs:Math.round(performance.now()-started)};
+        }
+      })));
+      console.info('hafize.provider_quick_test '+JSON.stringify({runAt,rows}));
+      const table=rows.map(r=>'| '+r.provider+' | '+(r.lane==='text'?'Kodlama':'Kısa sohbet')+' | '+r.model+' | '+(r.firstMs===undefined?'—':r.firstMs+' ms')+' | '+r.totalMs+' ms | '+(r.error??(r.pass?'Doğru':'Yanlış'))+' |');
+      return ['**Hafize sunucusundan gerçek Groq – NVIDIA testi**','Ölçüm: '+runAt,
+        '| Sağlayıcı | Senaryo | Model | İlk görünür metin | Toplam | Sonuç |','|---|---|---|---:|---:|---|',...table,
+        'İki sabit sentetik senaryo, her sağlayıcı için birer gerçek istek; farklı modeller kullanıldığı için donanım veya aynı model karşılaştırması değildir. Sesli senaryo yalnız metin üretimini ölçer, mikrofon/TTS gecikmesini içermez. Bu hızlı test kapsamlı yük testi veya token/s ölçümü değildir. Başarısız istekler hız kazananı sayılmaz.'].join('\n');
+    } finally {active=false;}
+  };
+}
