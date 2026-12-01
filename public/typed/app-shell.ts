@@ -25,6 +25,7 @@ import {compactToolActivities, normalizeToolActivity, settleToolActivities, reco
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
+import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -716,12 +717,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
             const id=message.agentCheckpoint,conversationId=getActiveConversation()?.id;
             if(!id||!conversationId)return;
             stop.disabled=true;
-            try{
-              const result=await hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId}),retry:0,timeoutMs:12000});
-              if(!result.cancelled)showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.');
-              else {if(activeAgentCheckpoint===id)generationAbort?.abort();showToast('Görev durdurma isteği doğrulandı.');}
-              void recoverAgentCheckpoints();
-            }catch{showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.');}
+            try{await explicitAgentCancellation({id,conversationId});}
             finally{stop.disabled=false;}
           });
           actions.append(stop);
@@ -1159,6 +1155,18 @@ interface JsonPayload { readonly [key: string]: unknown; }
   }
 
   const checkpointPath=id=>'/api/task-results/agent-turn/'+encodeURIComponent(id);
+  // Cancellation is separate from stream transport and the composer submit path.
+  // Capture identity before confirmation; abort only the matching, acknowledged turn.
+  const explicitAgentCancellation=createExplicitAgentCancellation({
+    confirm:()=>askConfirm('Bu GitHub görevi sunucuda durdurulacak. Bağlantı kesintisi için durdurmak gerekmez.',{title:'Görev iptal edilsin mi?',danger:true,ok:'Görevi durdur'}),
+    cancel:({id,conversationId})=>hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId}),retry:0,timeoutMs:12000}),
+    onAcknowledged:({id,conversationId})=>{
+      if(activeAgentCheckpoint===id&&getActiveConversation()?.id===conversationId)generationAbort?.abort();
+      showToast('Görev durdurma isteği doğrulandı.');
+    },
+    onUnconfirmed:()=>showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.'),
+    refresh:()=>{void recoverAgentCheckpoints();}
+  });
   async function recoverAgentCheckpoints(){
     if(checkpointPolling||isStreaming||!networkOnline)return;
     checkpointPolling=true;
@@ -1418,6 +1426,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const send = document.querySelector('.send-btn');
     if (send) {
       send.classList.toggle('is-stop', disabled);
+      // A stop is an explicit button activation, never an implicit form submit.
+      send.type = disabled ? 'button' : 'submit';
       send.textContent = disabled ? '■' : '↑';
       send.setAttribute('aria-label', disabled ? 'Yanıtı durdur' : 'Gönder');
     }
@@ -1681,22 +1691,27 @@ interface JsonPayload { readonly [key: string]: unknown; }
   ui.messageInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      ui.composer.requestSubmit();
+      if (!isStreaming && !event.isComposing && !event.repeat) ui.composer.requestSubmit();
     }
     if (event.key === 'Escape' && editingMessageId) {
       event.preventDefault();
       cancelMessageEdit();
     }
   });
+  ui.composer.addEventListener('click', (event) => {
+    const target=event.target instanceof Element?event.target.closest('.send-btn.is-stop'):null;
+    if(!target||!isStreaming)return;
+    event.preventDefault();
+    if(activeAgentCheckpoint){
+      const id=activeAgentCheckpoint,conversationId=getActiveConversation()?.id;
+      if(id&&conversationId)void explicitAgentCancellation({id,conversationId});
+      return;
+    }
+    generationAbort?.abort();
+  });
   ui.composer.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (isStreaming) {
-      if(activeAgentCheckpoint){
-        const id=activeAgentCheckpoint;
-        void hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId:getActiveConversation()?.id||''}),retry:0,timeoutMs:8000}).catch(()=>showToast('Sunucuda durdurma doğrulanamadı; görev durumu kontrol edilecek.'));
-      }
-      generationAbort?.abort();return;
-    }
+    if(isStreaming)return; // Enter, requestSubmit and duplicate form events never cancel work.
     submitMessage(ui.messageInput.value);
   });
   window.addEventListener('hafize:notice', (event) => showToast(String((event as CustomEvent).detail ?? '')));
