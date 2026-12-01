@@ -65,5 +65,6 @@ export function stageLayout(width:number,height:number,close:boolean,stage:Retur
  const x=clamp(stage.x*scale,-roomX,roomX),depth=clamp(stage.depth*scale,-roomY,roomY);
  const lift=Math.max(0,jump)*scale*(close?.55:1);
  const safeLift=close?lift:Math.min(lift,Math.max(0,roomY+depth));
- return {size,x:(w-size)/2+x,y:(h-size)/2+depth-safeLift-hover*scale*(close?.5:1),groundX:w/2+x,groundY:(h-size)/2+depth+size*.91,jump:safeLift};
+ const top=(h-size)/2+depth-safeLift-hover*scale*(close?.5:1);
+ return {size,x:(w-size)/2+x,y:close?top:clamp(top,0,Math.max(0,h-size)),groundX:w/2+x,groundY:(h-size)/2+depth+size*.91,jump:safeLift};
 }
