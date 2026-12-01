@@ -17,7 +17,7 @@ const TAU=Math.PI*2;
 const clamp=(v:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(v)?v:0));
 const ease=(v:number)=>{const u=clamp(v);return u*u*u*(u*(u*6-15)+10);};
 export function gaitCycle(phase:number){
- const u=((phase%1)+1)%1;
+ const u=Number.isFinite(phase)?((phase%1)+1)%1:0;
  // 62% stance: foot traverses backwards on the ground. Swing is lifted and
  // has zero vertical speed at take-off and landing.
  if(u<.62)return {x:1-2*ease(u/.62),y:0,contact:true};
@@ -27,8 +27,8 @@ export function gaitCycle(phase:number){
 export function speciesMotion(id:string,seconds:number,step:number,rest:number,jump:number,amount:number){
  const p=speciesProfile(id),t=((Number.isFinite(seconds)?seconds:0)%180+180)%180,a=t/180*TAU;
  const active=clamp(step)*clamp(amount,0,1.18),resting=clamp(rest),air=clamp(jump);
- const feet=p.phases.map(offset=>{const g=gaitCycle(t/180*p.cadence+offset);return {x:g.x*p.stepX*active,y:-g.y*p.stepY*active,contact:g.contact};});
- return {feet,hip:Math.sin(a*p.cadence)*p.hip*active,shoulder:Math.sin(a*p.cadence+Math.PI)*p.shoulder*active,
-  travel:Math.sin(a*4)*p.travel*active,hover:p.float*(.65*Math.sin(a*12)+.35*Math.sin(a*19))*(1-resting*.9)*amount,
+ const feet=p.phases.map(offset=>{const g=gaitCycle(t/180*p.cadence+offset);return {x:g.x*p.stepX*active||0,y:-g.y*p.stepY*active||0,contact:g.contact};});
+ return {feet,hip:Math.sin(a*p.cadence)*p.hip*active||0,shoulder:Math.sin(a*p.cadence+Math.PI)*p.shoulder*active||0,
+  travel:Math.sin(a*4)*p.travel*active||0,hover:p.float*(.65*Math.sin(a*12)+.35*Math.sin(a*19))*(1-resting*.9)*clamp(amount,0,1.18)||0,
   airborne:air,wingScale:p.wing};
 }
