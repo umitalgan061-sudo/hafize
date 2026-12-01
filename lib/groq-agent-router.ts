@@ -90,6 +90,7 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
       for(const [remaining,reset] of [['x-ratelimit-remaining-tokens','x-ratelimit-reset-tokens'],['x-ratelimit-remaining-requests','x-ratelimit-reset-requests']]){
         const v=r.headers.get(remaining!);if(v!==null&&Number(v)===0)s.pauseUntil=Math.max(s.pauseUntil,now()+durationMs(r.headers.get(reset!)));
       }
+      if(!r.headers.get('content-type')?.includes('application/json')){await r.body?.cancel().catch(()=>{});throw Error('INVALID_CONTENT_TYPE');}
       const raw:unknown=await r.json();
       combined.throwIfAborted();
       const result=validate(raw,s.model,p);
@@ -129,6 +130,36 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
     return null;
   }
   async function refresh(signal:AbortSignal){if(configured)await Promise.all(states.map(s=>probe(s,signal)));}
-  const status=()=>({configured,active,maxActive,models:states.map(s=>({model:s.model,active:s.active,probeOk:s.probeOk,probeAt:s.probeAt||null,attempts:s.attempts,successes:s.successes,failures:s.failures,meanMs:Math.round(s.meanMs),retryInMs:Math.max(0,Math.max(authPauseUntil,s.pauseUntil)-now())}))});
+  const status=()=>({configured,active,maxActive,models:states.map(s=>{prune(s);return {model:s.model,active:s.active,probeOk:s.probeOk,probeAt:s.probeAt||null,attempts:s.attempts,successes:s.successes,failures:s.failures,meanMs:Math.round(s.meanMs),retryInMs:Math.max(0,Math.max(authPauseUntil,s.pauseUntil)-now()),requestsLastMinute:s.requests.length,tokensLastMinute:s.tokens.reduce((a,x)=>a+x.count,0),requestsLastDay:s.dayRequests.length,tokensLastDay:s.dayTokens.reduce((a,x)=>a+x.count,0)};})});
   return {open,refresh,status};
+}
+
+
+// A provider fallback is still a model-only request. Never enqueue tool execution or
+// retry an already executed mutation. FIFO admission is cancellation-aware.
+export function createAgentFallbackQueue(limit=6,maxWaiting=64){
+  let active=0;
+  const waiting:{start:()=>void;cancel:()=>void}[]=[];
+  function run<T>(work:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
+    signal?.throwIfAborted();
+    return new Promise<T>((resolve,reject)=>{
+      const job={
+        start(){
+          signal?.removeEventListener('abort',job.cancel);
+          active++;
+          Promise.resolve().then(()=>{signal?.throwIfAborted();return work();}).then(resolve,reject).finally(()=>{
+            active--;waiting.shift()?.start();
+          });
+        },
+        cancel(){
+          const i=waiting.indexOf(job);
+          if(i>=0){waiting.splice(i,1);signal?.removeEventListener('abort',job.cancel);reject(signal?.reason??Error('AGENT_CANCELLED'));}
+        }
+      };
+      if(active<limit){job.start();return;}
+      if(waiting.length>=maxWaiting){reject(Error('AGENT_PROVIDER_QUEUE_FULL'));return;}
+      waiting.push(job);signal?.addEventListener('abort',job.cancel,{once:true});
+    });
+  }
+  return {run,status:()=>({active,waiting:waiting.length,limit,maxWaiting})};
 }
