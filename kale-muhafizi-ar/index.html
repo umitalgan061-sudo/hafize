@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Kale Muhafızı AR - Artırılmış Gerçeklik Kule Savunma Oyunu">
   <meta name="theme-color" content="#1a1a2e">
   <title>Kale Muhafızı AR</title>
@@ -64,6 +64,34 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     #loading p { color: #a0a0b8; font-size: 1.1rem; }
     
+
+    #app { height: 100dvh; overflow:hidden; touch-action:none; }
+    #canvas-container { position:fixed;inset:0;overflow:hidden;pointer-events:none; }
+    #canvas-container canvas { display:block;pointer-events:none; }
+    #ui-overlay { pointer-events:none; }
+    #ui-overlay > * { pointer-events:none; }
+    #camera-prompt,#game-over.visible,#calibration-panel,#game-tools { pointer-events:auto; }
+    #camera-prompt { width:min(92vw,400px); padding:24px; }
+    #camera-prompt button { margin:5px; padding:12px 20px; }
+    #camera-prompt .secondary { background:#26374a; }
+    #camera-status { font-size:.85rem; margin:12px 0 0!important; }
+    #hud { gap:6px; padding: max(10px,env(safe-area-inset-top)) 10px 10px; }
+    .hud-panel { min-width:0;flex:1;padding:8px; }
+    .hud-title {font-size:clamp(.55rem,2.4vw,.75rem);letter-spacing:0;}
+    .hud-value {font-size:clamp(.9rem,4vw,1.5rem);}
+    #calibration-panel { position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(92vw,420px);padding:12px;background:#172332ed;border:1px solid #6b8eaf;border-radius:14px;text-align:center;z-index:30; }
+    #calibration-panel p {font-size:.8rem;color:#b8c9da;margin:6px 0;}
+    #calibration-panel button,#game-tools button {background:#243d56;color:white;border:1px solid #6b8eaf;border-radius:8px;padding:8px 12px;margin:4px;cursor:pointer;}
+    #calibration-marks {position:fixed;inset:0;pointer-events:none;}
+    #calibration-marks span {position:absolute;transform:translate(-50%,-50%);background:#f97316;border:2px solid white;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-weight:700;color:#fff;}
+    #game-tools {position:fixed;bottom:max(70px,env(safe-area-inset-bottom));left:10px;}
+    #control-mode {font-size:.72rem;color:#dbe8f3;background:#152637dd;padding:6px;border-radius:5px;}
+    #toast-container {position:fixed;top:18%;left:50%;transform:translateX(-50%);width:min(90vw,420px);text-align:center;pointer-events:none;}
+    .toast {opacity:0;background:#172637ef;border:1px solid #698ba5;padding:9px;margin:5px;border-radius:8px;transition:opacity .2s;}
+    .toast.visible {opacity:1;}
+    body.practice { background:radial-gradient(ellipse at center,#43523e 0%,#243025 60%,#121c16 100%);}
+    [hidden]{display:none!important;}
+    #controls-help { max-width:200px;font-size:.72rem;pointer-events:none;}
     /* Mobile adjustments */
     @media (max-width: 768px) {
       #hud { padding: 12px 16px; }
@@ -95,10 +123,18 @@
       <!-- Camera Permission Prompt -->
       <div id="camera-prompt" role="dialog" aria-modal="true" aria-labelledby="camera-title">
         <h2 id="camera-title">📷 Kamera İzni Gerekli</h2>
-        <p>Kale Muhafızı AR, masa yüzeyi algılama ve el takibi için kamera erişimine ihtiyaç duyar. Lütfen izin verin.</p>
-        <button id="camera-allow-btn">Kameraya İzin Ver</button>
+        <p>Telefonu sabit tut, kamerayla masanın dört köşesini seç. Parmaklarını birleştirerek düşman yakala, açarak fırlat. Kamera görüntüsü cihazında işlenir.</p>
+        <button id="camera-allow-btn">Kamerayı Aç</button><button id="practice-btn" class="secondary">Kamerasız dene</button><p id="camera-status" role="status" aria-live="polite"></p>
       </div>
 
+      <div id="calibration-marks" aria-hidden="true"></div>
+      <section id="calibration-panel" hidden>
+        <strong id="calibration-instruction">Masa köşelerini seç</strong>
+        <p>Telefonu sabit tut. Dört köşe sırayla uzak sol, uzak sağ, yakın sağ, yakın sol.</p>
+        <button id="calibration-reset">Sıfırla</button><button id="calibration-back">Geri</button>
+      </section>
+      <div id="game-tools" hidden><div id="control-mode"></div><button id="recalibrate-btn">Masayı yeniden seç</button><button id="game-menu-btn">Menü</button></div>
+      <div id="toast-container" role="status" aria-live="polite"></div>
       <!-- Game HUD -->
       <div id="hud" style="display: none;">
         <div class="hud-panel">
@@ -134,10 +170,10 @@
       <div id="controls-help" style="display: none;">
         <strong>Kontroller:</strong><br>
         <kbd>🖐️</kbd> Ellerinizi kameraya gösterin<br>
-        <kbd>✊</kbd> Yumruk yaparak düşman yakalayın<br>
-        <kbd>👆</kbd> İşaret parmağı ile vurun<br>
+        <kbd>✊</kbd> Başparmak ve işaret parmağını birleştirip yakala<br>
+        <kbd>👆</kbd> Açık el ile hızlı savur<br>
         <kbd>🤲</kbd> İki el ile kalkan oluşturun<br>
-        <kbd>📱</kbd> Telefonu hareket ettirerek bakın
+        <kbd>📱</kbd> Telefonu sabit tut; dokunup sürükle ve bırak
       </div>
 
       <!-- Game Over -->
@@ -151,6 +187,6 @@
     </div>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
