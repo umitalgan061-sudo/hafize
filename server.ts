@@ -1276,7 +1276,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   agentSpan.setAttribute('prompt.variant', promptVariant?.variant || 'none');
   if(!internalResume)PLATFORM.recordTurn(ownerId, conversationId, 'user', lastUserText);
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: promptVariant?.text || '' }), ...modelMessages],
+    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: promptVariant?.text || '', questionText: lastUserText }), ...modelMessages],
     model,
     requestAbort.signal,
     res
@@ -2411,7 +2411,7 @@ async function handleChat(req, res) {
   const requestAbort = attachDisconnectAbort(req, voiceConversation && provider === 'nvidia' ? Math.min(REQUEST_TIMEOUT_MS, 34_000) : REQUEST_TIMEOUT_MS, res);
   const voiceInstruction = voiceConversation ? [{role:'system',content:'Bu canlı sesli Türkçe sohbet. Söyleneni bağlamıyla anla; ilk cümlede doğrudan karşılık ver. Kısa, gündelik ve akıcı konuş; doğal duraklar için noktalama kullan. Kullanıcının duygusuna ve konuşma hızına uyum sağla; her cümlede adını kullanma, gereksiz övgü veya sürekli takip sorusu sorma. Genellikle bir ila üç kısa cümle yeterli; detay istenirse uzat. Liste, markdown, düşünme açıklaması, yapay dolgu sesleri ve tekrar eden selamlaşma kullanma. İnsan olduğunu iddia etme; bilmediğin güncel bilgiyi uydurma.'}] : [];
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...voiceInstruction, ...messages],
+    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: messages.findLast(message => message.role === 'user')?.content }), ...voiceInstruction, ...messages],
     model,
     requestAbort.signal,
     res,
