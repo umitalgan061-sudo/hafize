@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,nextRequestedFileRecovery,initialRequestedFileTarget,incompleteFileReleaseGate,explicitDevelopmentRepository,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
+import {scopedDevelopmentRead,preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,nextRequestedFileRecovery,initialRequestedFileTarget,incompleteFileReleaseGate,explicitDevelopmentRepository,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
 const repository='umitalgan061-sudo/retake', commit='a'.repeat(40), blob='b'.repeat(40);
 describe('GitHub run evidence',()=>{
  it('rejects imagined operations in arbitrary prose and failed tool results',()=>{
@@ -447,4 +447,22 @@ it('uses the same explicit plan parser for Markdown, root files and edit-versus-
  expect(initialRequestedFileTarget(request.replace('GitHub deposu: owner/game','```text\nGitHub deposu: owner/game\n```'),new Set())).toBeNull();
  expect(requestedFileList(request+'\n- ../outside.js')).toEqual([]);
  expect(initialRequestedFileTarget(request.replace('düzenle:**','oluştur:**')+'\n\n```text\nAşağıdaki dosyaları düzenle:\n```',new Set())).toBeNull();
+});
+
+it('recognizes only the explicitly scoped existing game import branch and fills missing read refs without granting authority',()=>{
+ const game='umitalgan061-sudo/kale-muhafizi-ar',branch='import/pr-1151';
+ const request='GitHub deposu: '+game+'\nPR #1 mevcut '+branch+' dalında çalış, geliştir ve commit et.';
+ expect(requestedExistingFeatureBranch(request)).toBe(branch);
+ expect(requestedExistingFeatureBranch(request.replace(game,repository))).toBeNull();
+ expect(requestedExistingFeatureBranch('import/pr-1151 dalında çalış')).toBeNull();
+ expect(violatesExistingFeatureBranch(branch,'github_develop',{operation:'file',branch:'main'})).toBe(true);
+ expect(violatesExistingFeatureBranch(branch,'github_develop',{operation:'file',branch})).toBe(false);
+ expect(scopedDevelopmentRead({repository:game,path:'src/main.js'},game,branch,'file')).toEqual({repository:game,path:'src/main.js',ref:branch});
+ const conflicting={repository:game,path:'src/main.js',ref:'main'};
+ expect(scopedDevelopmentRead(conflicting,game,branch,'file')).toBe(conflicting);
+ const other={repository,path:'app.js'};
+ expect(scopedDevelopmentRead(other,game,branch,'file')).toBe(other);
+ const pr={repository:game,action:'project',number:1};
+ expect(scopedDevelopmentRead(pr,game,branch,'inspect')).toBe(pr);
+ expect(scopedDevelopmentRead({repository:game,action:'project',path:'.'},game,branch,'inspect')).toEqual({repository:game,action:'project',path:'.',ref:branch});
 });
