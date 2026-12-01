@@ -1,0 +1,51 @@
+import {describe,it,expect} from 'vitest';
+import {RIGS,behaviorAt,rigPose,rigVertices,deformRig} from './realistic-animal-rig.ts';
+describe('living rig behavior',()=>{
+ const ids=Object.keys(RIGS);
+ it('wraps all channels at the 180-second seam and keeps still mode neutral',()=>{
+  for(const id of ids){
+   expect(rigPose(id,0,'normal')).toEqual(rigPose(id,180,'normal'));
+   expect(behaviorAt(id,0)).toEqual(behaviorAt(id,180));
+   const still=rigPose(id,53,'still',1,1,1,1,1);
+   for(const v of Object.values(still))expect(Number.isFinite(v)).toBe(true);
+   const mesh=rigVertices(id,12),out=deformRig(mesh,still);
+   for(let i=0;i<mesh.vertices.length;i++){
+    expect(out[i*2]).toBeCloseTo(mesh.vertices[i]!.x,4);
+    expect(out[i*2+1]).toBeCloseTo(mesh.vertices[i]!.y,4);
+   }
+   expect(still.jump).toBe(0);
+  }
+ });
+ it('uses species-specific actions and grounded jump preparation',()=>{
+  expect(behaviorAt('tiger',55).call).toBeGreaterThan(.5);
+  expect(behaviorAt('tiger',17).rest).toBeGreaterThan(.5);
+  expect(behaviorAt('tiger',39).stretch).toBeGreaterThan(.5);
+  expect(behaviorAt('frog',43.25).anticipation).toBeGreaterThan(0);
+  expect(behaviorAt('frog',43.85).jump).toBeGreaterThan(.8);
+  expect(behaviorAt('frog',44.45).landing).toBeGreaterThan(0);
+  for(let t=0;t<180;t+=.25)expect(behaviorAt('turtle',t).jump).toBe(0);
+ });
+ it('tracks nearby pointers on both axes without changing choreography',()=>{
+  const left=rigPose('tiger',20,'normal',-1,0,0,-1,1);
+  const right=rigPose('tiger',20,'normal',1,0,0,1,1);
+  expect(left.yaw).toBeGreaterThan(right.yaw);
+  expect(right.pitch).toBeGreaterThan(left.pitch);
+  expect(left.rest).toEqual(right.rest);
+  expect(left.jump).toEqual(right.jump);
+ });
+ it('keeps every sampled mesh finite and non-inverted at high intensity',()=>{
+  for(const id of ids){
+   const mesh=rigVertices(id,12),n=mesh.divisions,stride=n+1;
+   for(let t=0;t<180;t+=2){
+    const out=deformRig(mesh,rigPose(id,t,'high',Math.sin(t),1,1,Math.cos(t),1));
+    expect(out.every(Number.isFinite)).toBe(true);
+    const area=(a:number,b:number,c:number)=>(out[b*2]!-out[a*2]!)*(out[c*2+1]!-out[a*2+1]!)-(out[b*2+1]!-out[a*2+1]!)*(out[c*2]!-out[a*2]!);
+    let min=Infinity;
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+     const a=y*stride+x,b=a+1,c=a+stride,d=c+1;min=Math.min(min,area(a,b,c),area(b,d,c));
+    }
+    expect(min).toBeGreaterThan(0);
+   }
+  }
+ });
+});
