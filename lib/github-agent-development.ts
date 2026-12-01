@@ -1,3 +1,4 @@
+import {KALE_REPOSITORY,kaleSourcePathAllowed} from './owner-project-catalog.ts';
 import {inspectAgentSource} from './agent-source-quality.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { staticSitePathAllowed } from './static-site-workspace.ts';
@@ -123,6 +124,7 @@ export function createGitHubAgentDevelopment(options: Options) {
         '\nKaynak: ' + DEFAULT_BRANCH + '\nmain dalına yazma yok.';
     } else if (operation === 'file') {
       const path = required(args.path);
+      if(repository.toLowerCase()===KALE_REPOSITORY&&!kaleSourcePathAllowed(path))throw new GitHubWorkspaceWriteError('GITHUB_REPO_PATH_NOT_ALLOWED',403);
       if (staticSites.has(repository.toLowerCase()) && !staticSitePathAllowed(path)) {
         throw new GitHubWorkspaceWriteError('GITHUB_REPO_PATH_NOT_ALLOWED',403);
       }
