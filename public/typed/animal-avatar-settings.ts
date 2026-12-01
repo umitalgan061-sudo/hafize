@@ -82,7 +82,7 @@ function attach(){
  const host=document.querySelector('.settings-workspace');if(!host)return false;if(host.querySelector('#voiceAvatarSettings'))return true;
  controls?.cleanup?.();previewView?.dispose();previewView=null;previewId='';controls=null;
  const el=(tag,cls='',txt='')=>{const n=document.createElement(tag);n.className=cls;if(txt)n.textContent=txt;return n;};
- const panel=el('section','settings-panel hz-avatar-settings');panel.id='voiceAvatarSettings';panel.append(el('h2','','Sesli asistan görünümü'),el('p','','Gerçekçi, tam vücut turuncu ışıklı hayvanlar. Her hayvan için 3 dakikalık kesintisiz doğal yaşam döngüsü, yumuşak ara pozlar, nefes, rüzgâr ve ses tepkileri. Klasik ışık geometrisi de seçilebilir.'));
+ const panel=el('section','settings-panel hz-avatar-settings');panel.id='voiceAvatarSettings';panel.append(el('h2','','Sesli asistan görünümü'),el('p','','Gerçekçi, tam vücut turuncu ışıklı hayvanlar. Her hayvan için 3 dakikalık kesintisiz doğal yaşam döngüsü. Tek dokulu anatomik hareket motoru; baş, göz, göğüs, kanat ve kuyruk bağımsız hareket eder. Klasik ışık geometrisi de seçilebilir.'));
  const active=el('p','hz-avatar-active'),previewPanel=el('div','hz-avatar-live-preview'),previewHost=el('div','hz-avatar-preview-stage'),previewControls=el('div','hz-avatar-preview-controls');
  previewPanel.append(previewHost,previewControls);
 
@@ -96,7 +96,7 @@ function attach(){
  for(const [id,b] of buttons){const pic=b.querySelector('.hz-avatar-thumbnail');pic.dataset.animalId=id;if(thumbnailObserver)thumbnailObserver.observe(pic);else thumbnailQueue.push([id,pic]);}enqueue();
  const row=(title,node)=>{const label=el('label','hz-avatar-field');label.append(el('span','',title),node);return label;};
  const select=(options)=>{const n=el('select');for(const [id,label] of options){const o=el('option','',label);o.value=id;n.append(o);}return n;};
- const appearance=select([['realistic','Gerçekçi · Natural Life 180'],['classic','Klasik ışık · eski görünüm']]);appearance.addEventListener('change',()=>update({appearance:appearance.value}));
+ const appearance=select([['realistic','Gerçekçi · Living Rig 180'],['classic','Klasik ışık · eski görünüm']]);appearance.addEventListener('change',()=>update({appearance:appearance.value}));
  const rotation=select([['fixed','Sabit seçim'],['daily','Her gün farklı'],['session','Her oturum farklı']]);rotation.addEventListener('change',()=>update({rotation:rotation.value}));
  const intensity=select([['low','Sakin'],['normal','Doğal'],['high','Canlı'],['still','Hareketsiz']]);intensity.addEventListener('change',()=>update({intensity:intensity.value}));
  const framing=select([['full','Tam vücut'],['close','Yakın plan']]);framing.addEventListener('change',()=>update({framing:framing.value}));

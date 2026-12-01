@@ -1,4 +1,5 @@
 import { pack, downloadPack, deletePack, synthesizePack } from './supertonic-pack.ts';
+import {okurPack,downloadOkur,deleteOkur,synthesizeOkur,okurDownloaded} from './okur-pack.ts';
 import {zerrePack,downloadZerre,deleteZerre,synthesizeZerre,zerreDownloaded} from './zerre-pack.ts';
 // Downloadable Piper voices: catalog, on-demand download into Cache Storage, synthesis in workers
 // and playback. Nothing heavy loads until a Piper voice is actually used, and a voice is only
@@ -71,7 +72,7 @@ export function loadCatalog(): Promise<PiperVoice[]> {
   catalog ||= fetch('/piper-voices.json').then((response) => {
     if (!response.ok) throw new Error('CATALOG_UNAVAILABLE');
     return response.json();
-  }).then((data) => sortVoices([...data.voices, pack, zerrePack])).catch((error) => { catalog = null; throw error; });
+  }).then((data) => sortVoices([...data.voices, pack, zerrePack, okurPack])).catch((error) => { catalog = null; throw error; });
   return catalog;
 }
 
@@ -82,6 +83,7 @@ export const canStoreVoices = () => typeof caches !== 'undefined';
 
 export async function isDownloaded(voice: Pick<PiperVoice, 'path' | 'url'>): Promise<boolean> {
   const url = modelUrl(voice);
+  if (url===okurPack.url) return okurDownloaded();
   if (url===zerrePack.url) return zerreDownloaded();
   if (memory.has(url)) return true;
   const cache = await openCache();
@@ -91,8 +93,9 @@ export async function isDownloaded(voice: Pick<PiperVoice, 'path' | 'url'>): Pro
 export async function downloadedKeys(voices: readonly PiperVoice[]): Promise<Set<string>> {
   const cache = await openCache();
   const stored = new Set((await cache?.keys() ?? []).map((request) => request.url));
-  const owned = new Set(voices.filter((voice) => voice.key!==zerrePack.key&&(stored.has(modelUrl(voice)) || memory.has(modelUrl(voice)))).map((voice) => voice.key));
+  const owned = new Set(voices.filter((voice) => voice.key!==zerrePack.key&&voice.key!==okurPack.key&&(stored.has(modelUrl(voice)) || memory.has(modelUrl(voice)))).map((voice) => voice.key));
   if(voices.some(v=>v.key===zerrePack.key)&&await zerreDownloaded())owned.add(zerrePack.key);
+  if(voices.some(v=>v.key===okurPack.key)&&await okurDownloaded())owned.add(okurPack.key);
   return owned;
 }
 
@@ -122,6 +125,7 @@ async function readWithProgress(response: Response, onProgress: (received: numbe
 export async function downloadVoice(voice: PiperVoice, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
   const url = modelUrl(voice);
   const configAddress = configUrl(voice);
+  if(voice.key===okurPack.key){if(!canStoreVoices())throw Error('VOICE_STORAGE_UNAVAILABLE');await downloadOkur(onProgress,signal);return;}
   if(voice.key===zerrePack.key){if(!canStoreVoices())throw Error('VOICE_STORAGE_UNAVAILABLE');await downloadZerre(onProgress,signal);return;}
   if (voice.key === pack.key) {
     if (!canStoreVoices()) throw Error('VOICE_STORAGE_UNAVAILABLE');
@@ -157,6 +161,8 @@ export async function removeVoice(voice: Pick<PiperVoice, 'path' | 'url' | 'conf
   loaded.delete(url);
   if (url === pack.url) await deletePack();
   if (url === zerrePack.url) await deleteZerre();
+  if (url === okurPack.url) await deleteOkur();
+  prepared.clear();
 }
 
 async function readStored(url: string): Promise<ArrayBuffer> {
@@ -326,6 +332,7 @@ export function synthesize(voice: PiperVoice, speaker: number, text: string, rat
       voiceBreakers.set(voice.key, engineBreaker);
       if (engineBreaker.open()) throw new Error('VOICE_ENGINE_RESTING');
       try {
+        if(voice.key===okurPack.key){const audio=await synthesizeOkur(speaker,text,rate);engineBreaker.succeeded();return audio;}
         if(voice.key===zerrePack.key){const audio=await synthesizeZerre(speaker,text,rate);engineBreaker.succeeded();return audio;}
         if (voice.key === pack.key) {
           const audio = await synthesizePack(speaker, text, rate);

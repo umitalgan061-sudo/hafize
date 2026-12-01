@@ -68,3 +68,12 @@ export function recoveredCheckpointAnswer(content:string,value:unknown,localEvid
  const pending=Array.isArray(data.pending)&&data.pending.length>0;
  return previous+'\n\nŞifreli görev yedeği sunucuda doğrulandı. Bunlar geçmiş işlem kayıtlarıdır; güncel GitHub durumu veya tamamlanmış görev anlamına gelmez.\n\n'+(rows.join('\n')||'Yedekte doğrulanmış işlem kaydı yok.')+'\n\n'+(pending?'Sonucu belirsiz yazma hedefleri var. ':'')+'Yeni yazmadan önce GitHub dalı, dosyalar ve PR durumu yeniden incelenmelidir.';
 }
+
+/** An admission conflict is not a failed admitted job. Only a validated,
+ * server-supplied ID can be followed. Never replay the rejected request. */
+export function busyAgentTurn(error:unknown):{activeTurnId:string|null;message:string}|null{
+ const e=error&&typeof error==='object'?error as {status?:unknown;code?:unknown;activeTurnId?:unknown}:{};
+ if(e.status!==409||e.code!=='AGENT_TURN_ALREADY_RUNNING')return null;
+ const activeTurnId=typeof e.activeTurnId==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(e.activeTurnId)?e.activeTurnId:null;
+ return {activeTurnId,message:'Yeni GitHub görevi kabul edilmedi (HTTP 409): aynı sohbette önceki bir görev çalışıyor. '+(activeTurnId?'Önceki görev kaydı takip edilecek; yeni istek otomatik olarak gönderilmeyecek.':'Önceki görevin durumunu kontrol edin. Yeni istek otomatik olarak gönderilmeyecek.')};
+}

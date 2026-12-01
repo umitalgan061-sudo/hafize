@@ -1,3 +1,4 @@
+import {KALE_REPOSITORY,kaleSourcePathAllowed} from './owner-project-catalog.ts';
 import {inspectAgentSource} from './agent-source-quality.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { staticSitePathAllowed } from './static-site-workspace.ts';
@@ -60,8 +61,11 @@ function required(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) return invalid();
   return value.trim();
 }
-function featureBranch(raw: unknown): string {
+function featureBranch(raw: unknown,repository:string,operation:Operation): string {
   const value = required(raw);
+  // The owner-approved imported game PR is an existing source-only edit target.
+  // Never create, merge or publish this imported branch through this exception.
+  if(repository.toLowerCase()===KALE_REPOSITORY&&operation==='file'&&value==='import/pr-1151')return value;
   if (!FEATURE_BRANCH.test(value) || value.includes('..') || value.endsWith('.lock')) {
     throw new GitHubWorkspaceWriteError('INVALID_GITHUB_BRANCH', 400);
   }
@@ -106,7 +110,7 @@ export function createGitHubAgentDevelopment(options: Options) {
     }
     // Missing branch on creation means a new safe branch, never an existing ref.
     // All subsequent edits and PRs still require an explicit valid branch.
-    const branch = operation==='branch'&&args.branch===undefined?'hafize/auto-'+randomUUID().replace(/-/g,''):featureBranch(args.branch);
+    const branch = operation==='branch'&&args.branch===undefined?'hafize/auto-'+randomUUID().replace(/-/g,''):featureBranch(args.branch,repository,operation);
     // No model tool argument can request autonomous write access. The
     // authenticated server alone decides whether its owner opted into
     // preapproved, bounded draft-PR development actions.
@@ -123,6 +127,7 @@ export function createGitHubAgentDevelopment(options: Options) {
         '\nKaynak: ' + DEFAULT_BRANCH + '\nmain dalına yazma yok.';
     } else if (operation === 'file') {
       const path = required(args.path);
+      if(repository.toLowerCase()===KALE_REPOSITORY&&!kaleSourcePathAllowed(path))throw new GitHubWorkspaceWriteError('GITHUB_REPO_PATH_NOT_ALLOWED',403);
       if (staticSites.has(repository.toLowerCase()) && !staticSitePathAllowed(path)) {
         throw new GitHubWorkspaceWriteError('GITHUB_REPO_PATH_NOT_ALLOWED',403);
       }

@@ -298,3 +298,17 @@ it('does not count identical existing file content as delivery',async()=>{
  await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'src/game.js',message:'edit',content,existingSha},{requestApproval})).rejects.toMatchObject({code:'GITHUB_FILE_UNCHANGED',status:400});
  expect(requestApproval).not.toHaveBeenCalled();expect(writer.issueApproval).not.toHaveBeenCalled();expect(writer.commitFile).not.toHaveBeenCalled();
 });
+
+it('permits source-only edits on the exact existing game import branch, not arbitrary branches or protected files',async()=>{
+ const game='umitalgan061-sudo/kale-muhafizi-ar';
+ const {writer}=fixture();
+ const tool=createGitHubAgentDevelopment({writer:writer as unknown as Writer,allowedRepositories:[game,REPOSITORY]});
+ const input={operation:'file',repository:game,branch:'import/pr-1151',path:'src/game/EnemyManager.js',existingSha:'a'.repeat(40),message:'Improve animation',content:'export const speed = 1;'};
+ await expect(tool.execute(input,{safeAutonomy:true})).resolves.toMatchObject({verified:true});
+ for(const bad of [{...input,repository:REPOSITORY},{...input,branch:'import/other'},{...input,branch:'main'},{...input,path:'.github/workflows/quality.yml'}]){
+  await expect(tool.execute(bad,{safeAutonomy:true})).rejects.toBeDefined();
+ }
+ await expect(tool.execute({operation:'branch',repository:game,branch:input.branch},{safeAutonomy:true})).rejects.toMatchObject({code:'INVALID_GITHUB_BRANCH'});
+ await expect(tool.execute({operation:'pull',repository:game,branch:input.branch,title:'Duplicate'},{safeAutonomy:true})).rejects.toMatchObject({code:'INVALID_GITHUB_BRANCH'});
+ expect(writer.commitFile).toHaveBeenCalledTimes(1);
+});

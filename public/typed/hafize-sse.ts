@@ -56,6 +56,7 @@ export class HafizeSseError extends Error {
   readonly status: number;
   readonly traceId: string | null;
   readonly retryable: boolean;
+  readonly activeTurnId: string | null;
 
   constructor(
     message: string,
@@ -64,6 +65,7 @@ export class HafizeSseError extends Error {
       readonly status?: number;
       readonly traceId?: string | null;
       readonly retryable?: boolean;
+      readonly activeTurnId?: string | null;
       readonly cause?: unknown;
     } = {}
   ) {
@@ -73,6 +75,7 @@ export class HafizeSseError extends Error {
     this.status = Number.isInteger(options.status) ? options.status as number : 0;
     this.traceId = options.traceId ?? null;
     this.retryable = options.retryable === true;
+    this.activeTurnId = this.status===409 && this.code==='AGENT_TURN_ALREADY_RUNNING' && typeof options.activeTurnId==='string' && /^[a-zA-Z0-9_-]{1,120}$/.test(options.activeTurnId) ? options.activeTurnId : null;
     if ('cause' in options) Object.defineProperty(this, 'cause', { value: options.cause, enumerable: false });
   }
 }
@@ -101,7 +104,8 @@ function errorFromResponse(response: Response, payload: unknown): HafizeSseError
     code,
     status: response.status,
     traceId: traceIdOf(response),
-    retryable
+    retryable,
+    activeTurnId: typeof record.activeTurnId==='string'?record.activeTurnId:null
   });
 }
 

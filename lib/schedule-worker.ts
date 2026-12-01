@@ -14,22 +14,45 @@ export function createScheduleWorker({store,registry,executeAgentTask,now=()=>ne
   const delay=Number.isInteger(retryDelayMs)?Math.min(Math.max(Number(retryDelayMs),1000),86_400_000):60_000;
   const date=()=>{const value=now();const d=value instanceof Date?new Date(value.getTime()):new Date(value);if(Number.isNaN(d.getTime()))throw new Error('INVALID_SCHEDULE_WORKER:now');return d;};
   const retryAt=(value:unknown)=>{const current=date();const parsed=new Date(String(value||''));return!Number.isNaN(parsed.getTime())&&parsed.getTime()>current.getTime()?parsed.toISOString():new Date(current.getTime()+delay).toISOString();};
-  async function runDue({limit=batch}:{readonly limit?:number}={}){
+  // Only one terminal write can be pending: the next claim waits until it is
+  // reconciled. Never repeat the model call merely because its status save failed.
+  let pendingSettlement:(()=>Promise<unknown>)|null=null;
+  let running:Promise<{claimed:number;results:unknown[]}>|null=null;
+  async function flushSettlement(){
+    if(!pendingSettlement)return;
+    await pendingSettlement();
+    pendingSettlement=null;
+  }
+  async function settle(write:()=>Promise<unknown>){
+    pendingSettlement=write;
+    await flushSettlement();
+  }
+  async function drain({limit=batch}:{readonly limit?:number}={}){
+    await flushSettlement();
     const safeLimit=Number.isInteger(limit)?Math.min(Math.max(Number(limit),1),batch):batch;
-    const claimed=await store.claimDue({limit:safeLimit});const results:unknown[]=[];
-    for(const schedule of claimed){
+    const results:unknown[]=[];let claimed=0;
+    // Claim just before execution: a failed terminal write must not strand the rest of a preclaimed batch.
+    for(let i=0;i<safeLimit;i++){
+      const due=await store.claimDue({limit:1});
+      const schedule=due[0];if(!schedule)break;
+      claimed++;
       const agent=registry.agents.find(item=>item.id===schedule.agentId);
-      if(!agent){await store.fail(schedule.scheduleId,{error:'SCHEDULE_AGENT_NOT_FOUND'});results.push({scheduleId:schedule.scheduleId,ok:false,error:'SCHEDULE_AGENT_NOT_FOUND'});continue;}
+      if(!agent){await settle(()=>store.fail(schedule.scheduleId,{error:'SCHEDULE_AGENT_NOT_FOUND'}));results.push({scheduleId:schedule.scheduleId,ok:false,error:'SCHEDULE_AGENT_NOT_FOUND'});continue;}
       let result:{readonly ok?:boolean;readonly error?:unknown;readonly retryAt?:unknown};
       try{result=await executeAgentTask({scheduleId:schedule.scheduleId,traceId:schedule.traceId,ownerId:schedule.ownerId,agent,task:schedule.task,attempt:schedule.attempts,finalAttempt:schedule.attempts>=schedule.maxAttempts});}catch{result={ok:false,error:'SCHEDULE_EXECUTION_FAILED'};}
-      if(result?.ok){await store.complete(schedule.scheduleId);results.push({scheduleId:schedule.scheduleId,ok:true});continue;}
+      if(result?.ok){await settle(()=>store.complete(schedule.scheduleId));results.push({scheduleId:schedule.scheduleId,ok:true});continue;}
       const error=clean(result?.error);
-      if(error==='SCHEDULE_LEASE_BUSY'&&store.defer){const at=retryAt(result.retryAt);await store.defer(schedule.scheduleId,{error,runAt:at});results.push({scheduleId:schedule.scheduleId,ok:false,error,retryScheduled:true,retryAt:at,attemptRefunded:true});continue;}
+      if(error==='SCHEDULE_LEASE_BUSY'&&store.defer){const at=retryAt(result.retryAt);await settle(()=>store.defer!(schedule.scheduleId,{error,runAt:retryAt(at)}));results.push({scheduleId:schedule.scheduleId,ok:false,error,retryScheduled:true,retryAt:at,attemptRefunded:true});continue;}
       const canRetry=schedule.attempts<schedule.maxAttempts;
-      if(canRetry)await store.fail(schedule.scheduleId,{error,retryAt:new Date(date().getTime()+delay).toISOString()});else await store.fail(schedule.scheduleId,{error});
+      if(canRetry)await settle(()=>store.fail(schedule.scheduleId,{error,retryAt:new Date(date().getTime()+delay).toISOString()}));else await settle(()=>store.fail(schedule.scheduleId,{error}));
       results.push({scheduleId:schedule.scheduleId,ok:false,error,retryScheduled:canRetry});
     }
-    return {claimed:claimed.length,results};
+    return {claimed,results};
+  }
+  function runDue(input:{readonly limit?:number}={}){
+    if(running)return running;
+    running=drain(input).finally(()=>{running=null;});
+    return running;
   }
   return Object.freeze({runDue});
 }

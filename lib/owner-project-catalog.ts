@@ -1,7 +1,14 @@
 /** Owner project inventory from GitHub repository list, source titles, README and Firebase config (2026-11-24).
  * URLs are documented/configured destinations, never evidence of live health.
  * This module grants no access and performs no network or mutation. */
+export const KALE_REPOSITORY = "umitalgan061-sudo/kale-muhafizi-ar";
+// Game code only. Workflows, dependency manifests, secrets and infrastructure
+// remain operator-owned; changing the game does not authorize a new deployment.
+export function kaleSourcePathAllowed(path:string):boolean{
+  return path==='index.html'||(/^src\/[A-Za-z0-9_/-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|css|html|svg)$/.test(path)&&!path.split('/').some(s=>!s||s.startsWith('.'))&&!/(?:secret|credential|private[-_]?key|token|auth|permission|policy|security)/i.test(path));
+}
 export const OWNER_PROJECTS = [
+  {id:"kale-ar",name:"Kale Muhafızı AR",repository:KALE_REPOSITORY,path:".",aliases:["kale muhafizi ar","kale muhafizi","kale-muhafizi-ar","telefon kamerasi oyunu"],urls:[],evidence:"Independent repository; imported from Hafize PR #1151 into Kale Muhafızı AR PR #1. Check PR head, not just main. Existing PR #1 uses import/pr-1151: source-only file edits are allowed there with owner authorization; no new PR, merge or deploy via that exception. No verified live URL.",level:"source"},
   {
     "id": "hafize",
     "name": "Hafize AI",

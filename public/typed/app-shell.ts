@@ -21,10 +21,12 @@ import { mountChatScroll, type ChatScrollController } from './chat-scroll.ts';
 import { decorateUserAttachments } from './user-attachments.ts';
 import { askChoice, askConfirm } from './theme-polish.ts';
 import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult } from './notice-target.ts';
-import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
+import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, busyAgentTurn, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
+import { createExplicitAgentCancellation } from './agent-cancellation.ts';
+import { isDirectQuizTurn, canRetryDirectChat } from './direct-chat-routing.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -716,12 +718,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
             const id=message.agentCheckpoint,conversationId=getActiveConversation()?.id;
             if(!id||!conversationId)return;
             stop.disabled=true;
-            try{
-              const result=await hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId}),retry:0,timeoutMs:12000});
-              if(!result.cancelled)showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.');
-              else {if(activeAgentCheckpoint===id)generationAbort?.abort();showToast('Görev durdurma isteği doğrulandı.');}
-              void recoverAgentCheckpoints();
-            }catch{showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.');}
+            try{await explicitAgentCancellation({id,conversationId});}
             finally{stop.disabled=false;}
           });
           actions.append(stop);
@@ -1159,6 +1156,18 @@ interface JsonPayload { readonly [key: string]: unknown; }
   }
 
   const checkpointPath=id=>'/api/task-results/agent-turn/'+encodeURIComponent(id);
+  // Cancellation is separate from stream transport and the composer submit path.
+  // Capture identity before confirmation; abort only the matching, acknowledged turn.
+  const explicitAgentCancellation=createExplicitAgentCancellation({
+    confirm:()=>askConfirm('Bu GitHub görevi sunucuda durdurulacak. Bağlantı kesintisi için durdurmak gerekmez.',{title:'Görev iptal edilsin mi?',danger:true,ok:'Görevi durdur'}),
+    cancel:({id,conversationId})=>hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId}),retry:0,timeoutMs:12000}),
+    onAcknowledged:({id,conversationId})=>{
+      if(activeAgentCheckpoint===id&&getActiveConversation()?.id===conversationId)generationAbort?.abort();
+      showToast('Görev durdurma isteği doğrulandı.');
+    },
+    onUnconfirmed:()=>showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.'),
+    refresh:()=>{void recoverAgentCheckpoints();}
+  });
   async function recoverAgentCheckpoints(){
     if(checkpointPolling||isStreaming||!networkOnline)return;
     checkpointPolling=true;
@@ -1238,6 +1247,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     streamState.begin();
     renderStreamStatus();
     try {
+      const readStream = async () => {
       const stats = await hafizeSse.stream(endpoint, payload, {
       signal: stopper.signal,
       timeoutMs,
@@ -1261,6 +1271,17 @@ interface JsonPayload { readonly [key: string]: unknown; }
         }
       });
       if (!stats.done) throw Object.assign(new Error('STREAM_INTERRUPTED'), {code:'STREAM_INTERRUPTED'});
+      return stats;
+      };
+      let stats: HafizeSseStats;
+      try { stats = await readStream(); }
+      catch (error) {
+        if (!canRetryDirectChat(endpoint, content, stopper.signal.aborted, error)) throw error;
+        // Only a read-only chat with no visible answer can be retried. Never replay an agent turn.
+        await new Promise(resolve => setTimeout(resolve, 500));
+        if (stopper.signal.aborted) throw error;
+        stats = await readStream();
+      }
       streamState.complete({
         traceId: stats.traceId,
         bytesRead: stats.bytesRead,
@@ -1296,7 +1317,20 @@ interface JsonPayload { readonly [key: string]: unknown; }
         updateMessage(assistantId, content || (activeAgentCheckpoint?'Durdurma istendi; sunucu durumu tekrar doğrulanacak.':'Yanıt durduruldu.'), { persist: true });
         return { durationMs: 0 } as HafizeSseStats;
       }
-      const message=getActiveConversation()?.messages.find(item=>item.id===assistantId);
+      const conversation=getActiveConversation();
+      const message=conversation?.messages.find(item=>item.id===assistantId);
+      const busy=activeAgentCheckpoint&&message&&!message.agentCheckpointConfirmed?busyAgentTurn(error):null;
+      if(busy){
+        // This turn was refused before admission. Follow the authoritative
+        // prior ID, never poll a fictitious new turn or replay its POST.
+        delete message.agentCheckpoint;delete message.agentCheckpointConfirmed;delete message.agentCheckpointEvidence;delete message.agentRecoveryToken;
+        if(busy.activeTurnId&&!conversation.messages.some(item=>item!==message&&item.agentCheckpoint===busy.activeTurnId)){
+          message.agentCheckpoint=busy.activeTurnId;message.agentCheckpointConfirmed=true;
+        }
+        message.toolActivities=settleToolActivities(message.toolActivities);
+        updateMessage(assistantId,busy.message,{persist:true});
+        return {durationMs:0,done:false} as HafizeSseStats;
+      }
       if(message)message.toolActivities=settleToolActivities(message.toolActivities);
       const imageActivity = message && getMessageToolActivities(message).find(item => item.tool === 'image_generate');
       const failure=imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : activeAgentCheckpoint?agentStreamFailure(error,message?.agentCheckpointConfirmed===true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?INTERRUPTED_TEXT:describeChatFailure(error);
@@ -1418,6 +1452,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const send = document.querySelector('.send-btn');
     if (send) {
       send.classList.toggle('is-stop', disabled);
+      // A stop is an explicit button activation, never an implicit form submit.
+      send.type = disabled ? 'button' : 'submit';
       send.textContent = disabled ? '■' : '↑';
       send.setAttribute('aria-label', disabled ? 'Yanıtı durdur' : 'Gönder');
     }
@@ -1458,7 +1494,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
     render();
 
     try {
-      const useTools = ui.providerSelect.value !== 'local' && conversation.toolsEnabled !== false;
+      const latestUser = conversation.messages.slice(0,index).findLast(row => row.role === 'user');
+      const useTools = ui.providerSelect.value !== 'local' && conversation.toolsEnabled !== false && !isDirectQuizTurn(latestUser?.content);
       const endpoint = useTools ? '/api/agent/run' : '/api/chat';
       const recoveryToken=[...conversation.messages.slice(0,index)].reverse().map(m=>recoveryCapsule(m.agentRecoveryToken)).find(Boolean)||'';
       const stats = await consumeAssistantStream(
@@ -1559,7 +1596,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
         await streamAssistantReply(192, true);
-      } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value === 'nvidia') {
+      } else if (isDirectQuizTurn(clean)) {
+        await streamAssistantReply(2048);
+      } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
         const voice = document.documentElement.dataset.voiceMode === 'true';
         await streamAssistantReply(voice ? 384 : 2048, voice);
       } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools();
@@ -1681,22 +1720,27 @@ interface JsonPayload { readonly [key: string]: unknown; }
   ui.messageInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      ui.composer.requestSubmit();
+      if (!isStreaming && !event.isComposing && !event.repeat) ui.composer.requestSubmit();
     }
     if (event.key === 'Escape' && editingMessageId) {
       event.preventDefault();
       cancelMessageEdit();
     }
   });
+  ui.composer.addEventListener('click', (event) => {
+    const target=event.target instanceof Element?event.target.closest('.send-btn.is-stop'):null;
+    if(!target||!isStreaming)return;
+    event.preventDefault();
+    if(activeAgentCheckpoint){
+      const id=activeAgentCheckpoint,conversationId=getActiveConversation()?.id;
+      if(id&&conversationId)void explicitAgentCancellation({id,conversationId});
+      return;
+    }
+    generationAbort?.abort();
+  });
   ui.composer.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (isStreaming) {
-      if(activeAgentCheckpoint){
-        const id=activeAgentCheckpoint;
-        void hafizeApi.request(checkpointPath(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId:getActiveConversation()?.id||''}),retry:0,timeoutMs:8000}).catch(()=>showToast('Sunucuda durdurma doğrulanamadı; görev durumu kontrol edilecek.'));
-      }
-      generationAbort?.abort();return;
-    }
+    if(isStreaming)return; // Enter, requestSubmit and duplicate form events never cancel work.
     submitMessage(ui.messageInput.value);
   });
   window.addEventListener('hafize:notice', (event) => showToast(String((event as CustomEvent).detail ?? '')));

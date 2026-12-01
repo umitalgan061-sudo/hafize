@@ -25,6 +25,8 @@ export function createScheduledAgentExecutor(args:{
   const safeModel=clean(model,300);
   const tokenLimit=Number.isInteger(maxTokens)?Math.min(Math.max(Number(maxTokens),1),8192):2048;
   async function executeAgentTask({traceId,agent,task,...rest}:{readonly traceId?:unknown;readonly agent?:AgentDefinition;readonly task?:unknown;readonly [key:string]:unknown}={}){
+    const signal=rest.signal instanceof AbortSignal?rest.signal:undefined;
+    if(signal?.aborted)return{ok:false as const,error:'SCHEDULE_LEASE_LOST'};
     const safeTraceId=clean(traceId,128),safeTask=clean(task,20_000);
     const canonicalAgent=agent?.id?registry.agents.find(item=>item.id===agent.id):undefined;
     if(!safeTraceId||!safeTask||!canonicalAgent)return{ok:false as const,error:'INVALID_SCHEDULE_AGENT_TASK'};
@@ -44,6 +46,7 @@ export function createScheduledAgentExecutor(args:{
         model: safeModel,
         maxTokens: tokenLimit,
         complete,
+        signal,
         nvidiaConfigured: Boolean(nvidiaConfigured),
         githubReadConfigured: Boolean(githubReadConfigured),
         githubReadFile,
@@ -51,6 +54,7 @@ export function createScheduledAgentExecutor(args:{
       };
       result=await runAgentTask(delegatedInput) as Record<string,unknown>;
     }catch{result={ok:false,error:'SCHEDULE_AGENT_RUN_FAILED'};}
+    if(signal?.aborted){ledger.finish({ok:false,detail:'SCHEDULE_LEASE_LOST'});return{ok:false as const,error:'SCHEDULE_LEASE_LOST',taskLedger:ledger.snapshot()};}
     if(result?.ok!==true){const error=errorCode(result?.error);ledger.finish({ok:false,detail:error});return{ok:false as const,error,taskLedger:ledger.snapshot()};}
     const content=typeof result.content==='string'?result.content:'';
     if(containsPlaintextCredential(content)){ledger.finish({ok:false,detail:'SCHEDULE_AGENT_RESULT_CREDENTIAL_BLOCKED'});return{ok:false as const,error:'SCHEDULE_AGENT_RESULT_CREDENTIAL_BLOCKED',taskLedger:ledger.snapshot()};}

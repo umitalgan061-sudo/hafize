@@ -1,6 +1,10 @@
+import {createAnimalTiming,createAnimalReaction,motionIntensity} from './realistic-animal-timing.ts';
 import type {KineticOptions} from './kinetic-animal-engine.ts';
-import {realisticMotion,wrapLife,clamp,type State} from './realistic-animal-motion.ts';
-import {morphFrame} from './realistic-animal-morph.ts';
+import {wrapLife,clamp} from './realistic-animal-motion.ts';
+import {stageLayout,stageMotion} from './realistic-animal-locomotion.ts';
+import {rigPose,rigGroundContacts} from './realistic-animal-rig.ts';
+import {createAnimalRigRenderer} from './realistic-animal-renderer.ts';
+import {APPROVED_ANIMAL_ASSETS} from './animal-3d-assets.ts';
 export {realisticMotion,LIFE_SECONDS} from './realistic-animal-motion.ts';
 /* Original generated transparent frame art; all processing is local, no media API.
  * Packs contain 3 animals × 6 poses, 320px per cell. */
@@ -19,65 +23,91 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const address=animalAddress(id);if(!address){onFailure();return null;}const a=address;
  const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx){onFailure();return null;}host.append(canvas);
- let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,last=0,lastPaint=0,time=0,w=0,h=0,dpr=1,gaze=0,target=0,failed=false,voice=0,attention=0,avgCost=0,morphFault=false;
+ let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,time=0,w=0,h=0,dpr=1,target=0,targetY=0,targetProximity=0,pointerAt=-Infinity,failed=false;
+ const timing=createAnimalTiming(),reaction=createAnimalReaction(id);
+ reaction.reset(motionIntensity(options.intensity()));
+ let motion=reaction.update(0,0,0,0,0,0,motionIntensity(options.intensity()));
+ let pointerX=0,pointerY=0,pointerPending=false;
+ let animalX=0,animalY=0,animalSize=0,hostLeft=0,hostTop=0,geometryDirty=true;
+ let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
+ let model3d:Awaited<ReturnType<typeof import('./animal-3d-renderer.ts').createAnimal3DRenderer>>|null=null;
+ const modelAbort=new AbortController();
+ const approved=APPROVED_ANIMAL_ASSETS.find(a=>a.id===id);
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
  const paused=()=>disposed||!visible||lost||document.hidden||host.hidden||options.paused?.()===true||!image||!host.isConnected||w<2||h<2;
- function fit(){const b=host.getBoundingClientRect();const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;}}
- function fail(){if(disposed||failed)return;failed=true;sleep(view);delete host.dataset.realisticReady;onFailure();}
+ function fit(){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;}}
+ function fail(){if(disposed||failed)return;failed=true;sleep(view);modelAbort.abort();model3d?.dispose();model3d=null;renderer?.dispose();renderer=null;delete host.dataset.realisticReady;delete host.dataset.realisticRig;onFailure();}
  function paint(){if(!image||w<2||h<2)return;
- const c=ctx!,isStill=still(),p=realisticMotion(id,time,options.state() as State,isStill?'still':options.intensity(),voice,gaze);
- const scene=options.scene?.()??'premium',close=options.framing?.()==='close',quality=options.quality?.()??'high';
- const s=Math.min(w,h)*(close?1.23:1),x=(w-s)/2,y=(h-s)/2,sy=s*(1+p.breath);
- const reaction=isStill?0:voice,focus=isStill?0:attention,unit=s/240;
+ const c=ctx!,isStill=still(),quality=options.quality?.()??'high',scene=options.scene?.()??'premium',close=options.framing?.()==='close';
+ if(!renderer||rendererQuality!==quality){renderer?.dispose();renderer=null;renderer=createAnimalRigRenderer(image,a.row,id,quality);rendererQuality=quality;}
+ const p=rigPose(id,time,isStill?'still':options.intensity(),motion.x,motion.focus,motion.voice,motion.y,motion.interest,motion);
+ let drawn=renderer.canvas,kind:string=renderer.kind;
+ if(model3d){try{model3d.draw(p,time);drawn=model3d.canvas;kind=model3d.kind;}catch{model3d.dispose();model3d=null;renderer.draw(p);drawn=renderer.canvas;kind=renderer.kind;}}else{renderer.draw(p);drawn=renderer.canvas;kind=renderer.kind;}
+ const stage=stageLayout(w,h,close,p.stage??stageMotion(id,0,0),p.hover??0,p.jump??0);
+ const s=stage.size,x=stage.x,y=stage.y,reaction=isStill?0:motion.voice,jumpSafe=stage.jump;
+ animalX=x+s*.5;animalY=y+s*.5;animalSize=s;
  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- // The feet/base stay planted. Upper-body balance, neck and breathing use
- // independent, gentle continuous curves; a butterfly is allowed to drift.
- const strips=quality==='low'?8:24;
- const draw=(source:CanvasImageSource,sx:number,oy:number,sz:number,alpha=1)=>{
-  if(alpha<=0)return;c.globalAlpha=alpha;
-  for(let k=0;k<strips;k++){
-   const begin=Math.floor(k*sz/strips),end=Math.floor((k+1)*sz/strips),top=(begin+end)/(2*sz);
-   const upper=(1-top)*(1-top),neck=Math.pow(Math.max(0,1-top/.57),2);
-   const wind=p.wind*upper*(.45+.55*Math.sin(top*7+p.flutter));
-   const shift=(p.drift*(id==='butterfly'?1:upper)+p.head*neck+wind+p.tail*Math.sin(top*Math.PI)*.22)*unit;
-   const stretch=1+(p.breath*.38+focus*.0015)*Math.sin(top*Math.PI);
-   const dy=y+begin/sz*sy-(sy-s)+(id==='butterfly'?p.drift*.28*unit:0);
-   const width=s*stretch;
-   c.drawImage(source,sx,oy+begin,sz,end-begin,x+shift+(s-width)/2,dy,width,(end-begin)/sz*sy+.22);
-  }c.globalAlpha=1;
- };
- if(scene!=='clean'){const light=c.createRadialGradient(w/2,h*.81,0,w/2,h*.81,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.09*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
- let intermediate:HTMLCanvasElement|null=null;
- if(!morphFault&&p.frame!==p.next&&p.mix>.0005&&p.mix<.9995){
-  try{intermediate=morphFrame(image,a.row,p.frame,p.next,p.mix,avgCost>13?'low':quality);}catch{morphFault=true;}
+ if(scene!=='clean'){const light=c.createRadialGradient(stage.groundX,stage.groundY,0,stage.groundX,stage.groundY,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.045+.035*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality=quality==='low'?'low':'high';
+ // Ground shadows use the actual species' foot locations, not a fixed
+ // generic oval. Feet fade continuously while rising, and ground contacts
+ // never follow the body into the air.
+ if(scene!=='clean'&&id!=='butterfly'&&kind!=='webgl3d'){
+  const contacts=rigGroundContacts(id,p),unit=s/CELL,groundTop=stage.groundY-s*.91;
+  const lift=clamp(jumpSafe/Math.max(1,s*.13),0,1);
+  const ellipse=(cx:number,cy:number,rx:number,ry:number,opacity:number)=>{
+   if(rx<=0||ry<=0||opacity<=.001)return;
+   c.save();c.translate(cx,cy);c.scale(rx,ry);
+   const shade=c.createRadialGradient(0,0,0,0,0,1);
+   shade.addColorStop(0,'rgba(24,12,7,'+opacity+')');shade.addColorStop(1,'rgba(24,12,7,0)');
+   c.fillStyle=shade;c.fillRect(-1,-1,2,2);c.restore();
+  };
+  if(contacts.length){
+   const cx=contacts.reduce((sum,q)=>sum+q.x,0)/contacts.length;
+   const cy=contacts.reduce((sum,q)=>sum+q.y,0)/contacts.length;
+   const span=Math.max(...contacts.map(q=>q.x))-Math.min(...contacts.map(q=>q.x));
+   ellipse(x+cx*unit,groundTop+cy*unit,(span*.58+28+lift*15)*unit,(13+lift*5)*unit,.14*(1-lift*.6));
+   if(quality!=='low')for(const q of contacts)ellipse(x+q.x*unit,groundTop+q.y*unit,q.radius*unit,q.radius*.38*unit,.19*q.opacity);
+  }
  }
- if(intermediate)draw(intermediate,0,0,intermediate.width);
- else if(p.mix>=.9995)draw(image,p.next*CELL,a.row*CELL,CELL);
- else if(p.frame===p.next||p.mix<=.0005)draw(image,p.frame*CELL,a.row*CELL,CELL);
- else {draw(image,p.frame*CELL,a.row*CELL,CELL,1-p.mix);draw(image,p.next*CELL,a.row*CELL,CELL,p.mix);}
- if(scene!=='clean'&&p.m&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.orbit+i*Math.PI*2/7,xx=w/2+Math.cos(theta)*s*.42,yy=h*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.7+.35*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.46)':'rgba(255,164,70,.53)';c.fill();}}
- host.dataset.realisticReady='true';}
+ c.drawImage(drawn,x,y,s,s);
+ if(host.dataset.realisticRig!==kind)host.dataset.realisticRig=kind;
+ if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
+ }
  const view:View={tick(now){
-  if(paused()||still()||failed){last=lastPaint=0;return false;}
-  const interval=options.quality?.()==='low'||avgCost>15?1000/30:1000/60;
-  if(lastPaint&&now-lastPaint<interval-1)return true;
-  const dt=last?clamp((now-last)/1000,0,.12):0;last=now;lastPaint=lastPaint?Math.max(now-interval,lastPaint+interval):now;
-  time=wrapLife(time+dt);gaze+=(target-gaze)*(1-Math.exp(-dt*1.6));
+  if(paused()||failed){timing.reset();return false;}if(still()){timing.reset();reaction.reset(0);motion=reaction.update(0,0,0,0,0,0,0);try{paint();}catch{fail();}return false;}
+  const frame=timing.sample(now,options.quality?.()==='low'||renderer?.kind==='software');if(!frame)return true;
+  const dt=frame.dt;
+  if(pointerPending||now-pointerAt<=5500){pointerPending=false;if(geometryDirty){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;}const dx=(pointerX-hostLeft-(animalSize?animalX:w*.5))/Math.max(1,animalSize*.5||w*.5),dy=(pointerY-hostTop-(animalSize?animalY:h*.5))/Math.max(1,animalSize*.5||h*.5);
+   const distance=Math.hypot(dx,dy),limit=targetProximity>.05?2.1:1.65;
+   targetProximity=distance<limit?clamp((limit-distance)/.85,0,1):0;
+   target=targetProximity?clamp(dx,-1,1):0;targetY=targetProximity?clamp(dy,-1,1):0;
+  }
+  time=wrapLife(time+dt);
+  // Nearby pointer attention is independent of the 180-second score. A stale
+  // stationary pointer releases smoothly, with no reset or sudden head snap.
+  if(now-pointerAt>5500){target=targetY=targetProximity=0;}
   const speaking=options.state()==='speaking',raw=options.pulse(),targetVoice=speaking?clamp(Number.isFinite(raw)?raw:0,0,1):0;
-  voice+=(targetVoice-voice)*(1-Math.exp(-dt*(targetVoice>voice?4:2.4)));
   const focus=options.state()==='listening'?.8:options.state()==='thinking'?.35:speaking?.5:0;
-  attention+=(focus-attention)*(1-Math.exp(-dt*1.7));
-  try{const begin=performance.now();paint();const cost=performance.now()-begin;avgCost=avgCost?avgCost*.94+cost*.06:cost;return true;}catch{fail();return false;}
+  motion=reaction.update(dt,target,targetY,targetProximity,targetVoice,focus,motionIntensity(options.intensity()));
+  try{const begin=performance.now();paint();timing.record(performance.now()-begin);return true;}catch{fail();return false;}
  }};
- function sync(){if(disposed||failed)return;fit();if(paused()){sleep(view);last=lastPaint=0;return;}if(still()){sleep(view);last=lastPaint=0;try{paint();}catch{fail();}return;}try{if(!host.dataset.realisticReady)paint();wake(view);}catch{fail();}}
+ function sync(){if(disposed||failed)return;fit();if(paused()){sleep(view);timing.reset();target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;return;}if(still()){sleep(view);timing.reset();reaction.reset(0);motion=reaction.update(0,0,0,0,0,0,0);try{paint();}catch{fail();}return;}try{if(!host.dataset.realisticReady)paint();wake(view);}catch{fail();}}
  const ro=typeof ResizeObserver==='function'?new ResizeObserver(sync):null;ro?.observe(host);
  const io=typeof IntersectionObserver==='function'?new IntersectionObserver(e=>{visible=e[e.length-1]?.isIntersecting??false;sync();}):null;io?.observe(host);
  const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-reduced-motion']});
- const pointer=(event:PointerEvent)=>{const b=host.getBoundingClientRect(),dx=event.clientX-b.left-b.width/2,dy=event.clientY-b.top-b.height/2;target=Math.abs(dy)>b.height*2||Math.abs(dx)>b.width*3?0:clamp(dx/Math.max(1,b.width),-1,1);};
- const leave=()=>{target=0;};document.addEventListener('pointermove',pointer,{passive:true});document.addEventListener('pointerleave',leave);
- const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
+ const pointer=(event:PointerEvent)=>{
+  if(event.pointerType==='touch'||paused()||still())return;
+  pointerX=event.clientX;pointerY=event.clientY;pointerPending=true;geometryDirty=true;pointerAt=performance.now();
+ };
+ const leave=()=>{target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;};document.addEventListener('pointermove',pointer,{passive:true});document.addEventListener('pointerleave',leave);window.addEventListener('blur',leave);document.addEventListener('pointercancel',leave);
+ const markGeometry=()=>{geometryDirty=true;};window.addEventListener('scroll',markGeometry,{capture:true,passive:true});
+ const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);timing.reset();delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',sync,{passive:true});
  void load(a.pack).then(v=>{if(!disposed){image=v;sync();}}).catch(fail);
- return {sync,dispose(){disposed=true;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('resize',sync);canvas.remove();delete host.dataset.realisticReady;}};
+ // Never fetch a model for an unapproved species. Keep the existing renderer
+ // visible until the verified 3D model has loaded; failure is nonfatal.
+ if(approved)void import('./animal-3d-renderer.ts').then(m=>m.createAnimal3DRenderer(approved,options.quality?.()??'high',modelAbort.signal)).then(m=>{if(disposed||failed||modelAbort.signal.aborted){m.dispose();return;}model3d=m;delete host.dataset.realisticReady;sync();}).catch(()=>{});
+ return {sync,dispose(){disposed=true;modelAbort.abort();model3d?.dispose();model3d=null;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',leave);document.removeEventListener('pointercancel',leave);window.removeEventListener('resize',sync);window.removeEventListener('scroll',markGeometry,true);canvas.removeEventListener('contextlost',contextLost);canvas.removeEventListener('contextrestored',contextRestored);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}};
 }

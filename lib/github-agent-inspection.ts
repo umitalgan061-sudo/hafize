@@ -20,7 +20,7 @@ type Options = {
 };
 
 const fields: Record<string, readonly string[]> = {
-  site_check: ['sha'], site_audit: ['sha'], project: ['path','ref'], repo: [], branches: ['limit'], commits: ['ref', 'limit'], pulls: ['state', 'limit'],
+  site_check: ['sha'], site_audit: ['sha'], project: ['path','ref','number'], repo: [], branches: ['limit'], commits: ['ref', 'limit'], pulls: ['state', 'limit'],
   directory: ['path', 'ref'], commit: ['sha'], pull: ['number'], issue: ['number'],
   compare: ['base', 'head'], checks: ['sha'], wait_checks:['sha','waitSeconds','workflowPath'], jobs: ['runId']
 };
@@ -85,7 +85,15 @@ export function createGitHubAgentInspection(options: Options) {
         }
       };
       const meta = await options.reader.inspect({ repository, action: 'repo' });
-      const ref = args.ref===undefined?(typeof meta.defaultBranch === 'string' ? meta.defaultBranch : 'main'):args.ref;
+      // Resolve the explicitly selected PR before any content request. Never guess
+      // main or silently substitute a different PR after a missing ref.
+      let selectedPull:Record<string,unknown>|null=null;
+      if(args.number!==undefined){
+        if(typeof args.number!=='number'||!Number.isSafeInteger(args.number)||args.number<1||args.ref!==undefined)throw new GitHubReadError('INVALID_GITHUB_ARGUMENTS');
+        selectedPull=await options.details.pull({repository,number:args.number});
+        if(selectedPull.number!==args.number||typeof selectedPull.headSha!=='string'||! /^[a-f0-9]{40}$/i.test(selectedPull.headSha))throw new GitHubReadError('INVALID_GITHUB_RESPONSE',502);
+      }
+      const ref = selectedPull?selectedPull.headSha:args.ref===undefined?(typeof meta.defaultBranch === 'string' ? meta.defaultBranch : 'main'):args.ref;
       if(typeof ref!=='string'||!ref.trim()||ref.length>200||/[\u0000-\u001f\u007f]/.test(ref))throw new GitHubReadError('INVALID_GITHUB_REF');
       const [directory, root, commits, pulls] = await Promise.all([
         capture(() => options.extra.directory({ repository, path: safeDirectoryPath, ref })),
@@ -93,7 +101,7 @@ export function createGitHubAgentInspection(options: Options) {
         capture(() => options.reader.inspect({ repository, action: 'commits', ref, limit: 1 })),
         capture(() => options.reader.inspect({ repository, action: 'pulls', state: 'open', limit: 10 }))
       ]);
-      return { repository, ref, meta, directory, root, commits, pulls, partial: [directory,root,commits,pulls].some(x=>x?.ok===false), note: 'Read-only project preflight; no code modification, CI run, merge or deployment. Root hosting configuration can differ from source directory. Pulls are repository-wide; verify the exact branch/PR and SHA separately.' };
+      return { repository, ref, meta, selectedPull, directory, root, commits, pulls, partial: [directory,root,commits,pulls].some(x=>x?.ok===false), note: 'Read-only project preflight; no code modification, CI run, merge or deployment. Root hosting configuration can differ from source directory. Pulls are repository-wide; verify the exact branch/PR and SHA separately.' };
     }
     if (action === 'compare') return options.extra.compare({ repository, base: args.base, head: args.head });
     if (action === 'commit') return options.details.commit({ repository, sha: args.sha });

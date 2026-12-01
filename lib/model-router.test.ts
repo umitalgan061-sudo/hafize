@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain } from './model-router.ts';
+import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels } from './model-router.ts';
 
 const chain = ['top', 'middle', 'bottom'];
 const request = (extra: Record<string, unknown> = {}) => JSON.stringify({ model: 'anything', stream: true, messages: [{ role: 'user', content: 'x' }], ...extra });
@@ -255,4 +255,129 @@ it('prefers fast voice candidates even when the requested model is a large defau
   expect(calls).toEqual(['quick-lightning']);
   expect(router.modelFor(result)).toBe('quick-lightning');
   await result.body?.cancel();
+});
+
+
+describe('bounded HTTP 400 compatibility recovery', () => {
+  const rejection = (code: string, param?: string) => new Response(JSON.stringify({
+    error: { code, param, message: 'private provider detail' }
+  }), { status: 400, headers: { 'content-type': 'application/json' } });
+  const tools = [{ type: 'function', function: { name: 'example', parameters: { type: 'object' } } }];
+
+  it('uses a different configured model after an explicit context-limit rejection', async () => {
+    const { router, deliver, calls, logs } = setup({ top: () => rejection('context_length_exceeded') });
+    expect((await router.send(request(), deliver)).ok).toBe(true);
+    expect(calls).toEqual(['top', 'middle']);
+    expect(router.status().chain[0]?.ready).toBe(true);
+    expect(logs.join(' ')).toContain('context_limit');
+    expect(logs.join(' ')).not.toContain('private provider detail');
+  });
+  it('preserves tool definitions and results during a tool compatibility fallback', async () => {
+    const { router } = setup({});
+    const messages = [{ role: 'user', content: 'x' }, { role: 'assistant', content: null, tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'example', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'call_1', content: 'result' }];
+    const seen: Record<string, unknown>[] = [];
+    const response = await router.send(request({ messages, tools, tool_choice: 'auto' }), async body => {
+      seen.push(JSON.parse(body));
+      return seen.length === 1 ? rejection('tools_not_supported') : answer(200);
+    });
+    expect(response.ok).toBe(true);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.messages).toEqual(messages);
+    expect(seen[1]?.tools).toEqual(tools);
+    expect(seen[1]?.tool_choice).toBe('auto');
+  });
+  it('removes only optional usage metadata on an explicit unsupported parameter', async () => {
+    const { router } = setup({});
+    const seen: Record<string, unknown>[] = [];
+    const response = await router.send(request({ tools, stream_options: { include_usage: true } }), async body => {
+      seen.push(JSON.parse(body));
+      return seen.length === 1 ? rejection('unsupported_parameter', 'stream_options') : answer(200);
+    });
+    expect(response.ok).toBe(true);
+    expect(seen.map(p => p.model)).toEqual(['top', 'top']);
+    expect(seen[1]?.stream_options).toBeUndefined();
+    expect(seen[1]?.tools).toEqual(tools);
+  });
+  it.each(['content_policy_violation','invalid_request_error','unknown_code'])('does not switch models on %s', async code => {
+    const { router, deliver, calls } = setup({ top: () => rejection(code) });
+    const response = await router.send(request({ tools }), deliver);
+    expect(calls).toEqual(['top']);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe(code);
+  });
+  it('bounds compatibility attempts to two extra requests', async () => {
+    const calls: string[] = [];
+    const router = createModelRouter({ chain: ['a','b','c','d','e'], log: () => {} });
+    const response = await router.send(request(), async body => {
+      calls.push(JSON.parse(body).model);
+      return rejection('context_length_exceeded');
+    });
+    expect(calls).toEqual(['a','b','c']);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('context_length_exceeded');
+  });
+  it('does not retry if the caller cancelled during the rejected request', async () => {
+    const {router} = setup({});
+    const controller = new AbortController();
+    let calls = 0;
+    await expect(router.send(request(), async () => {
+      calls++; controller.abort(); return rejection('context_length_exceeded');
+    }, controller.signal)).rejects.toThrow();
+    expect(calls).toBe(1);
+  });
+  it('does not alter the voice lane or retry oversized diagnostics', async () => {
+    const {router, calls, deliver} = setup({top: () => new Response(JSON.stringify({ error: { code: 'context_length_exceeded', message: 'x'.repeat(9000) } }), {status:400})});
+    expect((await router.send(request(), deliver)).status).toBe(400);
+    expect(calls).toEqual(['top']);
+  });
+});
+
+describe('Mistral Large 4 agent message ordering',()=>{
+ const mistral='mistralai/mistral-large-4-1t-a52b';
+ const messages=[
+  {role:'system',content:'Original authority and tool restrictions'},
+  {role:'user',content:'Inspect repository'},
+  {role:'assistant',content:'',tool_calls:[{id:'call_1',type:'function',function:{name:'github_read_file',arguments:'{}'}}]},
+  {role:'tool',name:'github_read_file',tool_call_id:'call_1',content:'{"ok":true}'},
+  {role:'system',content:'Server progress reminder; do not repeat writes'},
+  {role:'assistant',content:'',tool_calls:[{id:'call_2',type:'function',function:{name:'github_inspect',arguments:'{}'}}]},
+  {role:'tool',name:'github_inspect',tool_call_id:'call_2',content:'{"ok":true}'},
+  {role:'system',content:'Latest server reminder: authorization is unchanged'}
+ ];
+ it('preserves all instructions and non-system rows with original tool IDs and arguments',()=>{
+  const payload={messages,tools:[{type:'function',function:{name:'github_read_file'}}],max_tokens:6144};
+  const snapshot=JSON.stringify(payload);
+  const next=normalizeMistralAgentMessages(payload,mistral);
+  expect(next.messages).toEqual([...messages.filter(m=>m.role==='system'),...messages.filter(m=>m.role!=='system')]);
+  expect(next.tools).toBe(payload.tools);
+  expect(next.max_tokens).toBe(6144);
+  expect(JSON.stringify(payload)).toBe(snapshot);
+  expect(normalizeMistralAgentMessages(next,mistral)).toBe(next);
+  expect(normalizeMistralAgentMessages(payload,'nvidia/nemotron-3.5-lightning-30b-a3b')).toBe(payload);
+ });
+ it('sends a provider-compatible history instead of a template-rejected model round',async()=>{
+  const router=createModelRouter({chain:[mistral],log:()=>{}});
+  let sent=0;
+  const response=await router.send(request({messages,tools:[{type:'function',function:{name:'github_read_file'}}]}),async raw=>{
+   sent++;
+   const p=JSON.parse(raw);
+   const invalid=p.messages.some((m:any,i:number)=>m.role==='system'&&i>0&&['tool','assistant'].includes(p.messages[i-1].role));
+   return invalid?Response.json({error:{message:'Unexpected role'}},{status:400}):Response.json({ok:true});
+  });
+  expect(response.ok).toBe(true);expect(sent).toBe(1);
+ });
+ it('does not rewrite unknown roles or non-text system instructions',()=>{
+  for(const row of [{role:'developer',content:'note'},{role:'system',content:[{type:'text',text:'note'}]}]){
+   const p={messages:[...messages,row]};
+   expect(normalizeMistralAgentMessages(p,mistral)).toBe(p);
+  }
+ });
+});
+
+it('prioritizes other configured chat models only for tool-history rounds during a failed probe cooldown',()=>{
+ const slow='mistralai/mistral-large-4-1t-a52b',fast='nvidia/nemotron-3.5-lightning-30b-a3b',vision='example/vision';
+ const p={tools:[{}],messages:[{role:'tool',content:'result'}]};
+ expect(preferHealthyAgentModels(p,[slow],[slow,fast,vision],1000,500)).toEqual([fast,slow]);
+ expect(preferHealthyAgentModels(p,[slow],[slow,fast],1000,1001)).toEqual([slow]);
+ expect(preferHealthyAgentModels({messages:[{role:'user',content:'hi'}]},[slow],[slow,fast],1000,500)).toEqual([slow]);
 });

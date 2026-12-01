@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import { GitHubAppCiError } from './github-app-ci.ts';
 import type { createGitHubWorkspaceWriter } from './github-workspace-write.ts';
 type Writer=ReturnType<typeof createGitHubWorkspaceWriter>;
-import { matchOwnerProjects } from './owner-project-catalog.ts';
+import { matchOwnerProjects, KALE_REPOSITORY, kaleSourcePathAllowed } from './owner-project-catalog.ts';
 export type ReleaseAuthorization={readonly repositories:readonly string[];readonly actions:readonly string[];readonly hafizePublishTarget?:'render'|'firebase'};
 type Context={ownerAuthorized:boolean;authorization?:ReleaseAuthorization;signal?:AbortSignal;reserveRender?:()=>boolean;expectedBranch?:string};
 const HAFIZE='umitalgan061-sudo/hafize', SITES='umitalgan061-sudo/hafize-siteler';
@@ -20,13 +20,14 @@ export function releasePathAllowed(repo:string,path:string){
  // Hafize's self-portrait (mirror studio) is a single, schema-checked data file.
  if(repo===HAFIZE&&path==='public/hafize-self-portrait.json')return true;
  if(repo===HAFIZE)return /^public\/(?:typed\/)?[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:css|html|ts|js|svg)$/.test(path)&&!/(?:sw|service-worker|theme-init|composer-focus-guard)\.(?:ts|js)$/.test(path);
+ if(repo===KALE_REPOSITORY)return kaleSourcePathAllowed(path);
  if(repo===SITES)return /^(?:borsa-gunlugu|borsa-worker)\/src\/[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:js|ts|css|html)$/.test(path);
  return false;
 }
 const RENDER_ORIGIN='https://hafize-free.onrender.com';
 const RENDER_SERVICE='srv-dc1valbl550s73flt7rg';
 export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,renderHook='',renderFetch=globalThis.fetch,otherActiveTasks=()=>false}:{writer:Writer;allowedRepositories:readonly string[];fetchImpl:typeof fetch;renderHook?:string;renderFetch?:typeof fetch;otherActiveTasks?:()=>boolean}){
- const allowed=new Set<string>(allowedRepositories.map(r=>r.toLowerCase()).filter(r=>r===HAFIZE||r===SITES));
+ const allowed=new Set<string>(allowedRepositories.map(r=>r.toLowerCase()).filter(r=>r===HAFIZE||r===SITES||r===KALE_REPOSITORY));
  const enabled=()=>allowed.size>0&&writer.configured();
  async function api(repo:string,path:string,method='GET',body?:unknown,signal?:AbortSignal){
   const r=await fetchImpl(new URL('https://api.github.com/repos/'+repo+path),{method,redirect:'error',headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Hafize-Release','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
@@ -58,7 +59,7 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
   if(!Array.isArray(raw)||raw.length<1||raw.length>100||pr.changed_files!==raw.length)fail('RELEASE_DIFF_INCOMPLETE',409);
   const paths=(raw as unknown[]).map((f:unknown)=>{const row=obj(f);if(!['added','modified'].includes(row.status)||typeof row.filename!=='string'||!releasePathAllowed(repo,row.filename))fail('RELEASE_PATH_NOT_ALLOWED',403);return String(row.filename);});
   // A check is required from the fixed, already existing workflow(s), not an arbitrary green status.
-  const required=repo===HAFIZE?['.github/workflows/quality.yml']:[...(paths.some(p=>p.startsWith('borsa-worker/'))?['.github/workflows/borsa-worker-live.yml']:[]),...(paths.some(p=>p.startsWith('borsa-gunlugu/'))?['.github/workflows/borsa-hosting-live.yml']:[])];
+  const required=repo===KALE_REPOSITORY?['.github/workflows/quality.yml']:repo===HAFIZE?['.github/workflows/quality.yml']:[...(paths.some(p=>p.startsWith('borsa-worker/'))?['.github/workflows/borsa-worker-live.yml']:[]),...(paths.some(p=>p.startsWith('borsa-gunlugu/'))?['.github/workflows/borsa-hosting-live.yml']:[])];
   const data=obj(await api(repo,'/actions/runs?head_sha='+sha+'&per_page=100','GET',undefined,signal));
   if(!Array.isArray(data.workflow_runs)||data.total_count!==data.workflow_runs.length)fail('RELEASE_CI_EVIDENCE_INCOMPLETE',409);
   const runs=(data.workflow_runs as unknown[]).map(obj).filter(r=>r.head_sha===sha);
@@ -236,9 +237,9 @@ export function releaseAuthorizationForRequest(request:unknown,optedIn:boolean):
  const projects=matchOwnerProjects(request);
  // Shared/ambiguous project names are not production authorization.
  const project=projects.length===1?projects[0]?.id:projects.length===0&&/\bhafize\b/.test(s)?'hafize':null;
- const repository=project==='hafize'?HAFIZE:project==='borsa'?SITES:null;
+ const repository=project==='hafize'?HAFIZE:project==='borsa'?SITES:project==='kale-ar'?KALE_REPOSITORY:null;
  if(!repository)return;
- return Object.freeze({repositories:Object.freeze([repository]),actions:Object.freeze([...(publish?['open','merge','publish']:merge?['open','merge']:['open']),...(rollback?['rollback_pr']:[])]),...(repository===HAFIZE&&publish?{hafizePublishTarget:/\b(?:firebase (?:giris|yonlendirme)|firebase hosting|target\s*"\s*:\s*"firebase")\b/.test(s)?'firebase' as const:'render' as const}:{})});
+ return Object.freeze({repositories:Object.freeze([repository]),actions:Object.freeze([...(publish&&repository!==KALE_REPOSITORY?['open','merge','publish']:merge?['open','merge']:['open']),...(rollback?['rollback_pr']:[])]),...(repository===HAFIZE&&publish?{hafizePublishTarget:/\b(?:firebase (?:giris|yonlendirme)|firebase hosting|target\s*"\s*:\s*"firebase")\b/.test(s)?'firebase' as const:'render' as const}:{})});
 }
 
 /** Exact, user-authored merge command. No repository or model output is parsed.
