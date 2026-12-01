@@ -32,3 +32,39 @@ export function speciesMotion(id:string,seconds:number,step:number,rest:number,j
   travel:Math.sin(a*4)*p.travel*active||0,hover:p.float*(.65*Math.sin(a*12)+.35*Math.sin(a*19))*(1-resting*.9)*clamp(amount,0,1.18)||0,
   airborne:air,wingScale:p.wing};
 }
+
+/** Root choreography in source pixels. The heading is a bounded 2.5D pivot,
+ * not a fabricated rear view. All keys are continuous with zero end velocity. */
+type StageKey=readonly [time:number,x:number,depth:number,heading:number];
+const stageScores:Record<string,readonly StageKey[]>={
+ butterfly:[[0,0,0,0],[30,0,0,0],[31.5,22,-8,.35],[33,0,0,0],[69,0,0,0],[72,34,-12,.45],[74,-24,-6,-.45],[77,0,0,0],[145,0,0,0],[147,27,-13,.5],[149,0,0,0],[158,0,0,0],[161,-30,-8,-.45],[165,0,0,0],[180,0,0,0]],
+ vulture:[[0,0,0,0],[9,0,0,0],[12,0,0,.55],[15,0,0,0],[81,0,0,0],[83,18,2,.30],[85,18,2,-.55],[88,0,0,0],[165,0,0,0],[168,0,0,-.5],[171,0,0,0],[180,0,0,0]],
+ tiger:[[0,0,0,0],[72,0,0,0],[75,31,2,.38],[77,31,2,-.52],[81,0,0,0],[91,0,0,0],[94,0,0,-.60],[96,0,0,.38],[98,0,0,0],[180,0,0,0]],
+ frog:[[0,0,0,0],[43.476,0,0,0],[44.207,28,0,.32],[60,28,0,.32],[63,28,0,-.38],[79.448,28,0,-.38],[80.136,-18,0,-.32],[136.504,-18,0,-.32],[137.278,0,0,0],[180,0,0,0]],
+ turtle:[[0,0,0,0],[35,0,0,0],[39,0,0,.24],[44,0,0,0],[54,0,0,0],[62,21,1,.22],[68,21,1,.22],[121,21,1,.22],[125,21,1,-.35],[132,-10,2,-.25],[136,0,0,0],[144,0,0,0],[148,0,0,.25],[152,0,0,0],[180,0,0,0]],
+ british_cat:[[0,0,0,0],[100,0,0,0],[103,0,0,.60],[105,0,0,-.40],[108,0,0,0],[118,0,0,0],[121,-24,3,-.35],[123,-24,3,.55],[126,0,0,0],[180,0,0,0]],
+ doberman:[[0,0,0,0],[66,0,0,0],[69,0,0,-.55],[73,0,0,0],[85,0,0,0],[88,34,4,.35],[91,34,4,-.65],[95,0,0,0],[180,0,0,0]],
+ owl:[[0,0,0,0],[10,0,0,0],[13,0,0,.48],[15,0,0,-.48],[18,0,0,0],[95,0,0,0],[97,-14,1,-.28],[98,-14,1,.38],[100,0,0,0],[125,0,0,0],[129,0,0,.55],[133,0,0,0],[180,0,0,0]],
+ fox:[[0,0,0,0],[52,0,0,0],[55,0,0,-.55],[59,0,0,0],[104,0,0,0],[107,-30,3,-.38],[109,-30,3,.55],[113,0,0,0],[180,0,0,0]]
+};
+export function stageMotion(id:string,seconds:number,amount=1){
+ const t=((Number.isFinite(seconds)?seconds:0)%180+180)%180,m=clamp(amount,0,1.18);
+ const keys=Object.hasOwn(stageScores,id)?stageScores[id]!:stageScores.tiger!;
+ let i=1;while(i<keys.length-1&&t>keys[i]![0])i++;
+ const a=keys[i-1]!,b=keys[i]!,span=b[0]-a[0],u=clamp((t-a[0])/span),q=ease(u),speed=30*u*u*(1-u)*(1-u)/span;
+ const dx=b[1]-a[1],dy=b[2]-a[2],dh=b[3]-a[3];
+ const velocity=dx*speed,turnRate=dh*speed;
+ const walk=clamp(Math.abs(velocity)/7+Math.abs(turnRate)*2.5);
+ return {x:(a[1]+dx*q)*m||0,depth:(a[2]+dy*q)*m||0,heading:(a[3]+dh*q)*m||0,walk:walk*m||0,direction:m?clamp(velocity/3,-1,1)||0:0,turnRate:turnRate*m||0};
+}
+/** Reserve real motion space without clipping the full-body square. Close
+ * framing remains a user preference and only uses the available margin. */
+export function stageLayout(width:number,height:number,close:boolean,stage:ReturnType<typeof stageMotion>,hover=0,jump=0){
+ const w=Math.max(0,width),h=Math.max(0,height),size=Math.min(w,h)*(close?1.23:.80),scale=size/320;
+ const roomX=Math.max(0,(w-size)/2-1),roomY=Math.max(0,(h-size)/2-1);
+ const x=clamp(stage.x*scale,-roomX,roomX),depth=clamp(stage.depth*scale,-roomY,roomY);
+ const lift=Math.max(0,jump)*scale*(close?.55:1);
+ const safeLift=close?lift:Math.min(lift,Math.max(0,roomY+depth));
+ const top=(h-size)/2+depth-safeLift-hover*scale*(close?.5:1);
+ return {size,x:(w-size)/2+x,y:close?top:clamp(top,0,Math.max(0,h-size)),groundX:w/2+x,groundY:(h-size)/2+depth+size*.91,jump:safeLift};
+}

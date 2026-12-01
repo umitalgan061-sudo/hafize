@@ -1,6 +1,7 @@
 import {createAnimalTiming,createAnimalReaction,motionIntensity} from './realistic-animal-timing.ts';
 import type {KineticOptions} from './kinetic-animal-engine.ts';
 import {wrapLife,clamp} from './realistic-animal-motion.ts';
+import {stageLayout,stageMotion} from './realistic-animal-locomotion.ts';
 import {rigPose} from './realistic-animal-rig.ts';
 import {createAnimalRigRenderer} from './realistic-animal-renderer.ts';
 export {realisticMotion,LIFE_SECONDS} from './realistic-animal-motion.ts';
@@ -37,23 +38,21 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  if(!renderer||rendererQuality!==quality){renderer?.dispose();renderer=null;renderer=createAnimalRigRenderer(image,a.row,id,quality);rendererQuality=quality;}
  const p=rigPose(id,time,isStill?'still':options.intensity(),motion.x,motion.focus,motion.voice,motion.y,motion.interest,motion);
  renderer.draw(p);
- const s=Math.min(w,h)*(close?1.23:.96),x=(w-s)/2,y=(h-s)/2,reaction=isStill?0:motion.voice;
- const travel=close?0:(p.travel??0)*s/CELL;
- const hover=(p.hover??0)*s/CELL*(close?.5:1);
- const jump=(p.jump??0)*s/CELL; const jumpSafe=close?jump*.55:Math.min(jump,Math.max(0,y+s*.075));
+ const stage=stageLayout(w,h,close,p.stage??stageMotion(id,0,0),p.hover??0,p.jump??0);
+ const s=stage.size,x=stage.x,y=stage.y,reaction=isStill?0:motion.voice,jumpSafe=stage.jump;
  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- if(scene!=='clean'){const light=c.createRadialGradient(w/2,h*.81,0,w/2,h*.81,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.075*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
+ if(scene!=='clean'){const light=c.createRadialGradient(stage.groundX,stage.groundY,0,stage.groundX,stage.groundY,Math.min(w,h)*.37);light.addColorStop(0,'rgba(241,126,43,'+(.11+.075*reaction)+')');light.addColorStop(1,'rgba(241,126,43,0)');c.fillStyle=light;c.fillRect(0,0,w,h);}
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality=quality==='low'?'low':'high';
  // Subtle contact shadow responds to lift, without introducing a background.
  if(scene!=='clean'&&id!=='butterfly'){
   const lift=clamp(jumpSafe/Math.max(1,s*.13),0,1);
-  c.save();c.translate(w*.5+travel,y+s*.91);c.scale(1,.23);
+  c.save();c.translate(stage.groundX,stage.groundY);c.scale(1,.23);
   const contact=c.createRadialGradient(0,0,0,0,0,s*(.26+lift*.035));
   contact.addColorStop(0,'rgba(24,12,7,'+(.17*(1-lift*.65))+')');contact.addColorStop(1,'rgba(24,12,7,0)');
   c.fillStyle=contact;c.fillRect(-s*.34,-s*.34,s*.68,s*.68);c.restore();
  }
- c.drawImage(renderer.canvas,x+travel,y-jumpSafe-hover,s,s);
- if(scene!=='clean'&&p.amount&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.phase*5+i*Math.PI*2/7,xx=w/2+Math.cos(theta)*s*.42,yy=h*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.65+.25*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.40)':'rgba(255,164,70,.48)';c.fill();}}
+ c.drawImage(renderer.canvas,x,y,s,s);
+ if(scene!=='clean'&&p.amount&&quality!=='low'){for(let i=0;i<7;i++){const theta=p.phase*5+i*Math.PI*2/7,xx=x+s*.5+Math.cos(theta)*s*.42,yy=y+s*.55+Math.sin(theta)*s*.16;c.beginPath();c.arc(xx,yy,.65+.25*reaction,0,Math.PI*2);c.fillStyle=i===3?'rgba(101,183,242,.40)':'rgba(255,164,70,.48)';c.fill();}}
  if(host.dataset.realisticRig!==renderer.kind)host.dataset.realisticRig=renderer.kind;
  if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
  }
