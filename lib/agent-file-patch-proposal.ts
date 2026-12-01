@@ -105,7 +105,7 @@ export function patchRepairInstruction(reason:PatchRejection):string{
   invalid_block:'Return a meaningful changed code block within the size limits; do not return identical or empty text.',
   missing_anchor:'Copy the find block verbatim from the provided source; do not reconstruct or paraphrase it.',
   ambiguous_anchor:'Choose a longer exact find block that occurs only once in the provided source.',
-  invalid_syntax:'The replacement made the complete JavaScript file syntactically invalid. Preserve balanced delimiters and valid statements.',
+  invalid_syntax:'The complete candidate failed the language syntax or static name check. Preserve valid syntax, defined names and existing imports; never invent modules or variables.',
   generation_incomplete:'Use the numbered multi-hunk edits format. Return only changed lines, not copied original source or a full file. Implement the requested behavior, not a cosmetic fallback.',
   source_checker_unavailable:'The source checker was unavailable. Do not claim that the source passed validation.',
   non_functional_edit:'Do not change only comments or formatting. Implement the actual requested behavior in this file.',

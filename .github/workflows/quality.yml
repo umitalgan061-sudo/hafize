@@ -38,6 +38,9 @@ jobs:
       - name: Install
         run: npm install --no-audit --no-fund
 
+      - name: Install Python static checker
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -69,6 +72,8 @@ jobs:
           package-manager-cache: false
       - name: Install
         run: npm install --no-audit --no-fund
+      - name: Install Python static checker
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
       - name: Offline expert evolution report
         run: node scripts/daily-evolution-report.mjs --report
       - name: Retain daily offline report

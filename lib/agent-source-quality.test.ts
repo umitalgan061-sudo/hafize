@@ -25,3 +25,13 @@ it('checks supported TypeScript syntax without executing source or claiming type
  expect(await inspectAgentSource('npm-shrinkwrap.json','{"broken":}')).toBe('invalid');
  expect(await inspectAgentSource('src/app.js','x'.repeat(256*1024+1))).toBe('invalid');
 });
+
+it('checks Python syntax and concrete undefined names without executing imports or source',async()=>{
+ expect(await inspectAgentSource('app.py','from tkinter import ttk\nclass App:\n    def show(self):\n        return ttk.Button(None)\n')).toBe('valid');
+ expect(await inspectAgentSource('app.py','from tkinter import ttk\nclass App:\n    def show(self):\n        return tty.Button(None)\n')).toBe('invalid');
+ expect(await inspectAgentSource('app.py','def work():\n    executable = "test"\n    return exe\n')).toBe('invalid');
+ expect(await inspectAgentSource('app.py','def work():\n    return (\n')).toBe('invalid');
+ expect(await inspectAgentSource('app.py','import missing_external_module\nraise RuntimeError("must never run")\n')).toBe('valid');
+ expect(await inspectAgentSource('app.py','def work(x):\n    return x + 1\n')).toBe('valid');
+ expect(await inspectAgentSource('app.py','x'.repeat(256*1024+1))).toBe('invalid');
+});

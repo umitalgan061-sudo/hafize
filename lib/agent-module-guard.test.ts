@@ -44,3 +44,12 @@ it('detects removed methods used by verified callers, and exposes existing defec
  expect(newModuleIssues(module,a,b,[{path,content:caller}])).toContainEqual({code:'missing_method',subject:path+':this.q.add'});
  expect(currentModuleIssues(path,caller,[{path:module,content:b}])).toContainEqual({code:'missing_method',subject:'this.q.add'});
 });
+
+it('rejects new unverified Python package imports that conflict with a verified flat module',()=>{
+ const before='from core import recognize\n';
+ const related=[{path:'core.py',content:'def recognize(): pass\n'}];
+ expect(newModuleIssues('app.py',before,before+'from core.models import ModelRegistry\n',related)).toContainEqual({code:'unverified_import',subject:'core/models'});
+ expect(newModuleIssues('app.py',before,before+'from core.ocr import detect_ocr_engine\n',related)).toContainEqual({code:'unverified_import',subject:'core/ocr'});
+ expect(newModuleIssues('app.py',before,before+'from PIL import Image\n',related)).toEqual([]);
+ expect(newModuleIssues('app.py',before,before+'from core.models import ModelRegistry\n',[...related,{path:'core/models.py',content:'class ModelRegistry: pass'}])).toEqual([]);
+});
