@@ -5,7 +5,7 @@ import {modelLabConnection} from './model-lab-connection.ts';
 import {createModelRouter} from './model-router.ts';
 
 type Lane = keyof typeof GROQ_CHAT_MODELS;
-type Provider = 'groq' | 'nvidia-matched' | 'nvidia-routed';
+type Provider = 'groq' | 'nvidia-matched' | 'nvidia-routed' | 'nvidia-lightning';
 interface Scenario {
   id: string;
   lane: Lane;
@@ -83,13 +83,14 @@ export async function runProviderBenchmark(db: DatabaseSync, deadline: string, r
   const run = deadline;
   const emit = (row: object) => console.info('hafize.provider_benchmark '+JSON.stringify({run,...row}));
   const overall = AbortSignal.timeout(remaining);
+  const extended = process.env.HAFIZE_PROVIDER_BENCHMARK_PROFILE === 'extended';
   async function sample(test: Scenario, repetition: number, provider: Provider) {
     const started = performance.now();
-    const timeout = AbortSignal.timeout(25000);
+    const timeout = AbortSignal.timeout(extended ? 60_000 : 25_000);
     const signal = AbortSignal.any([timeout,overall]);
     const voice = test.lane==='voice';
     let model = String(GROQ_CHAT_MODELS[test.lane]);
-    const payload = {model,messages:[{role:'system',content:'Sen Hafize, Türkçe konuşan bir asistansın. Kullanıcının istediği biçimde yanıt ver.'},{role:'user',content:test.prompt}],stream:true,max_tokens:512,temperature:0};
+    const payload = {model,messages:[{role:'system',content:'Sen Hafize, Türkçe konuşan bir asistansın. Kullanıcının istediği biçimde yanıt ver.'},{role:'user',content:test.prompt}],stream:true,max_tokens:extended && !voice ? 2048 : 512,temperature:0};
     try {
       let response: Response | null;
       if (provider==='groq') {
@@ -100,7 +101,10 @@ export async function runProviderBenchmark(db: DatabaseSync, deadline: string, r
         const send = (body: string, signal: AbortSignal) => fetch(direct.baseUrl+'/chat/completions',{
           method:'POST',redirect:'error',signal,headers:{Authorization:'Bearer '+direct.apiKey,'Content-Type':'application/json',Accept:'text/event-stream'},body
         });
-        if (provider==='nvidia-matched') {
+        if (provider==='nvidia-lightning') {
+          model='nvidia/nemotron-3.5-lightning-30b-a3b';
+          response=await send(JSON.stringify({...payload,model,chat_template_kwargs:{enable_thinking:false}}),signal);
+        } else if (provider==='nvidia-matched') {
           response = await send(JSON.stringify({...payload,reasoning_effort:voice?'low':'medium'}),signal);
         } else {
           if (!isNvidiaRoute) throw Error('CUSTOM_GATEWAY');
@@ -116,6 +120,22 @@ export async function runProviderBenchmark(db: DatabaseSync, deadline: string, r
       const error = signal.aborted ? 'TIMEOUT' : /^(HTTP_\d+|MODEL_MISMATCH|INCOMPLETE|FRAME_LIMIT|OUTPUT_LIMIT|STREAM_ERROR|CUSTOM_GATEWAY|NO_[A-Z_]+)$/.test(message) ? message : 'REQUEST_ERROR';
       emit({provider,id:test.id,lane:test.lane,repetition,model,error,totalMs:Math.round(performance.now()-started)});
     }
+  }
+  if (extended) {
+    const long = {...cases.find(test => test.id==='explain')!, id:'explain-2048'};
+    const short = {...cases.find(test => test.id==='short')!, id:'two-simultaneous'};
+    for (let round=1; round<=3 && !overall.aborted; round++) {
+      const paired = round===2 ? 'nvidia-lightning' : 'nvidia-routed';
+      await Promise.all([sample(long,round,'groq'), sample(long,round,paired)]);
+      if (!overall.aborted) await sample(long,round,paired==='nvidia-routed'?'nvidia-lightning':'nvidia-routed');
+      await delay(2000);
+    }
+    for (const provider of ['groq','nvidia-routed'] as const) {
+      if (overall.aborted) break;
+      await Promise.all([sample(short,1,provider),sample(short,2,provider)]);
+    }
+    emit({state:overall.aborted?'expired':'complete'});
+    return;
   }
   for(let round=1;round<=3;round++) {
     const ordered = round===2 ? [...cases].reverse() : cases;
