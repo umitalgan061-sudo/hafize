@@ -23,7 +23,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx){onFailure();return null;}host.append(canvas);
  let image:HTMLImageElement|null=null,disposed=false,visible=true,lost=false,time=0,w=0,h=0,dpr=1,target=0,targetY=0,targetProximity=0,pointerAt=-Infinity,failed=false;
- const timing=createAnimalTiming(),reaction=createAnimalReaction();
+ const timing=createAnimalTiming(),reaction=createAnimalReaction(id);
  reaction.reset(motionIntensity(options.intensity()));
  let motion=reaction.update(0,0,0,0,0,0,motionIntensity(options.intensity()));
  let pointerX=0,pointerY=0,pointerPending=false;
