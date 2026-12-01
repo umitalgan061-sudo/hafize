@@ -1,3 +1,4 @@
+import {speciesMotion,speciesProfile,type SpeciesProfile} from './realistic-animal-locomotion.ts';
 /** Single-texture 2.5D animal puppet. Coordinates measured from the approved
  * original atlas at 320x320, not generic whole-image transforms.
  * Each channel is periodic in 180 seconds; interactive overlays are separate.
@@ -61,7 +62,7 @@ export function behaviorAt(id:string,seconds:number){
  }
  return result;
 }
-export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number};
+export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number};
 export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
@@ -81,6 +82,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
  const reach=id==='turtle'?b.stretch*.8+b.inspect*.5:id==='frog'?b.inspect*.4:0;
  const flight=bird?b.jump:0;
  const settled=1-.65*b.rest;
+ const locomotion=speciesMotion(id,t,b.step,b.rest,b.jump,amount);
  const wingPhase=a*36+.6*Math.sin(a*3)+.3*Math.sin(a*7+p);
  return {
   yaw:(scan*.22*settled*(1-follow*.8)-g*(.09+.29*follow)+b.inspect*.12*Math.sin(a*21))*r.look*amount,
@@ -97,7 +99,7 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   rest:b.rest*amount,stretch:b.stretch*amount,jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
   stride:b.stride*amount,groom:b.groom*amount,
-  sniff:sniff*amount,settle:b.rest*amount,eyeX:g*follow*amount,eyeY:gy*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount
+  sniff:sniff*amount,settle:b.rest*amount,eyeX:g*follow*amount,eyeY:gy*follow*amount,shake:shake*amount,reach:reach*amount,flight:flight*amount,locomotion,travel:locomotion.travel,hover:locomotion.hover
  };
 }
 function weight(x:number,y:number,r:Region){
@@ -109,7 +111,7 @@ function rotate(x:number,y:number,b:Bone,angle:number){
 }
 /** Precomputed skin weights, independent of renderer. All coordinates in source
  * pixel space. The original source UVs never change between animation frames. */
-type Vertex={x:number;y:number;head:number;chest:number;eye:number;eyes:readonly number[];ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number;torso:number;rear:number;leg:number;jaw:number;nose:number;wingWeight:number;upper:number;legWave:number};
+type Vertex={x:number;y:number;head:number;chest:number;eye:number;eyes:readonly number[];ear:readonly number[];tail:number;wings:readonly number[];limbs:readonly number[];throat:number;anchor:number;edge:number;torso:number;rear:number;leg:number;jaw:number;nose:number;wingWeight:number;upper:number;legWave:number;footWeights:readonly number[]};
 export function rigVertices(id:string,divisions=28){
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;const n=Math.max(8,Math.min(40,Math.round(divisions)));
  const vertices:Vertex[]=[];
@@ -123,13 +125,13 @@ export function rigVertices(id:string,divisions=28){
    rear:weight(x,y,[r.chest[0]<160?225:85,200,100,90]),leg:weight(x,y,[160,251,145,70]),
    jaw:weight(x,y,[r.head.region[0],r.head.region[1]+r.head.region[3]*.43,r.head.region[2]*.68,r.head.region[3]*.42]),
    nose:weight(x,y,[r.head.region[0],r.head.region[1]+r.head.region[3]*.28,r.head.region[2]*.43,r.head.region[3]*.35]),
-   wingWeight:Math.max(0,...wings),upper:Math.pow(1-y/320,1.4),legWave:Math.sin(x*.04)});
+   wingWeight:Math.max(0,...wings),upper:Math.pow(1-y/320,1.4),legWave:Math.sin(x*.04),footWeights:r.feet.map(([px,py])=>weight(x,y,[px,py-13,30,48]))});
  }
- return {rig:r,vertices,divisions:n};
+ return {rig:r,vertices,divisions:n,species:speciesProfile(id)};
 }
 export type RigMesh=ReturnType<typeof rigVertices>;
 export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.vertices.length*2)){
- const r=mesh.rig;
+ const r=mesh.rig,sp:SpeciesProfile=mesh.species,loc=p.locomotion;
  for(let i=0;i<mesh.vertices.length;i++){
   const v=mesh.vertices[i]!,{x,y}=v;let dx=0,dy=0;
   const head=rotate(x,y,r.head,p.roll+p.pitch*.3);
@@ -139,10 +141,10 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   // A narrow vertical contraction at the eyes, not a dark overlay or a new photo.
   for(let j=0;j<r.eyes.length;j++){const eye=r.eyes[j]!,w=v.eyes[j]!;dy+=(eye[1]-y)*Math.min(.82,p.blink*.82)*w;dx+=(p.eyeX??0)*1.8*w*(1-Math.min(1,p.blink));dy+=(p.eyeY??0)*1.2*w*(1-Math.min(1,p.blink));}
   for(let j=0;j<r.ears.length;j++){const b=r.ears[j]!,d=rotate(x,y,b,p.ear);dx+=d[0]*v.ear[j]!;dy+=d[1]*v.ear[j]!;}
-  if(r.tail){const d=rotate(x,y,r.tail,p.tail);dx+=d[0]*v.tail;dy+=d[1]*v.tail;}
+  if(r.tail){const d=rotate(x,y,r.tail,p.tail*sp.tail);dx+=d[0]*v.tail;dy+=d[1]*v.tail;}
   for(let j=0;j<(r.wings?.length??0);j++){
    const b=r.wings![j]!,w=v.wings[j]!;
-   if(r.feet.length){const d=rotate(x,y,b,p.wing);dx+=d[0]*w;dy+=d[1]*w;}
+   if(r.feet.length){const d=rotate(x,y,b,p.wing*sp.wing);dx+=d[0]*w;dy+=d[1]*w;}
    else{
     // Symmetric foreshortening around the thorax; wing tips lift as they close.
     const horizontal=x-b.pivot[0],vertical=y-b.pivot[1],fold=1-Math.cos(p.wing*1.18);
@@ -153,28 +155,32 @@ export function deformRig(mesh:RigMesh,p:RigPose,out=new Float32Array(mesh.verti
   if(r.throat){dx+=(x-r.throat[0])*p.throat*v.throat;dy+=(y-r.throat[1]+8)*p.throat*v.throat;}
   // Anatomically localized postures; planted feet remain anchored. The source
   // texture cannot reveal hidden anatomy, so large joint excursions are bounded.
-  const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,stride=p.stride??0,jaw=p.jaw??0,groom=p.groom??0;
+  const rest=p.rest??0,stretch=p.stretch??0,crouch=p.crouch??0,jaw=p.jaw??0,groom=p.groom??0;
   const {upper,torso,rear}=v;
-  const isBird=r.wings!==undefined,grounded=r.feet.length>0;
+  const grounded=r.feet.length>0;
   if(grounded){
-   dy+=rest*(isBird?6:14)*Math.max(torso,rear*.8)+crouch*12*Math.max(torso,rear);
-   dx+=(x-r.chest[0])*stretch*.085*torso;
-   dy-=stretch*(v.head*8+torso*4);
-   dx+=stride*5*v.leg*v.legWave;
-   dy-=Math.max(0,stride*v.legWave)*5*v.leg;
+   dy+=rest*(sp.restHip*rear+sp.restShoulder*torso)*.75+crouch*12*Math.max(torso,rear);
+   dx+=(x-r.chest[0])*stretch*.085*torso+(x-r.chest[0])*stretch*.035*rear;
+   dy-=stretch*(v.head*sp.stretchHead+torso*4+rear*sp.stretchHip);
+   dy+=(loc?.hip??0)*rear+(loc?.shoulder??0)*torso;
    dy-=(p.flight??0)*4*v.leg;
   }
-  dy+=jaw*9*v.jaw;
+  dy+=jaw*sp.call*v.jaw;
   dy-=(p.sniff??0)*1.8*v.nose;
-  dx+=(p.reach??0)*(r.head.region[0]-r.head.pivot[0])*0.3*v.head;
+  dx+=(p.reach??0)*Math.sign(r.head.region[0]-r.head.pivot[0])*sp.neck*v.head;
   dy-=(p.reach??0)*5*v.head;
   dx+=(p.shake??0)*2.8*v.head;
-  dy+=groom*6*v.head;
+  dy+=groom*sp.groom*v.head;
   dx+=groom*Math.sin(p.phase*30)*3*v.head;
   dx+=p.balance*upper+p.wind*(Math.sin(x*.09+y*.048+p.phase*11)*.48+.4)*(v.head*.35+v.chest*.45+v.tail*.9+v.wingWeight*.9);
   dy+=p.lift;
   const movable=(1-v.anchor)*v.edge;
-  out[i*2]=x+dx*movable;out[i*2+1]=y+dy*movable;
+  let footX=0,footY=0,footTotal=0;
+  if(loc)for(let j=0;j<loc.feet.length;j++){const w=v.footWeights[j]??0,foot=loc.feet[j]!;footX+=foot.x*w;footY+=foot.y*w;footTotal+=w;}
+  // Feet move independently during swing; outside a gait the original anchors
+  // remain exactly stationary. Normalize overlap to avoid double displacement.
+  const norm=Math.max(1,footTotal);
+  out[i*2]=x+dx*movable+footX/norm*v.edge;out[i*2+1]=y+dy*movable+footY/norm*v.edge;
  }
  // Protect the skin from triangle inversion during extreme combined motions.
  const n=mesh.divisions,stride=n+1,area=(320/n)**2,minArea=area*.16;
