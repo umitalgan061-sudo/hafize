@@ -59,7 +59,7 @@ function sample(s:Source,x:number,y:number,out:Float32Array){
  const pixels=s.pixels;
  for(let j=0;j<2;j++)for(let i=0;i<2;i++){
   const w=(i?u:1-u)*(j?v:1-v),k=off+(j*n+i)*4,a=pixels[k+3]!/255*w;
-  out[0]+=pixels[k]!*a;out[1]+=pixels[k+1]!*a;out[2]+=pixels[k+2]!*a;out[3]+=a;
+  out[0]=out[0]!+pixels[k]!*a;out[1]=out[1]!+pixels[k+1]!*a;out[2]=out[2]!+pixels[k+2]!*a;out[3]=out[3]!+a;
  }
 }
 let imageSerial=0;const imageIds=new WeakMap<HTMLImageElement,number>();
