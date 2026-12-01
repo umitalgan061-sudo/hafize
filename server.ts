@@ -1400,6 +1400,9 @@ async function handleAgentRun(req, res, internalResume=null) {
   };
   const tools = getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
   const toolContext = { ...toolContextBase, advertisedToolNames: tools.map(tool => tool.function.name) };
+  if(durableId&&requestedRepository&&requestedBranch){
+    console.info(JSON.stringify({event:'hafize.github.file_plan',recognized: Boolean(initialRequestedFileTarget(developmentRequest,new Set())),fileCount:requestedFileList(developmentRequest).length,writerAdvertised:toolContext.advertisedToolNames.includes('github_develop'),readOnly:recoveryReadOnly,pending:inheritedPending.length,automaticJob:Boolean(autoJob)}));
+  }
   const capabilities = () => getRuntimeCapabilities(agent, toolContext);
   // Several rounds let the model chain tools (search, then read a result). A round without
   // tool calls is the answer; an empty answer or an exhausted budget falls through to one

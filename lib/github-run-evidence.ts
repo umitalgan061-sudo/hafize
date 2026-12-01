@@ -127,7 +127,7 @@ function currentDirectiveForRestrictions(s:string):string{
 function recoverableReadReceipt(row:GitHubReceipt):boolean{
  if(row.kind!=='error')return false;
  if((row.tool==='github_inspect'||row.tool==='github_read_file')&&row.line===row.tool+': REPEATED_TOOL_CALL')return true;
- return row.tool==='github_inspect'&&row.line==='github_inspect: INVALID_GITHUB_ARGUMENTS (HTTP 400)';
+ return row.tool==='github_inspect'&&['github_inspect: INVALID_GITHUB_ARGUMENTS (HTTP 400)','github_inspect: INVALID_GITHUB_REF (HTTP 400)'].includes(row.line);
 }
 /** Bounded model recovery after inspection, with no attempted file, PR,
  * merge or publish mutation. A verified branch creation is not delivery.
@@ -179,6 +179,8 @@ function explicitFilePlan(request:unknown):{mode:'edit'|'create';paths:readonly 
      const header=normal(line).trim().replace(/^\*\*|\*\*$/g,'');
      const match=header.match(/^(?:ardindan github_develop aracinin operation=file islemini kullanarak\s+)?(?:asagidaki|su) dosyalari\b[^:\n]{0,240}\b(olustur|duzenle|guncelle|degistir)(?:\s+ve\s+commit\s+(?:et|yap|olustur))?\s*:\s*$/);
      if(match)mode=match[1]==='olustur'?'create':'edit';
+     // Exact Turkish task-list headings, not example/reference lists.
+     else if(/^(?:duzenlenecek|guncellenecek|degistirilecek|duzeltilecek) dosyalar\s*:\s*$/.test(header))mode='edit';
      continue;
    }
    if(!line.trim())continue;
