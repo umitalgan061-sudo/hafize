@@ -129,6 +129,15 @@ function recoverableReadReceipt(row:GitHubReceipt):boolean{
  if((row.tool==='github_inspect'||row.tool==='github_read_file')&&row.line===row.tool+': REPEATED_TOOL_CALL')return true;
  return row.tool==='github_inspect'&&['github_inspect: INVALID_GITHUB_ARGUMENTS (HTTP 400)','github_inspect: INVALID_GITHUB_REF (HTTP 400)'].includes(row.line);
 }
+/** An exploratory missing file or directory is not a failed mutation.
+ * Only broad natural requests may skip these exact read-only receipts;
+ * every selected file is still re-read on the verified feature branch.
+ * Never suppress permission, network, uncertain-write or explicit-file failures.
+ */
+export function optionalBroadReadFailure(row:GitHubReceipt):boolean{
+ return row.kind==='error'&&row.tool==='github_read_file'&&
+  ['github_read_file: GITHUB_READ_FAILED (HTTP 404)','github_read_file: GITHUB_PATH_NOT_FILE (HTTP 400)'].includes(row.line);
+}
 /** Bounded model recovery after inspection, with no attempted file, PR,
  * merge or publish mutation. A verified branch creation is not delivery.
  * Never replay a mutation, override permission, or choose code automatically. */
@@ -144,7 +153,7 @@ export function shouldRecoverReadOnlyWrite(request:unknown,receipts:readonly Git
   if(!explicitEdit&&!development&&!newBranchDevelopment&&!naturalDevelopment)return false;
  if(/\b(?:commit etme|commit yapma|commit olusturma|dosya\w* (?:degistirme|duzenleme|guncelleme)|sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|read only|do not commit|degisiklik yapma|kod yazma)\b/.test(currentDirectiveForRestrictions(s)))return false;
  return receipts.some(r=>r.tool==='github_read_file'&&r.kind==='read')&&
-   !receipts.some(r=>(r.kind==='error'&&!recoverableDeliveryReceipt(r)&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH'))||['file','pull','merge','dispatch'].includes(r.kind))&&
+   !receipts.some(r=>(r.kind==='error'&&!recoverableDeliveryReceipt(r)&&!(naturalDevelopment&&optionalBroadReadFailure(r))&&!r.line.includes('GITHUB_REQUESTED_BRANCH_MISMATCH'))||['file','pull','merge','dispatch'].includes(r.kind))&&
    !calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&!(c.operation==='branch'&&c.ok===true)&&c.error!=='GITHUB_REQUESTED_BRANCH_MISMATCH'&&c.error!=='GITHUB_FILES_INCOMPLETE'&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c)));
 }
 /** Exact-file proposal may retry a failed exploratory read, but must fetch
@@ -304,7 +313,7 @@ export function broadBranchTarget(request:unknown,receipts:readonly GitHubReceip
  const s=broadWriteRequest(request),repository=explicitDevelopmentRepository(request);
  if(!s||!repository||requestedExistingFeatureBranch(request)||/\bhafize\/auto-/.test(s))return null;
  if((!/\b(?:(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)?|gelistirme dali) (?:olustur|ac)\b/.test(s)&&!naturalBroadDevelopment(s))||/\b(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)? (?:olusturma|acma|veya pr olusturma)\b/.test(s))return null;
- if(receipts.some(r=>r.repository&&r.repository!==repository||r.kind==='error'&&!recoverableReadReceipt(r)||['branch','file','pull','merge','dispatch'].includes(r.kind))||calls.some(c=>c.name==='github_develop'||c.name==='github_release'))return null;
+ if(receipts.some(r=>r.repository&&r.repository!==repository||r.kind==='error'&&!recoverableReadReceipt(r)&&!(naturalBroadDevelopment(s)&&optionalBroadReadFailure(r))||['branch','file','pull','merge','dispatch'].includes(r.kind))||calls.some(c=>c.name==='github_develop'||c.name==='github_release'))return null;
  return broadReads(repository,receipts).length>=2?repository:null;
 }
 export function verifiedBroadDevelopmentPlan(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):BroadDevelopmentPlan|null{
@@ -312,7 +321,7 @@ export function verifiedBroadDevelopmentPlan(request:unknown,receipts:readonly G
  if(!s||!repository)return null;
  const named=requestedExistingFeatureBranch(request),created=verifiedCreatedFeatureBranch(receipts);
  const target=named?namedReadTarget(request,receipts):created;
- if(!target||target.repository!==repository||named&&created&&named!==created.branch)return null;
+ if(!target||target.repository!==repository||named&&created&&named!==created.branch||receipts.some(r=>r.repository&&r.repository!==repository))return null;
  if(!shouldRecoverReadOnlyWrite(request,receipts,calls))return null;
  const paths=broadReads(repository,receipts,target.branch);
  return paths.length>=2?{...target,paths}:null;
