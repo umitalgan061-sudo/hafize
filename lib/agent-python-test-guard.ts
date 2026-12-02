@@ -1,8 +1,8 @@
 import {spawn} from 'node:child_process';
 type Related={path:string;content:string};
-type IssueCode='empty_exception_test'|'empty_test'|'missing_mock_target'|'missing_python_export'|'mock_only_test'|'changed_literal_expectation';
+type IssueCode='empty_exception_test'|'empty_test'|'missing_mock_target'|'missing_python_export'|'mock_only_test'|'changed_literal_expectation'|'removed_test'|'removed_literal_assertion'|'tautological_test';
 type Issue={code:IssueCode;subject:string};
-const codes=new Set<IssueCode>(['empty_exception_test','empty_test','missing_mock_target','missing_python_export','mock_only_test','changed_literal_expectation']);
+const codes=new Set<IssueCode>(['empty_exception_test','empty_test','missing_mock_target','missing_python_export','mock_only_test','changed_literal_expectation','removed_test','removed_literal_assertion','tautological_test']);
 const testPath=(path:string)=>/(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/i.test(path);
 /** Only propose bounded local read candidates. A missing read is not proof
  * of a missing external package. Every successful read must be verified. */
@@ -79,6 +79,8 @@ const PROGRAM=[
 '                if not any(k.arg == "create" and isinstance(k.value,ast.Constant) and k.value.value is True for k in n.keywords): add("missing_mock_target",".".join(target))',
 '        if not data["test"] or not isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) or not n.name.startswith("test_"): continue',
 '        if empty(n.body): add("empty_test",n.name)',
+'        meaningful = [x for x in n.body if not empty([x])]',
+'        if meaningful and all(isinstance(x,ast.Assert) and isinstance(x.test,ast.Constant) and x.test.value is True for x in meaningful): add("tautological_test",n.name)',
 '        for block in ast.walk(n):',
 '            if isinstance(block,(ast.With,ast.AsyncWith)) and empty(block.body):',
 '                if any(isinstance(i.context_expr,ast.Call) and label(i.context_expr.func).split(".")[-1] in {"assertRaises","assertRaisesRegex","raises"} for i in block.items): add("empty_exception_test",n.name)',
@@ -112,7 +114,15 @@ const PROGRAM=[
 '    try: prior = expectations(data["before"])',
 '    except SyntaxError: prior = {}',
 '    current = expectations(data["after"])',
+'    def tests(source):',
+'        return Counter(n.name for n in ast.walk(ast.parse(source)) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name.startswith("test_"))',
+'    try: old_tests = tests(data["before"])',
+'    except SyntaxError: old_tests = Counter()',
+'    new_tests = tests(data["after"])',
+'    for name,count in old_tests.items():',
+'        if count == 1 and new_tests[name] == 0: new[("removed_test",name)] += 1',
 '    for key, values in prior.items():',
+'        if len(values) == 1 and old_tests[key[0]] == 1 and new_tests[key[0]] == 1 and key not in current: new[("removed_literal_assertion",key[0])] += 1',
 '        if len(values) == 1 and key in current and len(current[key]) == 1 and values != current[key]:',
 '            new[("changed_literal_expectation",key[0])] += 1',
 'print(json.dumps([{"code":c,"subject":s} for c,s in (new-old).elements()][:16]))'

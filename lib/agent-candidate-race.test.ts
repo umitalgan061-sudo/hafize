@@ -15,3 +15,12 @@ it('does not select a valid-looking output after cancellation',async()=>{
  const result=await raceCandidates(['a'],controller.signal,async()=>{controller.abort();return {valid:true};},x=>x.valid);
  expect(result.winner).toBeNull();
 });
+
+it('records a real deadline separately and never selects a previously invalid draft after cancellation',async()=>{
+ const controller=new AbortController();
+ const result=await raceCandidates(['invalid','slow'],controller.signal,async(model,signal)=>{
+  if(model==='invalid')return {valid:false};
+  return new Promise<{valid:boolean}>((_,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});queueMicrotask(()=>controller.abort(new DOMException('deadline','TimeoutError')));});
+ },x=>x.valid);
+ expect(result.winner).toBeNull();expect(result.timedOut).toContain('slow');expect(result.failures).toEqual([]);
+});
