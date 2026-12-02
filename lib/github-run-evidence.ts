@@ -288,6 +288,12 @@ function broadWriteRequest(request:unknown):string|null{
  if(/(?:^|[\s`(,])(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:js|mjs|cjs|ts|mts|cts|tsx|jsx|py|css|html|json|md)(?=$|[\s`),.!:])/i.test(s))return null;
  return s;
 }
+/** Same narrow scope used by the server's admission acknowledgment. */
+export function naturalBroadDevelopmentRepository(request:unknown):string|null{
+ const s=broadWriteRequest(request);
+ if(!s||!naturalBroadDevelopment(s)||requestedExistingFeatureBranch(request)||/\bhafize\/auto-/.test(s)||/\b(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)? (?:olusturma|acma|veya pr olusturma)\b/.test(s))return null;
+ return explicitDevelopmentRepository(request);
+}
 function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
  return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&broadSourcePath(r.path)&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,6);
 }
