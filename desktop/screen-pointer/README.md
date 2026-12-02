@@ -1,3 +1,9 @@
+# Release hold — security review required
+
+**Do not install, launch, or deploy this pilot on the affected managed endpoint.** A Cortex XDR prevention alert blocked a separately distributed v6 installer. See [SECURITY_REVIEW.md](SECURITY_REVIEW.md) for evidence and approval gates. Existing instructions below are retained as historical design documentation, not directions for use while the hold is active. No endpoint protection changes or alternate execution path are authorized.
+
+---
+
 # Hafize Screen Pointer (Windows pilot)
 
 This is an optional companion in the Hafize repository, not a browser capability or a deployed backend route. It does not start automatically, click answers, submit forms, or install a service. Use only where assistance is permitted.
