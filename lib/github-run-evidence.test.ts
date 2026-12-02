@@ -561,3 +561,21 @@ it('recovers the reported Kale Muhafizi inspection with two real source reads an
  expect(broadBranchTarget(request+'\nSadece oku.',evidence,calls)).toBeNull();
  expect(broadBranchTarget(request,evidence,[...calls,{name:'github_develop',operation:'file',ok:false}])).toBeNull();
 });
+
+it('keeps broad Kale development within writable source scope despite skipped read batches',async()=>{
+ const {broadBranchTarget,verifiedBroadDevelopmentPlan,optionalBroadReadFailure}=await import('./github-run-evidence.ts');
+ const repository='umitalgan061-sudo/kale-muhafizi-ar',branch='hafize/auto-example';
+ const request='Bu oyunu çok kapsamlı geliştir.\nhttps://github.com/'+repository;
+ const reads=['vite.config.js','scripts/browser-smoke.mjs','package.json','README.md','src/auth.js','index.html','src/main.js','src/ar/HandTracker.js'].flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path,ref:'main',sha:blob}}));
+ const batch=githubReceipt('github_read_file',{ok:false,error:'TOOL_BATCH_LIMIT'});
+ const repeated=githubReceipt('github_read_file',{ok:false,error:'REPEATED_TOOL_CALL'});
+ const evidence=[...reads,...batch,...repeated];
+ const calls=[...reads.map(()=>({name:'github_read_file',ok:true})),{name:'github_read_file',ok:false,error:'TOOL_BATCH_LIMIT'},{name:'github_read_file',ok:false,error:'REPEATED_TOOL_CALL'}];
+ expect(batch.every(optionalBroadReadFailure)).toBe(true);
+ expect(broadBranchTarget(request,evidence,calls)).toBe(repository);
+ expect(broadBranchTarget(request,reads.slice(0,5),calls)).toBeNull();
+ const created=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
+ expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],[...calls,{name:'github_develop',operation:'branch',ok:true}])).toEqual({repository,branch,paths:['index.html','src/main.js','src/ar/HandTracker.js']});
+ expect(broadBranchTarget(request,[...evidence,...githubReceipt('github_develop',{ok:false,error:'GITHUB_REPO_PATH_NOT_ALLOWED',status:403})],calls)).toBeNull();
+ expect(broadBranchTarget(request,[...evidence,...githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:403})],calls)).toBeNull();
+});

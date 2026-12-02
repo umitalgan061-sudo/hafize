@@ -3,6 +3,7 @@
  * enter this formatter. Model prose, prompt text and repository file contents
  * can never supply a receipt or turn a read into a write.
  */
+import {KALE_REPOSITORY,kaleSourcePathAllowed} from './owner-project-catalog.ts';
 const REPO=/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SHA=/^[a-f0-9]{40}$/i;
 const PATH=/^[A-Za-z0-9_.\/-]{1,400}$/;
@@ -130,13 +131,14 @@ function recoverableReadReceipt(row:GitHubReceipt):boolean{
  return row.tool==='github_inspect'&&['github_inspect: INVALID_GITHUB_ARGUMENTS (HTTP 400)','github_inspect: INVALID_GITHUB_REF (HTTP 400)'].includes(row.line);
 }
 /** An exploratory missing file or directory is not a failed mutation.
- * Only broad natural requests may skip these exact read-only receipts;
+ * Only broad natural requests may skip these exact read-only receipts,
+ * including locally skipped excess or duplicate reads;
  * every selected file is still re-read on the verified feature branch.
  * Never suppress permission, network, uncertain-write or explicit-file failures.
  */
 export function optionalBroadReadFailure(row:GitHubReceipt):boolean{
  return row.kind==='error'&&row.tool==='github_read_file'&&
-  ['github_read_file: GITHUB_READ_FAILED (HTTP 404)','github_read_file: GITHUB_PATH_NOT_FILE (HTTP 400)'].includes(row.line);
+  ['github_read_file: GITHUB_READ_FAILED (HTTP 404)','github_read_file: GITHUB_PATH_NOT_FILE (HTTP 400)','github_read_file: TOOL_BATCH_LIMIT','github_read_file: REPEATED_TOOL_CALL'].includes(row.line);
 }
 /** Bounded model recovery after inspection, with no attempted file, PR,
  * merge or publish mutation. A verified branch creation is not delivery.
@@ -304,7 +306,7 @@ export function naturalBroadDevelopmentRepository(request:unknown):string|null{
  return explicitDevelopmentRepository(request);
 }
 function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
- return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&broadSourcePath(r.path)&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,6);
+ return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&broadSourcePath(r.path)&&(repository.toLowerCase()!==KALE_REPOSITORY||kaleSourcePathAllowed(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,6);
 }
 /** Explicitly requested branch creation can be scheduled after actual
  * repository source reads, or a direct broad development imperative.
