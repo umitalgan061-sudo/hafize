@@ -2,3 +2,5 @@
 
 input[type=search]{display:block;width:100%;font:inherit;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px}#bank .actions{margin:6px 0 14px}#bank .actions button{margin:0}#first-score,#round{margin:4px 0}#bank-count{font-size:.9rem}@media(forced-colors:active){.right,.wrong{border-color:ButtonText!important}}
 #study-topic,#study-count{display:block;width:100%;font:inherit;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px}#pack-preview{padding-left:24px}#pack-preview>li{border-bottom:1px solid var(--line);padding:12px 0}#pack-preview ul{padding-left:20px}#accept-pack{margin-top:12px}
+
+#gen-count{display:block;width:100%;font:inherit;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px}
