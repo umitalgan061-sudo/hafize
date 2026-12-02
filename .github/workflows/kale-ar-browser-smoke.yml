@@ -1,0 +1,33 @@
+name: Kale Muhafızı mobile browser smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'kale-muhafizi-ar/**'
+      - '.github/workflows/kale-ar-browser-smoke.yml'
+permissions:
+  contents: read
+concurrency:
+  group: kale-browser-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: kale-muhafizi-ar
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:browser

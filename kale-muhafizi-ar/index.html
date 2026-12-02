@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Kale Muhafızı AR - Artırılmış Gerçeklik Kule Savunma Oyunu">
+  <meta name="theme-color" content="#1a1a2e">
+  <title>Kale Muhafızı AR</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://unpkg.com">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0a0a12; color: #e8e8f0; overflow: hidden; }
+    #app { width: 100vw; height: 100vh; position: relative; }
+    #canvas-container { width: 100%; height: 100%; position: relative; z-index: 1; }
+    #ui-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+    #ui-overlay > * { pointer-events: auto; }
+    
+    /* Camera Permission */
+    #camera-prompt { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15, 15, 30, 0.95); border: 2px solid #4a90d9; border-radius: 16px; padding: 32px; text-align: center; max-width: 400px; z-index: 100; backdrop-filter: blur(10px); }
+    #camera-prompt h2 { margin-bottom: 16px; color: #4a90d9; font-size: 1.5rem; }
+    #camera-prompt p { margin-bottom: 24px; color: #a0a0b8; line-height: 1.6; }
+    #camera-prompt button { background: linear-gradient(135deg, #4a90d9, #357abd); border: none; color: white; padding: 14px 32px; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+    #camera-prompt button:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(74, 144, 217, 0.4); }
+    
+    /* Game HUD */
+    #hud { display: flex; justify-content: space-between; align-items: flex-start; padding: 16px 24px; }
+    .hud-panel { background: rgba(15, 15, 30, 0.85); border: 1px solid rgba(74, 144, 217, 0.3); border-radius: 12px; padding: 12px 20px; backdrop-filter: blur(8px); }
+    .hud-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; color: #4a90d9; margin-bottom: 4px; }
+    .hud-value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+    .hud-value.warning { color: #ff6b4a; }
+    .hud-value.danger { color: #ff3355; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    
+    /* Wave Info */
+    #wave-info { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 20; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+    #wave-info.visible { opacity: 1; }
+    #wave-info .wave-number { font-size: 4rem; font-weight: 800; color: #4a90d9; text-shadow: 0 0 30px rgba(74, 144, 217, 0.8); margin-bottom: 8px; }
+    #wave-info .wave-label { font-size: 1.25rem; color: #a0a0b8; text-transform: uppercase; letter-spacing: 0.2em; }
+    
+    /* Health Bar */
+    #castle-health { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); width: 300px; height: 20px; background: rgba(15, 15, 30, 0.85); border: 2px solid rgba(74, 144, 217, 0.5); border-radius: 10px; overflow: hidden; z-index: 15; backdrop-filter: blur(8px); }
+    #castle-health-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #4ade80); border-radius: 8px; transition: width 0.3s ease, background 0.3s; width: 100%; }
+    #castle-health-fill.warning { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    #castle-health-fill.danger { background: linear-gradient(90deg, #ef4444, #f87171); }
+    
+    /* Controls Help */
+    #controls-help { position: fixed; bottom: 60px; right: 24px; background: rgba(15, 15, 30, 0.85); border: 1px solid rgba(74, 144, 217, 0.3); border-radius: 12px; padding: 16px; backdrop-filter: blur(8px); font-size: 0.85rem; line-height: 1.8; color: #c8c8e0; max-width: 280px; }
+    #controls-help kbd { background: rgba(74, 144, 217, 0.2); border: 1px solid rgba(74, 144, 217, 0.4); border-radius: 4px; padding: 2px 8px; font-family: inherit; font-size: 0.8em; color: #4a90d9; }
+    
+    /* Game Over */
+    #game-over { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15, 15, 30, 0.98); border: 2px solid #ef4444; border-radius: 16px; padding: 40px; text-align: center; max-width: 450px; z-index: 100; backdrop-filter: blur(10px); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+    #game-over.visible { opacity: 1; pointer-events: auto; }
+    #game-over h2 { color: #ef4444; font-size: 2rem; margin-bottom: 16px; }
+    #game-over .final-score { font-size: 1.25rem; color: #a0a0b8; margin-bottom: 24px; }
+    #game-over .final-score span { color: #4a90d9; font-weight: 700; font-size: 2rem; }
+    #game-over button { background: linear-gradient(135deg, #4a90d9, #357abd); border: none; color: white; padding: 14px 40px; border-radius: 8px; font-size: 1.1rem; font-weight: 600; cursor: pointer; margin: 8px; transition: transform 0.2s; }
+    #game-over button:hover { transform: scale(1.05); }
+    
+    /* Loading */
+    #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #0a0a12; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 200; transition: opacity 0.5s, visibility 0.5s; }
+    #loading.hidden { opacity: 0; visibility: hidden; }
+    .loader { width: 60px; height: 60px; border: 4px solid rgba(74, 144, 217, 0.2); border-top-color: #4a90d9; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 24px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { color: #a0a0b8; font-size: 1.1rem; }
+    
+
+    #app { height: 100dvh; overflow:hidden; touch-action:none; }
+    #canvas-container { position:fixed;inset:0;overflow:hidden;pointer-events:none; }
+    #canvas-container canvas { display:block;pointer-events:none; }
+    #ui-overlay { pointer-events:none; }
+    #ui-overlay > * { pointer-events:none; }
+    #camera-prompt,#game-over.visible,#calibration-panel,#game-tools { pointer-events:auto; }
+    #camera-prompt { width:min(92vw,400px); padding:24px; }
+    #camera-prompt button { margin:5px; padding:12px 20px; }
+    #camera-prompt .secondary { background:#26374a; }
+    #camera-status { font-size:.85rem; margin:12px 0 0!important; }
+    #hud { gap:6px; padding: max(10px,env(safe-area-inset-top)) 10px 10px; }
+    .hud-panel { min-width:0;flex:1;padding:8px; }
+    .hud-title {font-size:clamp(.55rem,2.4vw,.75rem);letter-spacing:0;}
+    .hud-value {font-size:clamp(.9rem,4vw,1.5rem);}
+    #calibration-panel { position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(92vw,420px);padding:12px;background:#172332ed;border:1px solid #6b8eaf;border-radius:14px;text-align:center;z-index:30; }
+    #calibration-panel p {font-size:.8rem;color:#b8c9da;margin:6px 0;}
+    #calibration-panel button,#game-tools button {background:#243d56;color:white;border:1px solid #6b8eaf;border-radius:8px;padding:8px 12px;margin:4px;cursor:pointer;}
+    #calibration-marks {position:fixed;inset:0;pointer-events:none;}
+    #calibration-marks span {position:absolute;transform:translate(-50%,-50%);background:#f97316;border:2px solid white;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-weight:700;color:#fff;}
+    #game-tools {position:fixed;bottom:max(70px,env(safe-area-inset-bottom));left:10px;}
+    #control-mode {font-size:.72rem;color:#dbe8f3;background:#152637dd;padding:6px;border-radius:5px;}
+    #toast-container {position:fixed;top:18%;left:50%;transform:translateX(-50%);width:min(90vw,420px);text-align:center;pointer-events:none;}
+    .toast {opacity:0;background:#172637ef;border:1px solid #698ba5;padding:9px;margin:5px;border-radius:8px;transition:opacity .2s;}
+    .toast.visible {opacity:1;}
+    body.practice { background:radial-gradient(ellipse at center,#43523e 0%,#243025 60%,#121c16 100%);}
+    [hidden]{display:none!important;}
+    #controls-help { max-width:200px;font-size:.72rem;pointer-events:none;}
+    /* Mobile adjustments */
+    @media (max-width: 768px) {
+      #hud { padding: 12px 16px; }
+      .hud-panel { padding: 8px 14px; }
+      .hud-value { font-size: 1.25rem; }
+      #castle-health { width: 90%; bottom: 16px; }
+      #controls-help { display: none; }
+      #wave-info .wave-number { font-size: 3rem; }
+    }
+    
+    /* Landscape mobile */
+    @media (max-height: 500px) and (orientation: landscape) {
+      #hud { padding: 8px 12px; }
+      #castle-health { height: 14px; }
+      #wave-info .wave-number { font-size: 2.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading" role="status" aria-label="Oyun yükleniyor">
+    <div class="loader"></div>
+    <p>Kale Muhafızı AR yükleniyor...</p>
+  </div>
+
+  <div id="app">
+    <div id="canvas-container"></div>
+    
+    <div id="ui-overlay">
+      <!-- Camera Permission Prompt -->
+      <div id="camera-prompt" role="dialog" aria-modal="true" aria-labelledby="camera-title">
+        <h2 id="camera-title">📷 Kamera İzni Gerekli</h2>
+        <p>Telefonu sabit tut, kamerayla masanın dört köşesini seç. Parmaklarını birleştirerek düşman yakala, açarak fırlat. Kamera görüntüsü cihazında işlenir.</p>
+        <button id="camera-allow-btn">Kamerayı Aç</button><button id="practice-btn" class="secondary">Kamerasız dene</button><p id="camera-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div id="calibration-marks" aria-hidden="true"></div>
+      <section id="calibration-panel" hidden>
+        <strong id="calibration-instruction">Masa köşelerini seç</strong>
+        <p>Telefonu sabit tut. Dört köşe sırayla uzak sol, uzak sağ, yakın sağ, yakın sol.</p>
+        <button id="calibration-reset">Sıfırla</button><button id="calibration-back">Geri</button>
+      </section>
+      <div id="game-tools" hidden><div id="control-mode"></div><button id="recalibrate-btn">Masayı yeniden seç</button><button id="game-menu-btn">Menü</button></div>
+      <div id="toast-container" role="status" aria-live="polite"></div>
+      <!-- Game HUD -->
+      <div id="hud" style="display: none;">
+        <div class="hud-panel">
+          <div class="hud-title">Dalga</div>
+          <div class="hud-value" id="wave-display">1</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-title">Skor</div>
+          <div class="hud-value" id="score-display">0</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-title">Düşman</div>
+          <div class="hud-value" id="enemies-display">0</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-title">El Gücü</div>
+          <div class="hud-value" id="hand-power-display">100%</div>
+        </div>
+      </div>
+
+      <!-- Wave Announcement -->
+      <div id="wave-info" role="status" aria-live="polite">
+        <div class="wave-number" id="wave-number">1</div>
+        <div class="wave-label">Dalga Başlıyor</div>
+      </div>
+
+      <!-- Castle Health Bar -->
+      <div id="castle-health" style="display: none;" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="Kale Sağlığı">
+        <div id="castle-health-fill"></div>
+      </div>
+
+      <!-- Controls Help -->
+      <div id="controls-help" style="display: none;">
+        <strong>Kontroller:</strong><br>
+        <kbd>🖐️</kbd> Ellerinizi kameraya gösterin<br>
+        <kbd>✊</kbd> Başparmak ve işaret parmağını birleştirip yakala<br>
+        <kbd>👆</kbd> Açık el ile hızlı savur<br>
+        <kbd>🤲</kbd> İki el ile kalkan oluşturun<br>
+        <kbd>📱</kbd> Telefonu sabit tut; dokunup sürükle ve bırak
+      </div>
+
+      <!-- Game Over -->
+      <div id="game-over" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
+        <h2 id="game-over-title">🏰 Kale Düştü</h2>
+        <div class="final-score">Final Skoru: <span id="final-score">0</span></div>
+        <div class="final-score">Ulaşılan Dalga: <span id="final-wave">1</span></div>
+        <button id="restart-btn">Yeniden Oyna</button>
+        <button id="menu-btn">Ana Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
