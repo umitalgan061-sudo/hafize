@@ -2836,7 +2836,9 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/connectors/canva/status') {
       const status = await CANVA_AGENT_RUNTIME.connectionStatus({ headers: req.headers });
       if (!status.ok) {
-        sendJson(res, status.error === 'AUTH_REQUIRED' ? 401 : 404, { error: status.error });
+        // "Not configured" is an expected, queryable state (no connector set up on this
+        // server), not an error; 200 keeps it out of the browser console on every load.
+        sendJson(res, status.error === 'AUTH_REQUIRED' ? 401 : /_NOT_CONFIGURED$/.test(status.error) ? 200 : 404, { error: status.error, available: false });
         return;
       }
       sendJson(res, 200, { linked: status.linked });
@@ -2845,7 +2847,8 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/connectors/gmail/status') {
       const status = await GMAIL_AGENT_RUNTIME.connectionStatus({ headers: req.headers });
       if (!status.ok) {
-        sendJson(res, status.error === 'AUTH_REQUIRED' ? 401 : 404, { error: status.error });
+        // "Not configured" is an expected state, not an error; 200 avoids a console 404 on load.
+        sendJson(res, status.error === 'AUTH_REQUIRED' ? 401 : /_NOT_CONFIGURED$/.test(status.error) ? 200 : 404, { error: status.error, available: false });
         return;
       }
       sendJson(res, 200, { linked: status.linked });
