@@ -441,6 +441,25 @@ export function formatGitHubRunEvidence(receipts:readonly GitHubReceipt[]):strin
  return lines.join('\n\n');
 }
 
+/** Chat-facing summary; full receipts remain available to the recovery journal.
+ * Never treat a commit, PR or dispatch as verified live delivery. */
+export function conciseGitHubAnswer(receipts:readonly GitHubReceipt[],options:{incomplete?:boolean;pending?:boolean;interrupted?:boolean;cancelled?:boolean;recovery?:boolean;checking?:boolean}={}):string{
+ const files=new Set(receipts.filter(r=>r.kind==='file'&&!r.resumed&&r.repository&&r.path&&r.commitSha).map(r=>r.repository+'/'+r.path));
+ const fresh=receipts.filter(r=>!r.resumed);
+ const merged=fresh.some(r=>r.kind==='merge'),pull=fresh.some(r=>r.kind==='pull'),dispatch=fresh.some(r=>r.kind==='dispatch');
+ const change=files.size?files.size+' dosyada kod değişikliği yaptım.':merged?'Değişiklikler ana dala birleştirildi.':pull?'PR durumu doğrulandı.':dispatch?'Yayın isteği gönderildi.':options.checking?'Geliştirme işlemleri sürüyor.':options.recovery?'Görev kayıtlarını kontrol ettim; yeni değişiklik yapmadım.':'Bu turda kod değişikliği doğrulanmadı.';
+ if(options.pending)return change+' Sonucu belirsiz işlemler var; yeniden yazmadan önce kontrol gerekli.';
+ if(options.cancelled)return change+' Görev durduruldu.';
+ if(options.interrupted)return change+' Görev kesildi; tamamlanmadı.';
+ if(options.checking)return change+' İşlem devam ediyor.';
+ if(options.recovery)return change+' Geliştirme tamamlanmadı.';
+ if(dispatch)return change+' '+(files.size?'Yayın isteği gönderildi; ':'')+'Canlı yayın henüz doğrulanmadı.';
+ if(merged&&files.size)return change+' Ana dala birleştirildi; canlı yayın doğrulanmadı.';
+ if(pull&&files.size)return change+' PR durumu doğrulandı; yayın yapılmadı veya doğrulanmadı.';
+ if(options.incomplete||fresh.some(r=>r.kind==='error'))return change+' Görev henüz tamamlanmadı.';
+ return change+(files.size?' Test ve canlı yayın ayrıca doğrulanmalı.':'');
+}
+
 /** A ready PR route is guidance only. It cannot add tools or authority.
  * Preserve draft-only behavior if release/open/merge is not authorized. */
 export function pullDeliveryInstruction(authorization:{repositories:readonly string[];actions:readonly string[]}|undefined,advertisedTools:readonly string[],repository?:string):string{
