@@ -53,3 +53,53 @@ async function verifyTransport(create,bridge,engine){
 }
 
 console.log('Passed '+await verifyTransport(createStudyGeneration,studyBridge(),practiceEngine())+' transport assertions');
+
+function verifyHardening(g){
+ let n=0;
+ const reject=(input,name)=>{try{g.parseSse(input)}catch{n++;return}throw Error(name);};
+ const event=x=>"data: "+JSON.stringify(x)+"\n\n";
+ const chunk=(content,finish_reason=null)=>event({choices:[{delta:{content},finish_reason}]});
+ const done="data: [DONE]\n\n";
+ reject(chunk("a")+done,"no finish");
+ reject(chunk("a","content_filter")+done,"filtered");
+ reject(chunk("a","tool_calls")+done,"tool finish");
+ reject(event({choices:[{delta:{tool_calls:[{}]}}]})+done,"unexpected action");
+ reject(event(null)+done,"null event");
+ reject(chunk("a","stop")+chunk("b")+done,"late content");
+ reject(chunk("a","stop")+done+chunk("b"),"late event");
+ reject(chunk("a","stop")+done+done,"double done");
+ reject(chunk("a","stop")+chunk("","length")+done,"conflicting finish");
+ reject("x".repeat(1000001),"oversized stream");
+ reject(chunk("x".repeat(200001),"stop")+done,"oversized content");
+ if(g.parseSse(chunk("a","stop")+event({choices:[],usage:{total_tokens:2}})+done)!=="a")throw Error("usage frame");
+ return n+1;
+}
+async function verifyCancellation(create,bridge,engine){
+ let n=0;const assert=(v,m)=>{if(!v)throw Error(m);n++};
+ const config={topic:"geometry",level:"basic",count:1};
+ const input={consent:true,capacity:10,signal:{aborted:false}};
+ const payload=JSON.stringify({version:1,questions:[{prompt:"2+2?",choices:["3","4"],key:1,explanation:"2+2=4."}]});
+ function setup({abortAt="",badType="",nullSession=false,failJson=false}={}){
+  const calls=[],signal={aborted:false};let cancelled=0;
+  const fetchImpl=async(path)=>{
+   calls.push(path);if(abortAt===path+":fetch")signal.aborted=true;
+   const data=path==="/api/auth/session"?JSON.stringify(nullSession?null:{required:false,authenticated:true}):path==="/api/models"?JSON.stringify({defaultModel:"test"}):path==="/api/agents"?JSON.stringify({defaultAgent:"default"}):JSON.stringify({content:payload,...(failJson?{error:"failed"}:{})});
+   let done=false;
+   const reader={read:async()=>{if(abortAt===path+":read")signal.aborted=true;if(done)return {done:true};done=true;return {done:false,value:new TextEncoder().encode(data)}},cancel:async()=>{cancelled++},releaseLock(){}};
+   return {ok:true,status:200,body:{getReader:()=>reader,cancel:async()=>{cancelled++}},headers:{get:()=>badType===path?"text/html":"application/json"}};
+  };
+  return {g:create({fetchImpl,bridge,engine}),calls,signal,cancelled:()=>cancelled};
+ }
+ async function reject(f,m){let failed=false;try{await f.g.generate(config,{...input,signal:f.signal})}catch{failed=true}assert(failed,m)}
+ let f=setup();f.signal.aborted=true;await reject(f,"pre-aborted");assert(f.calls.length===0,"no fetch");
+ f=setup({abortAt:"/api/auth/session:fetch"});await reject(f,"abort fetch");assert(f.calls.length===1&&f.cancelled()===1,"cancel response");
+ f=setup({abortAt:"/api/auth/session:read"});await reject(f,"abort read");assert(f.calls.length===1&&f.cancelled()===1,"cancel reader");
+ f=setup({badType:"/api/auth/session"});await reject(f,"bad auth mime");assert(f.calls.length===1&&f.cancelled()===1,"reject auth before reading");
+ f=setup({nullSession:true});await reject(f,"null auth");assert(f.calls.length===1,"null auth no model");
+ f=setup({badType:"/api/chat"});await reject(f,"bad chat mime");assert(f.cancelled()===1,"cancel bad body");
+ f=setup({failJson:true});await reject(f,"error field");
+ f=setup({abortAt:"/api/chat:read"});await reject(f,"abort content");assert(f.cancelled()===1,"cancel content");
+ return n;
+}
+console.log('Passed '+verifyHardening(createStudyGeneration({bridge:studyBridge(),engine:practiceEngine()}))+' hardening assertions');
+console.log('Passed '+await verifyCancellation(createStudyGeneration,studyBridge(),practiceEngine())+' cancellation assertions');
