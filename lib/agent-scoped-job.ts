@@ -43,6 +43,16 @@ export function jobMayResume(snapshot:JobSnapshot|null|undefined,now=Date.now())
  const j=snapshot?.autoJob;
  return Boolean(snapshot&&j&&validScopedJob(j,snapshot.taskDigest)&&!snapshot.pending.length&&['running','interrupted'].includes(snapshot.status)&&j.deadline>now&&j.restarts<SCOPED_JOB_MAX_RESTARTS);
 }
+/** Only allow known temporary infrastructure failures to enqueue the same
+ * authenticated scoped job. The journal still fences pending writes, expiry,
+ * changed scope and restart count. Never retry cancellation or access errors. */
+export function scopedInterruptionMayResume(snapshot:JobSnapshot|null|undefined,abortReason:unknown,diagnostic:unknown,now=Date.now()):boolean{
+ if(!jobMayResume(snapshot,now))return false;
+ if(abortReason==='AGENT_TURN_CANCELLED')return false;
+ if(abortReason==='AGENT_TURN_SERVER_SHUTDOWN')return true;
+ if(abortReason!==undefined&&abortReason!==null)return false;
+ return typeof diagnostic==='string'&&/^(?:setup|model_round|execution): (?:NVIDIA_CHAT_ERROR|MODEL_ROUND_FAILED|AGENT_SETUP_FAILED|AGENT_EXECUTION_FAILED) \(HTTP (?:502|503|504)\)$/.test(diagnostic);
+}
 export function jobQueueScore(snapshot:JobSnapshot,leaseUntil:number,now=Date.now()):number{
  if(!jobMayResume(snapshot,now))return -1;
  return snapshot.status==='running'?leaseUntil:now;

@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {developmentTaskDigest} from './agent-delivery-resume.ts';
-import {createScopedJob,jobMayResume,jobQueueScore,nextJobAttempt,publicJobSnapshot,scopedJobRequest,scopedWorkerMode,SCOPED_JOB_MAX_RESTARTS} from './agent-scoped-job.ts';
+import {createScopedJob,jobMayResume,scopedInterruptionMayResume,jobQueueScore,nextJobAttempt,publicJobSnapshot,scopedJobRequest,scopedWorkerMode,SCOPED_JOB_MAX_RESTARTS} from './agent-scoped-job.ts';
 import {initialRequestedFileTarget,requestedFileList} from './github-run-evidence.ts';
 import {createScopedWorker,scopedWorkerTransport} from './agent-scoped-worker.ts';
 const request='GitHub deposu: owner/game\nMevcut hafize/auto-game dalında projeyi geliştir.\nAşağıdaki dosyaları düzenle ve commit et:\n1. game/a.js\n2. game/b.js\nYeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
@@ -88,4 +88,17 @@ it('publishes only exact scoped file receipts as progress, without exposing the 
  const view=publicJobSnapshot(snapshot,false);
  expect(view).toMatchObject({startedAt:1000,totalFiles:2,completedFiles:1});
  expect(view).not.toHaveProperty('autoJob');expect(JSON.stringify(view)).not.toContain(request);
+});
+
+it('resumes only known transient interruptions and preserves all journal fences',()=>{
+ const retry='model_round: NVIDIA_CHAT_ERROR (HTTP 503)';
+ expect(scopedInterruptionMayResume(snapshot,undefined,retry,start)).toBe(true);
+ expect(scopedInterruptionMayResume(snapshot,'AGENT_TURN_SERVER_SHUTDOWN',null,start)).toBe(true);
+ for(const status of [401,403,404,429,500])expect(scopedInterruptionMayResume(snapshot,undefined,'model_round: NVIDIA_CHAT_ERROR (HTTP '+status+')',start)).toBe(false);
+ for(const reason of ['AGENT_TURN_CANCELLED','CLIENT_DISCONNECTED','REQUEST_TIMEOUT','AGENT_ABORTED'])expect(scopedInterruptionMayResume(snapshot,reason,retry,start)).toBe(false);
+ expect(scopedInterruptionMayResume({...snapshot,pending:[{}]},undefined,retry,start)).toBe(false);
+ expect(scopedInterruptionMayResume({...snapshot,taskDigest:'b'.repeat(64)},undefined,retry,start)).toBe(false);
+ expect(scopedInterruptionMayResume({...snapshot,autoJob:{...job,restarts:SCOPED_JOB_MAX_RESTARTS}},undefined,retry,start)).toBe(false);
+ expect(scopedInterruptionMayResume(snapshot,undefined,retry,job.deadline)).toBe(false);
+ expect(scopedInterruptionMayResume(snapshot,undefined,'model_round: MODEL_LAB_BUDGET (HTTP 503)',start)).toBe(false);
 });
