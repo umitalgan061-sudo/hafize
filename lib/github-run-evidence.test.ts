@@ -547,10 +547,11 @@ it('recovers the reported Kale Muhafizi inspection with two real source reads an
  expect(directory.every(optionalBroadReadFailure)).toBe(true);
  expect(broadBranchTarget(request,evidence,calls)).toBe(repository);
  expect(broadBranchTarget(request,[...evidence,...directory],calls)).toBe(repository);
- expect(broadBranchTarget(request,[reads[0]!,reads[1]!,...missing],calls)).toBeNull();
+ expect(broadBranchTarget(request,[reads[0]!,reads[1]!,...missing],calls)).toBe(repository);
+ expect(broadBranchTarget(request,[reads[0]!,...missing],calls)).toBeNull();
  const created=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
  const after=[...calls,{name:'github_develop',operation:'branch',ok:true}];
- expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],after)).toEqual({repository,branch,paths:['index.html','src/main.js']});
+ expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],after)).toEqual({repository,branch,paths:['package.json','index.html','src/main.js']});
  for(const [tool,error,status] of [['github_read_file','GITHUB_READ_FAILED',403],['github_read_file','GITHUB_READ_FAILED',401],['github_read_file','GITHUB_READ_FAILED',502],['github_inspect','GITHUB_READ_FAILED',404],['github_develop','GITHUB_WRITE_FAILED',404]] as const){
   const bad=githubReceipt(tool,{ok:false,error,status});
   expect(bad.some(optionalBroadReadFailure)).toBe(false);
@@ -573,9 +574,10 @@ it('keeps broad Kale development within writable source scope despite skipped re
  const calls=[...reads.map(()=>({name:'github_read_file',ok:true})),{name:'github_read_file',ok:false,error:'TOOL_BATCH_LIMIT'},{name:'github_read_file',ok:false,error:'REPEATED_TOOL_CALL'}];
  expect(batch.every(optionalBroadReadFailure)).toBe(true);
  expect(broadBranchTarget(request,evidence,calls)).toBe(repository);
- expect(broadBranchTarget(request,reads.slice(0,5),calls)).toBeNull();
+ expect(broadBranchTarget(request,reads.slice(0,5),calls)).toBe(repository);
+ expect(broadBranchTarget(request,githubReceipt('github_read_file',{ok:true,value:{repository,path:'.github/workflows/quality.yml',ref:'main',sha:blob}}),calls)).toBeNull();
  const created=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
- expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],[...calls,{name:'github_develop',operation:'branch',ok:true}])).toEqual({repository,branch,paths:['index.html','src/main.js','src/ar/HandTracker.js']});
+ expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],[...calls,{name:'github_develop',operation:'branch',ok:true}])).toEqual({repository,branch,paths:['vite.config.js','scripts/browser-smoke.mjs','package.json','README.md','src/auth.js','index.html','src/main.js','src/ar/HandTracker.js']});
  expect(broadBranchTarget(request,[...evidence,...githubReceipt('github_develop',{ok:false,error:'GITHUB_REPO_PATH_NOT_ALLOWED',status:403})],calls)).toBeNull();
  expect(broadBranchTarget(request,[...evidence,...githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:403})],calls)).toBeNull();
 });

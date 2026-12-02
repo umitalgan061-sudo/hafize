@@ -306,7 +306,7 @@ export function naturalBroadDevelopmentRepository(request:unknown):string|null{
  return explicitDevelopmentRepository(request);
 }
 function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
- return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&broadSourcePath(r.path)&&(repository.toLowerCase()!==KALE_REPOSITORY||kaleSourcePathAllowed(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,6);
+ return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&(repository.toLowerCase()===KALE_REPOSITORY?kaleSourcePathAllowed(r.path):broadSourcePath(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,repository.toLowerCase()===KALE_REPOSITORY?10:6);
 }
 /** Explicitly requested branch creation can be scheduled after actual
  * repository source reads, or a direct broad development imperative.

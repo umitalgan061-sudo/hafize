@@ -1389,7 +1389,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   // intent; every other repository still needs an explicit command.
   const releaseAutonomyOptIn=/^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_RELEASE_AUTONOMY || '').trim());
   const explicitReleaseScope=safeGitHubAutonomy&&durableId?releaseAuthorizationForRequest(lastUserText,releaseAutonomyOptIn):undefined;
-  const standingKaleReleaseScope=safeGitHubAutonomy&&durableId&&GITHUB_KALE_AGENT_ENABLED&&!explicitReleaseScope&&naturalBroadDevelopmentRepository(developmentRequest)?.toLowerCase()===GITHUB_KALE_AGENT_REPO.toLowerCase()?Object.freeze({repositories:Object.freeze([GITHUB_KALE_AGENT_REPO]),actions:Object.freeze(['open','merge'])}):undefined;
+  const standingKaleReleaseScope=safeGitHubAutonomy&&durableId&&GITHUB_KALE_AGENT_ENABLED&&!explicitReleaseScope&&naturalBroadDevelopmentRepository(developmentRequest)?.toLowerCase()===GITHUB_KALE_AGENT_REPO.toLowerCase()?Object.freeze({repositories:Object.freeze([GITHUB_KALE_AGENT_REPO]),actions:Object.freeze(['open','merge','rollback_pr'])}):undefined;
   const toolContextBase = {
 
     traceId,
