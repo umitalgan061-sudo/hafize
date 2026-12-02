@@ -107,6 +107,26 @@ describe('self-portrait studio', () => {
       expect(studio.get('owner', job.id).result?.concept.model).toBe('fallback/idea');
     } finally { vi.useRealTimers(); }
   });
+  it('asks a direct non-reasoning coder first and falls back when it fails', async () => {
+    const seen: { model: string; expert?: string; exact?: boolean }[] = [];
+    const studio = createSelfPortraitStudio({
+      model: 'router/top', visionModels: [], codeModels: ['direct/one', 'direct/two'], log: () => {},
+      complete: async () => reply(JSON.stringify(CONCEPT), 'c/idea'),
+      streamText: async (payload, _signal, expert, _onChars, exact) => {
+        if (expert === 'team-ux') return { text: JSON.stringify(CONCEPT), model: 'c/idea' };
+        seen.push({ model: payload.model, ...(expert ? { expert } : {}), ...(exact ? { exact } : {}) });
+        if (payload.model === 'direct/one') throw Object.assign(new Error('down'), { status: 503 });
+        return { text: code(), model: payload.model };
+      },
+      vision: async () => reply('{}')
+    });
+    const done = await imagineAndCode(studio);
+    expect(done.status).toBe('done');
+    expect(seen).toEqual([{ model: 'direct/one', exact: true }, { model: 'direct/two', exact: true }]);
+    expect(done.result?.candidate.model).toBe('direct/two');
+    expect(done.log.find((l: { phase: string }) => l.phase === 'coding-retry')).toMatchObject({ detail: { model: 'direct/one', errors: ['503'] } });
+  });
+
   it('feeds static rule violations back before the browser ever sees the code', async () => {
     const { studio, calls } = studioWith({ codes: [code('uniform float x;\n' + SAMPLE_PORTRAIT), code()] });
     const done = await imagineAndCode(studio);

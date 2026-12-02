@@ -24,7 +24,7 @@ import { completionOrigin } from './model-response-origin.ts';
 
 type Json = Record<string, any>;
 type Complete = (payload: Json, signal: AbortSignal, expertId?: string) => Promise<unknown>;
-type StreamText = (payload: Json, signal: AbortSignal, expertId?: string, onChars?: (chars: number) => void) => Promise<{ readonly text: string; readonly model: string; readonly finishReason?: string }>;
+type StreamText = (payload: Json, signal: AbortSignal, expertId?: string, onChars?: (chars: number) => void, exact?: boolean) => Promise<{ readonly text: string; readonly model: string; readonly finishReason?: string }>;
 type Phase = (phase: string, detail?: Json) => void;
 export type SelfPortraitPublisher = {
   readonly available: () => boolean;
@@ -61,12 +61,14 @@ const STEP_TIMEOUT = 20 * 60 * 1000;
 const IMAGINE_TIMEOUT = 8 * 60 * 1000;
 // Reserve time for all three concept attempts within the existing job deadline.
 const IMAGINE_ATTEMPT_TIMEOUT = 150_000;
+// Three code attempts share the 20-minute step; a stalled stream must not take them all.
+const CODE_ATTEMPT_TIMEOUT = 6 * 60 * 1000;
 
-async function withConceptDeadline<T>(parent: AbortSignal, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
+async function withConceptDeadline<T>(parent: AbortSignal, operation: (signal: AbortSignal) => Promise<T>, limitMs = IMAGINE_ATTEMPT_TIMEOUT): Promise<T> {
   parent.throwIfAborted();
   const local = new AbortController();
   const signal = AbortSignal.any([parent, local.signal]);
-  const timer = setTimeout(() => local.abort(new SelfPortraitError('SELF_PORTRAIT_ATTEMPT_TIMEOUT', 504)), IMAGINE_ATTEMPT_TIMEOUT);
+  const timer = setTimeout(() => local.abort(new SelfPortraitError('SELF_PORTRAIT_ATTEMPT_TIMEOUT', 504)), limitMs);
   timer.unref?.();
   let onAbort: (() => void) | undefined;
   try {
@@ -98,10 +100,12 @@ export function modelReplyText(result: unknown): string {
 const modelOf = (result: unknown, fallback: string) => completionOrigin(result) ?? (result && typeof result === 'object' && typeof (result as Json).model === 'string' ? (result as Json).model : fallback);
 
 export function createSelfPortraitStudio({
-  complete, streamText, vision, visionModels, model, publisher = null, now = Date.now,
+  complete, streamText, vision, visionModels, model, codeModels = [], publisher = null, now = Date.now,
   log = (event: Json) => console.info('hafize.self_portrait ' + JSON.stringify(event))
 }: {
   complete: Complete; streamText?: StreamText; vision: Complete; visionModels: readonly string[]; model: string;
+  /** Non-reasoning coders tried directly first (attempt n uses codeModels[n]); the router covers the rest. */
+  codeModels?: readonly string[];
   publisher?: SelfPortraitPublisher | null; now?: () => number; log?: (event: Json) => void;
 }) {
   const sessions = new Map<string, Session>();
@@ -163,8 +167,19 @@ export function createSelfPortraitStudio({
       let used = model;
       let finish = '';
       progress(0);
-      if (streamText) { const out = await streamText(payload, signal, 'team-ui', progress); text = out.text; used = out.model || model; finish = String(out.finishReason ?? ''); }
-      else { const result = await complete(payload, signal, 'team-ui'); text = modelReplyText(result); used = modelOf(result, model); }
+      // Reasoning models can spend the whole budget thinking about a shader;
+      // a direct, non-reasoning coder answers in minutes.
+      const direct = streamText ? codeModels[attempt] : undefined;
+      try {
+        if (streamText) {
+          const out = await withConceptDeadline(signal, (s) => direct ? streamText({ ...payload, model: direct }, s, undefined, progress, true) : streamText(payload, s, 'team-ui', progress), CODE_ATTEMPT_TIMEOUT);
+          text = out.text; used = out.model || direct || model; finish = String(out.finishReason ?? '');
+        } else { const result = await complete(payload, signal, 'team-ui'); text = modelReplyText(result); used = modelOf(result, model); }
+      } catch (error) {
+        signal.throwIfAborted();
+        note('coding-retry', { model: direct || used, errors: [String((error as Json)?.code || Number((error as Json)?.status) || 'error')] });
+        continue;
+      }
       const extracted = extractPortraitCode(text);
       if (!extracted) {
         note('coding-retry', { model: used, chars: text.length, ...(finish ? { finish } : {}), errors: ['no glsl block'] });

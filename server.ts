@@ -385,9 +385,13 @@ const GITHUB_AGENT_DEVELOPMENT = GITHUB_APP_AUTH
 // Owner-only HTTP routes below; publishing commits only server-generated, validated GLSL.
 const SELF_PORTRAIT_VISION_MODELS = (process.env.HAFIZE_MIRROR_VISION_MODELS || 'mistralai/mistral-large-4-1t-a52b,nvidia/nemotron-3.5-super-vl-120b-a12b,stepfun-ai/step-5-preview,meta/llama-3.2-11b-vision-instruct')
   .split(',').map((id) => id.trim()).filter((id) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id)).slice(0, 5);
+// Non-reasoning coders for the mirror's shader; the routed chain is the fallback.
+const SELF_PORTRAIT_CODE_MODELS = (process.env.HAFIZE_MIRROR_CODE_MODELS || 'mistralai/mistral-large-4-1t-a52b,moonshotai/kimi-k3.1-pro')
+  .split(',').map((id) => id.trim()).filter((id) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id)).slice(0, 2);
 const SELF_PORTRAIT = createSelfPortraitStudio({
   complete: (payload, signal, expertId) => nvidiaJsonCompletion(payload, signal, expertId),
-  streamText: (payload, signal, expertId, onChars) => nvidiaStreamText(payload, signal, expertId, onChars),
+  streamText: (payload, signal, expertId, onChars, exact) => nvidiaStreamText(payload, signal, expertId, onChars, exact === true),
+  codeModels: SELF_PORTRAIT_CODE_MODELS,
   vision: (payload, signal) => nvidiaJsonCompletion(payload, signal, undefined, true),
   visionModels: SELF_PORTRAIT_VISION_MODELS,
   model: NVIDIA_DEFAULT_MODEL,
