@@ -9,3 +9,7 @@ Security: untrusted text uses textContent; no HTML injection, storage, credentia
 Verification: 30 assertions of the pure study engine passed in a JavaScript execution environment before commit. Browser UI, file decoding, production CSP, static hosting, existing service worker behavior, and full repository CI are not verified. The route uses the existing static server's .mjs MIME type. The built-in sample is a geometry practice question with a known answer.
 
 Review in an authorized development environment: verify keyboard navigation, screen-reader feedback, small screens, rejection of oversized and malformed images, revoking permission during async decode, score and retry, no outgoing API requests, and unchanged existing Hafize chat behavior. Release only after applicable policy and CI review. Rollback: revert this PR; no database, provider or deployment settings change.
+
+## Iteration 2
+
+Adds question editing, ordering, random shuffle and Turkish case-insensitive search; explicit skipping, separate skipped count, retry of skipped and incorrect questions, round counter and immutable first-pass score. Editing and ordering are disabled during active practice. Existing 30 engine assertions plus 20 additional assertions executed successfully in a JavaScript environment; UI module syntax was also checked. Browser DOM, production hosting and full CI remain unverified. No automated screen acquisition, pointer control, or external service integration was introduced.
