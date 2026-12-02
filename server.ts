@@ -1993,8 +1993,9 @@ async function handleAgentRun(req, res, internalResume=null) {
             alternate=codeRouting.choose(pool,proposalModels,'editor',complexity);
             if(!alternate)break;
             proposalModels.add(alternate);
+            const deadline=AbortSignal.timeout(150_000);
+            const signal=AbortSignal.any([requestAbort.signal,deadline]);
             try{
-              const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(150_000)]);
               const draft=repairDraft;repairDraft=null;
               const proposalSnapshot=draft?{sha:snapshot.sha,content:draft.content}:snapshot;
               const contract=complexity==='complex'&&attempt===0?(proposalSnapshot.content.length<=12000?'full_text':'hunks_text'):codeContract(attempt,rejection,proposalSnapshot.content.length,target.path);
@@ -2018,7 +2019,15 @@ async function handleAgentRun(req, res, internalResume=null) {
                 console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'parallel_candidates',models:2,validated:Boolean(race.winner?.result.inspection.patch),failures:race.failures.length}));
                 if(!race.winner){rejection=race.results.find(row=>row.result.inspection.reason)?.result.inspection.reason??rejection;continue;}
                 alternate=race.winner.model;generated=race.winner.result;
-              }else generated=await generate(alternate,signal);
+              }else{
+                const singleRace=await raceCandidates([alternate],signal,generate,result=>Boolean(result.inspection.patch));
+                if(!singleRace.winner){
+                  if(!requestAbort.signal.aborted)codeRouting.record(alternate,singleRace.timedOut.length?'timeout':'provider_error');
+                  console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'model_failed',attempt:attempt+1,reason:singleRace.timedOut.length?'deadline':'provider_error'}));
+                  continue;
+                }
+                generated=singleRace.winner.result;
+              }
               const proposal=generated.proposal;
               if(proposal.model)proposalModels.add(proposal.model);
               let inspection=generated.inspection;
@@ -2097,7 +2106,7 @@ async function handleAgentRun(req, res, internalResume=null) {
               console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'candidate',attempt:attempt+1,model:alternate,contract,syntaxRepair:Boolean(draft),accepted:Boolean(completion.toolCalls.length),functionalReviewRequired,reason:rejection,finishReason:typeof proposal.finishReason==='string'&&/^[a-z_]{1,30}$/.test(proposal.finishReason)?proposal.finishReason:'unknown'}));
               if(completion.toolCalls.length||(!functionalReviewRequired&&rejection==='no_proposal'))break;
             }catch(error){
-              if(alternate){proposalModels.add(alternate);if(!requestAbort.signal.aborted)codeRouting.record(alternate,error instanceof Error&&(error.name==='TimeoutError'||error.name==='AbortError')?'timeout':'provider_error');}
+              if(alternate){proposalModels.add(alternate);if(!requestAbort.signal.aborted)codeRouting.record(alternate,deadline.aborted||error instanceof Error&&error.name==='TimeoutError'?'timeout':'provider_error');}
               console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'model_failed',attempt:attempt+1}));
             }
           }

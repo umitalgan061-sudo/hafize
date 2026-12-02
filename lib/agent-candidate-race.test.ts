@@ -24,3 +24,20 @@ it('records a real deadline separately and never selects a previously invalid dr
  },x=>x.valid);
  expect(result.winner).toBeNull();expect(result.timedOut).toContain('slow');expect(result.failures).toEqual([]);
 });
+
+it('settles promptly on cancellation even when the generation transport ignores abort',async()=>{
+ const controller=new AbortController();
+ let late!:(value:{valid:boolean})=>void;
+ const running=raceCandidates(['slow'],controller.signal,()=>new Promise<{valid:boolean}>(resolve=>{late=resolve;}),x=>x.valid);
+ controller.abort(new DOMException('deadline','TimeoutError'));
+ const result=await running;
+ expect(result.winner).toBeNull();expect(result.timedOut).toEqual(['slow']);
+ late({valid:true});await Promise.resolve();
+ expect(result.results).toEqual([]);expect(result.failures).toEqual([]);
+});
+it('never dispatches generation for an already cancelled task',async()=>{
+ const controller=new AbortController();controller.abort();
+ const generate=vi.fn(async()=>({valid:true}));
+ const result=await raceCandidates(['a','b'],controller.signal,generate,x=>x.valid);
+ expect(result.winner).toBeNull();expect(generate).not.toHaveBeenCalled();
+});
