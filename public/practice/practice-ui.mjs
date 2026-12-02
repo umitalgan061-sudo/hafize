@@ -37,6 +37,7 @@ function resetEditor(){
 }
 function openEditor(i){
  const q=s.cards[i];if(!q)return;
+ cancelGeneration();
  editingIndex=i;el("question").value=q.prompt;el("options").value=q.choices.join("\n");keys();el("key").value=String(q.key);el("explanation").value=q.explanation;
  el("save-question").textContent="Değişiklikleri kaydet";el("cancel-edit").hidden=false;render();el("question").focus();
 }
@@ -97,15 +98,15 @@ function clearPack(clearInput=true){
  pendingPack=null;
  if(clearInput)el("import-json").value="";
  el("pack-preview").replaceChildren();el("review-pack").checked=false;el("review-pack").disabled=true;
- el("accept-pack").disabled=true;el("import-status").textContent="";
+ el("accept-pack").disabled=true;el("import-status").textContent="";syncGeneration();
 }
 for(const id of ["study-topic","study-level","study-mode","study-count"])el(id).addEventListener("input",()=>{el("guide").value="";el("study-status").textContent="Ayar değişti; yeni istem hazırla.";});
 el("build-guide").addEventListener("click",()=>{
  try{el("guide").value=bridge.prompt({topic:el("study-topic").value,level:el("study-level").value,mode:el("study-mode").value,count:Number(el("study-count").value)});el("study-status").textContent="İstem hazır. Otomatik gönderilmedi.";el("guide").focus()}
  catch(err){el("guide").value="";el("study-status").textContent=err.message}
 });
-el("import-json").addEventListener("input",()=>clearPack(false));
-el("clear-pack").addEventListener("click",()=>clearPack());
+el("import-json").addEventListener("input",()=>{cancelGeneration();clearPack(false);syncGeneration()});
+el("clear-pack").addEventListener("click",()=>{cancelGeneration();clearPack();syncGeneration()});
 el("preview-pack").addEventListener("click",()=>{
  clearPack(false);
  try{
@@ -129,25 +130,30 @@ el("accept-pack").addEventListener("click",()=>{
 });
 function syncGeneration(){
  const busy=generation!==null;
- el("gen-start").disabled=busy||!el("gen-consent").checked||editingIndex!==null||s.phase!=="edit"||s.cards.length>=e.MAX;
+ const count=Number(el("gen-count").value);
+ const validCount=Number.isInteger(count)&&count>=1&&count<=5&&count<=e.MAX-s.cards.length;
+ el("gen-start").disabled=busy||!el("gen-consent").checked||editingIndex!==null||s.phase!=="edit"||!validCount||Boolean(el("import-json").value.trim());
  el("gen-cancel").disabled=!busy;
+ el("generation-section").setAttribute("aria-busy",String(busy));
  for(const id of ["gen-topic","gen-level","gen-count"])el(id).disabled=busy;
 }
 function cancelGeneration(){
  if(!generation)return;
- const active=generation;generation=null;active.abort();el("gen-status").textContent="İstek iptal edildi.";syncGeneration();
+ const active=generation;generation=null;active.abort();el("gen-consent").checked=false;el("gen-status").textContent="İstek iptal edildi.";syncGeneration();
 }
 el("gen-consent").addEventListener("change",()=>{if(!el("gen-consent").checked)cancelGeneration();syncGeneration()});
 el("gen-cancel").addEventListener("click",cancelGeneration);
+for(const id of ["gen-topic","gen-level","gen-count"])el(id).addEventListener("input",syncGeneration);
 window.addEventListener("pagehide",cancelGeneration);
 el("gen-start").addEventListener("click",async()=>{
- if(generation||!el("gen-consent").checked||editingIndex!==null||s.phase!=="edit")return;
+ syncGeneration();if(el("gen-start").disabled)return;
  const controller=new AbortController();generation=controller;syncGeneration();
  const timer=setTimeout(()=>controller.abort(),60000);
  el("gen-status").textContent="Özgün çalışma paketi hazırlanıyor…";
  try{
   const result=await generator.generate({topic:el("gen-topic").value,level:el("gen-level").value,count:Number(el("gen-count").value)},{consent:el("gen-consent").checked,capacity:e.MAX-s.cards.length,signal:controller.signal});
   if(generation!==controller||controller.signal.aborted||!el("gen-consent").checked||s.phase!=="edit"||editingIndex!==null)return;
+  if(result.count>e.MAX-s.cards.length){el("gen-status").textContent="Soru bankasında artık yeterli yer yok.";return;}
   if(el("import-json").value.trim()){el("gen-status").textContent="Mevcut paket korunuyor. Yeni paketi almak için önce inceleme alanını boşalt.";return;}
   clearPack();el("import-json").value=result.raw;
   el("gen-status").textContent=result.count+" özgün soru geldi. Paketi önizle ve cevapları kaynağından doğrula.";
