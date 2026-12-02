@@ -32,3 +32,11 @@ it('rejects the observed pattern of asserting only the patched method, and accep
  expect((await inspectPythonTestDelta('tests/test_core.py',original,after,[])).issues).toContainEqual({code:'mock_only_test',subject:'test_click'});
  expect((await inspectPythonTestDelta('core.py','def broken(:','def fixed(): return 1\n',[])).status).toBe('valid');
 });
+
+it('preserves exact literal regression expectations in explicit test-only tasks',async()=>{
+ const before='def test_box(self):\n    self.assertEqual(q.choices[1].box,(2,50,40,84))\n';
+ const after=before.replace('(2,50,40,84)','(5,50,25,65)');
+ expect((await inspectPythonTestDelta('tests/test_core.py',before,after,[],true)).issues).toContainEqual({code:'changed_literal_expectation',subject:'test_box'});
+ expect((await inspectPythonTestDelta('tests/test_core.py',before,after,[],false)).status).toBe('valid');
+ expect((await inspectPythonTestDelta('tests/test_core.py',before,before+'\ndef test_extra():\n    assert True\n',[],true)).status).toBe('valid');
+});
