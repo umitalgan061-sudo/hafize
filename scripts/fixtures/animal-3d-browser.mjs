@@ -18,7 +18,7 @@ async function main(){
  const root=new THREE.Bone(),tip=new THREE.Bone();root.name='Root';tip.name='Tip';tip.position.y=.2;root.add(tip);mesh.add(root);scene.add(mesh);mesh.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton([root,tip]));
  const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),.55);
  const clip=(name,values)=>new THREE.AnimationClip(name,2,[new THREE.QuaternionKeyframeTrack('Tip.quaternion',[0,1,2],values)]);
- const clips=[clip('Idle',[0,0,0,1,0,0,0,1,0,0,0,1]),clip('Walk',[0,0,0,1,...q.toArray(),0,0,0,1])];
+ const clips=[new THREE.AnimationClip('Idle',2.13,[new THREE.QuaternionKeyframeTrack('Tip.quaternion',[0,1.065,2.13],[0,0,0,1,...q.toArray(),0,0,0,1])]),clip('Walk',[0,0,0,1,...q.toArray(),0,0,0,1])];
  const bytes=await new GLTFExporter().parseAsync(scene,{binary:true,animations:clips});
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(v=>v.toString(16).padStart(2,'0')).join('');
  const asset={id:'tiger',path:'/avatars/realistic-3d/tiger.glb',sha256:hash,bytes:bytes.byteLength,author:'Hafize synthetic test',source:'https://example.invalid/fixture',license:'CC0-1.0',clips:['idle','walk']};
@@ -34,7 +34,9 @@ async function main(){
   if(opaque<500||clear<500)throw Error('3D silhouette '+opaque+' '+clear);
   if(delta(first,capture(1,1))<.25)throw Error('skeletal animation did not change pixels');
   if(delta(first,capture(41))<.25)throw Error('half turn did not change pixels');
-  if(delta(first,capture(47))>.15)throw Error('full turn seam mismatch');
+  // Compare equal clip phase at the completed turn, rather than requiring idle motion to freeze.
+  const phase=47*85/180;const samePhase=(phase-Math.floor(phase))*180/85;
+  if(delta(capture(samePhase),capture(47))>.15)throw Error('full turn seam mismatch');
   if(delta(first,capture(180))>.15)throw Error('180s seam mismatch');
   let rejected=false;try{await createAnimal3DRenderer({...asset,sha256:'0'.repeat(64)},'high');}catch(e){rejected=String(e).includes('ANIMAL_ASSET_HASH');}
   if(!rejected)throw Error('bad hash not rejected');
