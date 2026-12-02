@@ -27,7 +27,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const timing=createAnimalTiming(),reaction=createAnimalReaction(id);
  reaction.reset(motionIntensity(options.intensity()));
  let motion=reaction.update(0,0,0,0,0,0,motionIntensity(options.intensity()));
- let pointerX=0,pointerY=0,pointerPending=false;
+ let pointerX=0,pointerY=0,pointerPending=false,geometryAt=-Infinity;
  let animalX=0,animalY=0,animalSize=0,hostLeft=0,hostTop=0,geometryDirty=true;
  let renderer:ReturnType<typeof createAnimalRigRenderer>|null=null,rendererQuality='';
  let model3d:Awaited<ReturnType<typeof import('./animal-3d-renderer.ts').createAnimal3DRenderer>>|null=null;
@@ -79,15 +79,15 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
   if(paused()||failed){timing.reset();return false;}if(still()){timing.reset();reaction.reset(0);motion=reaction.update(0,0,0,0,0,0,0);try{paint();}catch{fail();}return false;}
   const frame=timing.sample(now,options.quality?.()==='low'||renderer?.kind==='software');if(!frame)return true;
   const dt=frame.dt;
-  if(pointerPending||now-pointerAt<=5500){pointerPending=false;if(geometryDirty){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;}const dx=(pointerX-hostLeft-(animalSize?animalX:w*.5))/Math.max(1,animalSize*.5||w*.5),dy=(pointerY-hostTop-(animalSize?animalY:h*.5))/Math.max(1,animalSize*.5||h*.5);
+  if(pointerPending||Number.isFinite(pointerAt)){pointerPending=false;if(geometryDirty||now-geometryAt>=250){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;geometryAt=now;}const dx=(pointerX-hostLeft-(animalSize?animalX:w*.5))/Math.max(1,animalSize*.5||w*.5),dy=(pointerY-hostTop-(animalSize?animalY:h*.5))/Math.max(1,animalSize*.5||h*.5);
    const distance=Math.hypot(dx,dy),limit=targetProximity>.05?2.1:1.65;
    targetProximity=distance<limit?clamp((limit-distance)/.85,0,1):0;
    target=targetProximity?clamp(dx,-1,1):0;targetY=targetProximity?clamp(dy,-1,1):0;
   }
   time=wrapLife(time+dt);
-  // Nearby pointer attention is independent of the 180-second score. A stale
-  // stationary pointer releases smoothly, with no reset or sudden head snap.
-  if(now-pointerAt>5500){target=targetY=targetProximity=0;}
+  // A stationary cursor remains a valid target until it leaves the page or
+  // the animal moves out of range. Refresh layout during CSS-only movement.
+  if(!Number.isFinite(pointerAt)){target=targetY=targetProximity=0;}
   const speaking=options.state()==='speaking',raw=options.pulse(),targetVoice=speaking?clamp(Number.isFinite(raw)?raw:0,0,1):0;
   const focus=options.state()==='listening'?.8:options.state()==='thinking'?.35:speaking?.5:0;
   motion=reaction.update(dt,target,targetY,targetProximity,targetVoice,focus,motionIntensity(options.intensity()));
