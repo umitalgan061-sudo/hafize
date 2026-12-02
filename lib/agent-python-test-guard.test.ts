@@ -38,5 +38,14 @@ it('preserves exact literal regression expectations in explicit test-only tasks'
  const after=before.replace('(2,50,40,84)','(5,50,25,65)');
  expect((await inspectPythonTestDelta('tests/test_core.py',before,after,[],true)).issues).toContainEqual({code:'changed_literal_expectation',subject:'test_box'});
  expect((await inspectPythonTestDelta('tests/test_core.py',before,after,[],false)).status).toBe('valid');
- expect((await inspectPythonTestDelta('tests/test_core.py',before,before+'\ndef test_extra():\n    assert True\n',[],true)).status).toBe('valid');
+ expect((await inspectPythonTestDelta('tests/test_core.py',before,before+'\ndef test_extra():\n    assert solve(1) == 1\n',[],true)).status).toBe('valid');
+});
+
+it('rejects deleted tests, removed original literal assertions and newly tautological tests',async()=>{
+ const before='def test_box(self):\n    self.assertEqual(q.box,(2,50,40,84))\ndef test_other():\n    assert solve(1) == 1\n';
+ const after='def test_box(self):\n    assert solve(2) == 2\ndef test_new():\n    assert True\n';
+ const result=await inspectPythonTestDelta('tests/test_core.py',before,after,[],true);
+ expect(result.issues).toContainEqual({code:'removed_test',subject:'test_other'});
+ expect(result.issues).toContainEqual({code:'removed_literal_assertion',subject:'test_box'});
+ expect(result.issues).toContainEqual({code:'tautological_test',subject:'test_new'});
 });

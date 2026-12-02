@@ -7,6 +7,7 @@ export async function raceCandidates<T>(models:readonly string[],signal:AbortSig
  const controller=new AbortController();
  const combined=AbortSignal.any([signal,controller.signal]);
  const failures:string[]=[];
+ const timedOut:string[]=[];
  const results:{model:string;result:T}[]=[];
  const tasks=selected.map(async model=>{
   try{
@@ -16,14 +17,17 @@ export async function raceCandidates<T>(models:readonly string[],signal:AbortSig
    if(!valid(result))throw Error('INVALID_CANDIDATE');
    return row;
   }catch(error){
-   if(!combined.aborted&&!results.some(r=>r.model===model))failures.push(model);
+   if(!results.some(r=>r.model===model)){
+    if(signal.aborted&&signal.reason?.name==='TimeoutError')timedOut.push(model);
+    else if(!combined.aborted)failures.push(model);
+   }
    throw error;
   }
  });
  try{
   const winner=await Promise.any(tasks);
-  return {winner,results:[...results],failures:[...failures]};
+  return {winner,results:[...results],failures:[...failures],timedOut:[...timedOut]};
  }catch{
-  return {winner:results[0]??null,results:[...results],failures:[...failures]};
+  return {winner:signal.aborted?null:results[0]??null,results:[...results],failures:[...failures],timedOut:[...timedOut]};
  }finally{controller.abort();}
 }
