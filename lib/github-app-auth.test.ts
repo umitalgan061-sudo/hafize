@@ -156,6 +156,12 @@ describe('GitHub App authentication', () => {
     });
     await auth.authenticatedFetch('https://api.github.com/repos/owner/repo', { redirect: 'follow' });
     expect(requests.at(-1)?.redirect).toBe('error');
+    await auth.authenticatedFetch('https://api.github.com/repos/owner/repo/actions/jobs/42/logs',{method:'GET',redirect:'manual'});
+    expect(requests.at(-1)?.redirect).toBe('manual');
+    await auth.authenticatedFetch('https://api.github.com/repos/owner/repo/actions/jobs/42/logs',{method:'GET',redirect:'follow'});
+    expect(requests.at(-1)?.redirect).toBe('error');
+    await auth.authenticatedFetch('https://api.github.com/repos/owner/repo',{method:'GET',redirect:'manual'});
+    expect(requests.at(-1)?.redirect).toBe('error');
   });
 
   it('fails closed on inaccessible or non-RSA private keys', () => {
