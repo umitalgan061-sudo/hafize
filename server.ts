@@ -1972,7 +1972,6 @@ async function handleAgentRun(req, res, internalResume=null) {
               const draft=repairDraft;repairDraft=null;
               const proposalSnapshot=draft?{sha:snapshot.sha,content:draft.content}:snapshot;
               const contract=complexity==='complex'&&attempt===0?(proposalSnapshot.content.length<=12000?'full_text':'hunks_text'):codeContract(attempt,rejection,proposalSnapshot.content.length,target.path);
-              showTaskProgress('generating',target.path,alternate,attempt+1);
               const formatFailure=rejection&&['invalid_json','invalid_shape','generation_incomplete','overlapping_edits'].includes(rejection);
               const generate=async(candidateModel:string,candidateSignal:AbortSignal)=>{
                 const payload=structuredCodePayload({model:candidateModel,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(draft?'The supplied source is an UNCOMMITTED candidate with a syntax error. Repair its syntax while keeping the requested implementation. It is not the current GitHub blob. All changes will be checked against the original verified source. ':'')+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+baselineFeedback+' '+moduleFeedback+' '+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,proposalSnapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},candidateModel);
@@ -1983,6 +1982,7 @@ async function handleAgentRun(req, res, internalResume=null) {
               };
               let generated;
               const second=functionalReviewRequired&&attempt===0&&!draft?codeRouting.choose(pool,proposalModels,'editor',complexity):null;
+              showTaskProgress('generating',target.path,second?undefined:alternate,attempt+1);
               if(second){
                 proposalModels.add(second);
                 const race=await raceCandidates([alternate,second],signal,generate,result=>Boolean(result.inspection.patch));
@@ -2015,6 +2015,7 @@ async function handleAgentRun(req, res, internalResume=null) {
                 }
               }
               if(patch&&functionalReviewRequired){
+                showTaskProgress('reviewing',target.path);
                 if(commentOrFormattingOnly(target.path,snapshot.content,patch.content)){
                   patch=null;rejection='non_functional_edit';
                 }else if(/\.(?:js|mjs|cjs|ts|mts|cts|jsx|tsx)$/i.test(target.path)&&redundantAwaitOnly(snapshot.content,patch.content)){

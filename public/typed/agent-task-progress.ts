@@ -19,7 +19,7 @@ export function taskDisplay(v:unknown,seenAt:number,previous?:TaskDisplay):TaskD
  const queued=r.queued===true;
  const total=typeof r.totalFiles==='number'&&Number.isInteger(r.totalFiles)&&r.totalFiles>0&&r.totalFiles<=32?r.totalFiles:previous?.total;
  const completed=typeof r.completedFiles==='number'&&Number.isInteger(r.completedFiles)&&r.completedFiles>=0&&total!==undefined&&r.completedFiles<=total?r.completedFiles:previous?.completed;
- const chosen=queued?undefined:progress&&(!previous?.progress||progress.at>=previous.progress.at)?progress:previous?.progress;
+ const chosen=queued?undefined:progress&&(!previous?.progress||progress.at>=previous.progress.at)?progress:previous?.queued?undefined:previous?.progress;
  return {queued,seenAt,startedAt:timestamp(r.startedAt)?r.startedAt:previous?.startedAt,...(total!==undefined?{total}:{}),...(completed!==undefined?{completed}:{}),...(chosen?{progress:chosen}:{})};
 }
 const labels:Record<TaskStage,string>={reading:'Kaynak dosya okunuyor',generating:'Kod üretiliyor',reviewing:'Kod denetleniyor',committing:'Commit doğrulanıyor',checking:'Teslimat kontrol ediliyor'};

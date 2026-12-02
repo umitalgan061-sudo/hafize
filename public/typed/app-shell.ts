@@ -617,21 +617,31 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
   function refreshTaskPanels(){
     const conversation=getActiveConversation();
+    for(const row of conversation?.messages??[]){
+      if(!row.agentCheckpoint)continue;
+      const article=ui.messages.querySelector(`[data-message-id="${CSS.escape(row.id)}"]`);
+      if(article&&!article.querySelector('.agent-task-panel')){
+        article.querySelector('.message-took')?.remove();
+        article.querySelector('.meta')?.after(taskPanel(row));
+      }
+    }
     for(const panel of ui.messages.querySelectorAll('.agent-task-panel')){
       const row=conversation?.messages.find(item=>item.id===panel.dataset.messageId);
       if(!row?.agentCheckpoint){panel.remove();continue;}
       const view=taskDisplays.get(row.agentCheckpoint),now=Date.now();
       const label=taskDisplayLabel(view,row.agentCheckpointConfirmed===true,networkOnline,now);
       const stale=!networkOnline||!view||now-view.seenAt>45_000;
-      panel.dataset.state=stale?'stale':view?.queued?'queued':'running';
+      const delayed=Boolean(view?.progress&&now-view.progress.at>180_000);
+      panel.dataset.state=stale||delayed||!row.agentCheckpointConfirmed?'stale':view?.queued?'queued':'running';
+      panel.querySelector('button').disabled=isStreaming;
       const status=panel.querySelector('.agent-task-label');if(status.textContent!==label)status.textContent=label;
       const elapsed=panel.querySelector('.agent-task-elapsed');
       const start=view?.startedAt??Date.parse(row.at);
       elapsed.textContent=Number.isFinite(start)?spokenDuration(Math.max(0,now-start))+' geçti':'';
       const details=panel.querySelector('.agent-task-details');
-      details.textContent=[!stale&&!view?.queued?view?.progress?.path:'',!stale&&!view?.queued?view?.progress?.model:'',!stale&&!view?.queued&&view?.progress?.attempt?'Deneme '+view.progress.attempt:''].filter(Boolean).join(' · ');
+      details.textContent=[!stale&&!delayed&&!view?.queued?view?.progress?.path:'',!stale&&!delayed&&!view?.queued?view?.progress?.model:'',!stale&&!delayed&&!view?.queued&&view?.progress?.attempt?'Deneme '+view.progress.attempt:''].filter(Boolean).join(' · ');
       const progress=panel.querySelector('progress'),count=panel.querySelector('.agent-task-count');
-      if(view?.total){progress.max=view.total;progress.value=view.completed??0;count.textContent=(view.completed??0)+' / '+view.total+' dosya commit ile doğrulandı';}
+      if(view?.total&&view.completed!==undefined){progress.max=view.total;progress.value=view.completed;count.textContent=view.completed+' / '+view.total+' dosya commit ile doğrulandı';}
       else{progress.removeAttribute('value');count.textContent='Dosya toplamı henüz doğrulanmadı';}
       progress.hidden=stale||view?.queued===true;
     }
@@ -1082,7 +1092,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     }
     if(event.type==='hafize-agent-checkpoint'){
       const row=getActiveConversation()?.messages.find(item=>item.id===assistantId);
-      if(row&&event.payload?.id===row.agentCheckpoint&&event.payload?.status==='running'){taskDisplays.set(row.agentCheckpoint,taskDisplay(event.payload,Date.now(),taskDisplays.get(row.agentCheckpoint)));row.agentCheckpointConfirmed=true;row.content='GitHub görev kaydı sunucu tarafından doğrulandı.';const token=recoveryCapsule(event.payload?.recoveryToken);if(token)row.agentRecoveryToken=token;saveConversations();}
+      if(row&&event.payload?.id===row.agentCheckpoint&&event.payload?.status==='running'){taskDisplays.set(row.agentCheckpoint,taskDisplay(event.payload,Date.now(),taskDisplays.get(row.agentCheckpoint)));row.agentCheckpointConfirmed=true;row.content='GitHub görev kaydı sunucu tarafından doğrulandı.';const token=recoveryCapsule(event.payload?.recoveryToken);if(token)row.agentRecoveryToken=token;saveConversations();refreshTaskPanels();}
       return;
     }
     if (event.type === 'hafize-image-phase') {
@@ -1283,7 +1293,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     activeAgentCheckpoint=!imageTurn&&endpoint==='/api/agent/run'&&typeof payload.agentTurnId==='string'?payload.agentTurnId:'';
     if(activeAgentCheckpoint){
       const row=getActiveConversation()?.messages.find(item=>item.id===assistantId);
-      if(row){row.agentCheckpoint=activeAgentCheckpoint;delete row.agentCheckpointConfirmed;delete row.agentCheckpointEvidence;row.content='Görev sunucuya gönderiliyor…';saveConversations();}
+      if(row){row.agentCheckpoint=activeAgentCheckpoint;delete row.agentCheckpointConfirmed;delete row.agentCheckpointEvidence;row.content='Görev sunucuya gönderiliyor…';saveConversations();refreshTaskPanels();}
     }
     streamState.begin();
     renderStreamStatus();
