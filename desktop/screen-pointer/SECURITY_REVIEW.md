@@ -1,0 +1,67 @@
+# Hafize Screen Pointer — Security review and release hold
+
+Status: **HOLD — no deployment on the affected managed device until authorized security review is complete.**
+
+## Observed incident
+
+- Date: 2026-12-02, 11:22:05 local (reported by operator).
+- Product: Cortex XDR Behavioral Threat Protection.
+- Application: Windows Command Processor (cmd.exe).
+- Status: c0400067.
+- Rule: powershell_cradles.b.
+- Blocked artifact: Hafize-Kur-v6.cmd, 24,420 bytes.
+- SHA-256 of the copy examined in the development environment: 55fe3e3fae8669f7ca189865fce95a27b19e4eb763ba49cc16306ab112376ef8.
+- Static inspection confirmed a PowerShell invocation that decodes embedded Base64, writes a Python file and verifies a hash; other invocations probe the local Ollama API, and the installer invokes pip and may start Ollama. The actual triggering event is unconfirmed without the incident causality chain.
+- The hash identifies the inspected copy, not necessarily every copy on the affected machine. The rule name is not evidence that the file is benign or malicious. No false-positive determination has been made.
+
+## Immediate handling
+
+Do not rerun, repackage for execution, restore from quarantine, change interpreter, weaken policy, or switch to an earlier release on the affected device. Do not disable XDR or add an exclusion. Stop any existing Screen Pointer instance if it is running. Preserve the original artifact and alert for authorized IT/security review. Do not send personal identifiers or screenshots of protected institutional data to the public repository.
+
+The repository pilot and the distributed v6 installer are distinct artifacts. PR #1272 remains a draft; do not merge or release the Windows companion until the review gates below are met.
+
+## Capability inventory and least privilege
+
+| Capability | Review requirement |
+|---|---|
+| Global mouse event listener | High sensitivity: explicit authorization, visible status, narrowly scoped session and easy stop |
+| Active window capture | High sensitivity: explicit per-session consent, approved content only, visible indication, no hidden capture |
+| Physical cursor movement | High sensitivity: no clicks or submissions; verify foreground and cancel on interaction |
+| Local Ollama | Separately approved local service; loopback-only; verify service identity and permitted model |
+| Cloud vision | Disabled in managed profile; separate authorization and data-processing review required |
+| Dependencies | Version inventory, hashes, license review and vulnerability assessment |
+| Telemetry | No screenshot, prompt, credentials, clipboard, user names or full paths in logs |
+| Startup persistence | Off; not part of this review release |
+| Installation | IT-managed deployment only after approval, no unapproved bootstrap chain |
+
+## Proposed architecture (not yet implemented)
+
+The approval boundary is organizational, not merely a preference checkbox. Security owners determine which capabilities may exist on managed devices. A future package may use a standard auditable Windows distribution process with an organization-approved publisher, signed artifacts, reviewed SBOM and controlled deployment. Packaging or signing does not imply XDR approval. No alternate execution mechanism is provided by this review.
+
+A separate inert UI prototype may exercise consent text and status presentation without capture, model calls, global hooks, pointer movement, network, installation or startup registration.
+
+## Threat and failure cases
+
+- Untrusted screen content must not become executable instructions.
+- A foreground-window change, scrolling, user interaction, pause or stale model result invalidates pointer targets.
+- An uncertain model answer or ambiguous target must not cause movement.
+- Do not use on assessments where assistance is prohibited.
+- Local inference still processes confidential data; local-only does not establish institutional authorization.
+- Logs must be sanitized; support exports require user review before sharing.
+- Dependency/model provenance, license and update path must be established independently.
+
+## Release checklist — all required
+
+1. Security owner has reviewed the original alert and causality chain; incident disposition recorded.
+2. Written approval specifies target device group, user purpose, data handling and permitted capabilities.
+3. Exact source commit, dependency lock/SBOM, binary hash and publisher/signing chain reviewed.
+4. Test environment approved by IT, with endpoint protections active and unchanged.
+5. Security and functional tests include denial, cancellation, DPI, multi-monitor, stale frame and no automatic click.
+6. Deployment and rollback owned by IT; no unattended installation or persistence.
+7. Security owner explicitly authorizes release of the exact reviewed artifact.
+
+If any condition is missing or unknown, release stays on HOLD.
+
+## Rollback and reporting
+
+IT should follow its own incident handling process, including retention and removal decisions. Provide original alert, artifact hash, source PR and business purpose. Do not claim approval, successful security scan, or safe installation before evidence exists.
