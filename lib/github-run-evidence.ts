@@ -35,7 +35,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:github|retake|hafize|depo|repo|pull request|commit|pr|firebase|nvidia)\b/.test(text)&&
  /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly resumed?:true};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -352,6 +352,36 @@ export function explicitPullRequested(request:unknown):boolean{
  const s=normal(request);
  return Boolean(requestedExistingFeatureBranch(request))&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s));
 }
+/**
+ * Standing owner autonomy for the kale game only. Once the verified broad
+ * development plan has delivered ALL its source-only files to the feature
+ * branch, this lets the autonomous flow open a PR and then request a merge
+ * WITHOUT a per-message release keyword — the one thing the owner asked to
+ * widen. It grants no new power and removes no gate: the release executor
+ * still hard-gates every kale merge on quality.yml green, PR mergeable/clean
+ * and kaleSourcePathAllowed paths, so a failing browser smoke test simply
+ * leaves the branch open instead of shipping. Scoped to KALE_REPOSITORY; any
+ * other repository still needs an explicit owner release command. Returns the
+ * next release action, or null when autonomy must not act yet.
+ */
+export type KaleAutonomousRelease={action:'open';repository:string;branch:string;title:string;body:string}|{action:'merge';repository:string;number:number;sha:string};
+export function kaleAutonomousRelease(plan:BroadDevelopmentPlan|null,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):KaleAutonomousRelease|null{
+ if(!plan||plan.repository.toLowerCase()!==KALE_REPOSITORY)return null;
+ // Every planned file committed with verified blob+commit SHAs, source-only.
+ if(missingBroadFiles(plan,receipts).length)return null;
+ if(!plan.paths.every(path=>kaleSourcePathAllowed(path)))return null;
+ // No stray repository, no unrecoverable failure, no failed release attempt.
+ if(receipts.some(r=>r.repository&&r.repository.toLowerCase()!==plan.repository.toLowerCase()))return null;
+ if(receipts.some(r=>r.kind==='error'&&!recoverableDeliveryReceipt(r)))return null;
+ if(receipts.some(r=>r.kind==='merge'))return null;
+ if(calls.some(c=>c.name==='github_release'&&c.ok===false))return null;
+ const pull=receipts.find(r=>r.kind==='pull'&&r.repository===plan.repository&&(!r.branch||r.branch===plan.branch)&&positive(r.number));
+ if(!pull)return {action:'open',repository:plan.repository,branch:plan.branch,title:'Kale muhafızı: '+plan.paths.length+' kaynak dosyası iyileştirmesi',body:'Otonom kaynak-dosyası geliştirmesi. Dosyalar: '+plan.paths.join(', ')+'. Birleştirme yalnız quality.yml (tarayıcı duman testi) yeşil, PR temiz ve yollar kaynak-sınırlı iken yapılır.'};
+ // Head of the branch is the last verified file commit on it.
+ const commit=[...receipts].reverse().find(r=>r.kind==='file'&&r.repository===plan.repository&&r.branch===plan.branch&&token(r.commitSha,SHA));
+ if(!commit||!commit.commitSha)return null;
+ return {action:'merge',repository:plan.repository,number:pull.number!,sha:commit.commitSha};
+}
 export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):boolean{
  const created=verifiedCreatedFeatureBranch(receipts);
  const s=normal(request);
@@ -410,7 +440,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  if(tool==='github_develop'||tool==='github_release'){
   if(v.action==='branch'&&branch&&sha(v.fromSha))return [item('branch',repo+' — '+link(branch,root+'/tree/'+encodeURIComponent(branch))+' oluşturuldu; kaynak '+sha(v.fromSha)+'. Dal açmak kod değişikliği değildir.',{repository:repo,branch})];
   if(v.action==='file'&&v.verified===true&&branch&&path&&sha(v.commitSha)&&sha(v.blobSha))return [{...item('file',repo+' — '+path+'; '+link('commit '+sha(v.commitSha),root+'/commit/'+sha(v.commitSha))+'; blob '+sha(v.blobSha)+' (GitHub üzerinden tekrar okundu).',{repository:repo,branch,path}),blobSha:sha(v.blobSha),commitSha:sha(v.commitSha)}];
-  if((v.action==='pull'||v.action==='open')&&positive(v.number))return [item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'))];
+  if((v.action==='pull'||v.action==='open')&&positive(v.number))return [{...item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'),branch?{repository:repo,branch}:{repository:repo}),number:v.number,...(v.draft===true?{}:{})}];
   if(v.action==='merge'&&v.merged===true&&positive(v.number)&&sha(v.mergeCommitSha))return [item('merge',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.existing===true?' daha önce birleştirilmiş; GitHub üzerinden doğrulandı; ':' birleştirildi; ')+link(sha(v.mergeCommitSha),root+'/commit/'+sha(v.mergeCommitSha))+'.')];
   if(v.action==='publish'&&v.target==='render'&&v.published===true&&v.existing===true&&sha(v.requestedSha))return [item('read',repo+' — Render uygulaması zaten bu SHA ile canlı: '+sha(v.requestedSha)+'. Yeni yayın isteği gönderilmedi.')];
   if(v.action==='publish'&&v.dispatchAccepted===true&&sha(v.requestedSha))return [item('dispatch',repo+' — '+sha(v.requestedSha)+(v.target==='render'?' için Render':' için')+' yayın isteği kabul edildi.'+(v.target==='render'&&typeof v.deployId==='string'&&/^dep-[a-z0-9]{8,80}$/.test(v.deployId)?' Dağıtım '+v.deployId+'.':'')+' Canlı yayın doğrulanmadı.')];

@@ -92,7 +92,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
@@ -1378,6 +1378,18 @@ async function handleAgentRun(req, res, internalResume=null) {
   const requestedBranch=requestedExistingFeatureBranch(developmentRequest);
   const requestedRepository=explicitDevelopmentRepository(developmentRequest);
   let recoveryBranch:ReturnType<typeof verifiedCreatedFeatureBranch>=null;
+  // Release authorization: an explicit owner release command (parsed from the
+  // user's message) always wins. Only when there is no such explicit scope,
+  // the kale game agent carries a STANDING open+merge authority for its own
+  // repository — the single widening the owner asked for, so it no longer has
+  // to type "merge" each round. This grants kale no publish power and removes
+  // no gate: the release executor still hard-gates every kale merge on
+  // quality.yml (browser smoke test) green, PR mergeable/clean and
+  // source-only paths. Scoped to the kale repo and the genuine broad-develop
+  // intent; every other repository still needs an explicit command.
+  const releaseAutonomyOptIn=/^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_RELEASE_AUTONOMY || '').trim());
+  const explicitReleaseScope=safeGitHubAutonomy&&durableId?releaseAuthorizationForRequest(lastUserText,releaseAutonomyOptIn):undefined;
+  const standingKaleReleaseScope=safeGitHubAutonomy&&durableId&&GITHUB_KALE_AGENT_ENABLED&&!explicitReleaseScope&&naturalBroadDevelopmentRepository(developmentRequest)?.toLowerCase()===GITHUB_KALE_AGENT_REPO.toLowerCase()?Object.freeze({repositories:Object.freeze([GITHUB_KALE_AGENT_REPO]),actions:Object.freeze(['open','merge'])}):undefined;
   const toolContextBase = {
 
     traceId,
@@ -1388,7 +1400,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     githubReadFile: GITHUB_READ_FILE?(args,signal)=>GITHUB_READ_FILE(scopedDevelopmentRead(args,requestedRepository,requestedBranch,'file'),signal):undefined,
     githubDevelopment: GITHUB_AGENT_DEVELOPMENT?{enabled:GITHUB_AGENT_DEVELOPMENT.enabled,execute:(args,context)=>GITHUB_AGENT_DEVELOPMENT.execute(args,{...context,...(durableId?{onPreparedBranch:async(target)=>{PLATFORM.agentTurns.preparedBranch(ownerId,durableId,target);await persistAgentTurn();requestAbort.signal.throwIfAborted();emitCheckpointProgress();},onPreparedFile:async(target)=>{PLATFORM.agentTurns.preparedFile(ownerId,durableId,target);await persistAgentTurn();requestAbort.signal.throwIfAborted();emitCheckpointProgress();}}:{})})}:undefined,
     githubRelease: GITHUB_AGENT_RELEASE?{enabled:GITHUB_AGENT_RELEASE.enabled,execute:(args,context)=>GITHUB_AGENT_RELEASE.execute(args,{...context,expectedBranch:requestedBranch??recoveryBranch?.branch??undefined,reserveRender:()=>Boolean(durableId&&PLATFORM.agentTurns.reserveDeployment(ownerId,durableId))})}:undefined,
-    githubReleaseAuthorization: safeGitHubAutonomy&&durableId ? releaseAuthorizationForRequest(lastUserText, /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_RELEASE_AUTONOMY || '').trim())) : undefined,
+    githubReleaseAuthorization: explicitReleaseScope ?? standingKaleReleaseScope,
     githubInspect: GITHUB_INSPECT?(args,signal)=>GITHUB_INSPECT(scopedDevelopmentRead(args,requestedRepository,requestedBranch,'inspect'),signal):undefined,
     nvidiaWorkspace,
     projectHealth:ownerId?PROJECT_DELIVERY_HEALTH:undefined,
@@ -1871,6 +1883,15 @@ async function handleAgentRun(req, res, internalResume=null) {
       if(path){queuedMode=true;attemptedQueuedFiles.add(path);explicitPatchNext={repository:broadPlan.repository,branch:broadPlan.branch,path};}
       else if(missingBroadFiles(broadPlan,githubReceipts).length){await finishWithAnswer('',false,true);return;}
     }
+    // Standing kale autonomy: once the broad plan's source-only files are all
+    // committed, open the PR and then request merge-when-green — no per-message
+    // keyword. This only schedules the call; the release executor still gates
+    // the kale merge on quality.yml green, PR mergeable/clean and source-only
+    // paths, so a red smoke test leaves the branch open instead of shipping.
+    let kaleReleaseNext:ReturnType<typeof kaleAutonomousRelease>=null;
+    if(broadPlan&&canPlan&&!explicitPatchNext&&!explicitMerge&&standingKaleReleaseScope&&toolContext.advertisedToolNames.includes('github_release')&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
+      kaleReleaseNext=kaleAutonomousRelease(broadPlan,githubReceipts,toolSummary);
+    }
     // Prefer the scoped editor as soon as trusted target evidence exists.
     // Do not let exploratory reads consume the entire development budget.
     if(!plannedBranch&&!broadPlan&&!explicitMerge&&!explicitPatchAttempted&&explicitPath&&durableId&&!recoveryReadOnly&&
@@ -2103,6 +2124,8 @@ async function handleAgentRun(req, res, internalResume=null) {
         }else console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'snapshot_unavailable',readOk:readResult.ok,status:'status' in readResult&&typeof readResult.status==='number'?readResult.status:null}));
       }else completion = explicitMerge
         ? {toolCalls:[{id:'explicit-user-release',name:'github_release',arguments:JSON.stringify(explicitMerge)}],content:'',wrote:false}
+        : kaleReleaseNext
+        ? {toolCalls:[{id:'kale-autonomous-release-'+randomUUID(),name:'github_release',arguments:JSON.stringify(kaleReleaseNext)}],content:'',wrote:false}
         : await runRound(roundPayload,bufferedRepair);
     } catch (error) {
       if (!error?.retryRound) { await failRound(error); return; }
