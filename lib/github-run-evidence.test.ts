@@ -514,3 +514,22 @@ it('routes the exact natural Turkish game repair request to the scoped editor ra
  expect(shouldRecoverReadOnlyWrite(request,[...read,...badRef],[{name:'github_inspect',ok:false,error:'INVALID_GITHUB_REF',status:400}])).toBe(true);
  expect(shouldRecoverReadOnlyWrite(request,[...read,...githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:403})],[])).toBe(false);
 });
+
+it('starts scoped broad development from the actual Turkish game request without requiring commit or branch keywords',async()=>{
+ const {broadBranchTarget,verifiedBroadDevelopmentPlan,broadPullRequested}=await import('./github-run-evidence.ts');
+ const repository='umitalgan061-sudo/kale-muhafizi-ar',branch='hafize/auto-example';
+ const request='Bu oyunu çok kapsamlı geliştir, aklına ne geliyorsa çok daha kapsamlı ve yazılımsal olarak son teknolojiyle en iyi hale getir;\n\nhttps://kale-muhafizi-ar.onrender.com/\n\nhttps://github.com/'+repository;
+ const reads=['src/main.js','src/ar/HandTracker.js'].flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path,ref:'main',sha:blob}}));
+ const calls=reads.map(()=>({name:'github_read_file',ok:true}));
+ expect(broadBranchTarget(request,reads,calls)).toBe(repository);
+ const receipts=[...reads,...githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}})];
+ const after=[...calls,{name:'github_develop',operation:'branch',ok:true}];
+ expect(verifiedBroadDevelopmentPlan(request,receipts,after)).toEqual({repository,branch,paths:['src/main.js','src/ar/HandTracker.js']});
+ expect(broadPullRequested(request)).toBe(false);
+ for(const restriction of ['Sadece oku.','Commit etme.','Yeni dal oluşturma.','Değişiklik yapma.']){
+  expect(broadBranchTarget(request+'\n'+restriction,reads,calls)).toBeNull();
+ }
+ expect(broadBranchTarget('Bu oyunu nasıl kapsamlı geliştir?\nhttps://github.com/'+repository,reads,calls)).toBeNull();
+ expect(broadBranchTarget(request,reads,[...calls,{name:'github_develop',operation:'branch',ok:false}])).toBeNull();
+ expect(broadBranchTarget(request.replace('github.com/'+repository,'github.com/other/repo'),reads,calls)).toBeNull();
+});
