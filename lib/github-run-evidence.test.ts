@@ -561,3 +561,15 @@ it('recovers the reported Kale Muhafizi inspection with two real source reads an
  expect(broadBranchTarget(request+'\nSadece oku.',evidence,calls)).toBeNull();
  expect(broadBranchTarget(request,evidence,[...calls,{name:'github_develop',operation:'file',ok:false}])).toBeNull();
 });
+
+it('uses concise verified chat replies while retaining detailed technical evidence',async()=>{
+ const {conciseGitHubAnswer}=await import('./github-run-evidence.ts');
+ const rows=githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch:'hafize/auto-example',path:'src/main.js',commitSha:commit,blobSha:blob,verified:true}});
+ expect(conciseGitHubAnswer([...rows,...rows],{incomplete:true})).toBe('1 dosyada kod değişikliği yaptım. Görev henüz tamamlanmadı.');
+ expect(conciseGitHubAnswer([],{pending:true})).toContain('Sonucu belirsiz');
+ expect(conciseGitHubAnswer([],{interrupted:true})).toContain('Görev kesildi');
+ expect(conciseGitHubAnswer([],{checking:true})).not.toContain('raporu');
+ expect(conciseGitHubAnswer(rows)).not.toContain(commit);
+ expect(formatGitHubRunEvidence(rows)).toContain(commit);
+ expect(conciseGitHubAnswer(githubReceipt('github_release',{ok:true,value:{action:'publish',repository,target:'render',requestedSha:commit,dispatchAccepted:true}}))).toContain('Canlı yayın henüz doğrulanmadı');
+});

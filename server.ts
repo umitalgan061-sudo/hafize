@@ -92,7 +92,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, conciseGitHubAnswer, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
@@ -1224,11 +1224,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     if(observed.receipts.length){PLATFORM.agentTurns.checkpoint(ownerId,durableId,observed.receipts,[]);await persistAgentTurn();}
     const saved=PLATFORM.agentTurns.get(ownerId,durableId);
     const pending=saved?.pending??inheritedPending;
-    const content=formatGitHubRunEvidence(saved?.receipts??[])+'\n\nGörev kurtarma — bu tur yalnız doğrulama yapıldı, yazma araçları sunulmadı (GITHUB_RECOVERY_READ_ONLY).'+
-      (restoredPrior?' Sunucu kaydı kayıp; şifreli tarayıcı yedeği geçmiş kanıttır.':'')+
-      (observed.receipts.length?' Mevcut dal GitHub üzerinden doğrulandı.':' Mevcut dal bu tur doğrulanamadı; yeni yazma başlatılmadı.')+
-      (pending.length?'\n\nSonucu belirsiz '+pending.length+' işlem korunuyor; mutabakat tamamlanmadan yazma yapılamaz.':'\n\nKayıtlı belirsiz yazma işlemi kalmadı. Aynı sohbette mevcut dalı açıkça belirten yeni geliştirme isteği gönder; sunucu kaydı korunuyorsa normal yetki kontrolleriyle devam edilebilir.')+
-      '\nBu, geliştirme, PR veya yayın tamamlandı anlamına gelmez.';
+    const content=conciseGitHubAnswer(saved?.receipts??[],{recovery:true,pending:pending.length>0,interrupted:requestAbort.signal.aborted});
     PLATFORM.agentTurns.finish(ownerId,durableId,requestAbort.signal.aborted?'interrupted':'incomplete',content);
     await persistAgentTurn();
     if(remoteSession)console.info(JSON.stringify({event:'hafize.agent.journal',stage:'finished',status:requestAbort.signal.aborted?'interrupted':'incomplete',pending:pending.length,receipts:saved?.receipts.length??0,recoveryReadOnly:true}));
@@ -1312,7 +1308,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     const saved=PLATFORM.agentTurns.get(ownerId,durableId);
     if(!saved)return;
     const pending=saved.pending.map(p=>[p.repository,p.operation,p.preparedBranch||p.branch,p.path,p.expectedBlob||p.sha,p.target||'',p.number===null?'':'PR #'+p.number].filter(Boolean).join(' · ')).join('\n');
-    const evidence=formatGitHubRunEvidence(saved.receipts).slice(0,24000)+(pending?'\n\nSonucu belirsiz yazma hedefleri (tekrar göndermeden doğrula):\n'+pending.slice(0,6000):'');
+    const evidence=conciseGitHubAnswer(saved.receipts,{checking:saved.status==='running',incomplete:saved.status==='incomplete',interrupted:saved.status==='interrupted',cancelled:saved.status==='cancelled',pending:Boolean(pending)});
     const view=publicJobSnapshot(saved,false);
     writeSseEvent(res,'hafize-agent-progress',{id:durableId,evidence,progress:saved.progress,startedAt:view.startedAt,totalFiles:view.totalFiles,completedFiles:view.completedFiles,recoveryToken:PLATFORM.agentTurns.exportRecovery(ownerId,durableId)});
   };
@@ -1604,6 +1600,7 @@ async function handleAgentRun(req, res, internalResume=null) {
       const pending=PLATFORM.agentTurns.get(ownerId,durableId)?.pending??[];
       if(pending.length){content+='\n\nSonucu belirsiz yazma işlemleri var. GitHub üzerinden mutabakat yapılmadan tekrar yazılmayacak.\n'+pending.slice(0,20).map(p=>'- '+[p.repository,p.operation,p.preparedBranch||p.branch,p.path,p.target||'',p.number?'PR #'+p.number:'',p.expectedBlob||p.sha].filter(Boolean).join(' · ')).join('\n');unresolved=true;}
       const cancelled=requestAbort.signal.reason?.message==='AGENT_TURN_CANCELLED';
+      if(githubEvidenceMode)content=conciseGitHubAnswer(githubReceipts,{incomplete:unresolved||anyToolFailed,pending:pending.length>0,interrupted:requestAbort.signal.aborted||Boolean(interruptionDiagnostic),cancelled,recovery:recoveryReadOnly});
       const status=cancelled?'cancelled':requestAbort.signal.aborted||interruptionDiagnostic?'interrupted':unresolved||anyToolFailed?'incomplete':'answered';
       const restart=Boolean(autoJob&&!pending.length&&scopedInterruptionMayResume(PLATFORM.agentTurns.get(ownerId,durableId),requestAbort.signal.aborted?(requestAbort.signal.reason?.message??'AGENT_ABORTED'):undefined,interruptionDiagnostic));
       PLATFORM.agentTurns.finish(ownerId,durableId,status,content,restart);
@@ -1613,6 +1610,7 @@ async function handleAgentRun(req, res, internalResume=null) {
       emitCheckpointProgress();
       if(restart&&streamResponse&&!res.destroyed&&!res.writableEnded){res.end();return;}
     }
+    if(githubEvidenceMode&&!durableId)content=conciseGitHubAnswer(githubReceipts,{incomplete:unresolved||anyToolFailed,interrupted:requestAbort.signal.aborted||Boolean(interruptionDiagnostic),cancelled:requestAbort.signal.reason?.message==='AGENT_TURN_CANCELLED',recovery:recoveryReadOnly});
     agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved });
     PLATFORM.recordTurn(ownerId, conversationId, 'assistant', alreadyWritten ? answerText : (streamedAnswer ? answerText + '\n\n' + content : content));
     runLedger.finish({ ok: !anyToolFailed && !unresolved, detail: unresolved ? 'incomplete_agent_answer' : anyToolFailed ? 'tool_failed' : null });
@@ -2456,8 +2454,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     const diagnostic=agentInterruptionDiagnostic(error,requestAbort.signal,interruptionStage);
     console.warn('hafize.agent.interrupted',traceId,diagnostic);
     const saved=PLATFORM.agentTurns.get(ownerId,durableId);
-    const answer=formatGitHubRunEvidence(saved?.receipts??[])+'\n\nKesinti nedeni: '+diagnostic+'.'+
-      (saved?.pending?.length?'\n\nSonucu belirsiz yazma işlemleri var; GitHub üzerinden doğrulamadan tekrar yürütülmeyecek.':'');
+    const answer=conciseGitHubAnswer(saved?.receipts??[],{interrupted:true,cancelled:requestAbort.signal.reason?.message==='AGENT_TURN_CANCELLED',pending:Boolean(saved?.pending?.length)});
     const restart=Boolean(autoJob&&!saved?.pending.length&&scopedInterruptionMayResume(saved,requestAbort.signal.aborted?(requestAbort.signal.reason?.message??'AGENT_ABORTED'):undefined,diagnostic));
     PLATFORM.agentTurns.finish(ownerId,durableId,requestAbort.signal.reason?.message==='AGENT_TURN_CANCELLED'?'cancelled':'interrupted',answer,restart);
     await persistAgentTurn().catch(()=>{});
