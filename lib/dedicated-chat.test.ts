@@ -32,3 +32,19 @@ it('uses only an explicitly configured supported model, never a user-supplied mo
  const [,opts]=f.mock.calls[0] as unknown as [string,RequestInit];expect(JSON.parse(String(opts.body)).model).toBe('hafize-qwen-80b');
  const invalid=createDedicatedChat({env:{...env,HAFIZE_DEDICATED_CHAT_MODEL:'unknown'},fetchImpl:f});expect(invalid.status().configurationInvalid).toBe(true);expect(await invalid.open(input,sig())).toBeNull();
 });
+
+it('admits only one Qwen 80B request and resumes admission after cancellation',async()=>{
+ const f=vi.fn(async()=>new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"model":"hafize-qwen-80b","choices":[{"delta":{"content":"Selam"}}]}\n\n'));}}),{headers:{'content-type':'text/event-stream'}}));
+ const d=createDedicatedChat({env:{...env,HAFIZE_DEDICATED_CHAT_MODEL:'hafize-qwen-80b'},fetchImpl:f});
+ const first=await d.open(input,sig());
+ expect(first).not.toBeNull();
+ expect(d.status()).toMatchObject({active:1,maxConcurrent:1});
+ expect(await d.open(input,sig())).toBeNull();
+ expect(f).toHaveBeenCalledTimes(1);
+ await first!.body!.cancel();
+ expect(d.status().active).toBe(0);
+ const next=await d.open(input,sig());
+ expect(next).not.toBeNull();
+ await next!.body!.cancel();
+ expect(d.status()).toMatchObject({active:0,busyFallbackCount:1,verifiedFirstTextCount:2});
+});
