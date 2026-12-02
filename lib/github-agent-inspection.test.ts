@@ -138,3 +138,18 @@ it('resolves an explicit PR to its immutable head for directory and commit evide
  expect(urls.find(u=>u.pathname.endsWith('/commits'))?.searchParams.get('sha')).toBe(sha);
  await expect(inspect({action:'project',repository,number:64,ref:'main'})).rejects.toMatchObject({code:'INVALID_GITHUB_ARGUMENTS'});
 });
+
+it('reads diagnostics only for the exact failed job, run, repository and SHA',async()=>{
+ const fetchImpl=vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+  expect(init?.method).toBe('GET');
+  if(String(url).endsWith('/logs')){expect(init?.redirect).toBe('manual');return new Response('Timeout 30000ms exceeded.\nat /home/runner/work/example/example/scripts/browser-smoke.mjs:27:14');}
+  return Response.json({id:42,run_id:123,head_sha:sha,status:'completed',conclusion:'failure'});
+ });
+ const opts={token:'',allowPublicRead:true,allowedRepositories:[repository],fetchImpl};
+ const inspect=createGitHubAgentInspection({...opts,reader:createGitHubWorkspaceReader(opts),extra:createGitHubWorkspaceExtra(opts),details:createGitHubWorkspaceDetails(opts)});
+ const args={action:'job_failure',repository,sha,jobId:42,runId:123};
+ expect(await inspect(args)).toMatchObject({sha,jobId:42,runId:123,findings:[{code:'TIMEOUT',timeoutMs:30000,path:'scripts/browser-smoke.mjs',line:27,column:14}]});
+ await expect(inspect({...args,sha:'b'.repeat(40)})).rejects.toMatchObject({code:'GITHUB_JOB_EVIDENCE_MISMATCH'});
+ await expect(inspect({...args,repository:'other/repo'})).rejects.toMatchObject({code:'GITHUB_REPO_NOT_ALLOWED'});
+ expect(fetchImpl).toHaveBeenCalledTimes(3);
+});
