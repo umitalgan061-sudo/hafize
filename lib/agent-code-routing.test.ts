@@ -38,3 +38,13 @@ it('prioritizes capable models for complex files and recognizes repeated timeout
  expect(router.shouldAvoid(chain[1]!.model)).toBe(false);
  expect(createCodeRouting().shouldAvoid(chain[1]!.model)).toBe(false);
 });
+
+it('learns reviewer response validity separately from editor performance',()=>{
+ const router=createCodeRouting();
+ const chain=[{model:'nvidia/lightning',ready:true},{model:'nvidia/bolt',ready:true},{model:'nvidia/ultra',ready:true}];
+ router.recordReview(chain[0]!.model,false);
+ expect(router.choose(chain,new Set(),'reviewer')).toBe(chain[1]!.model);
+ expect(router.choose(chain,new Set(),'editor')).toBe(chain[0]!.model);
+ router.record(chain[2]!.model,'provider_error');
+ expect(router.shouldAvoid(chain[2]!.model)).toBe(false);
+});
