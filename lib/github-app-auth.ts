@@ -216,7 +216,10 @@ export function createGitHubAppAuth(options: GitHubAppAuthOptions) {
     const send = (credential: string) => {
       const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
       headers.set('Authorization', 'Bearer ' + credential);
-      return fetchImpl(input, { ...init, headers, redirect: 'error' });
+      // Only the fixed read-only job-log endpoint may return a manual redirect.
+      // No authenticated request follows a redirect, even on this endpoint.
+      const manual=method==='GET'&&init.redirect==='manual'&&!url.search&&/^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/jobs\/[1-9][0-9]*\/logs$/.test(url.pathname);
+      return fetchImpl(input, { ...init, headers, redirect: manual?'manual':'error' });
     };
     const response = await send(token);
     if (response.status !== 401) return response;
