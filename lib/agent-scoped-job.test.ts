@@ -78,3 +78,14 @@ it('admits a Turkish existing-branch Python practice maintenance request without
  expect(createScopedJob(python,model,sessionId,start)).not.toBeNull();
  expect(createScopedJob(python+'\nPR oluştur.',model,sessionId,start)).toBeNull();
 });
+
+it('publishes only exact scoped file receipts as progress, without exposing the job request',()=>{
+ const request='GitHub deposu: owner/game\nMevcut hafize/auto-game dalında projeyi geliştir.\nAşağıdaki dosyaları düzenle ve commit et:\n1. core.py\n2. tests/test_core.py\nYeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
+ const autoJob=createScopedJob(request,'nvidia/model','a'.repeat(64),1000)!;
+ expect(autoJob).toBeTruthy();
+ const file={kind:'file',repository:'owner/game',branch:'hafize/auto-game',path:'core.py',commitSha:'b'.repeat(40),blobSha:'c'.repeat(40)};
+ const snapshot={status:'running',pending:[],autoJob,taskDigest:developmentTaskDigest(request),receipts:[file,file,{...file,path:'tests/test_core.py',branch:'other'},{...file,path:'tests/test_core.py',commitSha:'bad'}]};
+ const view=publicJobSnapshot(snapshot,false);
+ expect(view).toMatchObject({startedAt:1000,totalFiles:2,completedFiles:1});
+ expect(view).not.toHaveProperty('autoJob');expect(JSON.stringify(view)).not.toContain(request);
+});

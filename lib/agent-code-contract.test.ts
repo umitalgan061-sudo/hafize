@@ -36,3 +36,10 @@ it('uses bounded full source as a separate grammar and rejects incomplete envelo
  expect(normalizeCodeProposal('full_text',raw.replace('\nEND_SOURCE',''),source)).toBeNull();
  expect(normalizeCodeProposal('full_text',raw+'\nextra',source)).toBeNull();
 });
+
+it('chooses complete bounded Python source for initial and malformed-edit retries',()=>{
+ expect(codeContract(0,null,4000,'tests/test_core.py')).toBe('full_text');
+ expect(codeContract(1,'invalid_block',4000,'tests/test_core.py')).toBe('full_json');
+ expect(codeContract(2,'invalid_shape',4000,'tests/test_core.py')).toBe('full_text');
+ expect(codeContract(0,null,48000,'tests/test_core.py')).toBe('hunks_json');
+});
