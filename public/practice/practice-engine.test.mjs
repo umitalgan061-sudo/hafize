@@ -13,3 +13,21 @@ function verify(e){
  return n;
 }
 console.log('Passed '+verify(practiceEngine())+' assertions');
+
+function verifyExtended(e){
+ let n=0;const check=(v,msg)=>{if(!v)throw Error(msg);n++};
+ const a={prompt:"A",choices:["1","2"],key:0},b={...a,prompt:"B"};
+ let s=e.add(e.add(e.initial(),a),b);
+ const moved=e.move(s,0,1);check(moved.cards[0].prompt==="B","move");check(s.cards[0].prompt==="A","immutable move");check(e.move(s,0,-1)===s,"edge move");check(e.move(s,0,0)===s,"bad direction");
+ const edited=e.update(s,1,{...b,prompt:"C"});check(edited.cards[1].prompt==="C","edit");check(s.cards[1].prompt==="B","immutable edit");
+ check(e.shuffle(s,()=>0).cards[0].prompt==="B","shuffle");check(e.shuffle(s,()=>.99).cards[0].prompt==="A","shuffle stable");
+ s=e.start(s);check(e.move(s,0,1)===s,"no move in session");check(e.shuffle(s)===s,"no shuffle in session");
+ try{e.update(s,0,a);throw Error("not rejected")}catch(err){check(err.message==="Soru düzenlenemedi.","no edit in session")}
+ s=e.skip(s);check(e.feedback(s).skipped,"skip feedback");check(e.skip(s)===s,"no double skip");check(e.stats(s).skipped===1&&e.stats(s).wrong===0,"separate skip");
+ s=e.next(s);s=e.answer(s,1);s=e.next(s);check(s.firstPass.skipped===1&&s.firstPass.wrong===1,"first pass");check(Object.isFrozen(s.firstPass),"frozen snapshot");
+ s=e.retry(s);check(s.round===2&&s.index===0,"retry skipped");s=e.answer(s,0);s=e.next(s);s=e.answer(s,0);s=e.next(s);
+ check(e.stats(s).percent===100,"retry mastered");check(s.firstPass.percent===0,"original score retained");check(e.back(s).firstPass===null,"reset first pass");
+ return n;
+}
+
+console.log('Passed '+verifyExtended(practiceEngine())+' extended assertions');
