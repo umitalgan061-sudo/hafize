@@ -1246,13 +1246,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
             if(!message.agentCheckpointConfirmed){message.agentCheckpointConfirmed=true;changed=true;}
             const lines=Array.isArray(result.receipts)?result.receipts.slice(-30).map(row=>'- '+String(row.line||'')).join('\n'):'';
             if(lines&&lines!==message.agentCheckpointEvidence){message.agentCheckpointEvidence=checkpointEvidence(lines);changed=true;}
-            const text=withCheckpointEvidence(result.queued===true?'GitHub görevi kalıcı kuyrukta. Sunucu değişiminden sonra aynı görev kimliği ile otomatik kurtarma bekleniyor; henüz yeni işlem doğrulanmadı.':'GitHub görevi sunucuda devam ediyor. Bağlantı kesilse bile mevcut görev kaydı izleniyor; yeni görev gönderilmedi.',message.agentCheckpointEvidence);
+            const text=result.queued===true?'Görev sırada.':'Geliştirmeye devam ediyorum.';
             if(message.content!==text){message.content=text;changed=true;}
             continue;
           }
           if(!['answered','incomplete','interrupted','cancelled'].includes(result.status))continue;
-          const lines=Array.isArray(result.receipts)?result.receipts.slice(-30).map(row=>'- '+String(row.line||'')):[];
-          message.content=result.answer||'GitHub görevi kesildi; son doğrulanmış kayıtlar:\n\n'+(lines.join('\n')||'Henüz doğrulanmış işlem yok.');
+          message.content=result.answer||'Görev kesildi; tamamlandığı doğrulanmadı.';
           if(Array.isArray(result.pending)&&result.pending.length&&!message.content.includes('Sonucu belirsiz')){
             message.content+='\n\nSonucu belirsiz yazma işlemleri var; tekrar çalıştırmadan önce gerçek GitHub durumunu kontrol et.';
           }
