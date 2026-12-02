@@ -149,7 +149,9 @@ export function mountHero() {
   };
   still.addEventListener('change', syncMotion);
   document.addEventListener('visibilitychange', wake);
-  fetch(FRAMES_URL)
+  // Low priority: on slow phones the stylesheets and app code that paint the
+  // first screen go first; the hero frames follow a moment later.
+  fetch(FRAMES_URL, { priority: 'low' })
     .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
     .then((buffer) => {
       if (buffer.byteLength !== FRAME_BYTES * HERO.frames * 2) throw new Error('size');

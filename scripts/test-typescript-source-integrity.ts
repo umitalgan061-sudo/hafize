@@ -41,11 +41,13 @@ const publicJs = all.filter((p) => p.startsWith(join(ROOT, 'public') + '/') && p
 // - chat-markdown is a classic-script compatibility entrypoint.
 // - composer-focus-guard must install pointer handlers before app modules run.
 // - theme-init must apply the saved theme before the first paint.
+// - deferred-styles turns closed-panel stylesheets on right after parsing.
 // - Piper's worker is vendored third-party runtime code, not an app source module.
 const publicJsStandalone = new Set([
   'public/chat-markdown.js',
   'public/composer-focus-guard.js',
   'public/theme-init.js',
+  'public/deferred-styles.js',
   // Welcome portrait is original, standalone browser animation code; none of
   // these three files is a generated TypeScript bridge.
   'public/original-hero-bootstrap.js',
