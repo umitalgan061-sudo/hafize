@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {createGitHubAppCiReader} from './github-app-ci.ts';
-import {verifyIsolatedProject,verificationCommit,projectVerificationText,verifyPracticePythonCI} from './agent-project-verification.ts';
+import {verifyIsolatedProject,verificationCommit,projectVerificationText,verifyPracticePythonCI,awaitPracticePythonCI} from './agent-project-verification.ts';
 import type {GitHubReceipt} from './github-run-evidence.ts';
 const repository='owner/game',branch='hafize/auto-game',sha='a'.repeat(40),old='b'.repeat(40);
 const steps=['Install project dependencies without lifecycle scripts','Real project production build','Real project regression tests (nonempty)'];
@@ -42,4 +42,23 @@ it('requires exact Python workflow and all actual static, unittest and compile s
  expect((await verifyPracticePythonCI(reader(good.slice(1)),repository,branch,sha)).status).toBe('unknown');
  expect((await verifyPracticePythonCI(reader(good,old),repository,branch,sha)).status).toBe('unknown');
  expect((await verifyPracticePythonCI(reader(good,sha,'in_progress'),repository,branch,sha)).status).toBe('pending');
+});
+
+it('follows only the exact immutable commit until its CI result is observed, without dispatch',async()=>{
+ let polls=0;
+ const reader=createGitHubAppCiReader({allowedRepositories:[repository],fetchImpl:vi.fn(async(input:URL|RequestInfo)=>{
+  const url=new URL(String(input));
+  if(url.pathname.endsWith('/runs')){
+   expect(url.searchParams.get('head_sha')).toBe(sha);
+   const status=++polls===1?'queued':'completed';
+   return Response.json({workflow_runs:[{id:10,name:'Core tests',head_sha:sha,head_branch:branch,status,conclusion:status==='completed'?'failure':null}]});
+  }
+  throw Error('must not read jobs for failed run');
+ })});
+ const wait=vi.fn(async()=>{});
+ expect((await awaitPracticePythonCI(reader,repository,branch,sha,new AbortController().signal,{wait})).status).toBe('failure');
+ expect(polls).toBe(2);expect(wait).toHaveBeenCalledTimes(1);
+ const controller=new AbortController();controller.abort();
+ expect((await awaitPracticePythonCI(reader,repository,branch,sha,controller.signal,{wait})).status).toBe('unknown');
+ expect(polls).toBe(2);
 });

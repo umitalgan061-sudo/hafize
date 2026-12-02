@@ -1,8 +1,8 @@
 import {spawn} from 'node:child_process';
 type Related={path:string;content:string};
-type IssueCode='empty_exception_test'|'empty_test'|'missing_mock_target'|'missing_python_export'|'mock_only_test';
+type IssueCode='empty_exception_test'|'empty_test'|'missing_mock_target'|'missing_python_export'|'mock_only_test'|'changed_literal_expectation';
 type Issue={code:IssueCode;subject:string};
-const codes=new Set<IssueCode>(['empty_exception_test','empty_test','missing_mock_target','missing_python_export','mock_only_test']);
+const codes=new Set<IssueCode>(['empty_exception_test','empty_test','missing_mock_target','missing_python_export','mock_only_test','changed_literal_expectation']);
 const testPath=(path:string)=>/(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/i.test(path);
 /** Only propose bounded local read candidates. A missing read is not proof
  * of a missing external package. Every successful read must be verified. */
@@ -92,19 +92,38 @@ const PROGRAM=[
 '            # not normal tests that call an unpatched implementation.',
 '            if not real: add("mock_only_test",n.name)',
 '    return issues',
+'def expectations(source):',
+'    out = {}',
+'    for n in ast.walk(ast.parse(source)):',
+'        if not isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) or not n.name.startswith("test_"): continue',
+'        for call in ast.walk(n):',
+'            if not isinstance(call,ast.Call) or label(call.func) != "self.assertEqual" or len(call.args) != 2: continue',
+'            try: expected = ast.literal_eval(call.args[1])',
+'            except (ValueError,TypeError,SyntaxError): continue',
+'            if not isinstance(expected,(str,int,float,bool,tuple,list,type(None))): continue',
+'            key = (n.name, ast.dump(call.args[0], include_attributes=False))',
+'            out.setdefault(key,[]).append(ast.dump(call.args[1],include_attributes=False))',
+'    return out',
 'from collections import Counter',
 'try: old = Counter(tuple(x) for x in inspect(data["before"]))',
 'except SyntaxError: old = Counter()',
 'new = Counter(tuple(x) for x in inspect(data["after"]))',
+'if data["test"] and data.get("preserveExpectations"):',
+'    try: prior = expectations(data["before"])',
+'    except SyntaxError: prior = {}',
+'    current = expectations(data["after"])',
+'    for key, values in prior.items():',
+'        if len(values) == 1 and key in current and len(current[key]) == 1 and values != current[key]:',
+'            new[("changed_literal_expectation",key[0])] += 1',
 'print(json.dumps([{"code":c,"subject":s} for c,s in (new-old).elements()][:16]))'
 ].join('\n');
 let active=0;
 /** Fixed trusted parser, no source execution, no imports from repository,
  * no filesystem resolution. Only concrete new diagnostics; fail closed if
  * the checker cannot run. No raw stderr or arbitrary source in output. */
-export async function inspectPythonTestDelta(path:string,before:string,after:string,related:readonly Related[]):Promise<{status:'valid'|'invalid'|'unavailable';issues:Issue[]}>{
+export async function inspectPythonTestDelta(path:string,before:string,after:string,related:readonly Related[],preserveExpectations=false):Promise<{status:'valid'|'invalid'|'unavailable';issues:Issue[]}>{
  if(!/\.py$/i.test(path))return {status:'valid',issues:[]};
- const payload=JSON.stringify({test:testPath(path),before,after,related:related.filter(r=>/\.py$/i.test(r.path)&&r.path!==path&&r.content.length<=48000).slice(0,8)});
+ const payload=JSON.stringify({test:testPath(path),preserveExpectations,before,after,related:related.filter(r=>/\.py$/i.test(r.path)&&r.path!==path&&r.content.length<=48000).slice(0,8)});
  if(Buffer.byteLength(payload)>512*1024||active>=3)return {status:'unavailable',issues:[]};
  active++;
  return new Promise(resolve=>{

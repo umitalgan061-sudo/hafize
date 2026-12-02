@@ -39,3 +39,19 @@ export function mixAnimalQuat(a:Quat,b:Quat,t:number):Quat{
  const y=(angle<.001?w:Math.sin(w*angle)/Math.sin(angle))*sign;
  return normalizeAnimalQuat([q[0]*x+r[0]*y,q[1]*x+r[1]*y,q[2]*x+r[2]*y,q[3]*x+r[3]*y]);
 }
+
+/** A clip's duration need not divide the 180-second life score. Quantize
+ * only the number of whole cycles, not the frame time, to preserve the seam. */
+export function animal3DClipTime(seconds:number,duration:number,pace=1){
+ if(!Number.isFinite(duration)||duration<=0)return 0;
+ const cycles=Math.max(1,Math.round(180/duration*clamp(pace,.25,3)));
+ const phase=loop(seconds)/180*cycles;
+ return (phase-Math.floor(phase))*duration;
+}
+/** The turn animation needs stepping while the body changes its orientation.
+ * Normalized angular velocity is zero at the beginning and end of each turn. */
+export function animal3DTurnActivity(seconds:number,still=false){
+ if(still)return 0;
+ const t=loop(seconds),derivative=(u:number)=>{const x=clamp(u);return 16*x*x*(1-x)*(1-x);};
+ return Math.max(derivative((t-35)/12),derivative((t-125)/15));
+}
