@@ -65,3 +65,17 @@ If any condition is missing or unknown, release stays on HOLD.
 ## Rollback and reporting
 
 IT should follow its own incident handling process, including retention and removal decisions. Provide original alert, artifact hash, source PR and business purpose. Do not claim approval, successful security scan, or safe installation before evidence exists.
+
+
+## Comparative static inspection — 2026-12-02
+
+Both available installer copies were examined as data in the isolated development environment. Neither was executed; no endpoint policy was changed.
+
+| Artifact | Size (bytes) | SHA-256 |
+|---|---:|---|
+| Hafize-Kur-v5.cmd | 6,990 | b0f3137ef0e9397d8f55b66abb93d9227ac4f8af802d4a552ce46da53fde943c |
+| Hafize-Kur-v6.cmd | 24,420 | 55fe3e3fae8669f7ca189865fce95a27b19e4eb763ba49cc16306ab112376ef8 |
+
+The operator reports that v5 ran and v6 was blocked. Static inspection found changes in distribution and dependency composition, including an additional image-processing dependency and a different source-delivery implementation. The v6 embedded Python content was decoded as data and parsed into an AST without executing it; its imports include Windows integration, screen-image handling and global input listeners. Both versions retain sensitive endpoint capabilities and PowerShell invocation. Neither artifact is approved by the absence of an observed block.
+
+These observations are not an XDR causality analysis or a false-positive finding. Exact rule-trigger evidence requires the security owner's incident telemetry. No alternative installer, rollback to v5, execution-path changes or evasion testing are authorized. The hold applies to both versions on the affected managed endpoint. Study Engine is an independent learning workspace, not a replacement mechanism for the blocked functionality.
