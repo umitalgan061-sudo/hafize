@@ -88,12 +88,13 @@ const PROGRAM=[
 '        calls = [x for x in ast.walk(n) if isinstance(x,ast.Call) and x not in n.decorator_list]',
 '        if targets and calls and any(label(c.func).split(".")[-1] in targets for c in calls):',
 '            real = [c for c in calls if not label(c.func).startswith("self.assert") and label(c.func).split(".")[-1] not in targets and not (isinstance(c.func,ast.Name) and c.func.id[:1].isupper())]',
-'            # Only an exact observed click-only mock case; other mock use is',
-'            # deliberately left to actual CI and the independent reviewer.',
-'            if targets == {"feed"} and not real: add("mock_only_test",n.name)',
+'            # Detect direct assertions against the patched callable itself,',
+'            # not normal tests that call an unpatched implementation.',
+'            if not real: add("mock_only_test",n.name)',
 '    return issues',
 'from collections import Counter',
-'old = Counter(tuple(x) for x in inspect(data["before"]))',
+'try: old = Counter(tuple(x) for x in inspect(data["before"]))',
+'except SyntaxError: old = Counter()',
 'new = Counter(tuple(x) for x in inspect(data["after"]))',
 'print(json.dumps([{"code":c,"subject":s} for c,s in (new-old).elements()][:16]))'
 ].join('\n');

@@ -25,3 +25,10 @@ it('does not infer absent exports from a dynamic module or unverified source',as
  expect((await inspectPythonTestDelta('tests/test_core.py',before,after,[])).status).toBe('valid');
  expect((await inspectPythonTestDelta('tests/test_core.py',before,after,[{path:'core.py',content:'def __getattr__(name): return None\n'}])).status).toBe('valid');
 });
+
+it('rejects the observed pattern of asserting only the patched method, and accepts syntax repairs',async()=>{
+ const original='from unittest.mock import patch\n';
+ const after=original+'@patch("core.TripleClick.feed")\ndef test_click(mock):\n    click = TripleClick()\n    self.assertTrue(click.feed(1))\n';
+ expect((await inspectPythonTestDelta('tests/test_core.py',original,after,[])).issues).toContainEqual({code:'mock_only_test',subject:'test_click'});
+ expect((await inspectPythonTestDelta('core.py','def broken(:','def fixed(): return 1\n',[])).status).toBe('valid');
+});
