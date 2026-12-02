@@ -85,6 +85,11 @@ describe('self-portrait model replies', () => {
     expect(out?.glsl).toContain('hafizePortrait');
     expect(out?.note).toBe('İplik konuşurken titreşir.');
     expect(extractPortraitCode('no code')).toBeNull();
+    const cut = extractPortraitCode('Here:\n```glsl\n' + SAMPLE_PORTRAIT.slice(0, 300));
+    expect(cut?.glsl).toContain('hafizePortrait');
+    expect(validatePortraitGlsl(cut?.glsl).ok).toBe(false);
+    expect(extractPortraitCode('<think>```glsl\nvec4 hafizePortrait(vec2 q){return vec4(0.0);}\n```</think>Final:\n```glsl\n' + SAMPLE_PORTRAIT + '\n```')?.glsl).toContain('ring(');
+    expect(extractPortraitCode('Kod aşağıda.\n' + SAMPLE_PORTRAIT.trim() + '\nNot: bitti')?.glsl).toContain('vec4 hafizePortrait');
   });
 
   it('parses a concept and drops invalid colours', () => {
