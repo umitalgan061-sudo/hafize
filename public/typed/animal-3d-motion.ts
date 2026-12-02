@@ -55,3 +55,10 @@ export function animal3DTurnActivity(seconds:number,still=false){
  const t=loop(seconds),derivative=(u:number)=>{const x=clamp(u);return 16*x*x*(1-x)*(1-x);};
  return Math.max(derivative((t-35)/12),derivative((t-125)/15));
 }
+
+/** A one-shot event is sampled once from beginning to end. Looping idle,
+ * walk, run and fly retain the independently periodic clip clock. */
+export function animal3DActionTime(seconds:number,duration:number,window?:{phase:number;weight:number}|null){
+ if(!Number.isFinite(duration)||duration<=0)return 0;
+ return window?clamp(window.phase)*duration:animal3DClipTime(seconds,duration);
+}
