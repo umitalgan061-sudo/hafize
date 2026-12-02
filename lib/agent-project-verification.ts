@@ -52,3 +52,18 @@ export async function verifyPracticePythonCI(reader:Reader,repository:string,bra
   return {status:passed?'success':'unknown',runUrl};
  }catch{return unknown;}
 }
+
+/** Bounded read-only verification of the same immutable commit. Never
+ * dispatch or replay a job, and never retry a terminal failed result. */
+export async function awaitPracticePythonCI(reader:Reader,repository:string,branch:string,sha:string,signal:AbortSignal,{maxChecks=5,intervalMs=12000,wait=async(ms:number,signal:AbortSignal)=>{await new Promise<void>(resolve=>{if(signal.aborted){resolve();return;}const finish=()=>{clearTimeout(timer);signal.removeEventListener('abort',finish);resolve();};const timer=setTimeout(finish,ms);signal.addEventListener('abort',finish,{once:true});});}}={}):Promise<Awaited<ReturnType<typeof verifyPracticePythonCI>>>{
+ let result:Awaited<ReturnType<typeof verifyPracticePythonCI>>={status:'unknown',runUrl:null};
+ if(!/^[a-f0-9]{40}$/.test(sha)||signal.aborted)return result;
+ const checks=Math.min(5,Math.max(1,Number.isFinite(maxChecks)?Math.floor(maxChecks):1));
+ for(let i=0;i<checks&&!signal.aborted;i++){
+  result=await verifyPracticePythonCI(reader,repository,branch,sha);
+  if(signal.aborted)return {status:'unknown',runUrl:result.runUrl};
+  if(result.status!=='pending'&&result.status!=='unknown')break;
+  if(i+1<checks)await wait(Math.min(12000,Math.max(0,Number.isFinite(intervalMs)?intervalMs:12000)),signal);
+ }
+ return signal.aborted?{status:'unknown',runUrl:result.runUrl}:result;
+}

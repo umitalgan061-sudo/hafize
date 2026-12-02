@@ -102,7 +102,7 @@ import {localModuleDependencies,currentModuleIssues,newModuleIssues} from './lib
 import {pythonDependencyCandidates,inspectPythonTestDelta} from './lib/agent-python-test-guard.ts';
 import {raceCandidates} from './lib/agent-candidate-race.ts';
 import {isPackageManifest,packageVersionRepairRequested,repairPackageVersions} from './lib/agent-package-repair.ts';
-import {verificationCommit,verifyIsolatedProject,projectVerificationText,verifyPracticePythonCI} from './lib/agent-project-verification.ts';
+import {verificationCommit,verifyIsolatedProject,projectVerificationText,awaitPracticePythonCI} from './lib/agent-project-verification.ts';
 import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
 import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask} from './lib/agent-delivery-resume.ts';
@@ -1590,7 +1590,7 @@ async function handleAgentRun(req, res, internalResume=null) {
         const sha=verificationCommit(githubReceipts,requestedRepository,requestedBranch);
         if(sha){
           showTaskProgress('checking');
-          const result=GITHUB_CI?await verifyPracticePythonCI(GITHUB_CI,requestedRepository,requestedBranch,sha):{status:'unknown',runUrl:null};
+          const result=GITHUB_CI?await awaitPracticePythonCI(GITHUB_CI,requestedRepository,requestedBranch,sha,requestAbort.signal):{status:'unknown',runUrl:null};
           content+='\n\nPython CI — kesin commit '+sha+': '+(result.status==='success'?'statik analiz, regresyon testleri ve derleme başarılı.':result.status==='failure'?'başarısız; dosya commit edilmiş olsa da test başarısı doğrulanmadı.':'henüz tüm gerekli kontrollerin başarısı doğrulanmadı.')+(result.runUrl?' [CI kaydı]('+result.runUrl+').':'');
           if(result.status!=='success')unresolved=true;
         }
@@ -2031,7 +2031,8 @@ async function handleAgentRun(req, res, internalResume=null) {
               }
               if(patch&&/\.py$/i.test(target.path)){
                 await readDependencies(patch.content);
-                const check=await inspectPythonTestDelta(target.path,snapshot.content,patch.content,[...directModules.values(),...proposalContext.interfaces(target).filter(row=>!directModules.has(row.path))]);
+                const testOnly=requestedFileList(developmentRequest).length>0&&requestedFileList(developmentRequest).every(path=>/(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/i.test(path));
+                const check=await inspectPythonTestDelta(target.path,snapshot.content,patch.content,[...directModules.values(),...proposalContext.interfaces(target).filter(row=>!directModules.has(row.path))],testOnly);
                 if(check.status!=='valid'){
                   moduleFeedback='Python static test/contract gate: '+JSON.stringify(check.issues)+'. Use real existing API targets and execute the function under test; preserve prior behavioral assertions. No empty exception blocks.';
                   console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'python_test_guard',status:check.status,codes:check.issues.map(i=>i.code)}));
