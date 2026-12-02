@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {createGitHubAppCiReader} from './github-app-ci.ts';
-import {verifyIsolatedProject,verificationCommit,projectVerificationText} from './agent-project-verification.ts';
+import {verifyIsolatedProject,verificationCommit,projectVerificationText,verifyPracticePythonCI} from './agent-project-verification.ts';
 import type {GitHubReceipt} from './github-run-evidence.ts';
 const repository='owner/game',branch='hafize/auto-game',sha='a'.repeat(40),old='b'.repeat(40);
 const steps=['Install project dependencies without lifecycle scripts','Real project production build','Real project regression tests (nonempty)'];
@@ -30,4 +30,16 @@ it('uses only the newest verified new file commit on the authorized branch',()=>
  const row={kind:'file',repository,branch,path:'game/a.js',tool:'github_develop',line:'verified',commitSha:sha} as GitHubReceipt;
  expect(verificationCommit([row,{...row,commitSha:old,resumed:true},{...row,commitSha:old,branch:'other'}],repository,branch)).toBe(sha);
  expect(verificationCommit([{...row,resumed:true}],repository,branch)).toBeNull();
+});
+
+it('requires exact Python workflow and all actual static, unittest and compile steps',async()=>{
+ const good=['Run python -m pyflakes app.py core.py tests','Run python -m unittest discover -s tests -v','Run python -m compileall -q app.py core.py'];
+ const reader=(names:string[],head=sha,status='completed')=>createGitHubAppCiReader({allowedRepositories:[repository],fetchImpl:vi.fn(async(input:URL|RequestInfo)=>{
+  if(new URL(String(input)).pathname.endsWith('/runs'))return Response.json({workflow_runs:[{id:10,name:'Core tests',head_sha:head,head_branch:branch,status,conclusion:'success'}]});
+  return Response.json({jobs:[{id:11,name:'test',status:'completed',conclusion:'success',steps:names.map(name=>({name,status:'completed',conclusion:'success'}))}]});
+ })});
+ expect((await verifyPracticePythonCI(reader(good),repository,branch,sha)).status).toBe('success');
+ expect((await verifyPracticePythonCI(reader(good.slice(1)),repository,branch,sha)).status).toBe('unknown');
+ expect((await verifyPracticePythonCI(reader(good,old),repository,branch,sha)).status).toBe('unknown');
+ expect((await verifyPracticePythonCI(reader(good,sha,'in_progress'),repository,branch,sha)).status).toBe('pending');
 });

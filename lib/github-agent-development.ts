@@ -1,5 +1,6 @@
 import {KALE_REPOSITORY,kaleSourcePathAllowed} from './owner-project-catalog.ts';
 import {inspectAgentSource} from './agent-source-quality.ts';
+import {inspectPythonTestDelta} from './agent-python-test-guard.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { staticSitePathAllowed } from './static-site-workspace.ts';
 import { createGitHubWorkspaceWriter, GitHubWorkspaceWriteError } from './github-workspace-write.ts';
@@ -181,6 +182,11 @@ export function createGitHubAgentDevelopment(options: Options) {
       const quality=await inspectAgentSource(String(normalized.path),String(normalized.content));
       if(quality==='invalid')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_INVALID',400);
       if(quality==='unavailable')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_UNAVAILABLE',503);
+      if(!normalized.existingSha&&/(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/i.test(String(normalized.path))){
+        const checked=await inspectPythonTestDelta(String(normalized.path),'',String(normalized.content),[]);
+        if(checked.status==='unavailable')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_UNAVAILABLE',503);
+        if(checked.status==='invalid')throw new GitHubWorkspaceWriteError('GITHUB_SOURCE_SYNTAX_INVALID',400);
+      }
     }
     if (!safeAutonomy) {
       const approved = await context.requestApproval!({

@@ -1,5 +1,6 @@
 import {applyStructuredEdit} from './agent-structured-edit.ts';
 import {inspectAgentSource} from './agent-source-quality.ts';
+import {inspectPythonTestDelta} from './agent-python-test-guard.ts';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
 /**
@@ -90,6 +91,11 @@ export async function prepareVerifiedFileProposal(target:Target,snapshot:{sha:st
  const quality=await inspectAgentSource(target.path,content);
  if(quality==='invalid')return {patch:null,reason:'invalid_syntax',invalidCandidate:content};
  if(quality==='unavailable')return {patch:null,reason:'source_checker_unavailable'};
+ if(/(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/i.test(target.path)){
+  const checked=await inspectPythonTestDelta(target.path,snapshot.content,content,[]);
+  if(checked.status==='unavailable')return {patch:null,reason:'source_checker_unavailable'};
+  if(checked.status==='invalid')return {patch:null,reason:'requirement_not_met'};
+ }
  const prepared={operation:'file' as const,...target,existingSha:snapshot.sha,message:patch.message,content};
  if(JSON.stringify(prepared).length>128*1024)return {patch:null,reason:'invalid_block'};
  return {patch:prepared,reason:null};
