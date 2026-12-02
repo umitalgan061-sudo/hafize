@@ -103,7 +103,7 @@ import {pythonDependencyCandidates,inspectPythonTestDelta} from './lib/agent-pyt
 import {raceCandidates} from './lib/agent-candidate-race.ts';
 import {isPackageManifest,packageVersionRepairRequested,repairPackageVersions} from './lib/agent-package-repair.ts';
 import {verificationCommit,verifyIsolatedProject,projectVerificationText,awaitPracticePythonCI} from './lib/agent-project-verification.ts';
-import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume} from './lib/agent-scoped-job.ts';
+import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume,scopedInterruptionMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
 import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask} from './lib/agent-delivery-resume.ts';
 import {codeContract,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
@@ -1605,7 +1605,7 @@ async function handleAgentRun(req, res, internalResume=null) {
       if(pending.length){content+='\n\nSonucu belirsiz yazma işlemleri var. GitHub üzerinden mutabakat yapılmadan tekrar yazılmayacak.\n'+pending.slice(0,20).map(p=>'- '+[p.repository,p.operation,p.preparedBranch||p.branch,p.path,p.target||'',p.number?'PR #'+p.number:'',p.expectedBlob||p.sha].filter(Boolean).join(' · ')).join('\n');unresolved=true;}
       const cancelled=requestAbort.signal.reason?.message==='AGENT_TURN_CANCELLED';
       const status=cancelled?'cancelled':requestAbort.signal.aborted||interruptionDiagnostic?'interrupted':unresolved||anyToolFailed?'incomplete':'answered';
-      const restart=Boolean(autoJob&&requestAbort.signal.reason?.message==='AGENT_TURN_SERVER_SHUTDOWN'&&!pending.length&&jobMayResume(PLATFORM.agentTurns.get(ownerId,durableId)));
+      const restart=Boolean(autoJob&&!pending.length&&scopedInterruptionMayResume(PLATFORM.agentTurns.get(ownerId,durableId),requestAbort.signal.aborted?(requestAbort.signal.reason?.message??'AGENT_ABORTED'):undefined,interruptionDiagnostic));
       PLATFORM.agentTurns.finish(ownerId,durableId,status,content,restart);
       await persistAgentTurn();
       if(remoteSession)console.info(JSON.stringify({event:'hafize.agent.journal',stage:'finished',status,pending:pending.length,receipts:githubReceipts.length}));
@@ -2441,7 +2441,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     const saved=PLATFORM.agentTurns.get(ownerId,durableId);
     const answer=formatGitHubRunEvidence(saved?.receipts??[])+'\n\nKesinti nedeni: '+diagnostic+'.'+
       (saved?.pending?.length?'\n\nSonucu belirsiz yazma işlemleri var; GitHub üzerinden doğrulamadan tekrar yürütülmeyecek.':'');
-    const restart=Boolean(autoJob&&requestAbort.signal.reason?.message==='AGENT_TURN_SERVER_SHUTDOWN'&&!saved?.pending.length&&jobMayResume(saved));
+    const restart=Boolean(autoJob&&!saved?.pending.length&&scopedInterruptionMayResume(saved,requestAbort.signal.aborted?(requestAbort.signal.reason?.message??'AGENT_ABORTED'):undefined,diagnostic));
     PLATFORM.agentTurns.finish(ownerId,durableId,requestAbort.signal.reason?.message==='AGENT_TURN_CANCELLED'?'cancelled':'interrupted',answer,restart);
     await persistAgentTurn().catch(()=>{});
     turnFinished=true;
