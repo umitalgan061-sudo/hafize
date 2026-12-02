@@ -33,7 +33,7 @@ jobs:
       # Pinned release: deployed when this file changes on main or on a
       # "pinned" dispatch. The resolve step decides the commit actually
       # deployed (RELEASE_SHA); checkout, guard and marker all use it.
-      RETAKE_RELEASE_SHA: 27a289b9ae1fe6c3186d6774652c156699c72433
+      RETAKE_RELEASE_SHA: ef7dd075a97162637f53fbd949397eb315c8f3b5
       # "on": scheduled runs follow the newest Retake main whose CI passed
       # (test + windows-startup) when files the site serves changed, and an
       # unrelated edit of this file never rolls the site back to an older
@@ -248,7 +248,7 @@ jobs:
           node --input-type=module <<'JS'
           import { createHash } from 'node:crypto';
           import { readFileSync } from 'node:fs';
-          const files = ['index.html', 'app.js', 'sw.js', 'src/quality.js'];
+          const files = ['index.html', 'app.js', 'sw.js', 'src/quality.js', 'src/diagnostics.js'];
           const digest = (data) => createHash('sha256').update(data).digest('hex');
           const pending = new Set(files);
           for (let attempt = 0; attempt < 8 && pending.size; attempt++) {
