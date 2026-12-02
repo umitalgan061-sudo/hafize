@@ -533,3 +533,31 @@ it('starts scoped broad development from the actual Turkish game request without
  expect(broadBranchTarget(request,reads,[...calls,{name:'github_develop',operation:'branch',ok:false}])).toBeNull();
  expect(broadBranchTarget(request.replace('github.com/'+repository,'github.com/other/repo'),reads,calls)).toBeNull();
 });
+
+it('recovers the reported Kale Muhafizi inspection with two real source reads and an optional 404',async()=>{
+ const {broadBranchTarget,verifiedBroadDevelopmentPlan,optionalBroadReadFailure}=await import('./github-run-evidence.ts');
+ const repository='umitalgan061-sudo/kale-muhafizi-ar',branch='hafize/auto-example';
+ const request='Bu oyunu çok kapsamlı geliştir, aklına ne geliyorsa çok daha kapsamlı ve yazılımsal olarak son teknolojiyle en iyi hale getir;\n\nhttps://kale-muhafizi-ar.onrender.com/\n\nhttps://github.com/'+repository;
+ const reads=['package.json','index.html','src/main.js'].flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path,ref:'main',sha:blob}}));
+ const missing=githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:404});
+ const directory=githubReceipt('github_read_file',{ok:false,error:'GITHUB_PATH_NOT_FILE',status:400});
+ const calls=[...reads.map(()=>({name:'github_read_file',ok:true})),{name:'github_read_file',ok:false,error:'GITHUB_READ_FAILED',status:404}];
+ const evidence=[...reads,...missing];
+ expect(missing.every(optionalBroadReadFailure)).toBe(true);
+ expect(directory.every(optionalBroadReadFailure)).toBe(true);
+ expect(broadBranchTarget(request,evidence,calls)).toBe(repository);
+ expect(broadBranchTarget(request,[...evidence,...directory],calls)).toBe(repository);
+ expect(broadBranchTarget(request,[reads[0]!,reads[1]!,...missing],calls)).toBeNull();
+ const created=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
+ const after=[...calls,{name:'github_develop',operation:'branch',ok:true}];
+ expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],after)).toEqual({repository,branch,paths:['index.html','src/main.js']});
+ for(const [tool,error,status] of [['github_read_file','GITHUB_READ_FAILED',403],['github_read_file','GITHUB_READ_FAILED',401],['github_read_file','GITHUB_READ_FAILED',502],['github_inspect','GITHUB_READ_FAILED',404],['github_develop','GITHUB_WRITE_FAILED',404]] as const){
+  const bad=githubReceipt(tool,{ok:false,error,status});
+  expect(bad.some(optionalBroadReadFailure)).toBe(false);
+  expect(broadBranchTarget(request,[...evidence,...bad],calls)).toBeNull();
+  expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created,...bad],after)).toBeNull();
+ }
+ expect(broadBranchTarget(request,[...evidence,...githubReceipt('github_read_file',{ok:true,value:{repository:'other/repo',path:'other.js',ref:'main',sha:blob}})],calls)).toBeNull();
+ expect(broadBranchTarget(request+'\nSadece oku.',evidence,calls)).toBeNull();
+ expect(broadBranchTarget(request,evidence,[...calls,{name:'github_develop',operation:'file',ok:false}])).toBeNull();
+});
