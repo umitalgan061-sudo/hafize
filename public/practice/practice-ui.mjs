@@ -1,6 +1,9 @@
 import {practiceEngine} from "./practice-engine.mjs";
 import {studyBridge} from "./study-bridge.mjs";
+import {createStudyGeneration} from "./study-generation.mjs";
 const e=practiceEngine(),bridge=studyBridge(),el=id=>document.getElementById(id);
+const generator=createStudyGeneration({fetchImpl:(...args)=>fetch(...args),bridge,engine:e});
+let generation=null;
 let s=e.initial(),url=null,version=0,editingIndex=null;
 const letters="ABCDEF";
 let pendingPack=null;
@@ -49,12 +52,13 @@ el("editor-form").addEventListener("submit",ev=>{
 el("example").addEventListener("click",()=>{
  try{s=e.add(s,{prompt:"Bir üçgenin iç açıları toplamı kaç derecedir?",choices:["90","120","180","360"],key:2,explanation:"Öklid geometrisinde üçgenin iç açıları toplamı 180 derecedir."});render()}catch(err){el("editor-status").textContent=err.message}
 });
-el("begin").addEventListener("click",()=>{clearPack(false);s=e.start(s);render(true)});
+el("begin").addEventListener("click",()=>{cancelGeneration();clearPack(false);s=e.start(s);render(true)});
 el("next").addEventListener("click",()=>{s=e.next(s);render(true)});
 el("retry").addEventListener("click",()=>{s=e.retry(s);render(true)});
 for(const id of ["back","edit"])el(id).addEventListener("click",()=>{s=e.back(s);render()});
 function render(focus=false){
  const editing=s.phase==="edit",summary=s.phase==="summary";
+ el("generation-section").hidden=!editing;syncGeneration();
  el("import-section").hidden=!editing;el("accept-pack").disabled=!pendingPack||!el("review-pack").checked||editingIndex!==null;el("editor").hidden=!editing;el("practice").hidden=editing||summary;el("summary").hidden=!summary;
  el("begin").disabled=!s.cards.length||editingIndex!==null;el("shuffle").disabled=s.cards.length<2||editingIndex!==null;el("example").disabled=editingIndex!==null;
  const bank=el("bank");bank.replaceChildren();
@@ -122,5 +126,33 @@ el("accept-pack").addEventListener("click",()=>{
   if(editingIndex!==null)throw Error("Önce soru düzenlemeyi bitir.");
   s=bridge.accept(s,pendingPack,e,el("review-pack").checked);const count=pendingPack.length;clearPack();el("import-status").textContent=count+" soru eklendi.";render();
  }catch(err){el("import-status").textContent=err.message}
+});
+function syncGeneration(){
+ const busy=generation!==null;
+ el("gen-start").disabled=busy||!el("gen-consent").checked||editingIndex!==null||s.phase!=="edit"||s.cards.length>=e.MAX;
+ el("gen-cancel").disabled=!busy;
+ for(const id of ["gen-topic","gen-level","gen-count"])el(id).disabled=busy;
+}
+function cancelGeneration(){
+ if(!generation)return;
+ const active=generation;generation=null;active.abort();el("gen-status").textContent="İstek iptal edildi.";syncGeneration();
+}
+el("gen-consent").addEventListener("change",()=>{if(!el("gen-consent").checked)cancelGeneration();syncGeneration()});
+el("gen-cancel").addEventListener("click",cancelGeneration);
+window.addEventListener("pagehide",cancelGeneration);
+el("gen-start").addEventListener("click",async()=>{
+ if(generation||!el("gen-consent").checked||editingIndex!==null||s.phase!=="edit")return;
+ const controller=new AbortController();generation=controller;syncGeneration();
+ const timer=setTimeout(()=>controller.abort(),60000);
+ el("gen-status").textContent="Özgün çalışma paketi hazırlanıyor…";
+ try{
+  const result=await generator.generate({topic:el("gen-topic").value,level:el("gen-level").value,count:Number(el("gen-count").value)},{consent:el("gen-consent").checked,capacity:e.MAX-s.cards.length,signal:controller.signal});
+  if(generation!==controller||controller.signal.aborted||!el("gen-consent").checked||s.phase!=="edit"||editingIndex!==null)return;
+  if(el("import-json").value.trim()){el("gen-status").textContent="Mevcut paket korunuyor. Yeni paketi almak için önce inceleme alanını boşalt.";return;}
+  clearPack();el("import-json").value=result.raw;
+  el("gen-status").textContent=result.count+" özgün soru geldi. Paketi önizle ve cevapları kaynağından doğrula.";
+  el("preview-pack").focus();
+ }catch(err){if(generation===controller)el("gen-status").textContent=controller.signal.aborted?"İstek zaman aşımına uğradı veya iptal edildi.":err.message}
+ finally{clearTimeout(timer);if(generation===controller){generation=null;el("gen-consent").checked=false;syncGeneration()}}
 });
 keys();render();
