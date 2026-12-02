@@ -1,10 +1,26 @@
-import * as HandsPackage from '@mediapipe/hands';
-const Hands=HandsPackage.Hands??HandsPackage.default?.Hands;
+// @mediapipe/hands ships its Hands constructor only as a classic (UMD) script
+// that assigns to the global scope; the npm module has no usable ESM/bundled
+// export. So we load the vendored hands.js once and read window.Hands from it.
+const HANDS_BASE=import.meta.env.DEV?'/node_modules/@mediapipe/hands/':'mediapipe-hands/';
+let handsScriptPromise=null;
+function loadHandsConstructor(){
+  if(globalThis.Hands)return Promise.resolve(globalThis.Hands);
+  handsScriptPromise=handsScriptPromise??new Promise((resolve,reject)=>{
+    const src=new URL(HANDS_BASE+'hands.js',document.baseURI).href;
+    const script=document.createElement('script');
+    script.src=src;script.async=true;script.crossOrigin='anonymous';
+    script.onload=()=>globalThis.Hands?resolve(globalThis.Hands):reject(Error('El takip motoru yüklendi ama bulunamadı'));
+    script.onerror=()=>reject(Error('El takip motoru indirilemedi'));
+    document.head.append(script);
+  });
+  return handsScriptPromise;
+}
 export class HandTracker{
   constructor(game){this.game=game;this.samples=new Map();this.tracking=false;this.busy=false;this.generation=0;this.lastFrame=0;}
   async init(){
-    if(!Hands)throw Error('El takip motoru yüklenemedi');
-    this.hands=new Hands({locateFile:file=>new URL((import.meta.env.DEV?'/node_modules/@mediapipe/hands/':'mediapipe-hands/')+file,document.baseURI).href});
+    const Hands=await loadHandsConstructor();
+    if(typeof Hands!=='function')throw Error('El takip motoru yüklenemedi');
+    this.hands=new Hands({locateFile:file=>new URL(HANDS_BASE+file,document.baseURI).href});
     this.hands.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:.65,minTrackingConfidence:.65,selfieMode:false});
     this.hands.onResults(r=>this.onResults(r));
   }
