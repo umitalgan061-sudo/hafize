@@ -95,7 +95,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  }};
  function sync(){if(disposed||failed)return;fit();if(paused()){sleep(view);timing.reset();target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;return;}if(still()){sleep(view);timing.reset();reaction.reset(0);motion=reaction.update(0,0,0,0,0,0,0);try{paint();}catch{fail();}return;}try{if(!host.dataset.realisticReady)paint();wake(view);}catch{fail();}}
  const ro=typeof ResizeObserver==='function'?new ResizeObserver(sync):null;ro?.observe(host);
- const io=typeof IntersectionObserver==='function'?new IntersectionObserver(e=>{visible=e[e.length-1]?.isIntersecting??false;sync();}):null;io?.observe(host);
+ const io=typeof IntersectionObserver==='function'?new IntersectionObserver(e=>{visible=e[e.length-1]?.isIntersecting??false;if(visible)startAssets();sync();}):null;io?.observe(host);
  const observer=new MutationObserver(sync);observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-reduced-motion']});
  const pointer=(event:PointerEvent)=>{
   if(event.pointerType==='touch'||paused()||still())return;
@@ -105,9 +105,16 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const markGeometry=()=>{geometryDirty=true;};window.addEventListener('scroll',markGeometry,{capture:true,passive:true});
  const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);timing.reset();delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',sync,{passive:true});
- void load(a.pack).then(v=>{if(!disposed){image=v;sync();}}).catch(fail);
- // Never fetch a model for an unapproved species. Keep the existing renderer
- // visible until the verified 3D model has loaded; failure is nonfatal.
- if(approved)void import('./animal-3d-renderer.ts').then(m=>m.createAnimal3DRenderer(approved,options.quality?.()??'high',modelAbort.signal)).then(m=>{if(disposed||failed||modelAbort.signal.aborted){m.dispose();return;}model3d=m;delete host.dataset.realisticReady;sync();}).catch(()=>{});
+ // Heavy assets (the ~450 KB atlas, the 3D renderer) wait until the avatar is
+ // actually on screen: a hidden rail (phones, the focused layout) costs nothing.
+ let assetsStarted=false;
+ function startAssets(){
+  if(assetsStarted||disposed)return;assetsStarted=true;
+  void load(a.pack).then(v=>{if(!disposed){image=v;sync();}}).catch(fail);
+  // Never fetch a model for an unapproved species. Keep the existing renderer
+  // visible until the verified 3D model has loaded; failure is nonfatal.
+  if(approved)void import('./animal-3d-renderer.ts').then(m=>m.createAnimal3DRenderer(approved,options.quality?.()??'high',modelAbort.signal)).then(m=>{if(disposed||failed||modelAbort.signal.aborted){m.dispose();return;}model3d=m;delete host.dataset.realisticReady;sync();}).catch(()=>{});
+ }
+ if(!io)startAssets();
  return {sync,dispose(){disposed=true;modelAbort.abort();model3d?.dispose();model3d=null;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',leave);document.removeEventListener('pointercancel',leave);window.removeEventListener('resize',sync);window.removeEventListener('scroll',markGeometry,true);canvas.removeEventListener('contextlost',contextLost);canvas.removeEventListener('contextrestored',contextRestored);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}};
 }
