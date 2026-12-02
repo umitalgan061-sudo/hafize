@@ -9,13 +9,16 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
   if(requested&&MODELS.has(MODEL)){try{const url=new URL(raw);if(url.protocol==='https:'&&/^[a-z0-9-]+\.hf\.space$/i.test(url.hostname)&&!url.port&&!url.username&&!url.password&&!url.search&&!url.hash&&['/','/v1','/v1/'].includes(url.pathname)&&/^[A-Za-z0-9_-]{32,256}$/.test(key))base=url.origin+'/v1';}catch{}}
   let retryAt=0,lastSuccessAt=0,active=0,successes=0,failures=0,busy=0;
   const enabled=Boolean(base);
+  // The Qwen 80B deployment is configured with one llama-server slot.
+  // Avoid queuing a second remote request that would expire before its first token.
+  const maxConcurrent=MODEL==='hafize-qwen-80b'?1:2;
   function eligible(p:Record<string,unknown>){
     return p.stream===true&&!p.tools&&!p.tool_choice&&Array.isArray(p.messages)&&p.messages.length>0&&p.messages.length<=100&&p.messages.every(m=>m&&['system','user','assistant'].includes(m.role)&&typeof m.content==='string')&&p.messages.reduce((n,m)=>n+m.content.length,0)<=24000;
   }
   async function open(p:Record<string,unknown>,signal:AbortSignal,voice=false):Promise<Response|null>{
     signal.throwIfAborted();
     if(!enabled||!eligible(p)||now()<retryAt)return null;
-    if(active>=2){busy++;return null;}
+    if(active>=maxConcurrent){busy++;return null;}
     const timeout=new AbortController();
     const timer=setTimeout(()=>timeout.abort(),voice?6000:12000);
     const combined=AbortSignal.any([signal,timeout.signal]);
@@ -35,5 +38,5 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
       return new Response(stream,{status:200,headers:{'Content-Type':'text/event-stream'}});
     }catch(e){if(signal.aborted)throw e;failures++;retryAt=now()+30000;return null;}finally{clearTimeout(timer);if(!transferred)active--;}
   }
-  return Object.freeze({open,status:()=>({configured:enabled,configurationInvalid:requested&&!enabled,model:enabled?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy})});
+  return Object.freeze({open,status:()=>({configured:enabled,configurationInvalid:requested&&!enabled,model:enabled?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy})});
 }
