@@ -207,11 +207,23 @@ export function parseCritique(text: unknown): PortraitCritique | null {
 
 /** The single ```glsl block (or the only code block) of a model reply, plus its short Turkish note. */
 export function extractPortraitCode(text: unknown): { readonly glsl: string; readonly note: string } | null {
-  const source = String(text ?? '');
+  // Reasoning text may itself sketch code; the answer comes after it.
+  const source = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, '');
   const blocks = [...source.matchAll(/```[ \t]*([A-Za-z0-9_-]*)[^\n]*\n([\s\S]*?)```/g)];
   const preferred = blocks.filter((b) => /^(?:glsl|frag|c|cpp|hlsl|shader)?$/i.test(String(b[1] ?? '')) && /hafizePortrait/.test(String(b[2] ?? '')));
-  const block = preferred.at(-1) ?? blocks.find((b) => /hafizePortrait/.test(String(b[2] ?? '')));
-  const glsl = block ? String(block[2] ?? '') : /vec4\s+hafizePortrait/.test(source) && !source.includes('```') ? source : '';
+  const block = preferred.at(-1) ?? blocks.filter((b) => /hafizePortrait/.test(String(b[2] ?? ''))).at(-1);
+  let glsl = block ? String(block[2] ?? '') : '';
+  if (!glsl) {
+    // An unclosed last fence (a reply cut short) or bare code without fences:
+    // take it, and let the static rules report what is missing.
+    const open = source.lastIndexOf('```');
+    const tail = open >= 0 ? source.slice(open).replace(/^```[^\n]*\n?/, '') : '';
+    if (/vec4\s+hafizePortrait/.test(tail)) glsl = tail;
+    else {
+      const bare = source.search(/(?:^|\n)\s*(?:(?:float|vec[234]|mat[234]|void|const|int|bool)\s+[A-Za-z_]\w*\s*[(=;]|\/\/)/);
+      if (/vec4\s+hafizePortrait/.test(source) && bare >= 0) glsl = source.slice(bare).replace(/\n\s*Not:[^\n]*$/i, '');
+    }
+  }
   if (!glsl.trim()) return null;
   const note = clean(source.match(/(?:^|\n)\s*Not:\s*([^\n]+)/i)?.[1], 400);
   return Object.freeze({ glsl, note });

@@ -161,18 +161,19 @@ export function createSelfPortraitStudio({
       const payload = { model, messages: codeMessages(concept, current), temperature: 0.55, max_tokens: 9000 };
       let text = '';
       let used = model;
+      let finish = '';
       progress(0);
-      if (streamText) { const out = await streamText(payload, signal, 'team-ui', progress); text = out.text; used = out.model || model; }
+      if (streamText) { const out = await streamText(payload, signal, 'team-ui', progress); text = out.text; used = out.model || model; finish = String(out.finishReason ?? ''); }
       else { const result = await complete(payload, signal, 'team-ui'); text = modelReplyText(result); used = modelOf(result, model); }
       const extracted = extractPortraitCode(text);
       if (!extracted) {
-        note('coding-retry', { model: used, chars: text.length, errors: ['no glsl block'] });
-        current = { glsl: current?.glsl ?? '', staticErrors: ['the reply had no ```glsl code block with hafizePortrait'] };
+        note('coding-retry', { model: used, chars: text.length, ...(finish ? { finish } : {}), errors: ['no glsl block'] });
+        current = { glsl: current?.glsl ?? '', staticErrors: ['the reply had no ```glsl code block with hafizePortrait' + (finish === 'length' ? ' (the reply was cut off: think less, write compact code)' : '')] };
         continue;
       }
       const check = validatePortraitGlsl(extracted.glsl);
       if (check.ok) return { id: randomUUID().replace(/-/g, '').slice(0, 16), glsl: check.glsl, note: extracted.note, model: used, round, rendered: false, critique: null, critic: '' } satisfies Candidate;
-      note('coding-retry', { model: used, chars: text.length, errors: check.errors.slice(0, 3) });
+      note('coding-retry', { model: used, chars: text.length, ...(finish ? { finish } : {}), errors: check.errors.slice(0, 3) });
       current = { glsl: check.glsl, staticErrors: check.errors };
     }
     return fail('SELF_PORTRAIT_CODE_INVALID', 502);

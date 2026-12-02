@@ -28,7 +28,7 @@ const PHASES: Record<string, (d: Json) => string> = {
   'imagining-retry': (d) => 'Fikri okunamadı (' + String(d.model || '').split('/').pop() + (d.chars !== undefined ? ', ' + d.chars + ' karakter' : '') + (d.finish ? ', ' + d.finish : '') + (d.error ? ', ' + d.error : '') + '); yeniden düşünüyor…',
   imagined: (d) => 'Kendini hayal etti: “' + (d.name || '') + '”',
   coding: () => 'Kendi kodunu yazıyor…',
-  'coding-retry': (d) => 'Taslak kurallara uymadı (' + (Array.isArray(d.errors) ? d.errors.join('; ') : '') + '); yeniden yazıyor…',
+  'coding-retry': (d) => 'Taslak kurallara uymadı (' + (Array.isArray(d.errors) ? d.errors.join('; ') : '') + (d.chars !== undefined ? '; ' + d.chars + ' karakter' : '') + (d.finish ? ', ' + d.finish : '') + '); yeniden yazıyor…',
   coded: () => 'Kodu hazır',
   repairing: () => 'Derleyicinin söylediğini düzeltiyor…',
   reflecting: () => 'Aynada kendine bakıyor…',
