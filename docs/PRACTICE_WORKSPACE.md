@@ -13,3 +13,7 @@ Review in an authorized development environment: verify keyboard navigation, scr
 ## Iteration 2
 
 Adds question editing, ordering, random shuffle and Turkish case-insensitive search; explicit skipping, separate skipped count, retry of skipped and incorrect questions, round counter and immutable first-pass score. Editing and ordering are disabled during active practice. Existing 30 engine assertions plus 20 additional assertions executed successfully in a JavaScript environment; UI module syntax was also checked. Browser DOM, production hosting and full CI remain unverified. No automated screen acquisition, pointer control, or external service integration was introduced.
+
+## Iteration 3
+
+Adds configurable Turkish learning prompts for original exercises, concept explanations and revision plans. Users manually review and transfer the prompt to the existing chat and paste returned JSON. No direct model API call or screenshot transfer is implemented. The versioned import requires 1–10 questions, strict schema, bounded lengths, unique prompts, adequate remaining capacity and explicit review of source answer keys. The entire package is accepted atomically or rejected. Changing pasted content invalidates the preview and review acknowledgement. Model answer accuracy is not certified by schema validation. Added 27 study exchange assertions. Previous commit 81fd085791ae2c6403faf47f48a718478efa3b0b passed the Hafize quality workflow; the new commit requires its own run. No browser integration test or live deployment yet.
