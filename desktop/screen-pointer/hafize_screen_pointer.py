@@ -62,8 +62,12 @@ def parse_target(raw, threshold):
     if not isinstance(obj,dict) or set(obj)!={"answer","confidence","box"}:
         raise TargetError("Invalid response contract")
     c,b,a=obj["confidence"],obj["box"],obj["answer"]
-    if type(c) not in (int,float) or not math.isfinite(c) or not threshold<=c<=1:
-        raise TargetError("Confidence below threshold")
+    if type(c) not in (int,float) or not math.isfinite(c) or not 0<=c<=1:
+        raise TargetError("Invalid confidence value")
+    if c==0 and (not a or b is None):
+        raise TargetError("No clear single question or visible target (confidence 0%)")
+    if c<threshold:
+        raise TargetError(f"Confidence {c:.1%} below required {threshold:.1%}")
     if not isinstance(a,str) or not a.strip() or len(a)>200:
         raise TargetError("Missing answer")
     if not isinstance(b,list) or len(b)!=4 or any(type(v) not in (int,float) or not math.isfinite(v) or not 0<=v<=1000 for v in b):
@@ -134,6 +138,12 @@ def self_test():
     assert g.press(2.3,100,100)
     assert point((0,0,100,100),(-100,0,900,1000))==(-50,50)
     assert parse_target('{"answer":"A","confidence":0.9,"box":[1,2,50,40]}',.85)[0]=="A"
+    try: parse_target('{"answer":"A","confidence":0.8,"box":[1,2,50,40]}',.85)
+    except TargetError as exc: assert "80.0%" in str(exc)
+    else: raise AssertionError("Low confidence accepted")
+    try: parse_target('{"answer":"","confidence":0,"box":null}',.85)
+    except TargetError as exc: assert "No clear" in str(exc)
+    else: raise AssertionError("No target accepted")
     for raw in ('{}','{"answer":"A","confidence":NaN,"box":[1,2,50,40]}',
                 '{"answer":"A","confidence":0.1,"box":[1,2,50,40]}',
                 '{"answer":"A","confidence":1,"box":[-1,2,50,40]}'):
@@ -202,7 +212,7 @@ def run(args):
             original=capture(area)
             frame=original.copy()
             frame.thumbnail((1920,1440))
-            print("Hafize: analyzing a single frame...",flush=True)
+            print(f"Hafize: analyzing a single frame ({frame.width} x {frame.height})...",flush=True)
             answer,box=infer(frame,args)
             if stopped.is_set() or paused.is_set() or generation[0]!=epoch or u.GetForegroundWindow()!=hwnd or bounds(hwnd)!=area:
                 print("Cancelled: window changed.",flush=True); return
