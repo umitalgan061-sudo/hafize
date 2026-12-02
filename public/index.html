@@ -151,6 +151,7 @@
               <button id="attachBtn" class="icon-btn" type="button" aria-label="Dosya ekle" title="Metin veya kod dosyası ekle">＋</button>
               <button id="liveScreenBtn" class="icon-btn" type="button" aria-label="Ekranı canlı paylaş" aria-pressed="false" title="Ekranını canlı paylaş"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2.2"/><path d="M8.5 20.5h7M12 16.5v4"/></svg></button>
               <button id="liveCameraBtn" class="icon-btn" type="button" aria-label="Kamerayı aç, Hafize görsün" aria-pressed="false" title="Kamerayı aç, Hafize görsün"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5a2 2 0 0 1 2-2h2.2l1.4-2h5.8l1.4 2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+              <button id="questionPracticeBtn" class="icon-btn" type="button" aria-haspopup="dialog" aria-label="Alıştırma asistanı">Alıştırma</button>
               <button id="screenShareBtn" class="icon-btn" type="button" aria-label="Ekran görüntüsü paylaş" aria-pressed="false">▣</button>
               <button id="toolModeBtn" class="icon-btn" type="button" aria-label="Araç modunu aç/kapat" aria-pressed="false" disabled>⌘ Araçlar</button>
               <button id="micBtn" class="icon-btn" type="button" aria-label="Sesli giriş" aria-pressed="false">◉</button>
@@ -305,5 +306,16 @@
   <script type="module" src="/typed-build/legacy-app.js"></script>
   <script type="module" src="/typed-build/platform-panel.js"></script>
 <script type="module" src="/typed-build/analysis-draft.js"></script>
+  <dialog id="questionPracticeDialog" aria-labelledby="questionPracticeTitle" class="utility-card">
+    <h2 id="questionPracticeTitle">Hafize · Alıştırma asistanı</h2>
+    <p>İzinli çalışma sorularını paylaş, çözüm yöntemini ve gerekçeli öneriyi incele.</p>
+    <p>Bir ekran görüntüsü seç; önizleme üzerinde 0,8 saniyede üç sağ tıklama veya aşağıdaki düğme sohbet taslağını hazırlar. Gönderim sana aittir.</p>
+    <p id="questionPracticeStatus" role="status" aria-live="polite"></p>
+    <button type="button" class="soft-btn" id="questionPracticeCapture">Görüntü seç</button>
+    <button type="button" class="soft-btn" id="questionPracticePrepare">Çözüm taslağı hazırla</button>
+    <p><a href="https://github.com/umitalgan061-sudo/USB-Question-Assistant-v1.0/archive/refs/heads/main.zip">Windows USB / yerel OCR sürümü (ZIP)</a></p>
+    <button type="button" class="soft-btn" id="questionPracticeClose">Kapat</button>
+  </dialog>
+  <script type="module" src="/question-practice.mjs"></script>
 </body>
 </html>
