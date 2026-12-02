@@ -1,6 +1,6 @@
 import {practiceEngine} from "./practice-engine.mjs";
 const e=practiceEngine(),el=id=>document.getElementById(id);
-let s=e.initial(),url=null,version=0;
+let s=e.initial(),url=null,version=0,editingIndex=null;
 const letters="ABCDEF";
 function clearImage(){
  version++;if(url){URL.revokeObjectURL(url);url=null}el("image").removeAttribute("src");el("preview").hidden=true;el("file").value="";el("image-status").textContent="";
@@ -27,9 +27,21 @@ function keys(){
  options().slice(0,6).forEach((_,i)=>key.add(new Option(letters[i],String(i))));key.value=prev;
 }
 el("options").addEventListener("input",keys);
+function resetEditor(){
+ editingIndex=null;el("editor-form").reset();keys();el("save-question").textContent="Soruyu ekle";el("cancel-edit").hidden=true;
+}
+function openEditor(i){
+ const q=s.cards[i];if(!q)return;
+ editingIndex=i;el("question").value=q.prompt;el("options").value=q.choices.join("\n");keys();el("key").value=String(q.key);el("explanation").value=q.explanation;
+ el("save-question").textContent="Değişiklikleri kaydet";el("cancel-edit").hidden=false;render();el("question").focus();
+}
+el("cancel-edit").addEventListener("click",()=>{resetEditor();render()});
+el("search-bank").addEventListener("input",()=>render());
+el("shuffle").addEventListener("click",()=>{if(editingIndex!==null)return;s=e.shuffle(s);render()});
+el("skip").addEventListener("click",()=>{s=e.skip(s);render();el("next").focus()});
 el("editor-form").addEventListener("submit",ev=>{
  ev.preventDefault();
- try{s=e.add(s,{prompt:el("question").value,choices:options(),key:el("key").value===""?-1:Number(el("key").value),explanation:el("explanation").value});ev.target.reset();keys();el("editor-status").textContent="Soru eklendi.";render()}
+ try{const card={prompt:el("question").value,choices:options(),key:el("key").value===""?-1:Number(el("key").value),explanation:el("explanation").value};const wasEdit=editingIndex!==null;s=wasEdit?e.update(s,editingIndex,card):e.add(s,card);resetEditor();el("editor-status").textContent=wasEdit?"Soru güncellendi.":"Soru eklendi.";render()}
  catch(err){el("editor-status").textContent=err.message}
 });
 el("example").addEventListener("click",()=>{
@@ -42,15 +54,27 @@ for(const id of ["back","edit"])el(id).addEventListener("click",()=>{s=e.back(s)
 function render(focus=false){
  const editing=s.phase==="edit",summary=s.phase==="summary";
  el("editor").hidden=!editing;el("practice").hidden=editing||summary;el("summary").hidden=!summary;
- el("begin").disabled=!s.cards.length;
+ el("begin").disabled=!s.cards.length||editingIndex!==null;el("shuffle").disabled=s.cards.length<2||editingIndex!==null;el("example").disabled=editingIndex!==null;
  const bank=el("bank");bank.replaceChildren();
- s.cards.forEach((q,i)=>{const li=document.createElement("li"),b=document.createElement("button");li.textContent=q.prompt;b.textContent="Kaldır";b.setAttribute("aria-label",(i+1)+". soruyu kaldır");b.addEventListener("click",()=>{s=e.remove(s,i);render()});li.append(b);bank.append(li)});
+ const needle=el("search-bank").value.trim().toLocaleLowerCase("tr");
+ let shown=0;
+ s.cards.forEach((q,i)=>{
+  if(needle&&!([q.prompt,...q.choices].join(" ").toLocaleLowerCase("tr").includes(needle)))return;
+  shown++;
+  const li=document.createElement("li"),title=document.createElement("span"),actions=document.createElement("div");
+  title.textContent=q.prompt;actions.className="actions";
+  const btn=(label,action,disabled=false)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled||editingIndex!==null;b.setAttribute("aria-label",(i+1)+". soru: "+label);b.addEventListener("click",action);actions.append(b)};
+  btn("Düzenle",()=>openEditor(i));btn("Yukarı",()=>{s=e.move(s,i,-1);render()},i===0);btn("Aşağı",()=>{s=e.move(s,i,1);render()},i===s.cards.length-1);btn("Kaldır",()=>{s=e.remove(s,i);render()});
+  li.append(title,actions);bank.append(li);
+ });
+ el("bank-count").textContent=shown+" / "+s.cards.length+" soru";
  if(editing)return;
  const stats=e.stats(s);
  if(summary){
-  el("score").textContent=stats.correct+" / "+stats.total+" doğru • "+stats.wrong+" yanlış • %"+stats.percent;
+  el("score").textContent=stats.correct+" / "+stats.total+" doğru • "+stats.wrong+" yanlış • "+stats.skipped+" atlanan • %"+stats.percent;
+  el("first-score").textContent=s.firstPass?"İlk deneme: %"+s.firstPass.percent+" ("+s.firstPass.correct+"/"+s.firstPass.total+" doğru)":"";el("round").textContent="Tur: "+s.round;
   const mistakes=el("mistakes");mistakes.replaceChildren();s.cards.forEach((q,i)=>{if(s.answers[i]!==q.key){const li=document.createElement("li");li.textContent=q.prompt+" — Kaynak cevabı: "+q.choices[q.key];mistakes.append(li)}});
-  el("retry").disabled=!stats.wrong;if(focus)el("summary-title").focus();return;
+  el("retry").disabled=!(stats.wrong+stats.skipped);if(focus)el("summary-title").focus();return;
  }
  const q=s.cards[s.index],f=e.feedback(s);
  el("counter").textContent=(s.index+1)+". soru / "+stats.total+(s.retry?" • Tekrar":"");el("progress").max=stats.total;el("progress").value=stats.attempted;
@@ -60,7 +84,7 @@ function render(focus=false){
   if(f){if(i===q.key){b.className="right";b.textContent+=" — Kaynak cevabı"}else if(i===s.answers[s.index]){b.className="wrong";b.textContent+=" — Senin cevabın"}}
   b.addEventListener("click",()=>{s=e.answer(s,i);render();el("next").focus()});el("choices").append(b)
  });
- el("feedback").textContent=f?(f.correct?"Doğru!":"Tekrar gözden geçir.")+"\n"+f.explanation:"";
- el("next").hidden=!f;if(focus)el("prompt").focus();
+ el("feedback").textContent=f?(f.correct?"Doğru!":f.skipped?"Atlandı.":"Tekrar gözden geçir.")+"\n"+f.explanation:"";
+ el("skip").hidden=!!f;el("next").hidden=!f;if(focus)el("prompt").focus();
 }
 keys();render();
