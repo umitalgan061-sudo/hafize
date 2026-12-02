@@ -743,7 +743,12 @@ export function createHafizePlatform(deps: PlatformDeps) {
           if(agentJournal){
             try{
               const remote=await agentJournal.preview(ownerId,turn.conversationId,turn.id);
-              if(remote){sendJson(res,200,remote);return true;}
+              if(remote){
+                // Redis owns lifecycle and receipts. Only display metadata from the same
+                // live local execution may be fresher than its periodic journal save.
+                const liveProgress=remote.status==='running'&&!remote.queued&&turn.status==='running'&&turn.progress&&turn.progress.at>=(remote.progress?.at??0)?turn.progress:undefined;
+                sendJson(res,200,{...remote,...(liveProgress?{progress:liveProgress}:{}),recoveryToken:agentTurns.exportRecovery(ownerId,turn.id)});return true;
+              }
             }catch{sendJson(res,503,{error:'AGENT_JOURNAL_UNAVAILABLE'});return true;}
           }
           sendJson(res,200,{...publicJobSnapshot(turn,false),recoveryToken:agentTurns.exportRecovery(ownerId,turn.id)});return true;

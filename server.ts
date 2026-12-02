@@ -95,6 +95,8 @@ import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAg
 import { broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
+import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
+import type {TaskStage} from './public/typed/agent-task-progress.ts';
 import {createCodeRouting,structuredCodePayload} from './lib/agent-code-routing.ts';
 import {localModuleDependencies,currentModuleIssues,newModuleIssues} from './lib/agent-module-guard.ts';
 import {raceCandidates} from './lib/agent-candidate-race.ts';
@@ -1306,7 +1308,11 @@ async function handleAgentRun(req, res, internalResume=null) {
     if(!saved)return;
     const pending=saved.pending.map(p=>[p.repository,p.operation,p.preparedBranch||p.branch,p.path,p.expectedBlob||p.sha,p.target||'',p.number===null?'':'PR #'+p.number].filter(Boolean).join(' · ')).join('\n');
     const evidence=formatGitHubRunEvidence(saved.receipts).slice(0,24000)+(pending?'\n\nSonucu belirsiz yazma hedefleri (tekrar göndermeden doğrula):\n'+pending.slice(0,6000):'');
-    writeSseEvent(res,'hafize-agent-progress',{id:durableId,evidence,recoveryToken:PLATFORM.agentTurns.exportRecovery(ownerId,durableId)});
+    const view=publicJobSnapshot(saved,false);
+    writeSseEvent(res,'hafize-agent-progress',{id:durableId,evidence,progress:saved.progress,startedAt:view.startedAt,totalFiles:view.totalFiles,completedFiles:view.completedFiles,recoveryToken:PLATFORM.agentTurns.exportRecovery(ownerId,durableId)});
+  };
+  const showTaskProgress=(stage:TaskStage,path?:string,model?:string,attempt?:number)=>{
+    if(durableId&&PLATFORM.agentTurns.setProgress(ownerId,durableId,{stage,at:Date.now(),path,model,attempt}))emitCheckpointProgress();
   };
   const contextMeta = preparedConversation.meta;
 
@@ -1865,6 +1871,7 @@ async function handleAgentRun(req, res, internalResume=null) {
         completion={toolCalls:[{id:'planned-branch-'+randomUUID(),name:'github_develop',arguments:JSON.stringify({operation:'branch',repository:plannedBranch})}],content:'',wrote:false};
       }else if(explicitPatchNext){
         const target=explicitPatchNext;explicitPatchNext=null;
+        showTaskProgress('reading',target.path);
         completion={toolCalls:[],content:'',wrote:false};
         // Read the exact branch through the existing authorized reader, then
         // ask the model for data, not a tool call. Route a valid candidate
@@ -1964,7 +1971,8 @@ async function handleAgentRun(req, res, internalResume=null) {
               const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(150_000)]);
               const draft=repairDraft;repairDraft=null;
               const proposalSnapshot=draft?{sha:snapshot.sha,content:draft.content}:snapshot;
-              const contract=complexity==='complex'&&attempt===0?(proposalSnapshot.content.length<=12000?'full_text':'hunks_text'):codeContract(attempt,rejection,proposalSnapshot.content.length);
+              const contract=complexity==='complex'&&attempt===0?(proposalSnapshot.content.length<=12000?'full_text':'hunks_text'):codeContract(attempt,rejection,proposalSnapshot.content.length,target.path);
+              showTaskProgress('generating',target.path,alternate,attempt+1);
               const formatFailure=rejection&&['invalid_json','invalid_shape','generation_incomplete','overlapping_edits'].includes(rejection);
               const generate=async(candidateModel:string,candidateSignal:AbortSignal)=>{
                 const payload=structuredCodePayload({model:candidateModel,max_tokens:8192,messages:[{role:'system',content:editorInstruction+' '+(draft?'The supplied source is an UNCOMMITTED candidate with a syntax error. Repair its syntax while keeping the requested implementation. It is not the current GitHub blob. All changes will be checked against the original verified source. ':'')+(rejection?(formatFailure?'Previous output was not a complete valid edit. ':patchRepairInstruction(rejection)+' '+reviewFeedback+' '):'')+baselineFeedback+' '+moduleFeedback+' '+contractInstruction(contract)},{role:'user',content:JSON.stringify({ownerRequest:developmentRequest,path:target.path,source:contractSource(contract,proposalSnapshot.content),moduleInterfaces,relatedSources:proposalContext.related(target)})}]},candidateModel);
@@ -1981,7 +1989,7 @@ async function handleAgentRun(req, res, internalResume=null) {
                 for(const failure of race.failures)if(!requestAbort.signal.aborted)codeRouting.record(failure,'timeout');
                 for(const row of race.results)if(row.model!==race.winner?.model&&!row.result.inspection.patch)codeRouting.record(row.model,row.result.inspection.reason==='generation_incomplete'?'truncated':'invalid');
                 console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'parallel_candidates',models:2,validated:Boolean(race.winner?.result.inspection.patch),failures:race.failures.length}));
-                if(!race.winner){if(!requestAbort.signal.aborted)for(const failed of [alternate,second])if(!race.failures.includes(failed))codeRouting.record(failed,'timeout');continue;}
+                if(!race.winner){rejection=race.results.find(row=>row.result.inspection.reason)?.result.inspection.reason??rejection;continue;}
                 alternate=race.winner.model;generated=race.winner.result;
               }else generated=await generate(alternate,signal);
               const proposal=generated.proposal;
@@ -2024,6 +2032,7 @@ async function handleAgentRun(req, res, internalResume=null) {
                   for(let reviewAttempt=0;reviewAttempt<2;reviewAttempt++){
                     if(requestAbort.signal.aborted)break;
                     const reviewer=codeRouting.choose(readyModels,reviewTried,'reviewer');
+                    if(reviewer)showTaskProgress('reviewing',target.path,reviewer,reviewAttempt+1);
                     if(!reviewer)break;
                     reviewTried.add(reviewer);
                     try{
@@ -2040,6 +2049,7 @@ async function handleAgentRun(req, res, internalResume=null) {
                 }
               }
               if(patch&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
+                showTaskProgress('committing',target.path);
                 const id='validated-patch-'+randomUUID();scopedCandidate={id,payload:patch};
                 completion={toolCalls:[{id,name:'github_develop',arguments:JSON.stringify(patch)}],content:'',wrote:false};
               }

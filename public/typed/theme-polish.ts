@@ -30,6 +30,18 @@ const CSS = `
 /* "12 sn düşündü", "Bulutta 2 dk çalıştı" beside the name above a message. */
 .message-took{display:inline-flex;align-items:center;gap:5px;margin-left:9px;padding:1px 9px;border:1px solid color-mix(in srgb,var(--hz-orange) 22%,transparent);border-radius:999px;background:color-mix(in srgb,var(--hz-orange) 8%,transparent);color:var(--muted,inherit);font-size:11.5px;font-weight:500;letter-spacing:0;text-transform:none;vertical-align:1px}
 .message-took::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--hz-orange);opacity:.75}
+.agent-task-panel{display:grid;gap:7px;margin:8px 0 12px;padding:11px 13px;border:1px solid color-mix(in srgb,var(--hz-orange) 34%,transparent);border-radius:12px;background:color-mix(in srgb,var(--hz-orange) 5%,transparent);font-size:12px;min-width:0}
+.agent-task-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.agent-task-label{font-weight:600}
+.agent-task-elapsed{margin-inline-start:auto;color:var(--muted,inherit);font-variant-numeric:tabular-nums}
+.agent-task-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:var(--hz-orange)}
+.agent-task-panel[data-state="running"] .agent-task-dot{animation:hafizeTaskPulse 1.8s ease-in-out infinite}
+.agent-task-panel[data-state="stale"] .agent-task-dot{background:var(--muted,#888);opacity:.6}
+.agent-task-details,.agent-task-count{color:var(--muted,inherit);overflow-wrap:anywhere}
+.agent-task-panel progress{width:100%;height:6px;accent-color:var(--hz-orange)}
+.agent-task-panel button{justify-self:start}
+@keyframes hafizeTaskPulse{0%,100%{opacity:.7;box-shadow:0 0 0 0 color-mix(in srgb,var(--hz-orange) 40%,transparent)}50%{opacity:1;box-shadow:0 0 0 5px transparent}}
+@media(prefers-reduced-motion:reduce){.agent-task-panel[data-state="running"] .agent-task-dot{animation:none}}
 /* The strip just above the message box, on the left: "Düşünüyor · 3 sn" nearest the box, a background task above it. */
 /* The strip just above the message box, on the left, in one line: "Düşünüyor · 3 sn" and "1 görev çalışıyor" side by
    side; with both there, they read as a single pill, the way a terminal assistant shows its status. */

@@ -2,7 +2,10 @@ import {applyStructuredEdit,numberedSource} from './agent-structured-edit.ts';
 export type CodeContract='hunks_json'|'hunks_text'|'full_json'|'full_text';
 /** A single unambiguous response grammar per attempt. Do not ask for one
  * grammar in the base prompt and a contradictory one in repair feedback. */
-export function codeContract(attempt:number,previous:string|null,sourceLength=Infinity):CodeContract{
+export function codeContract(attempt:number,previous:string|null,sourceLength=Infinity,path=''):CodeContract{
+ // Compact Python files benefit from a complete source envelope: indentation
+ // and numbered hunks were a repeated failure in actual practice tasks.
+ if(/\.py$/i.test(path)&&sourceLength<=12_000&&(attempt===0||['invalid_block','invalid_shape','invalid_json','overlapping_edits','missing_anchor','ambiguous_anchor'].includes(previous??'')))return attempt%2===0?'full_text':'full_json';
  if(attempt===0)return 'hunks_json';
  // Small files can be rewritten without line-coordinate or JSON escaping
  // errors. Large sources keep the compact range-edit contract.

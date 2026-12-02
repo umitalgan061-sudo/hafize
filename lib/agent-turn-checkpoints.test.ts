@@ -77,3 +77,14 @@ describe('durable mutation batch admission',()=>{
   expect(names.map((_,index)=>durableMutationGate(names,index,true))).toEqual(['GITHUB_MUTATION_RECONCILIATION_REQUIRED','GITHUB_MUTATION_RECONCILIATION_REQUIRED',null]);
  });
 });
+
+it('retains only validated task progress in the live owner checkpoint, never reviving terminal tasks',()=>{
+ const db=new DatabaseSync(':memory:');const turns=createAgentTurnCheckpoints({db,cipherFor});
+ turns.begin('owner','chat','turn');
+ expect(turns.setProgress('other','turn',{stage:'generating',at:10})).toBe(false);
+ expect(turns.setProgress('owner','turn',{stage:'generating',at:10,path:'core.py',model:'nvidia/model',attempt:1,secret:'discard'})).toBe(true);
+ expect(turns.get('owner','turn')?.progress).toEqual({stage:'generating',at:10,path:'core.py',model:'nvidia/model',attempt:1});
+ expect(turns.setProgress('owner','turn',{stage:'reading',at:9})).toBe(false);
+ turns.finish('owner','turn','incomplete');expect(turns.get('owner','turn')?.progress).toBeUndefined();
+ expect(turns.setProgress('owner','turn',{stage:'reading',at:20})).toBe(false);db.close();
+});
