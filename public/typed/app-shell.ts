@@ -21,7 +21,7 @@ import { mountChatScroll, type ChatScrollController } from './chat-scroll.ts';
 import { decorateUserAttachments } from './user-attachments.ts';
 import { askChoice, askConfirm } from './theme-polish.ts';
 import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult } from './notice-target.ts';
-import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, busyAgentTurn, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
+import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, busyAgentTurn, checkpointEvidence, recoveryCapsule, type ToolActivity} from './agent-turn-recovery.ts';
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
@@ -1237,7 +1237,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
           checkpointMisses.delete(message.agentCheckpoint);
           const token=recoveryCapsule(result.recoveryToken);if(token&&token!==message.agentRecoveryToken){message.agentRecoveryToken=token;changed=true;}
           if(result.recovered===true){
-            message.content=recoveredCheckpointAnswer(message.content,result,message.agentCheckpointEvidence);
+            message.content=Array.isArray(result.pending)&&result.pending.length?'Önceki görev kaydı kurtarıldı. Belirsiz işlemler doğrulanmadan yeniden yazılmayacak.':'Önceki görev kaydı kurtarıldı. Güncel durum henüz doğrulanmadı.';
             message.toolActivities=settleToolActivities(message.toolActivities);
             delete message.agentCheckpoint;delete message.agentCheckpointConfirmed;delete message.agentCheckpointEvidence;changed=true;continue;
           }
@@ -1266,7 +1266,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
               if(misses<(message.agentCheckpointConfirmed===true?12:3))continue;
               checkpointMisses.delete(id);
             }
-            message.content=missingCheckpointAnswer(withCheckpointEvidence(message.content,message.agentCheckpointEvidence),message.agentCheckpointConfirmed===true);
+            message.content=missingCheckpointAnswer('',message.agentCheckpointConfirmed===true);
             message.toolActivities=settleToolActivities(message.toolActivities);
             delete message.agentCheckpoint;delete message.agentCheckpointConfirmed;delete message.agentCheckpointEvidence;changed=true;
           }
@@ -1384,7 +1384,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if(message)message.toolActivities=settleToolActivities(message.toolActivities);
       const imageActivity = message && getMessageToolActivities(message).find(item => item.tool === 'image_generate');
       const failure=imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : activeAgentCheckpoint?agentStreamFailure(error,message?.agentCheckpointConfirmed===true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?INTERRUPTED_TEXT:describeChatFailure(error);
-      updateMessage(assistantId,withCheckpointEvidence(content.trim()?content+'\n\n'+failure:failure,message?.agentCheckpointEvidence),{persist:true});
+      updateMessage(assistantId,failure,{persist:true});
       return {durationMs:0,done:false} as HafizeSseStats;
     } finally {
       generationAbort = null;
