@@ -33,3 +33,22 @@ export function projectVerificationText(e:Evidence){
  const label:Record<Stage,string>={success:'başarılı',failure:'başarısız',skipped:'atlanmış',cancelled:'iptal',pending:'devam ediyor',unknown:'doğrulanmadı'};
  return 'Oyun CI — kesin commit '+e.sha+': bağımlılık kurulumu '+label[e.install]+', üretim derlemesi '+label[e.build]+', regresyon testleri '+label[e.tests]+'.'+(e.runUrl?' [CI kaydı]('+e.runUrl+').':' Henüz bu commit için eşleşen CI kaydı doğrulanmadı.')+(e.verified?' Üç aşama da doğrulandı.':' Oyun testi başarılı sayılmadı.')+' Gerçek kamera/cihaz davranışı ayrıca test edilmelidir.';
 }
+
+export async function verifyPracticePythonCI(reader:Reader,repository:string,branch:string,sha:string):Promise<{status:Stage;runUrl:string|null}>{
+ const unknown={status:'unknown' as const,runUrl:null};
+ if(!/^[a-f0-9]{40}$/.test(sha))return unknown;
+ try{
+  const response=await reader.runs({repository,branch,sha,limit:10});
+  const runs=response.runs.filter(r=>r.name==='Core tests'&&r.headSha===sha&&r.branch===branch).sort((a,b)=>b.id-a.id);
+  const run=runs[0];if(!run)return unknown;
+  const runUrl=run.htmlUrl;
+  if(run.status!=='completed')return {status:stage(run.status),runUrl};
+  if(run.conclusion!=='success')return {status:stage(run.conclusion),runUrl};
+  const result=await reader.jobs({repository,runId:run.id,includeSteps:true});
+  const job=result.jobs.find(j=>j.name==='test');
+  if(!job||job.conclusion!=='success')return {status:job?stage(job.conclusion):'unknown',runUrl};
+  const required=['python -m pyflakes app.py core.py tests','python -m unittest discover -s tests -v','python -m compileall -q app.py core.py'];
+  const passed=required.every(name=>job.steps?.some(x=>(x.name===name||x.name==='Run '+name)&&x.status==='completed'&&x.conclusion==='success'));
+  return {status:passed?'success':'unknown',runUrl};
+ }catch{return unknown;}
+}
