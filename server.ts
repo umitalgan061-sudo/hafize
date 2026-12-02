@@ -92,7 +92,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { naturalBroadDevelopmentRepository, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
@@ -1785,6 +1785,17 @@ async function handleAgentRun(req, res, internalResume=null) {
   let lastMissingFileCount=Infinity;
 
   interruptionStage='execution';
+  const naturalRepo=naturalBroadDevelopmentRepository(developmentRequest);
+  const naturalAdmission=Boolean(naturalRepo&&durableId&&safeGitHubAutonomy&&!recoveryReadOnly&&!explicitMerge&&!autoJob&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&GITHUB_AGENT_REPOS.some(r=>r.toLowerCase()===naturalRepo.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(r=>r.toLowerCase()===naturalRepo.toLowerCase())&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file'));
+  let naturalReadRepairRounds=0;
+  if(naturalAdmission){
+    workingMessages.push({role:'system',content:'Kullanıcı doğrudan kapsamlı kod geliştirmesi istedi. İzinli hedef depo: '+naturalRepo+'. Bu istek salt okunur analiz değildir. Önce gerçek kaynak dizinlerini incele, en az iki ilgili kaynak dosyasını oku; sunucu doğrulanmış kaynaklardan ayrı geliştirme dalı ve sınırlı düzenleme planı oluşturacaktır. Yetki engellerini aşma. Kullanıcı açıkça istemedikçe PR, merge veya yayın yapma.'});
+    if(streamResponse&&!res.destroyed&&!res.writableEnded&&res.writable){
+      startSse(res);
+      writeAnswerDelta('Tamam, geliştirmeye başlıyorum.');
+      streamedAnswer=true;
+    }
+  }
   // Previous commits are historical evidence until a fresh authorized exact
   // branch/blob read succeeds. Revalidate before counting a file as delivered.
   if(durableId&&resumeFiles.length&&!recoveryReadOnly&&tools.some(t=>t.function.name==='github_read_file')&&tools.some(t=>t.function.name==='github_develop')&&requestedRepository&&requestedBranch){
@@ -2123,6 +2134,12 @@ async function handleAgentRun(req, res, internalResume=null) {
       }));
 
     if (!normalizedCalls.length) {
+      if(naturalAdmission&&canPlan&&!broadPlan&&naturalReadRepairRounds<2&&round+1<MAX_AGENT_TOOL_ROUNDS&&!githubReceipts.some(r=>r.kind==='error'||['file','pull','merge','dispatch'].includes(r.kind)||r.repository&&r.repository.toLowerCase()!==naturalRepo?.toLowerCase())&&!toolSummary.some(c=>c.name==='github_develop'&&c.ok===false||c.name==='github_release')){
+        naturalReadRepairRounds++;
+        bufferedRepairNext=true;
+        workingMessages.push({role:'system',content:'Geliştirme henüz başlamış bir kod değişikliğine dönüşmedi. Salt okunur raporla bitirme. İzinli '+naturalRepo+' deposunda kaynak dizinlerini ve ilgili gerçek dosyaları oku; yeterli güncel kanıttan sonra ayrı dalda geliştirmeye geç. Mevcut yetkileri değiştirme.'});
+        continue;
+      }
       if(autoJob){if(initialRequestedFileTarget(developmentRequest,attemptedQueuedFiles)&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length)continue;await finishWithAnswer('',false,true);return;}
       if(broadPlan&&missingBroadFiles(broadPlan,githubReceipts).length&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
         if(missingBroadFiles(broadPlan,githubReceipts).some(path=>!attemptedQueuedFiles.has(path)))continue;
