@@ -135,6 +135,8 @@ def run(args):
     from pynput import mouse, keyboard
     u=ctypes.windll.user32
     u.GetForegroundWindow.restype=wintypes.HWND
+    u.GetClientRect.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.RECT)]
+    u.ClientToScreen.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.POINT)]
     try:
         if not u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
             u.SetProcessDPIAware()
@@ -146,6 +148,7 @@ def run(args):
     paused=threading.Event()
     busy=threading.Lock()
     gesture=Gesture()
+    generation=[0]
 
     def bounds(hwnd):
         rect=wintypes.RECT()
@@ -168,9 +171,9 @@ def run(args):
         diff=ImageChops.difference(a.resize((160,90)),b.resize((160,90)))
         return sum(ImageStat.Stat(diff).mean)/765 > .015
 
-    def analyze(hwnd,xy):
+    def analyze(hwnd,xy,epoch):
         try:
-            if stopped.is_set() or paused.is_set() or u.GetForegroundWindow()!=hwnd:
+            if stopped.is_set() or paused.is_set() or generation[0]!=epoch or u.GetForegroundWindow()!=hwnd:
                 return
             if args.dismiss_menu:
                 keys.press(keyboard.Key.esc)
@@ -183,7 +186,7 @@ def run(args):
             frame.thumbnail((1920,1440))
             print("Hafize: analyzing a single frame...",flush=True)
             answer,box=infer(frame,args)
-            if stopped.is_set() or paused.is_set() or u.GetForegroundWindow()!=hwnd or bounds(hwnd)!=area:
+            if stopped.is_set() or paused.is_set() or generation[0]!=epoch or u.GetForegroundWindow()!=hwnd or bounds(hwnd)!=area:
                 print("Cancelled: window changed.",flush=True); return
             if math.dist(controller.position,xy)>40:
                 print("Cancelled: mouse moved.",flush=True); return
@@ -195,7 +198,7 @@ def run(args):
             roi=(int(l*w/1000),int(t*h/1000),max(1,math.ceil(r*w/1000)),max(1,math.ceil(b*h/1000)))
             if changed(original.crop(roi),current.crop(roi)):
                 print("Cancelled: option changed.",flush=True); return
-            if not stopped.is_set() and not paused.is_set() and u.GetForegroundWindow()==hwnd:
+            if not stopped.is_set() and not paused.is_set() and generation[0]==epoch and u.GetForegroundWindow()==hwnd:
                 controller.position=point(box,area)
                 print("Hafize:",answer,"(pointer only, no click)",flush=True)
         except Exception as exc:
@@ -213,9 +216,10 @@ def run(args):
         if pressed: return
         if gesture.press(time.monotonic(),x,y) and busy.acquire(blocking=False):
             hwnd=u.GetForegroundWindow()
-            threading.Thread(target=analyze,args=(hwnd,(x,y)),daemon=True).start()
+            threading.Thread(target=analyze,args=(hwnd,(x,y),generation[0]),daemon=True).start()
 
     def toggle():
+        generation[0]+=1
         gesture.events.clear()
         if paused.is_set():
             paused.clear(); print("Hafize: armed",flush=True)
