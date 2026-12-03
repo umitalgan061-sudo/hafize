@@ -113,13 +113,14 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       return 1`;
     return await cmd(['EVAL',script,1,profiles,sub,Math.floor(Date.now()/DAY)])===1;
   }
-  async function deleteAccount(sub:string,ownerEmail:string){
+  async function deleteAccount(sub:string,ownerEmail:string,expectedEmail:string){
     // Bounded by the existing 50,000-event retention limit. Decode before mutating.
     const script=`
       local raw=redis.call('HGET',KEYS[1],ARGV[1])
       if not raw then return 'NOT_FOUND' end
       local p=cjson.decode(raw)
       if string.lower(p.email)==string.lower(ARGV[2]) then return 'OWNER_PROTECTED' end
+      if p.email~=ARGV[3] then return 'EMAIL_MISMATCH' end
       local rows=redis.call('ZRANGE',KEYS[3],0,-1)
       local matches={}
       for _,row in ipairs(rows) do
@@ -130,7 +131,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       redis.call('ZREM',KEYS[2],ARGV[1])
       redis.call('HDEL',KEYS[1],ARGV[1])
       return 'OK'`;
-    return await cmd(['EVAL',script,3,profiles,users,events,sub,ownerEmail]) as string;
+    return await cmd(['EVAL',script,3,profiles,users,events,sub,ownerEmail,expectedEmail]) as string;
   }
   async function list(params:URLSearchParams){
     if(params.get('view')==='analytics'){
