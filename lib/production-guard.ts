@@ -219,6 +219,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           return send(res,200,{ok:true});
         }catch{return send(res,400,{error:'LOCATION_FAILED'});}
       }
+      if(admin && path==='/member.html' && (req.method==='GET'||req.method==='HEAD'))return redirect(res,'/',[]);
       if(member && !admin && (path==='/'||path==='/index.html'))return redirect(res,'/member.html',[]);
       if(member && !admin && path.startsWith('/api/') && path!=='/api/chat')return send(res,403,{error:'OWNER_ONLY'});
       if(member && path.startsWith('/api/') && protectedPath(path)){
