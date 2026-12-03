@@ -41,6 +41,8 @@ export function memberDirectory(dir:string){
     return hash?db.prepare('SELECT a.sub,a.email,s.csrf FROM sessions s JOIN accounts a ON a.sub=s.sub WHERE s.key=? AND s.until>?').get(hash,Date.now()) as Member|undefined:undefined;
   }
   function list(query:URLSearchParams){
+    // Retention must also apply to inactive installations when the owner reads logs.
+    db.prepare('DELETE FROM activity WHERE time<?').run(Date.now()-30*86400000);
     const search='%'+(query.get('q')||'').slice(0,160).replace(/[!_%]/g,'!$&')+'%';
     const sub=(query.get('user')||'').slice(0,64);
     const offset=Math.max(0,Math.min(1000000,Number.parseInt(query.get('offset')||'0',10)||0));
