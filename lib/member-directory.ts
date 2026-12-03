@@ -103,10 +103,11 @@ export function memberDirectory(dir:string){
       db.exec('COMMIT');return true;
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
-  function deleteAccount(sub:string,ownerEmail:string){
+  function deleteAccount(sub:string,ownerEmail:string,expectedEmail:string){
     const account=db.prepare('SELECT email FROM accounts WHERE sub=?').get(sub);
     if(!account)return 'NOT_FOUND';
     if(String(account.email).toLowerCase()===ownerEmail.toLowerCase())return 'OWNER_PROTECTED';
+    if(String(account.email)!==expectedEmail)return 'EMAIL_MISMATCH';
     db.exec('BEGIN IMMEDIATE');
     try{
       for(const table of ['sessions','activity','account_controls','account_labels','account_quota','accounts'])db.prepare('DELETE FROM '+table+' WHERE sub=?').run(sub);
