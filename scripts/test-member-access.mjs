@@ -32,9 +32,11 @@ try{
   }
   assert.equal((await req('/api/admin/directory')).status,401);
   assert.equal((await req('/api/admin/directory?view=summary')).status,401);
+  assert.equal((await req('/api/admin/directory?view=analytics')).status,401);
   const member=await login('member'),owner=await login('owner');
   assert.equal((await req('/api/admin/directory',member)).status,403);
   assert.equal((await req('/api/admin/directory?view=summary',member)).status,403);
+  assert.equal((await req('/api/admin/directory?view=analytics',member)).status,403);
   assert.equal((await req('/api/agent/run',member,'POST')).status,403);
   assert.equal((await req('/api/backup',member)).status,403);
   assert.equal((await req('/api/chat',member,'POST')).status,403);
@@ -46,6 +48,9 @@ try{
   assert.equal(summary.users,2);assert.equal(summary.active24h,2);
   assert.equal(summary.active7d,2);assert.ok(summary.events24h>=2);
   assert.ok(!JSON.stringify(summary).includes('@gmail.com'));
+  const analytics=await(await req('/api/admin/directory?view=analytics',owner)).json();
+  assert.equal(analytics.trend.length,14);assert.ok(analytics.sampleSize>=2);
+  assert.ok(!JSON.stringify(analytics).includes('@gmail.com'));
   assert.equal((await req('/api/auth/logout',member,'POST',csrf)).status,200);
   assert.equal((await req('/api/chat',member,'POST',csrf)).status,401);
   console.log('Google owner, member and anonymous authorization verified');
