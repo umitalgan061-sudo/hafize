@@ -20,6 +20,7 @@ export function memberDirectory(dir:string){
     CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,sub TEXT NOT NULL,csrf TEXT NOT NULL,until INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY,sub TEXT NOT NULL,time INTEGER NOT NULL,event TEXT NOT NULL,status INTEGER NOT NULL,ms INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS account_controls(sub TEXT PRIMARY KEY,suspended INTEGER NOT NULL DEFAULT 0,revoked_at INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS account_labels(sub TEXT PRIMARY KEY,labels TEXT NOT NULL DEFAULT '[]');
     CREATE INDEX IF NOT EXISTS activity_subject ON activity(sub,id);
     CREATE INDEX IF NOT EXISTS activity_time ON activity(time);`);
   function record(sub:string,event:string,status:number,ms=0){
@@ -65,6 +66,21 @@ export function memberDirectory(dir:string){
       return 'OK';
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
+  function labels(sub:string):string[]{
+    const row=db.prepare('SELECT labels FROM account_labels WHERE sub=?').get(sub);
+    return row?JSON.parse(String(row.labels)):[];
+  }
+  function setLabels(sub:string,values:string[]){
+    if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return 'NOT_FOUND';
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      db.prepare('INSERT INTO account_labels VALUES(?,?) ON CONFLICT(sub) DO UPDATE SET labels=excluded.labels').run(sub,JSON.stringify(values));
+      const now=Date.now();
+      db.prepare('INSERT INTO activity(sub,time,event,status,ms) VALUES(?,?,?,?,?)').run(sub,now,'admin.labels',200,0);
+      db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(now-30*DAY);
+      db.exec('COMMIT');return 'OK';
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
   function list(query:URLSearchParams){
     // Retention must also apply to inactive installations when the owner reads logs.
     db.prepare('DELETE FROM activity WHERE time<?').run(Date.now()-30*86400000);
@@ -88,13 +104,13 @@ export function memberDirectory(dir:string){
     const offset=Math.max(0,Math.min(1000000,Number.parseInt(query.get('offset')||'0',10)||0));
     const view=query.get('view')==='events'?'events':'users';
     if(view==='users'){
-      const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!'";
-      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,offset).map(row=>({...row,...policy(String(row.sub))}))};
+      const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!' OR sub IN (SELECT sub FROM account_labels WHERE labels LIKE ? ESCAPE '!')";
+      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,search,offset).map(row=>({...row,...policy(String(row.sub)),labels:labels(String(row.sub))}))};
     }
     const filter=eventFilter(query);
     const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!') AND e.time>=? AND (?=0 OR (e.status>=? AND e.status<?)) AND (?='' OR e.event=?)";
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,policy,control,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,list,record,policy,control,setLabels,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
