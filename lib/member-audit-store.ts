@@ -31,7 +31,8 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
   async function cmd(args:(number|string)[]){
     const response=await fetch(url!,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)});
     if(!response.ok)throw Error('ACCOUNT_STORE_UNAVAILABLE');
-    const data=await response.json();if(data.error||data.result==null)throw Error('ACCOUNT_STORE_UNAVAILABLE');
+    const data=await response.json();if(typeof data.error==='string'&&/\bACCOUNT_SUSPENDED\b/.test(data.error))throw Error('ACCOUNT_SUSPENDED');
+    if(data.error||data.result==null)throw Error('ACCOUNT_STORE_UNAVAILABLE');
     return data.result;
   }
   async function record(sub:string,event:string,status:number,ms=0,email='',city=''){
