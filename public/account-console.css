@@ -20,3 +20,41 @@ html[data-theme] .admin-v2 a,html[data-theme] .admin-v2 .eyebrow,html[data-theme
 html[data-theme] .admin-v2 progress{accent-color:var(--accent)}
 
 .admin-v2 :is(#quota-dialog,#delete-dialog){width:min(500px,calc(100vw - 32px));border-radius:var(--hz-radius);padding:24px}.admin-v2 :is(#quota-dialog,#delete-dialog) form{display:grid;gap:12px;margin:0}.admin-v2 :is(#quota-target,#delete-target){overflow-wrap:anywhere}.admin-v2 button.danger{color:var(--hz-danger);border-color:var(--hz-danger)}.admin-v2 #delete-confirm{background:var(--card);color:var(--hz-danger);border:1px solid var(--hz-danger)}.admin-v2 #model-rows td:first-child{overflow-wrap:anywhere}.admin-v2 .directory{margin-top:20px}
+
+/* Label badges in admin table rows */
+.admin-v2 .label-badge{
+  display:inline-flex;
+  align-items:center;
+  height:20px;
+  padding:0 8px;
+  margin:2px 4px 2px 0;
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:.02em;
+  border-radius:999px;
+  background:var(--hz-subtle);
+  color:var(--accent);
+  border:1px solid var(--line);
+  white-space:nowrap;
+}
+html[data-theme] .admin-v2 .label-badge{
+  background:var(--hz-subtle);
+  color:var(--accent-strong);
+  border-color:var(--line);
+}
+.admin-v2 .label-badge:hover{
+  background:var(--accent);
+  color:#17120c;
+  border-color:var(--accent);
+}
+html[data-theme] .admin-v2 .label-badge:hover{
+  background:var(--hz-solid);
+  color:white;
+  border-color:var(--hz-solid);
+}
+.admin-v2 #rows .labels-cell{
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px;
+  align-items:center;
+}
