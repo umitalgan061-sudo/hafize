@@ -1,6 +1,7 @@
 import { createMemberAuditStore } from './member-audit-store.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
 import { memberDirectory } from './member-directory.ts';
+import { requestGeo } from './geo-locate.ts';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
@@ -198,13 +199,34 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           directory().city(member.sub,location);return send(res,200,{ok:true});
         }catch{return send(res,400,{error:'CITY_UPDATE_FAILED'});}
       }
+      if(path==='/api/account/location'){
+        // Precise coordinates arrive only from the member's own device, after the
+        // browser location prompt is granted. CSRF-protected and rate-limited.
+        if(!member)return deny(res);
+        if(req.method!=='POST'||!checkCsrf(req,member.csrf))return send(res,403,{error:'CSRF_REQUIRED'});
+        const decision=apiLimit.check('location:'+member.sub);
+        if(!decision.ok)return rate(res,decision.retryAfterSeconds);
+        res.once('finish',decision.release);res.once('close',decision.release);
+        try{
+          const body=await readBody(req,512);
+          if(body.clear===true){directory().clearLocation(member.sub);return send(res,200,{ok:true,cleared:true});}
+          const {lat,lng,accuracy}=body;
+          if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return send(res,400,{error:'INVALID_LOCATION'});
+          const acc=typeof accuracy==='number'&&Number.isFinite(accuracy)&&accuracy>=0?Math.min(accuracy,1_000_000):0;
+          const outcome=directory().locate(member.sub,lat,lng,acc);
+          if(outcome!=='OK')return send(res,404,{error:'NOT_FOUND'});
+          await audit?.record(member.sub,'location.precise',200,0,'','').catch(()=>{});
+          return send(res,200,{ok:true});
+        }catch{return send(res,400,{error:'LOCATION_FAILED'});}
+      }
       if(admin && path==='/member.html' && (req.method==='GET'||req.method==='HEAD'))return redirect(res,'/',[]);
       if(member && !admin && (path==='/'||path==='/index.html'))return redirect(res,'/member.html',[]);
       if(member && !admin && path.startsWith('/api/') && path!=='/api/chat')return send(res,403,{error:'OWNER_ONLY'});
       if(member && path.startsWith('/api/') && protectedPath(path)){
         const start=Date.now();
         const event=path==='/api/chat'?'chat':path==='/api/agent/run'?'agent':platformPath(path)?'workspace':'api';
-        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);void audit?.record(member.sub,event,res.statusCode,ms).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
+        const geo=requestGeo(req);
+        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);directory().touch(member.sub,geo);void audit?.record(member.sub,event,res.statusCode,ms).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
       }
       if (required && protectedPath(path)) {
         const current = member && !admin ? {ok:true,session:true,subject:'google:'+member.sub,csrf:member.csrf} : protectedAuth(req, path);
