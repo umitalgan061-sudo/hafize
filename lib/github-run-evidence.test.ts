@@ -547,10 +547,11 @@ it('recovers the reported Kale Muhafizi inspection with two real source reads an
  expect(directory.every(optionalBroadReadFailure)).toBe(true);
  expect(broadBranchTarget(request,evidence,calls)).toBe(repository);
  expect(broadBranchTarget(request,[...evidence,...directory],calls)).toBe(repository);
- expect(broadBranchTarget(request,[reads[0]!,reads[1]!,...missing],calls)).toBeNull();
+ expect(broadBranchTarget(request,[reads[0]!,reads[1]!,...missing],calls)).toBe(repository);
+ expect(broadBranchTarget(request,[reads[0]!,...missing],calls)).toBeNull();
  const created=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
  const after=[...calls,{name:'github_develop',operation:'branch',ok:true}];
- expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],after)).toEqual({repository,branch,paths:['index.html','src/main.js']});
+ expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],after)).toEqual({repository,branch,paths:['package.json','index.html','src/main.js']});
  for(const [tool,error,status] of [['github_read_file','GITHUB_READ_FAILED',403],['github_read_file','GITHUB_READ_FAILED',401],['github_read_file','GITHUB_READ_FAILED',502],['github_inspect','GITHUB_READ_FAILED',404],['github_develop','GITHUB_WRITE_FAILED',404]] as const){
   const bad=githubReceipt(tool,{ok:false,error,status});
   expect(bad.some(optionalBroadReadFailure)).toBe(false);
@@ -573,9 +574,45 @@ it('keeps broad Kale development within writable source scope despite skipped re
  const calls=[...reads.map(()=>({name:'github_read_file',ok:true})),{name:'github_read_file',ok:false,error:'TOOL_BATCH_LIMIT'},{name:'github_read_file',ok:false,error:'REPEATED_TOOL_CALL'}];
  expect(batch.every(optionalBroadReadFailure)).toBe(true);
  expect(broadBranchTarget(request,evidence,calls)).toBe(repository);
- expect(broadBranchTarget(request,reads.slice(0,5),calls)).toBeNull();
+ expect(broadBranchTarget(request,reads.slice(0,5),calls)).toBe(repository);
+ expect(broadBranchTarget(request,githubReceipt('github_read_file',{ok:true,value:{repository,path:'.github/workflows/quality.yml',ref:'main',sha:blob}}),calls)).toBeNull();
  const created=githubReceipt('github_develop',{ok:true,value:{repository,action:'branch',branch,fromSha:commit}});
- expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],[...calls,{name:'github_develop',operation:'branch',ok:true}])).toEqual({repository,branch,paths:['index.html','src/main.js','src/ar/HandTracker.js']});
+ expect(verifiedBroadDevelopmentPlan(request,[...evidence,...created],[...calls,{name:'github_develop',operation:'branch',ok:true}])).toEqual({repository,branch,paths:['vite.config.js','scripts/browser-smoke.mjs','package.json','README.md','src/auth.js','index.html','src/main.js','src/ar/HandTracker.js']});
  expect(broadBranchTarget(request,[...evidence,...githubReceipt('github_develop',{ok:false,error:'GITHUB_REPO_PATH_NOT_ALLOWED',status:403})],calls)).toBeNull();
  expect(broadBranchTarget(request,[...evidence,...githubReceipt('github_read_file',{ok:false,error:'GITHUB_READ_FAILED',status:403})],calls)).toBeNull();
+});
+
+describe('kaleAutonomousRelease — standing test-gated kale autonomy',()=>{
+ const kaleRepo='umitalgan061-sudo/kale-muhafizi-ar',branch='hafize/auto-example';
+ const tip='d'.repeat(40),earlier='c'.repeat(40);
+ const plan={repository:kaleRepo,branch,paths:['src/main.js','src/ar/HandTracker.js']};
+ const committed=()=>[
+  ...githubReceipt('github_develop',{ok:true,value:{repository:kaleRepo,action:'file',verified:true,branch,path:'src/main.js',commitSha:earlier,blobSha:blob}}),
+  ...githubReceipt('github_develop',{ok:true,value:{repository:kaleRepo,action:'file',verified:true,branch,path:'src/ar/HandTracker.js',commitSha:tip,blobSha:blob}}),
+ ];
+ it('opens a PR once every source-only file is committed, then merges with the PR number and branch tip',async()=>{
+  const {kaleAutonomousRelease}=await import('./github-run-evidence.ts');
+  const afterFiles=committed();
+  expect(kaleAutonomousRelease(plan,afterFiles,[{name:'github_develop',operation:'file',ok:true}])).toEqual({action:'open',repository:kaleRepo,branch,title:expect.any(String),body:expect.any(String)});
+  const withPull=[...afterFiles,...githubReceipt('github_release',{ok:true,value:{repository:kaleRepo,action:'open',number:7,branch}})];
+  expect(kaleAutonomousRelease(plan,withPull,[{name:'github_release',ok:true}])).toEqual({action:'merge',repository:kaleRepo,number:7,sha:tip});
+ });
+ it('refuses to act outside its own repository or before files land, and never twice',async()=>{
+  const {kaleAutonomousRelease}=await import('./github-run-evidence.ts');
+  // Wrong repository: standing autonomy is kale-only.
+  expect(kaleAutonomousRelease({repository:'umitalgan061-sudo/retake',branch,paths:['src/main.js']},[],[])).toBeNull();
+  // Not all planned files committed yet.
+  expect(kaleAutonomousRelease(plan,githubReceipt('github_develop',{ok:true,value:{repository:kaleRepo,action:'file',verified:true,branch,path:'src/main.js',commitSha:tip,blobSha:blob}}),[])).toBeNull();
+  // A non-source path in the plan (secrets/CI/config) blocks autonomy entirely.
+  const infra={repository:kaleRepo,branch,paths:['src/main.js','.github/workflows/quality.yml']};
+  expect(kaleAutonomousRelease(infra,committed(),[])).toBeNull();
+  // Any unrecoverable failure on the run stops it.
+  expect(kaleAutonomousRelease(plan,[...committed(),...githubReceipt('github_develop',{ok:false,error:'GITHUB_WRITE_FAILED',status:422})],[])).toBeNull();
+  // A failed release attempt is not retried blindly.
+  expect(kaleAutonomousRelease(plan,[...committed(),...githubReceipt('github_release',{ok:true,value:{repository:kaleRepo,action:'open',number:7,branch}})],[{name:'github_release',ok:false}])).toBeNull();
+  // Already merged: do not merge again.
+  expect(kaleAutonomousRelease(plan,[...committed(),...githubReceipt('github_release',{ok:true,value:{repository:kaleRepo,action:'open',number:7,branch}}),...githubReceipt('github_release',{ok:true,value:{repository:kaleRepo,action:'merge',merged:true,number:7,mergeCommitSha:tip}})],[])).toBeNull();
+  // A stray receipt for another repository stops it.
+  expect(kaleAutonomousRelease(plan,[...committed(),...githubReceipt('github_read_file',{ok:true,value:{repository:'other/repo',path:'x.js',sha:blob}})],[])).toBeNull();
+ });
 });

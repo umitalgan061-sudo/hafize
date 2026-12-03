@@ -219,6 +219,6 @@ it('scopes game releases to the independent game repository, never an implicit h
  expect(releaseAuthorizationForRequest('Kale Muhafızı AR canlıya al',true)).toEqual({repositories:[game],actions:['open','merge']});
  expect(releaseAuthorizationForRequest('Kale Muhafızı AR merge etme',true)).toBeUndefined();
  expect(releaseAuthorizationForRequest('Kale Muhafızı AR ve Borsa Günlüğü merge et',true)).toBeUndefined();
- for(const path of ['src/game/EnemyManager.js','src/engine/gameplay.test.js','index.html'])expect(releasePathAllowed(game,path)).toBe(true);
- for(const path of ['.github/workflows/quality.yml','package.json','src/security.js','src/../index.html','src/.env'])expect(releasePathAllowed(game,path)).toBe(false);
+ for(const path of ['src/game/EnemyManager.js','src/engine/gameplay.test.js','index.html','package.json','vite.config.js','scripts/browser-smoke.mjs','README.md'])expect(releasePathAllowed(game,path)).toBe(true);
+ for(const path of ['.github/workflows/quality.yml','src/secrets.js','certs/server.pem','src/../index.html','src/.env','.npmrc'])expect(releasePathAllowed(game,path)).toBe(false);
 });

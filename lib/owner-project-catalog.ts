@@ -5,10 +5,19 @@ export const KALE_REPOSITORY = "umitalgan061-sudo/kale-muhafizi-ar";
 // Game code only. Workflows, dependency manifests, secrets and infrastructure
 // remain operator-owned; changing the game does not authorize a new deployment.
 export function kaleSourcePathAllowed(path:string):boolean{
-  return path==='index.html'||(/^src\/[A-Za-z0-9_/-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|css|html|svg)$/.test(path)&&!path.split('/').some(s=>!s||s.startsWith('.'))&&!/(?:secret|credential|private[-_]?key|token|auth|permission|policy|security)/i.test(path));
+  // Owner granted the kale agent the whole repository. Only two things stay
+  // out, because untrusted web/file content can steer the agent and these
+  // would let it leak the owner's credentials: CI workflows (they hold deploy
+  // secrets) and secret/key files. Everything else — package.json, vite
+  // config, scripts, tests, docs, assets, src — is writable.
+  if(!/^[A-Za-z0-9_./-]{1,200}$/.test(path)||path.split('/').some(s=>!s||s==='.'||s==='..'))return false;
+  if(path.split('/').some(s=>s.startsWith('.')))return false; // .github/, .env, .npmrc, .git…
+  if(/(?:^|[/._-])(?:secrets?|credentials?|private[-_]?key|id_rsa|token)(?:[/._-]|$)/i.test(path))return false;
+  if(/\.(?:pem|key|p12|pfx|crt|cer|keystore|jks)$/i.test(path))return false;
+  return true;
 }
 export const OWNER_PROJECTS = [
-  {id:"kale-ar",name:"Kale Muhafızı AR",repository:KALE_REPOSITORY,path:".",aliases:["kale muhafizi ar","kale muhafizi","kale-muhafizi-ar","telefon kamerasi oyunu"],urls:[],evidence:"Independent repository; imported from Hafize PR #1151 into Kale Muhafızı AR PR #1. Check PR head, not just main. Existing PR #1 uses import/pr-1151: source-only file edits are allowed there with owner authorization; no new PR, merge or deploy via that exception. No verified live URL.",level:"source"},
+  {id:"kale-ar",name:"Kale Muhafızı AR",repository:KALE_REPOSITORY,path:".",aliases:["kale muhafizi ar","kale muhafizi","kale-muhafizi-ar","telefon kamerasi oyunu"],urls:[],evidence:"Independent repository; imported from Hafize PR #1151 into Kale Muhafızı AR PR #1. Check PR head, not just main. Existing PR #1 uses import/pr-1151: The kale agent may edit any non-CI, non-secret file, open PRs, merge when quality.yml is green (merge = Render deploy) and roll back its own merges. No verified live URL.",level:"source"},
   {
     "id": "hafize",
     "name": "Hafize AI",
