@@ -6,13 +6,17 @@ import {waitForFirstVoiceText} from './voice-first-text.ts';
 // Cloud capacity-first baseline; measured expert preferences and HAFIZE_MODEL_CHAIN may override.
 
 export const DEFAULT_MODEL_CHAIN = Object.freeze([
-  'mistralai/mistral-large-4-1t-a52b',
+  // NVIDIA's flagship leads: in practice it emits tool calls far more
+  // reliably for multi-step agentic work (inspect → read → develop → merge)
+  // than mistral-large, which tended to inspect once and stop. Mistral stays
+  // as a strong general fallback. Kimi remains out (preview-only quota).
   'nvidia/nemotron-3-ultra-550b-a55b',
-  'nvidia/nemotron-3.5-bolt-e4b',
+  'mistralai/mistral-large-4-1t-a52b',
+  'z-ai/glm-5.3-flash',
   'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'nvidia/nemotron-3.5-bolt-e4b',
   'stepfun-ai/step-5-preview',
-  'minimaxai/minimax-m3.1-flash',
-  'meta/muse-glimmer-30b'
+  'minimaxai/minimax-m3.1-flash'
 ]);
 
 const MINUTE = 60_000;
