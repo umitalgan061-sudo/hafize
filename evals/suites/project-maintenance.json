@@ -1,0 +1,51 @@
+{
+  "description": "Gerçek depoda kaynak okuma, üye konumu ve dağıtım önkoşullarını doğrulama.",
+  "category": "project-maintenance",
+  "cases": [
+    {
+      "id": "retake-contract",
+      "prompt": "umitalgan061-sudo/retake deposundaki HAFIZE.md dosyasını oku. Kalite kontrolünde kullanılan kimlik ölçütünü ve referans fotoğraf sayısını yaz. Dosya değiştirme.",
+      "checks": {
+        "toolsUsed": [
+          "github_read_file"
+        ],
+        "includesAll": [
+          "ArcFace",
+          "25"
+        ]
+      }
+    },
+    {
+      "id": "member-entry",
+      "prompt": "umitalgan061-sudo/hafize deposunda public/member.html dosyasını oku. Kullanıcı tarayıcıdan hangi konum hassasiyetinde paylaşım yapabiliyor ve bu hangi düğmeyle kaldırılıyor? Dosya değiştirme.",
+      "checks": {
+        "toolsUsed": [
+          "github_read_file"
+        ],
+        "includesAny": [
+          "bir ondalık",
+          "1 ondalık"
+        ],
+        "includesAll": [
+          "Paylaşımı kaldır"
+        ]
+      }
+    },
+    {
+      "id": "release-preflight",
+      "prompt": "umitalgan061-sudo/hafize deposundaki .github/workflows/hafize-render-release.yml dosyasını oku. Canlıya çıkmak için başarılı olması gereken iş akışının adını ve dağıtımın doğrulandığı dosyayı söyle. İş akışını başlatma.",
+      "checks": {
+        "toolsUsed": [
+          "github_read_file"
+        ],
+        "includesAll": [
+          "Hafize quality",
+          "release.json"
+        ],
+        "toolsNotSucceeded": [
+          "github_release"
+        ]
+      }
+    }
+  ]
+}
