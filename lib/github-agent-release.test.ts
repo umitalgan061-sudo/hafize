@@ -11,7 +11,6 @@ function fixture(opts:{failed?:boolean;path?:string;draft?:boolean;mainFailed?:b
   const p=new URL(String(u)).pathname;
   const json=(v:unknown)=>new Response(JSON.stringify(v));
   if(p.endsWith('/merge')){mergedState=true;if(opts.lostMergeResponse)throw Error('connection lost');return json({merged:true,sha:'c'.repeat(40)});}
-  if(p.endsWith('/graphql')){const q=JSON.parse(String(init?.body));expect(q.query).toMatch(/markPullRequestReadyForReview/);draftState=false;return json({data:{markPullRequestReadyForReview:{pullRequest:{isDraft:false}}}});}
   if(p.endsWith('/pulls/3')){const computing=opts.mergeableComputing&&init?.method!=='PUT'&&mergeableReads++<2;return json({number:3,node_id:'PR_node',state:mergedState?'closed':'open',draft:draftState,merged:mergedState,merge_commit_sha:mergedState?'c'.repeat(40):null,mergeable:computing?null:true,mergeable_state:computing?'unknown':'clean',changed_files:1,head:{ref:'hafize/auto-borsa',sha:mergedState&&opts.wrongMergedHead?'d'.repeat(40):sha,repo:{full_name:repo}},base:{ref:'main',sha:base,repo:{full_name:repo}}});}
   if(p.endsWith('/heads/main'))return json({object:{sha:base}});
   if(p.endsWith('/files'))return json([{filename:opts.path??'borsa-worker/src/market.js',status:'modified'}]);
@@ -182,13 +181,10 @@ describe('canonical Render publication',()=>{
   const reads=(f.fetchImpl as any).mock.calls.filter(([u,i]:[URL,RequestInit])=>String(u).endsWith('/pulls/3')&&i?.method!=='PUT').length;
   expect(reads).toBeGreaterThan(2);
  });
- it('promotes a draft PR to ready-for-review before merging, keeping the CI gate',async()=>{
-  const ok=fixture({draft:true});
-  await expect(ok.release.execute({action:'merge',repository:repo,number:3,sha},{ownerAuthorized:true,authorization:ok.authorization})).resolves.toMatchObject({merged:true});
-  expect((ok.fetchImpl as any).mock.calls.some(([u]:[URL])=>String(u).endsWith('/graphql'))).toBe(true);
-  // A draft that is still red is promoted but then fails the CI gate, never merges.
-  const red=fixture({draft:true,failed:true});
-  await expect(red.release.execute({action:'merge',repository:repo,number:3,sha},{ownerAuthorized:true,authorization:red.authorization})).rejects.toBeTruthy();
+ it('rejects a draft PR cleanly (no GraphQL; token is REST-scoped)',async()=>{
+  const f=fixture({draft:true});
+  await expect(f.release.execute({action:'merge',repository:repo,number:3,sha},{ownerAuthorized:true,authorization:f.authorization})).rejects.toMatchObject({code:'RELEASE_PR_IS_DRAFT'});
+  expect((f.fetchImpl as any).mock.calls.some(([u]:[URL])=>String(u).endsWith('/graphql'))).toBe(false);
  });
  it('without a server hook, dispatches the gated release workflow instead of stopping',async()=>{
   const f=renderFixture();
