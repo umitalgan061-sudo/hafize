@@ -43,6 +43,15 @@ export function memberDirectory(dir:string){
   function list(query:URLSearchParams){
     // Retention must also apply to inactive installations when the owner reads logs.
     db.prepare('DELETE FROM activity WHERE time<?').run(Date.now()-30*86400000);
+    if(query.get('view')==='summary'){
+      const now=Date.now();
+      const count=(sql:string,...args:number[])=>Number(db.prepare(sql).get(...args)?.n||0);
+      return {view:'summary',storage:'sqlite',users:count('SELECT count(*) n FROM accounts'),
+        active24h:count('SELECT count(*) n FROM accounts WHERE seen>=?',now-86400000),
+        active7d:count('SELECT count(*) n FROM accounts WHERE seen>=?',now-7*86400000),
+        events30d:count('SELECT count(*) n FROM activity'),
+        events24h:count('SELECT count(*) n FROM activity WHERE time>=?',now-86400000)};
+    }
     const search='%'+(query.get('q')||'').slice(0,160).replace(/[!_%]/g,'!$&')+'%';
     const sub=(query.get('user')||'').slice(0,64);
     const offset=Math.max(0,Math.min(1000000,Number.parseInt(query.get('offset')||'0',10)||0));
