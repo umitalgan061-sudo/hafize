@@ -1,0 +1,56 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export type Identity = {sub:string; email:string; owner:boolean};
+type Member = {sub:string; email:string; csrf:string};
+const cookieName = '__Host-hafize_account';
+const digest = (value:string) => createHash('sha256').update(value).digest('hex');
+const cookie = (value:string, age:number) => cookieName+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;
+const ttl = 7*86400;
+
+export function memberDirectory(dir:string){
+  mkdirSync(dir,{recursive:true,mode:0o700});
+  const db = new DatabaseSync(join(dir,'accounts.sqlite'));
+  db.exec(`PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS accounts(sub TEXT PRIMARY KEY,email TEXT NOT NULL,city TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,seen INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,sub TEXT NOT NULL,csrf TEXT NOT NULL,until INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY,sub TEXT NOT NULL,time INTEGER NOT NULL,event TEXT NOT NULL,status INTEGER NOT NULL,ms INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS activity_subject ON activity(sub,id);
+    CREATE INDEX IF NOT EXISTS activity_time ON activity(time);`);
+  function record(sub:string,event:string,status:number,ms=0){
+    db.prepare('INSERT INTO activity(sub,time,event,status,ms) VALUES(?,?,?,?,?)').run(sub,Date.now(),event,status,ms);
+    db.prepare('UPDATE accounts SET seen=? WHERE sub=?').run(Date.now(),sub);
+    db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(Date.now()-30*86400000);
+  }
+  function login(user:Identity){
+    const token=randomBytes(32).toString('hex'), csrf=randomBytes(24).toString('base64url'), now=Date.now();
+    db.prepare('INSERT INTO accounts(sub,email,created,seen) VALUES(?,?,?,?) ON CONFLICT(sub) DO UPDATE SET email=excluded.email,seen=excluded.seen').run(user.sub,user.email,now,now);
+    db.prepare('DELETE FROM sessions WHERE until<=?').run(now);
+    db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(digest(token),user.sub,csrf,now+ttl*1000);
+    record(user.sub,'login',200);
+    return cookie(token,ttl);
+  }
+  function key(header:string|undefined){
+    const token=header?.split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1);
+    return token && /^[a-f0-9]{64}$/.test(token)?digest(token):'';
+  }
+  function current(header:string|undefined):Member|undefined{
+    const hash=key(header);
+    return hash?db.prepare('SELECT a.sub,a.email,s.csrf FROM sessions s JOIN accounts a ON a.sub=s.sub WHERE s.key=? AND s.until>?').get(hash,Date.now()) as Member|undefined:undefined;
+  }
+  function list(query:URLSearchParams){
+    const search='%'+(query.get('q')||'').slice(0,160).replace(/[!_%]/g,'!$&')+'%';
+    const sub=(query.get('user')||'').slice(0,64);
+    const offset=Math.max(0,Math.min(1000000,Number.parseInt(query.get('offset')||'0',10)||0));
+    const view=query.get('view')==='events'?'events':'users';
+    if(view==='users'){
+      const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!'";
+      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,offset)};
+    }
+    const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!')";
+    return {view,total:db.prepare('SELECT count(*) n'+join).get(sub,sub,search,search)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(sub,sub,search,search,offset)};
+  }
+  return {login,current,list,record,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+}

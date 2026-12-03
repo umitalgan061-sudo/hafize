@@ -35,7 +35,7 @@ function openModal():AuthModal{
  google.addEventListener('click',()=>location.assign('/api/auth/google/start'));
  const keyPanel=document.createElement('div');keyPanel.append(label,input,submit);
  if(state.googleEnabled){
-  copy.textContent='Yetkilendirilmiş Google hesabınla güvenli biçimde giriş yap.';
+  copy.textContent='Google hesabınla giriş yap. Gmail adresin, giriş ve kullanım etkinliklerin Hafize yöneticisine görünür.';
   if(state.keyEnabled){const fallback=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Alternatif giriş';fallback.append(summary,keyPanel);form.append(heading,copy,google,error,fallback);}
   else{input.required=false;form.append(heading,copy,google,error);}
  }else form.append(heading,copy,keyPanel,error);
@@ -57,7 +57,7 @@ async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();const adminLink=document.getElementById('accountAdminLink');if(adminLink)adminLink.hidden=payload?.admin!==true;state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
  state.loading=pending;
  try{return await pending;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }

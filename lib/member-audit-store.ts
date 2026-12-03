@@ -1,0 +1,54 @@
+// Redis stores account metadata and bounded audit events. Session credentials stay on the instance.
+import {randomUUID} from 'node:crypto';
+const writeScript=`
+local user=redis.call('HGET',KEYS[1],ARGV[1])
+if not user and ARGV[2]=='' then return redis.error_reply('UNKNOWN_ACCOUNT') end
+local profile=user and cjson.decode(user) or {sub=ARGV[1],created=tonumber(ARGV[3]),city=''}
+if ARGV[2]~='' then profile.email=ARGV[2] end
+if ARGV[4]=='location.update' then profile.city=ARGV[7] end
+profile.seen=tonumber(ARGV[3])
+redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(profile))
+redis.call('ZADD',KEYS[2],ARGV[3],ARGV[1])
+local event=cjson.encode({id=ARGV[8],sub=ARGV[1],email=profile.email,time=profile.seen,event=ARGV[4],status=tonumber(ARGV[5]),ms=tonumber(ARGV[6])})
+redis.call('ZADD',KEYS[3],ARGV[3],event)
+redis.call('ZREMRANGEBYSCORE',KEYS[3],'-inf',profile.seen-2592000000)
+redis.call('ZREMRANGEBYRANK',KEYS[3],0,-50001)
+redis.call('EXPIRE',KEYS[3],2592000)
+return 1`;
+const readScript=`
+local rows=redis.call('ZREVRANGE',KEYS[1],ARGV[1],tonumber(ARGV[1])+199)
+if ARGV[2]=='users' and #rows>0 then rows=redis.call('HMGET',KEYS[2],unpack(rows)) end
+return {redis.call('ZCARD',KEYS[1]),rows}`;
+export function createMemberAuditStore(env:Record<string,string|undefined>){
+  const url=env.UPSTASH_REDIS_REST_URL,token=env.UPSTASH_REDIS_REST_TOKEN;
+  if(!url&&!token)return null;
+  if(!url||!token||!/^https:\/\/[a-zA-Z0-9-]+\.upstash\.io\/?$/.test(url))throw Error('INVALID_ACCOUNT_STORE');
+  const base='hafize:accounts:v1:',profiles=base+'profiles',users=base+'users',events=base+'events';
+  async function cmd(args:(number|string)[]){
+    const response=await fetch(url!,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)});
+    if(!response.ok)throw Error('ACCOUNT_STORE_UNAVAILABLE');
+    const data=await response.json();if(data.error||data.result==null)throw Error('ACCOUNT_STORE_UNAVAILABLE');
+    return data.result;
+  }
+  async function record(sub:string,event:string,status:number,ms=0,email='',city=''){
+    await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID()]);
+  }
+  async function list(params:URLSearchParams){
+    const view=params.get('view')==='events'?'events':'users',sub=params.get('user')||'',q=(params.get('q')||'').slice(0,160).toLocaleLowerCase('tr');
+    let cursor=Math.max(0,Number.parseInt(params.get('offset')||'0',10)||0), count=0;
+    const rows=[];
+    for(let i=0;i<5;i++){
+      const [total,items]=await cmd(['EVAL',readScript,2,view==='users'?users:events,profiles,cursor,view]) as [number,string[]];
+      count=total;
+      for(const raw of items){
+        cursor++;
+        const row=JSON.parse(raw);
+        if((!sub||row.sub===sub)&&[row.email,row.city,row.event].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
+        if(rows.length===50)break;
+      }
+      if(rows.length===50||cursor>=total||items.length===0)break;
+    }
+    return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
+  }
+  return {record,list};
+}

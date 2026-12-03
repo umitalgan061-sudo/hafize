@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {once} from 'node:events';
+const dir=mkdtempSync(join(tmpdir(),'hafize-roles-'));
+const server=`
+let user;
+globalThis.fetch=async(url,init)=>{
+  if(url==='https://oauth2.googleapis.com/token'){
+    user=init.body.get('code');return Response.json({access_token:'mock',token_type:'Bearer'});
+  }
+  if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json({email:user+'@gmail.com',sub:user==='owner'?'100':'101',email_verified:true});
+  throw Error('Unexpected network request');
+};
+await import('./lib/production-guard.ts');
+const {createServer}=await import('node:http');
+const s=createServer((req,res)=>res.end('ok'));
+s.listen(0,'127.0.0.1',()=>process.send(s.address().port));`;
+const child=spawn(process.execPath,['--input-type=module','-e',server],{stdio:['ignore','ignore','inherit','ipc'],env:{
+  PATH:process.env.PATH,HOST:'127.0.0.1',NODE_ENV:'production',HAFIZE_DATA_DIR:dir,HAFIZE_AUTH_REQUIRED:'true',HAFIZE_AUTH_TOKEN:'x'.repeat(64),
+  HAFIZE_GMAIL_MEMBERS:'true',HAFIZE_GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',HAFIZE_GOOGLE_CLIENT_SECRET:'mock-client-secret',
+  HAFIZE_GOOGLE_ORIGIN:'https://hafize.example.com',HAFIZE_GOOGLE_OWNER_EMAIL:'owner@gmail.com'}});
+try{
+  const [port]=await once(child,'message'),base='http://127.0.0.1:'+port;
+  const req=(path,cookie='',method='GET',csrf='')=>fetch(base+path,{method,headers:{cookie,'x-hafize-csrf':csrf},redirect:'manual'});
+  async function login(role){
+    const start=await req('/api/auth/google/start'),state=new URL(start.headers.get('location')).searchParams.get('state');
+    const res=await req('/api/auth/google/callback?state='+state+'&code='+role,start.headers.getSetCookie()[0].split(';')[0]);
+    assert.equal(res.status,303);return res.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
+  }
+  assert.equal((await req('/api/admin/directory')).status,401);
+  const member=await login('member'),owner=await login('owner');
+  assert.equal((await req('/api/admin/directory',member)).status,403);
+  assert.equal((await req('/api/agent/run',member,'POST')).status,403);
+  assert.equal((await req('/api/backup',member)).status,403);
+  assert.equal((await req('/api/chat',member,'POST')).status,403);
+  const {csrf}=await(await req('/api/auth/session',member)).json();
+  assert.equal((await req('/api/chat',member,'POST',csrf)).status,200);
+  const records=await(await req('/api/admin/directory',owner)).json();
+  assert.equal(records.total,2);
+  assert.equal((await req('/api/auth/logout',member,'POST',csrf)).status,200);
+  assert.equal((await req('/api/chat',member,'POST',csrf)).status,401);
+  console.log('Google owner, member and anonymous authorization verified');
+}finally{child.kill();await once(child,'exit');rmSync(dir,{recursive:true,force:true});}
