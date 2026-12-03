@@ -15,15 +15,26 @@ export interface SafeAutonomyRequest {
   readonly primaryAgentId: string;
 }
 
+/** Per-condition breakdown of the owner-autonomy gate. Every field true means
+ * writes are permitted; any false field is the exact reason they are not, so a
+ * blocked owner can see whether to re-sign-in (session), switch to the primary
+ * agent, or check server opt-in — instead of an opaque "unavailable". */
+export function safeGitHubAutonomyDiagnostics(input: SafeAutonomyRequest) {
+  const ownerId = input.principal?.ownerId;
+  const sessionId = input.principal?.sessionId;
+  return Object.freeze({
+    optedIn: input.optedIn === true,
+    authenticatedRuntime: input.authenticatedRuntime === true,
+    primaryAgent: input.agentId === input.primaryAgentId,
+    ownerSignedIn: Boolean(ownerId) && !ownerId!.startsWith('connector:'),
+    ownerMatches: Boolean(ownerId) && ownerId === input.configuredOwnerId,
+    sessionAuthenticated: typeof sessionId === 'string' && /^[a-f0-9]{64}$/.test(sessionId)
+  });
+}
+
 export function allowSafeGitHubAutonomy(input: SafeAutonomyRequest): boolean {
-  if (input.optedIn !== true || input.authenticatedRuntime !== true) return false;
-  if (!input.principal || input.agentId !== input.primaryAgentId) return false;
-  const ownerId = input.principal.ownerId;
-  const sessionId = input.principal.sessionId;
-  if (!ownerId || ownerId !== input.configuredOwnerId || ownerId.startsWith('connector:')) return false;
-  // The production guard derives a 64-char SHA-256 session identifier only
-  // after authenticating a signed session (or bearer connector, excluded above).
-  return typeof sessionId === 'string' && /^[a-f0-9]{64}$/.test(sessionId);
+  const d = safeGitHubAutonomyDiagnostics(input);
+  return d.optedIn && d.authenticatedRuntime && d.primaryAgent && d.ownerSignedIn && d.ownerMatches && d.sessionAuthenticated;
 }
 
 /** A standing write grant cannot bypass durable task admission. Read-only

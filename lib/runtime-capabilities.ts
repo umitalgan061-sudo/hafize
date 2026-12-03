@@ -44,7 +44,7 @@ export interface GitHubConnectionStatus {
   readonly interactiveApproval: boolean;
 }
 
-export function capabilitySnapshot(inventory: readonly ToolInventoryEntry[], budget: RuntimeBudget | null, agentCount: number, github: GitHubConnectionStatus | null = null) {
+export function capabilitySnapshot(inventory: readonly ToolInventoryEntry[], budget: RuntimeBudget | null, agentCount: number, github: GitHubConnectionStatus | null = null, writeGate: Readonly<Record<string, boolean>> | null = null) {
   const availableTools = inventory.filter(item => item.state === 'available').map(item => item.name);
   return {
     catalogSize: inventory.length,
@@ -55,6 +55,10 @@ export function capabilitySnapshot(inventory: readonly ToolInventoryEntry[], bud
     specialistCount: Math.max(0, agentCount - 1),
     budget: budget ? budgetSnapshot(budget) : null,
     github,
+    // Per-condition breakdown of the owner GitHub write gate. Every field true
+    // means github_develop/github_release are offered; any false field names the
+    // exact reason they are not, so a blocked owner is never left guessing.
+    ...(writeGate ? { writeGate: { ...writeGate, writable: Object.values(writeGate).every(Boolean) } } : {}),
     availabilityIsNotExecutionProof: true
   };
 }
