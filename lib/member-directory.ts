@@ -25,6 +25,7 @@ export function memberDirectory(dir:string){
     CREATE INDEX IF NOT EXISTS activity_subject ON activity(sub,id);
     CREATE INDEX IF NOT EXISTS activity_time ON activity(time);`);
   function record(sub:string,event:string,status:number,ms=0){
+    if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return;
     db.prepare('INSERT INTO activity(sub,time,event,status,ms) VALUES(?,?,?,?,?)').run(sub,Date.now(),event,status,ms);
     db.prepare('UPDATE accounts SET seen=? WHERE sub=?').run(Date.now(),sub);
     db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(Date.now()-30*86400000);
@@ -102,6 +103,16 @@ export function memberDirectory(dir:string){
       db.exec('COMMIT');return true;
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
+  function deleteAccount(sub:string,ownerEmail:string){
+    const account=db.prepare('SELECT email FROM accounts WHERE sub=?').get(sub);
+    if(!account)return 'NOT_FOUND';
+    if(String(account.email).toLowerCase()===ownerEmail.toLowerCase())return 'OWNER_PROTECTED';
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      for(const table of ['sessions','activity','account_controls','account_labels','account_quota','accounts'])db.prepare('DELETE FROM '+table+' WHERE sub=?').run(sub);
+      db.exec('COMMIT');return 'OK';
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
   function list(query:URLSearchParams){
     // Retention must also apply to inactive installations when the owner reads logs.
     db.prepare('DELETE FROM activity WHERE time<?').run(Date.now()-30*86400000);
@@ -133,5 +144,5 @@ export function memberDirectory(dir:string){
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,policy,control,setLabels,setQuota,consumeQuota,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,list,record,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
