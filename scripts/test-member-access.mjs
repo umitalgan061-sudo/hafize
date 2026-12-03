@@ -34,6 +34,12 @@ try{
   assert.equal((await req('/api/admin/directory?view=summary')).status,401);
   assert.equal((await req('/api/admin/directory?view=analytics')).status,401);
   const member=await login('member'),owner=await login('owner');
+  const ownerMemberPage=await req('/member.html',owner);
+  assert.equal(ownerMemberPage.status,303);
+  assert.equal(ownerMemberPage.headers.get('location'),'/');
+  assert.equal((await req('/',member)).headers.get('location'),'/member.html');
+  assert.equal((await req('/member.html',member)).status,200);
+  assert.equal((await req('/member.html')).status,200);
   assert.equal((await req('/api/admin/directory',member)).status,403);
   assert.equal((await req('/api/admin/directory?view=summary',member)).status,403);
   assert.equal((await req('/api/admin/directory?view=analytics',member)).status,403);
