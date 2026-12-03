@@ -33,3 +33,17 @@ it('isolates two Google sessions, lists only requested events, and revokes on lo
     expect(db.list(new URLSearchParams({view:'users'})).total).toBe(1);
   }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
 });
+
+it('reports total and recent active accounts without exposing personal data in summary',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-admin-overview-'));
+  const now=Date.now(),clock=vi.spyOn(Date,'now').mockReturnValue(now-8*86400000);
+  try{
+    const db=memberDirectory(dir);
+    db.login({email:'old@gmail.com',sub:'201',owner:false});
+    clock.mockReturnValue(now-2*86400000);
+    db.login({email:'week@gmail.com',sub:'202',owner:false});
+    clock.mockReturnValue(now);
+    db.login({email:'today@gmail.com',sub:'203',owner:true});
+    expect(db.list(new URLSearchParams({view:'summary'}))).toMatchObject({view:'summary',storage:'sqlite',users:3,active24h:1,active7d:2,events24h:1,events30d:3});
+  }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
+});
