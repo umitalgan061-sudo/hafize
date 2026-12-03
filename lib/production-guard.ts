@@ -252,7 +252,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if(google.members){const issuedAt=Date.now();await audit?.record(user.sub,'login',200,0,user.email);cookies.push(directory().login(user,issuedAt));}
       redirect(res,user.owner?'/':'/member.html',cookies);
     }catch(error){
-      const denied=error instanceof Error&&error.message==='GOOGLE_ACCOUNT_DENIED';
+      const denied=error instanceof Error&&['GOOGLE_ACCOUNT_DENIED','ACCOUNT_SUSPENDED'].includes(error.message);
       redirect(res,denied?'/?login_error=account':'/?login_error=google',[google.clearCookie()]);
     }
   }
