@@ -2,7 +2,8 @@ const el=id=>document.getElementById(id);
 let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
 const date=n=>new Date(n).toLocaleString('tr-TR');
-function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];el('query').value='';load();}
+function resetFilters(){el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
+function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];resetFilters();load();}
 async function overview(ticket){
   try{
     const response=await fetch('/api/admin/directory?view=summary',{cache:'no-store'});
@@ -13,6 +14,44 @@ async function overview(ticket){
     }
     el('storage').textContent=data.storage==='redis'?'Depolama: kalıcı Redis · Son 30 gün, en fazla 50.000 etkinlik.':'Depolama: yerel SQLite · Sunucu yeniden başlatıldığında kayıtlar kaybolabilir.';
   }catch{if(ticket===sequence){for(const key of ['users','active24h','active7d','events24h','events30d'])el('metric-'+key).textContent='—';el('storage').textContent='Özet istatistikler alınamadı.';}}
+}
+const labels={login:'Giriş',logout:'Çıkış',chat:'Sohbet',agent:'Ajan',workspace:'Çalışma alanı',api:'API','location.update':'Konum güncelleme',other:'Diğer'};
+async function analytics(ticket){
+  try{
+    const res=await fetch('/api/admin/directory?view=analytics',{cache:'no-store'});
+    if(!res.ok)throw Error('analytics');
+    const d=await res.json();if(ticket!==sequence)return;
+    const trend=el('trend');trend.replaceChildren();
+    const max=Math.max(1,...d.trend.map(r=>r.count));
+    for(const r of d.trend){
+      const col=document.createElement('div');col.className='trend-col';
+      const value=document.createElement('span');value.textContent=String(r.count);
+      const bar=document.createElement('progress');bar.max=max;bar.value=r.count;bar.setAttribute('aria-label',new Date(r.start).toISOString().slice(0,10)+': '+r.count);
+      const day=document.createElement('small');day.textContent=new Date(r.start).toISOString().slice(5,10);
+      col.append(value,bar,day);trend.append(col);
+    }
+    el('analytics-status').textContent='Son 14 gün · Bugün henüz tamamlanmadı.';
+    for(const key of ['success','clientErrors','serverErrors','medianMs','p95Ms']){
+      const v=d[key];el('sample-'+key).textContent=Number.isFinite(v)?Number(v).toLocaleString('tr-TR')+(key.endsWith('Ms')?' ms':''):'—';
+    }
+    el('sample-info').textContent='Son '+d.sampleSize+' etkinlik · '+d.measured+' süre ölçümü (en fazla 1.000 kayıt)';
+    const list=el('event-types');list.replaceChildren();
+    for(const [key,value] of Object.entries(d.types).sort((a,b)=>Number(b[1])-Number(a[1]))){
+      const row=document.createElement('div');row.className='event-row';
+      const name=document.createElement('span');name.textContent=labels[key]||'Diğer';
+      const bar=document.createElement('progress');bar.max=Math.max(1,d.sampleSize);bar.value=Number(value);
+      const n=document.createElement('strong');n.textContent=String(value);row.append(name,bar,n);list.append(row);
+    }
+    if(!list.children.length)list.textContent='Henüz etkinlik yok.';
+  }catch{if(ticket===sequence){el('trend').replaceChildren();el('event-types').textContent='Veri alınamadı.';el('analytics-status').textContent='Analitik veriler alınamadı.';el('sample-info').textContent='Örneklem alınamadı.';for(const key of ['success','clientErrors','serverErrors','medianMs','p95Ms'])el('sample-'+key).textContent='—';}}
+}
+async function health(ticket){
+  const start=performance.now();
+  try{
+    const r=await fetch('/api/health/live',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(ticket!==sequence)return;
+    el('system-health').textContent=r.ok?'Sunucu erişilebilir · '+Math.round(performance.now()-start)+' ms tarayıcı gecikmesi':'Sunucu kontrolü başarısız · HTTP '+r.status;
+  }catch{if(ticket===sequence)el('system-health').textContent='Sunucu sağlık kontrolü alınamadı.';}
 }
 async function signout(){
   const button=el('signout');button.disabled=true;
@@ -26,7 +65,7 @@ async function signout(){
 }
 async function load(){
   const ticket=++sequence;
-  const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user});
+  const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user,days:el('days').value,event:el('event').value,status:el('http-status').value});
   try{
     const response=await fetch('/api/admin/directory?'+params,{cache:'no-store'});
     if(ticket!==sequence)return;
@@ -42,8 +81,8 @@ async function load(){
       return;
     }
     const data=await response.json();if(ticket!==sequence)return;
-    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);
-    const users=view==='users';
+    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
+    const users=view==='users';el('event-filters').hidden=users;
     el('users').setAttribute('aria-pressed',String(users));el('events').setAttribute('aria-pressed',String(!users));
     el('title').textContent=users?'Kullanıcılar':selected||'Etkinlik günlüğü';
     el('status').textContent=users?'Konum alanı kullanıcının paylaştığı şehri veya yaklaşık koordinatı gösterir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
@@ -51,7 +90,7 @@ async function load(){
     for(const h of users?['Gmail','Paylaşılan konum','İlk giriş','Son etkinlik','Detay']:['Gmail','Zaman','Olay','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
-    el('rows').replaceChildren();
+    el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=5;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
     for(const r of data.rows){const row=el('rows').insertRow();
       for(const v of users?[r.email,r.city||'Paylaşılmadı',date(r.created),date(r.seen)]:[r.email,date(r.time),r.event,r.status,r.ms+' ms'])row.insertCell().textContent=String(v);
       if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);row.insertCell().append(button);}
@@ -62,6 +101,8 @@ async function load(){
   }catch{if(ticket===sequence){el('panel').hidden=true;el('status').textContent='Kayıtlar yüklenemedi. Sayfayı yenileyerek tekrar deneyebilirsin.';}}
 }
 el('signout').onclick=signout;
+el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
+let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('filters').contains(document.activeElement))load();},60000);};
 el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
