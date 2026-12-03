@@ -27,12 +27,12 @@ export function memberDirectory(dir:string){
     db.prepare('UPDATE accounts SET seen=? WHERE sub=?').run(Date.now(),sub);
     db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(Date.now()-30*86400000);
   }
-  function login(user:Identity){
+  function login(user:Identity,issuedAt=Date.now()){
     if(!user.owner&&policy(user.sub).suspended)throw Error('ACCOUNT_SUSPENDED');
     const token=randomBytes(32).toString('hex'), csrf=randomBytes(24).toString('base64url'), now=Date.now();
     db.prepare('INSERT INTO accounts(sub,email,created,seen) VALUES(?,?,?,?) ON CONFLICT(sub) DO UPDATE SET email=excluded.email,seen=excluded.seen').run(user.sub,user.email,now,now);
     db.prepare('DELETE FROM sessions WHERE until<=?').run(now);
-    db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(digest(token),user.sub,csrf,now+ttl*1000);
+    db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(digest(token),user.sub,csrf,issuedAt+ttl*1000);
     record(user.sub,'login',200);
     return cookie(token,ttl);
   }
