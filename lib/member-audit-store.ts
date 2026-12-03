@@ -16,6 +16,7 @@ redis.call('ZREMRANGEBYRANK',KEYS[3],0,-50001)
 redis.call('EXPIRE',KEYS[3],2592000)
 return 1`;
 const readScript=`
+if ARGV[2]=='events' then redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',tonumber(ARGV[3])-2592000000) end
 local rows=redis.call('ZREVRANGE',KEYS[1],ARGV[1],tonumber(ARGV[1])+199)
 if ARGV[2]=='users' and #rows>0 then rows=redis.call('HMGET',KEYS[2],unpack(rows)) end
 return {redis.call('ZCARD',KEYS[1]),rows}`;
@@ -38,7 +39,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     let cursor=Math.max(0,Number.parseInt(params.get('offset')||'0',10)||0), count=0;
     const rows=[];
     for(let i=0;i<5;i++){
-      const [total,items]=await cmd(['EVAL',readScript,2,view==='users'?users:events,profiles,cursor,view]) as [number,string[]];
+      const [total,items]=await cmd(['EVAL',readScript,2,view==='users'?users:events,profiles,cursor,view,Date.now()]) as [number,string[]];
       count=total;
       for(const raw of items){
         cursor++;
