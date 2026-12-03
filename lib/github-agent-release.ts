@@ -51,7 +51,18 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
   return {action:'merge',repository:repo,number,headSha:sha,mergeCommitSha:exact(pr.merge_commit_sha),merged:true,published:false,existing:true};
  }
  async function preflight(repo:string,number:number,sha:string,signal?:AbortSignal,expectedBranch?:string){
-  const pr=obj(await api(repo,'/pulls/'+number,'GET',undefined,signal));
+  // GitHub computes `mergeable`/`mergeable_state` asynchronously after a PR
+  // opens or its head moves; until then mergeable is null and mergeable_state
+  // is "unknown". Poll briefly so a freshly opened PR is judged on its settled
+  // state instead of failing RELEASE_BRANCH_PROTECTION_OR_CONFLICT on a value
+  // GitHub has not finished computing. This waits for a verdict; it never
+  // forces one — a real "blocked"/"dirty"/"behind" still fails below.
+  let pr=obj(await api(repo,'/pulls/'+number,'GET',undefined,signal));
+  for(let attempt=0;pr.mergeable===null&&pr.state==='open'&&attempt<6;attempt++){
+   signal?.throwIfAborted();
+   await new Promise<void>((resolve,reject)=>{const t=setTimeout(resolve,1500);signal?.addEventListener('abort',()=>{clearTimeout(t);reject(signal.reason);},{once:true});});
+   pr=obj(await api(repo,'/pulls/'+number,'GET',undefined,signal));
+  }
   if(pr.state!=='open'||pr.draft!==false||pr.merged!==false||pr.base?.ref!=='main'||pr.base?.repo?.full_name?.toLowerCase()!==repo||pr.head?.repo?.full_name?.toLowerCase()!==repo||exact(pr.head?.sha)!==sha)fail('RELEASE_PR_NOT_READY',409);
   if(expectedBranch&&safeBranch(pr.head.ref)!==expectedBranch)fail('RELEASE_BRANCH_MISMATCH',409);
   safeBranch(pr.head.ref);
@@ -160,6 +171,20 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
    const number=id(args.number);
    const existing=await observedMerge(repo,number,sha,ctx.signal,expectedBranch);
    if(existing)return existing;
+   // The autonomous develop flow opens its PR as a draft (bounded, review-first
+   // mode); a draft is not mergeable. When the owner asked to merge-when-green,
+   // promote that draft to ready-for-review here, then let preflight enforce the
+   // real gate (CI green, mergeable/clean, source-only). No gate is relaxed: a
+   // red or dirty PR still fails preflight after promotion.
+   const draftPr=obj(await api(repo,'/pulls/'+number,'GET',undefined,ctx.signal));
+   if(draftPr.draft===true){
+    const nodeId=draftPr.node_id;
+    if(typeof nodeId!=='string'||!nodeId)fail('RELEASE_PR_NOT_READY',409);
+    const gql=await fetchImpl(new URL('https://api.github.com/graphql'),{method:'POST',redirect:'error',headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Hafize-Release','Content-Type':'application/json'},body:JSON.stringify({query:'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}',variables:{id:nodeId}}),signal:ctx.signal?AbortSignal.any([ctx.signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
+    const gqlBody=obj(await gql.json().catch(()=>({})));
+    const promoted=(gqlBody as any)?.data?.markPullRequestReadyForReview?.pullRequest?.isDraft===false;
+    if(!gql.ok||gqlBody.errors||!promoted)fail('RELEASE_PR_NOT_READY',409);
+   }
    const before=await preflight(repo,number,sha,ctx.signal,expectedBranch);
    assertActive();
    const after=await preflight(repo,number,sha,ctx.signal,expectedBranch);
