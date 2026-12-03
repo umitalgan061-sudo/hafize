@@ -74,6 +74,26 @@ it('suspends, restores and revokes members without allowing owner changes',()=>{
   }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
 });
 
+it('captures coarse geo/device, stores precise coordinates and exposes a map view',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-location-'));
+  try{
+    const db=memberDirectory(dir);
+    db.login({email:'member@gmail.com',sub:'301',owner:false});
+    db.touch('301',{ip:'88.255.0.1',country:'TR',countryName:'Türkiye',device:'iOS · Safari'});
+    // A later touch without an IP must not wipe the previously captured coarse data.
+    db.touch('301',{});
+    expect(db.locate('301',41.0082,28.9784,25)).toBe('OK');
+    expect(db.locate('999',0,0,0)).toBe('NOT_FOUND');
+    const users=db.list(new URLSearchParams('view=users')).rows as Record<string,unknown>[];
+    expect(users[0]).toMatchObject({country:'TR',country_name:'Türkiye',device:'iOS · Safari',ip:'88.255.0.1',lat:41.0082,lng:28.9784,loc_src:'precise'});
+    // Searchable by country name.
+    expect(db.list(new URLSearchParams('q=Türkiye')).total).toBe(1);
+    const map=db.list(new URLSearchParams('view=map')) as {view:string;rows:Record<string,unknown>[]};
+    expect(map.view).toBe('map');
+    expect(map.rows[0]).toMatchObject({sub:'301',country:'TR',lat:41.0082,lng:28.9784,loc_src:'precise'});
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 it('enforces daily chat quota, resets at UTC midnight and protects deletion',()=>{
  const dir=mkdtempSync(join(tmpdir(),'hafize-quota-delete-'));
  const now=Date.UTC(2026,11,3,12),clock=vi.spyOn(Date,'now').mockReturnValue(now);

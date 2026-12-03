@@ -24,6 +24,23 @@ export function memberDirectory(dir:string){
     CREATE TABLE IF NOT EXISTS account_quota(sub TEXT PRIMARY KEY, daily_limit INTEGER NOT NULL DEFAULT 100, day INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS activity_subject ON activity(sub,id);
     CREATE INDEX IF NOT EXISTS activity_time ON activity(time);`);
+  // Location/device columns are added in place so existing installations upgrade
+  // without losing data. Coarse fields come from the request IP; lat/lng are only
+  // ever written from the member's own device after an explicit permission grant.
+  for(const col of ["ip TEXT NOT NULL DEFAULT ''","country TEXT NOT NULL DEFAULT ''","country_name TEXT NOT NULL DEFAULT ''","device TEXT NOT NULL DEFAULT ''","lat REAL","lng REAL","loc_acc REAL","loc_at INTEGER NOT NULL DEFAULT 0","loc_src TEXT NOT NULL DEFAULT ''"]){
+    try{db.exec('ALTER TABLE accounts ADD COLUMN '+col);}catch{/* column already present */}
+  }
+  function touch(sub:string,geo:{ip?:string;country?:string;countryName?:string;device?:string}){
+    if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return;
+    db.prepare("UPDATE accounts SET ip=COALESCE(NULLIF(?,''),ip),country=COALESCE(NULLIF(?,''),country),country_name=COALESCE(NULLIF(?,''),country_name),device=COALESCE(NULLIF(?,''),device) WHERE sub=?")
+      .run(geo.ip||'',geo.country||'',geo.countryName||'',geo.device||'',sub);
+  }
+  function locate(sub:string,lat:number,lng:number,accuracy:number){
+    if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return 'NOT_FOUND';
+    db.prepare('UPDATE accounts SET lat=?,lng=?,loc_acc=?,loc_at=?,loc_src=? WHERE sub=?').run(lat,lng,accuracy,Date.now(),'precise',sub);
+    record(sub,'location.precise',200);
+    return 'OK';
+  }
   function record(sub:string,event:string,status:number,ms=0){
     if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return;
     db.prepare('INSERT INTO activity(sub,time,event,status,ms) VALUES(?,?,?,?,?)').run(sub,Date.now(),event,status,ms);
@@ -135,15 +152,22 @@ export function memberDirectory(dir:string){
     const search='%'+(query.get('q')||'').slice(0,160).replace(/[!_%]/g,'!$&')+'%';
     const sub=(query.get('user')||'').slice(0,64);
     const offset=Math.max(0,Math.min(1000000,Number.parseInt(query.get('offset')||'0',10)||0));
+    if(query.get('view')==='map'){
+      // Everyone active in the last 7 days; members who shared precise coordinates
+      // (loc_at>0) are ordered first so the live map fills from real device fixes.
+      const rows=db.prepare("SELECT sub,email,city,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src,seen FROM accounts WHERE seen>=? ORDER BY (loc_at>0) DESC,seen DESC LIMIT 200")
+        .all(Date.now()-7*86400000).map(row=>({...row,labels:labels(String(row.sub))}));
+      return {view:'map',rows,asOf:Date.now()};
+    }
     const view=query.get('view')==='events'?'events':'users';
     if(view==='users'){
-      const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!' OR sub IN (SELECT sub FROM account_labels WHERE labels LIKE ? ESCAPE '!')";
-      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,search,offset).map(row=>({...row,...policy(String(row.sub)),labels:labels(String(row.sub)),...quota(String(row.sub))}))};
+      const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!' OR country_name LIKE ? ESCAPE '!' OR sub IN (SELECT sub FROM account_labels WHERE labels LIKE ? ESCAPE '!')";
+      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search,search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen,ip,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,search,search,offset).map(row=>({...row,...policy(String(row.sub)),labels:labels(String(row.sub)),...quota(String(row.sub))}))};
     }
     const filter=eventFilter(query);
     const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!') AND e.time>=? AND (?=0 OR (e.status>=? AND e.status<?)) AND (?='' OR e.event=?)";
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,list,record,touch,locate,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
