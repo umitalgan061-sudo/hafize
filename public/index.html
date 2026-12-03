@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/desktop-agenda.css" />
   <link rel="stylesheet" href="/advanced-workspace.css" />
   <link rel="stylesheet" href="/image-generation-visual.css?v=20261130-studio5-compact" />
-  <link rel="stylesheet" href="/design-system.css?v=butterfly-recovery-20261130-1" />
+  <link rel="stylesheet" href="/design-system.css?v=admin-dialog-20261203" />
   <script type="module" src="/typed-build/release-update.js"></script>
 </head>
 <body>
@@ -103,7 +103,7 @@
         <div id="conversationSyncStatus" class="conversation-sync-status" data-state="waiting"><span role="status" aria-live="polite">Bulut oturumu bekleniyor</span><button type="button" aria-label="Sohbetleri şimdi eşitle" title="Şimdi eşitle">↻</button></div>
         <div id="conversationList" class="conversation-list"></div>
       </section>
-      <div class="sidebar-footer">
+      <div class="sidebar-footer"><div class="legal-links"><a href="/privacy.html">Gizlilik</a> · <a href="/terms.html">Koşullar</a></div>
         <button id="layoutToggle" class="soft-btn layout-toggle" type="button" aria-pressed="false" aria-label="Gelişmiş görünüme geç" title="Gelişmiş görünüme geç">☷ <span data-layout-label>Gelişmiş görünüme geç</span></button>
         <a class="soft-btn" href="/file-analysis.html">CSV ve kod değişikliklerini incele</a>
         <a class="soft-btn" href="/task-plan.html">Görev planını denetle</a>
@@ -152,7 +152,7 @@
               <button id="attachBtn" class="icon-btn" type="button" aria-label="Dosya ekle" title="Metin veya kod dosyası ekle">＋</button>
               <button id="liveScreenBtn" class="icon-btn" type="button" aria-label="Ekranı canlı paylaş" aria-pressed="false" title="Ekranını canlı paylaş"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2.2"/><path d="M8.5 20.5h7M12 16.5v4"/></svg></button>
               <button id="liveCameraBtn" class="icon-btn" type="button" aria-label="Kamerayı aç, Hafize görsün" aria-pressed="false" title="Kamerayı aç, Hafize görsün"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5a2 2 0 0 1 2-2h2.2l1.4-2h5.8l1.4 2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
-              <button id="questionPracticeBtn" class="icon-btn" type="button" aria-haspopup="dialog" aria-label="Alıştırma asistanı">Alıştırma</button>
+              <button id="questionPracticeBtn" class="icon-btn" type="button" aria-haspopup="dialog" aria-label="Alıştırma asistanı" title="Alıştırma asistanı"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m8 12 2 2 4-4M8 17h8"/></svg></button>
               <button id="screenShareBtn" class="icon-btn" type="button" aria-label="Ekran görüntüsü paylaş" aria-pressed="false">▣</button>
               <button id="toolModeBtn" class="icon-btn" type="button" aria-label="Araç modunu aç/kapat" aria-pressed="false" disabled>⌘ Araçlar</button>
               <button id="micBtn" class="icon-btn" type="button" aria-label="Sesli giriş" aria-pressed="false">◉</button>

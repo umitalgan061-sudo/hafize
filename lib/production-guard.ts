@@ -87,6 +87,57 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         }catch{return send(res,503,{error:'ACCOUNT_POLICY_UNAVAILABLE'});}
       }
       if(path==='/api/auth/session' && req.method==='GET')return session(req,res);
+      if(path==='/api/admin/system'){
+        if(!member)return deny(res);
+        if(!admin||req.method!=='GET')return send(res,403,{error:'ADMIN_REQUIRED'});
+        const allowance=apiLimit.check('admin-system:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        const memory=process.memoryUsage(),cpu=process.cpuUsage();
+        return send(res,200,{uptimeSeconds:Math.floor(process.uptime()),rssBytes:memory.rss,heapUsedBytes:memory.heapUsed,heapTotalBytes:memory.heapTotal,cpuSeconds:(cpu.user+cpu.system)/1e6,storage:audit?'redis':'sqlite'});
+      }
+      if(path==='/api/admin/account-delete'){
+        if(!member)return deny(res);
+        const ownerSession=auth?.authenticate(req.headers);
+        if(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
+        const allowance=apiLimit.check('admin-delete:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        try{
+          const {sub,email}=await readBody(req,1024);
+          if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof email!=='string'||email.length>254)return send(res,400,{error:'INVALID_DELETE'});
+          if(sub===member.sub||email.toLowerCase()===member.email.toLowerCase())return send(res,403,{error:'OWNER_PROTECTED'});
+          const local=directory();
+          if(audit){
+            const result=await audit.deleteAccount(sub,member.email,email);
+            if(result!=='OK')return send(res,result==='OWNER_PROTECTED'?403:result==='NOT_FOUND'?404:409,{error:result});
+            const localResult=local.deleteAccount(sub,member.email,email);
+            if(localResult!=='OK'&&localResult!=='NOT_FOUND')return send(res,409,{error:'LOCAL_ERASURE_INCOMPLETE'});
+            await audit.record(member.sub,'admin.delete',200);
+          }else{
+            const result=local.deleteAccount(sub,member.email,email);
+            if(result!=='OK')return send(res,result==='OWNER_PROTECTED'?403:result==='NOT_FOUND'?404:409,{error:result});
+          }
+          local.record(member.sub,'admin.delete',200);
+          return send(res,200,{ok:true,scope:'account-directory'});
+        }catch{return send(res,503,{error:'DELETE_UNAVAILABLE'});}
+      }
+      if(path==='/api/admin/account-quota'){
+        if(!member)return deny(res);
+        const ownerSession=auth?.authenticate(req.headers);
+        if(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
+        const allowance=apiLimit.check('admin-quota:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        try{
+          const {sub,limit}=await readBody(req,1024);
+          if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof limit!=='number'||!Number.isInteger(limit)||limit<0||limit>10000)return send(res,400,{error:'INVALID_QUOTA'});
+          if(sub===member.sub)return send(res,403,{error:'OWNER_PROTECTED'});
+          const result=audit?await audit.setQuota(sub,limit):directory().setQuota(sub,limit);
+          if(result!=='OK')return send(res,404,{error:'NOT_FOUND'});
+          return send(res,200,{ok:true});
+        }catch{return send(res,503,{error:'QUOTA_UNAVAILABLE'});}
+      }
       if(path==='/api/admin/account-labels'){
         if(!member)return deny(res);
         const ownerSession=auth?.authenticate(req.headers);
@@ -173,6 +224,12 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         if (!decision.ok) return rate(res, decision.retryAfterSeconds);
         res.once('close', decision.release);
         res.once('finish', decision.release);
+        if(member&&!admin&&path==='/api/chat'&&req.method==='POST'){
+          try{
+            const allowed=audit?await audit.consumeQuota(member.sub):directory().consumeQuota(member.sub);
+            if(!allowed)return send(res,429,{error:'DAILY_CHAT_LIMIT'});
+          }catch{return send(res,503,{error:'QUOTA_UNAVAILABLE'});}
+        }
       } else if (!required && (['/api/agent/run','/api/chat','/api/skills/consent'].includes(path) || platformPath(path)) && isLoopback(req)) {
         Object.defineProperty(req, '__hafizePrincipal', {
           value: Object.freeze({ ownerId: config.authSubject, sessionId: localSessionId }),

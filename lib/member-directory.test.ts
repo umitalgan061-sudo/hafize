@@ -73,3 +73,26 @@ it('suspends, restores and revokes members without allowing owner changes',()=>{
     expect(db.list(new URLSearchParams('view=events&event=admin.suspend')).total).toBe(1);
   }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
 });
+
+it('enforces daily chat quota, resets at UTC midnight and protects deletion',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'hafize-quota-delete-'));
+ const now=Date.UTC(2026,11,3,12),clock=vi.spyOn(Date,'now').mockReturnValue(now);
+ try{
+  const db=memberDirectory(dir),owner={sub:'100',email:'owner@gmail.com',owner:true},member={sub:'101',email:'member@gmail.com',owner:false};
+  db.login(owner);const session=db.login(member);
+  expect(db.setQuota('101',2)).toBe('OK');
+  expect(db.consumeQuota('101')).toBe(true);expect(db.consumeQuota('101')).toBe(true);expect(db.consumeQuota('101')).toBe(false);
+  clock.mockReturnValue(now+86400000);
+  expect(db.consumeQuota('101')).toBe(true);
+  db.setLabels('101',['Beta']);db.city('101','Ankara');
+  expect(db.deleteAccount('100',owner.email,owner.email)).toBe('OWNER_PROTECTED');
+  expect(db.deleteAccount('101',owner.email,'wrong@gmail.com')).toBe('EMAIL_MISMATCH');
+  expect(db.deleteAccount('101',owner.email,member.email)).toBe('OK');
+  expect(db.current(session)).toBeUndefined();
+  expect(db.list(new URLSearchParams('q=member@gmail.com')).total).toBe(0);
+  expect(db.list(new URLSearchParams('view=events&user=101')).total).toBe(0);
+  const fresh=db.login(member);
+  expect(db.current(fresh)?.sub).toBe('101');
+  expect(db.list(new URLSearchParams('q=member@gmail.com')).rows).toMatchObject([{dailyLimit:100,dailyUsed:0,labels:[],city:''}]);
+ }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
+});

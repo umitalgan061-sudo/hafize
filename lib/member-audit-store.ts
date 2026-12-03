@@ -82,6 +82,57 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       return 'OK'`;
     return await cmd(['EVAL',script,2,profiles,events,sub,JSON.stringify(values),Date.now(),randomUUID()]) as string;
   }
+  async function setQuota(sub:string,limit:number){
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 'NOT_FOUND' end
+      local p=cjson.decode(raw)
+      p.dailyLimit=tonumber(ARGV[2])
+      redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p))
+      local now=tonumber(ARGV[3])
+      local event=cjson.encode({id=ARGV[4],sub=ARGV[1],email=p.email,time=now,event='admin.quota',status=200,ms=0})
+      redis.call('ZADD',KEYS[2],now,event)
+      redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf',now-2592000000)
+      redis.call('ZREMRANGEBYRANK',KEYS[2],0,-50001)
+      redis.call('EXPIRE',KEYS[2],2592000)
+      return 'OK'`;
+    return await cmd(['EVAL',script,2,profiles,events,sub,limit,Date.now(),randomUUID()]) as string;
+  }
+  async function consumeQuota(sub:string){
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 0 end
+      local p=cjson.decode(raw)
+      if p.suspended==true then return 0 end
+      local day=tonumber(ARGV[2])
+      local used=p.quotaDay==day and (p.dailyUsed or 0) or 0
+      if used>=(p.dailyLimit or 100) then return 0 end
+      p.quotaDay=day
+      p.dailyUsed=used+1
+      redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p))
+      return 1`;
+    return await cmd(['EVAL',script,1,profiles,sub,Math.floor(Date.now()/DAY)])===1;
+  }
+  async function deleteAccount(sub:string,ownerEmail:string,expectedEmail:string){
+    // Bounded by the existing 50,000-event retention limit. Decode before mutating.
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 'NOT_FOUND' end
+      local p=cjson.decode(raw)
+      if string.lower(p.email)==string.lower(ARGV[2]) then return 'OWNER_PROTECTED' end
+      if p.email~=ARGV[3] then return 'EMAIL_MISMATCH' end
+      local rows=redis.call('ZRANGE',KEYS[3],0,-1)
+      local matches={}
+      for _,row in ipairs(rows) do
+        local event=cjson.decode(row)
+        if event.sub==ARGV[1] then matches[#matches+1]=row end
+      end
+      for _,row in ipairs(matches) do redis.call('ZREM',KEYS[3],row) end
+      redis.call('ZREM',KEYS[2],ARGV[1])
+      redis.call('HDEL',KEYS[1],ARGV[1])
+      return 'OK'`;
+    return await cmd(['EVAL',script,3,profiles,users,events,sub,ownerEmail,expectedEmail]) as string;
+  }
   async function list(params:URLSearchParams){
     if(params.get('view')==='analytics'){
       const now=Date.now(),windows=analyticsWindow(now);
@@ -112,6 +163,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       for(const raw of items){
         cursor++;
         const row=JSON.parse(raw);
+        if(view==='users'){row.dailyLimit=row.dailyLimit??100;row.dailyUsed=row.quotaDay===Math.floor(Date.now()/DAY)?(row.dailyUsed??0):0;delete row.quotaDay;}
         if(view==='events'&&(row.time<cutoff||(filter.category&&Math.floor(row.status/100)!==filter.category)||(filter.type&&row.event!==filter.type)))continue;
         if((!sub||row.sub===sub)&&[row.email,row.city,row.event,...(view==='users'&&Array.isArray(row.labels)?row.labels:[])].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
         if(rows.length===50)break;
@@ -120,5 +172,5 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {record,list,policy,control,setLabels};
+  return {record,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
 }
