@@ -1,4 +1,5 @@
 import { createMemberAuditStore } from './member-audit-store.ts';
+import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
 import { memberDirectory } from './member-directory.ts';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -86,6 +87,24 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         }catch{return send(res,503,{error:'ACCOUNT_POLICY_UNAVAILABLE'});}
       }
       if(path==='/api/auth/session' && req.method==='GET')return session(req,res);
+      if(path==='/api/admin/account-labels'){
+        if(!member)return deny(res);
+        const ownerSession=auth?.authenticate(req.headers);
+        if(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
+        const allowance=apiLimit.check('admin-labels:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        let body:Record<string,unknown>;
+        try{body=await readBody(req,2048);}catch{return send(res,400,{error:'INVALID_LABELS'});}
+        const values=normalizeAccountLabels(body.labels);
+        if(typeof body.sub!=='string'||!/^\d{1,64}$/.test(body.sub)||values===null)return send(res,400,{error:'INVALID_LABELS'});
+        try{
+          const outcome=audit?await audit.setLabels(body.sub,values):directory().setLabels(body.sub,values);
+          if(outcome==='NOT_FOUND')return send(res,404,{error:outcome});
+          if(outcome!=='OK')return send(res,503,{error:'LABELS_UNAVAILABLE'});
+          return send(res,200,{ok:true,labels:values});
+        }catch{return send(res,503,{error:'LABELS_UNAVAILABLE'});}
+      }
       if(path==='/api/admin/account-control'){
         if(!member)return deny(res);
         const ownerSession=auth?.authenticate(req.headers);
@@ -123,9 +142,9 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         res.once('finish',decision.release);res.once('close',decision.release);
         try{
           const {city}=await readBody(req,512);
-          if(typeof city!=='string'||city.length>80||/[\u0000-\u001f]/.test(city))return send(res,400,{error:'INVALID_CITY'});
-          await audit?.record(member.sub,'location.update',200,0,'',city.trim());
-          directory().city(member.sub,city.trim());return send(res,200,{ok:true});
+          const location=normalizeSharedLocation(city);if(location===null)return send(res,400,{error:'INVALID_CITY'});
+          await audit?.record(member.sub,'location.update',200,0,'',location);
+          directory().city(member.sub,location);return send(res,200,{ok:true});
         }catch{return send(res,400,{error:'CITY_UPDATE_FAILED'});}
       }
       if(member && !admin && (path==='/'||path==='/index.html'))return redirect(res,'/member.html',[]);

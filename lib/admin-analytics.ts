@@ -13,7 +13,7 @@ export function summarizeSample(rows:AuditSample[]){
     if(row.status>=200&&row.status<400)success++;
     else if(row.status>=400&&row.status<500)clientErrors++;
     else if(row.status>=500&&row.status<600)serverErrors++;
-    const key=['login','logout','chat','agent','workspace','api','location.update','admin.suspend','admin.restore','admin.revoke'].includes(row.event)?row.event:'other';
+    const key=['login','logout','chat','agent','workspace','api','location.update','admin.suspend','admin.restore','admin.revoke','admin.labels'].includes(row.event)?row.event:'other';
     types[key]=(types[key]||0)+1;
     if(Number.isFinite(row.ms)&&row.ms>0)durations.push(row.ms);
   }
@@ -26,7 +26,7 @@ export function eventFilter(params:URLSearchParams){
   const status=params.get('status')||'';
   const category=['2xx','3xx','4xx','5xx'].includes(status)?Number(status[0]):0;
   const event=params.get('event')||'';
-  const type=['login','logout','chat','agent','workspace','api','location.update','admin.suspend','admin.restore','admin.revoke'].includes(event)?event:'';
+  const type=['login','logout','chat','agent','workspace','api','location.update','admin.suspend','admin.restore','admin.revoke','admin.labels'].includes(event)?event:'';
   const requested=Number(params.get('days'));
   const days=[1,7,30].includes(requested)?requested:30;
   return {category,type,days};

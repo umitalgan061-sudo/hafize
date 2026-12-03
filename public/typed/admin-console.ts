@@ -15,7 +15,7 @@ async function overview(ticket){
     el('storage').textContent=data.storage==='redis'?'Depolama: kalıcı Redis · Son 30 gün, en fazla 50.000 etkinlik.':'Depolama: yerel SQLite · Sunucu yeniden başlatıldığında kayıtlar kaybolabilir.';
   }catch{if(ticket===sequence){for(const key of ['users','active24h','active7d','events24h','events30d'])el('metric-'+key).textContent='—';el('storage').textContent='Özet istatistikler alınamadı.';}}
 }
-const labels={login:'Giriş',logout:'Çıkış',chat:'Sohbet',agent:'Ajan',workspace:'Çalışma alanı',api:'API','location.update':'Konum güncelleme','admin.suspend':'Yönetici · askıya alma','admin.restore':'Yönetici · etkinleştirme','admin.revoke':'Yönetici · oturum iptali',other:'Diğer'};
+const labels={login:'Giriş',logout:'Çıkış',chat:'Sohbet',agent:'Ajan',workspace:'Çalışma alanı',api:'API','location.update':'Konum güncelleme','admin.suspend':'Yönetici · askıya alma','admin.restore':'Yönetici · etkinleştirme','admin.revoke':'Yönetici · oturum iptali','admin.labels':'Yönetici · etiket düzenleme',other:'Diğer'};
 async function analytics(ticket){
   try{
     const res=await fetch('/api/admin/directory?view=analytics',{cache:'no-store'});
@@ -84,6 +84,39 @@ el('control-form').onsubmit=async e=>{
     el('control-dialog').close();el('control-status').textContent='Yönetici işlemi kaydedildi.';offset=0;pages=[];await load();
   }catch(error){el('control-dialog').close();el('control-status').textContent=error.message||'İşlem tamamlanamadı.';}finally{button.disabled=false;}
 };
+function applyAdminTheme(){
+  const dark=document.documentElement.dataset.theme==='dark';
+  el('admin-theme').textContent=dark?'☀ Gündüz':'☾ Gece';
+  el('admin-theme').setAttribute('aria-pressed',String(dark));
+}
+el('admin-theme').onclick=()=>{
+  const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  document.documentElement.dataset.theme=theme;
+  try{localStorage.setItem('hafize.theme.v1',theme);}catch{}
+  applyAdminTheme();
+};
+window.addEventListener('storage',e=>{if(e.key==='hafize.theme.v1'&&['light','dark'].includes(e.newValue)){document.documentElement.dataset.theme=e.newValue;applyAdminTheme();}});
+applyAdminTheme();
+let labelTarget='';
+function showLabels(row){
+  labelTarget=row.sub;el('labels-target').textContent=row.email;
+  el('labels-input').value=(Array.isArray(row.labels)?row.labels:[]).join(', ');
+  el('labels-dialog').showModal();
+}
+el('labels-cancel').onclick=()=>el('labels-dialog').close();
+el('labels-dialog').addEventListener('close',()=>{labelTarget='';});
+el('labels-form').onsubmit=async e=>{
+  e.preventDefault();if(!labelTarget)return;
+  const button=el('labels-save');if(button.disabled)return;button.disabled=true;
+  const sub=labelTarget,labels=el('labels-input').value.split(',').map(v=>v.trim()).filter(Boolean);
+  try{
+    const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
+    if(!session.admin||!session.csrf)throw Error('Yetki doğrulanamadı.');
+    const res=await fetch('/api/admin/account-labels',{method:'POST',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify({sub,labels})});
+    if(!res.ok)throw Error('Etiket kaydedilemedi (HTTP '+res.status+').');
+    el('labels-dialog').close();el('control-status').textContent='Etiketler kaydedildi.';await load();
+  }catch(error){el('control-status').textContent=error.message;el('labels-dialog').close();}finally{button.disabled=false;}
+};
 async function load(){
   const ticket=++sequence;
   const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user,days:el('days').value,event:el('event').value,status:el('http-status').value});
@@ -108,13 +141,13 @@ async function load(){
     el('title').textContent=users?'Kullanıcılar':selected||'Etkinlik günlüğü';
     el('status').textContent=users?'Konum alanı kullanıcının paylaştığı şehri veya yaklaşık koordinatı gösterir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
-    for(const h of users?['Gmail','Rol / durum','Paylaşılan konum','İlk giriş','Son etkinlik','İşlemler']:['Gmail','Zaman','Olay','HTTP','Süre']){
+    for(const h of users?['Gmail','Rol / durum','Etiketler','Paylaşılan konum','İlk giriş','Son etkinlik','İşlemler']:['Gmail','Zaman','Olay','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
-    el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?6:5;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
+    el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?7:5;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
     for(const r of data.rows){const row=el('rows').insertRow();
-      for(const v of users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',r.city||'Paylaşılmadı',date(r.created),date(r.seen)]:[r.email,date(r.time),r.event,r.status,r.ms+' ms'])row.insertCell().textContent=String(v);
-      if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);if(!r.owner){for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
+      for(const v of users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',(Array.isArray(r.labels)?r.labels.join(' · '):'')||'—',r.city||'Paylaşılmadı',date(r.created),date(r.seen)]:[r.email,date(r.time),r.event,r.status,r.ms+' ms'])row.insertCell().textContent=String(v);
+      if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);const labelButton=document.createElement('button');labelButton.type='button';labelButton.textContent='Etiketle';labelButton.onclick=()=>showLabels(r);cell.append(labelButton);if(!r.owner){for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
     }
     nextOffset=Object.hasOwn(data,'nextOffset')?data.nextOffset:(offset+50<data.total?offset+50:null);
     el('page').textContent=data.storage==='redis'?('Sayfa '+(pages.length+1)+' · '+data.rows.length+' sonuç · '+data.total+' toplam kayıt'):data.total?(offset+1)+'–'+(offset+data.rows.length)+' / '+data.total:'Kayıt bulunamadı';
@@ -123,7 +156,7 @@ async function load(){
 }
 el('signout').onclick=signout;
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
-let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
+let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
 el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};

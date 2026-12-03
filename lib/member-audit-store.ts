@@ -65,6 +65,23 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       return 'OK'`;
     return await cmd(['EVAL',script,2,profiles,events,sub,action,ownerEmail,Date.now(),randomUUID()]) as string;
   }
+  async function setLabels(sub:string,values:string[]){
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 'NOT_FOUND' end
+      local p=cjson.decode(raw)
+      p.labels=cjson.decode(ARGV[2])
+      if #p.labels==0 then p.labels=nil end
+      redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p))
+      local now=tonumber(ARGV[3])
+      local event=cjson.encode({id=ARGV[4],sub=ARGV[1],email=p.email,time=now,event='admin.labels',status=200,ms=0})
+      redis.call('ZADD',KEYS[2],now,event)
+      redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf',now-2592000000)
+      redis.call('ZREMRANGEBYRANK',KEYS[2],0,-50001)
+      redis.call('EXPIRE',KEYS[2],2592000)
+      return 'OK'`;
+    return await cmd(['EVAL',script,2,profiles,events,sub,JSON.stringify(values),Date.now(),randomUUID()]) as string;
+  }
   async function list(params:URLSearchParams){
     if(params.get('view')==='analytics'){
       const now=Date.now(),windows=analyticsWindow(now);
@@ -96,12 +113,12 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
         cursor++;
         const row=JSON.parse(raw);
         if(view==='events'&&(row.time<cutoff||(filter.category&&Math.floor(row.status/100)!==filter.category)||(filter.type&&row.event!==filter.type)))continue;
-        if((!sub||row.sub===sub)&&[row.email,row.city,row.event].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
+        if((!sub||row.sub===sub)&&[row.email,row.city,row.event,...(view==='users'&&Array.isArray(row.labels)?row.labels:[])].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
         if(rows.length===50)break;
       }
       if(rows.length===50||cursor>=total||items.length===0)break;
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {record,list,policy,control};
+  return {record,list,policy,control,setLabels};
 }
