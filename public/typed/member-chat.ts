@@ -29,6 +29,13 @@ el('chat').onsubmit=async e=>{
     historyRows.push(prompt,{role:'assistant',content});show('Sen',text);show('Hafize',content);input.value='';
   }catch(error){el('status').textContent=error.message;}finally{button.disabled=false;}
 };
+el('locate').onclick=()=>{
+  if(!navigator.geolocation){el('status').textContent='Bu cihaz konumu desteklemiyor. Şehri elle girebilirsin.';return;}
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+    el('city').value='Yaklaşık koordinat: '+coords.latitude.toFixed(1)+', '+coords.longitude.toFixed(1);
+    el('status').textContent='Yaklaşık koordinatı kontrol edip kaydedebilirsin.';
+  },()=>{el('status').textContent='Konum alınamadı. Şehri elle girebilirsin.';},{enableHighAccuracy:false,timeout:10000});
+};
 el('profile').onsubmit=async e=>{e.preventDefault();try{await post('/api/account/city',{city:el('city').value});el('status').textContent='Şehir tercihin kaydedildi.';}catch(error){el('status').textContent=error.message;}};
 el('logout').onclick=async()=>{try{await post('/api/auth/logout',{});location.replace('/');}catch(error){el('status').textContent=error.message;}};
 init().catch(()=>{el('status').textContent='Oturum doğrulanamadı.';});

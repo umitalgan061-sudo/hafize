@@ -2509,7 +2509,7 @@ async function handleAgentRun(req, res, internalResume=null) {
 async function handleChat(req, res) {
   const body = await readJson(req, CHAT_BODY_BYTES);
   const voiceConversation = body.voice_conversation === true;
-  let model = typeof body.model === 'string' ? body.model.trim() : '';
+  let model = req.__hafizePrincipal?.ownerId?.startsWith('google:') ? NVIDIA_DEFAULT_MODEL : typeof body.model === 'string' ? body.model.trim() : '';
   const messages = normalizeClientMessages(body.messages);
   const agent = resolveAgent(AGENT_REGISTRY, body.agentId);
   if (!model || !messages || !agent) {
@@ -2682,7 +2682,7 @@ async function serveStatic(pathname, res, req) {
       ? 'no-cache'
       : 'public, max-age=31536000, immutable';
 
-    setSecurityHeaders(res);
+    setSecurityHeaders(res, relative === 'member.html');
     res.setHeader('ETag', etag);
     res.setHeader('Last-Modified', metadata.mtime.toUTCString());
     res.setHeader('Cache-Control', cacheControl);

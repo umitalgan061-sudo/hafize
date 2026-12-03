@@ -25,9 +25,9 @@ async function load(){
     const users=view==='users';
     el('users').setAttribute('aria-pressed',String(users));el('events').setAttribute('aria-pressed',String(!users));
     el('title').textContent=users?'Kullanıcılar':selected||'Etkinlik günlüğü';
-    el('status').textContent=users?'Konum alanı kullanıcının paylaştığı şehri gösterir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
+    el('status').textContent=users?'Konum alanı kullanıcının paylaştığı şehri veya yaklaşık koordinatı gösterir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
-    for(const h of users?['Gmail','Paylaşılan şehir','İlk giriş','Son etkinlik','Detay']:['Gmail','Zaman','Olay','HTTP','Süre']){
+    for(const h of users?['Gmail','Paylaşılan konum','İlk giriş','Son etkinlik','Detay']:['Gmail','Zaman','Olay','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
     el('rows').replaceChildren();
