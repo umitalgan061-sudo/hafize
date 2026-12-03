@@ -41,6 +41,11 @@ export function memberDirectory(dir:string){
     record(sub,'location.precise',200);
     return 'OK';
   }
+  function clearLocation(sub:string){
+    if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return 'NOT_FOUND';
+    db.prepare('UPDATE accounts SET lat=NULL,lng=NULL,loc_acc=NULL,loc_at=0,loc_src=\'\' WHERE sub=?').run(sub);
+    return 'OK';
+  }
   function record(sub:string,event:string,status:number,ms=0){
     if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return;
     db.prepare('INSERT INTO activity(sub,time,event,status,ms) VALUES(?,?,?,?,?)').run(sub,Date.now(),event,status,ms);
@@ -169,5 +174,5 @@ export function memberDirectory(dir:string){
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,touch,locate,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,list,record,touch,locate,clearLocation,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }

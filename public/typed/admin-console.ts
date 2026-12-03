@@ -2,6 +2,64 @@ const el=id=>document.getElementById(id);
 let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
 const date=n=>new Date(n).toLocaleString('tr-TR');
+const flagEmoji=cc=>typeof cc==='string'&&/^[A-Za-z]{2}$/.test(cc)?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1A5+c.charCodeAt(0))):'🏳️';
+const SVGNS='http://www.w3.org/2000/svg';
+const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,String(attrs[k]));return e;};
+// Dependency-free equirectangular projection: x=lng+180, y=90-lat on a 360×180 viewBox.
+function renderGeoSvg(points){
+  const host=el('geo-map');host.replaceChildren();
+  const svg=svgEl('svg',{viewBox:'0 0 360 180',preserveAspectRatio:'xMidYMid meet'});
+  const grid=svgEl('g',{class:'geo-graticule'});
+  for(let lng=-150;lng<=150;lng+=30)grid.append(svgEl('line',{x1:lng+180,y1:0,x2:lng+180,y2:180}));
+  for(let lat=-60;lat<=60;lat+=30)grid.append(svgEl('line',{x1:0,y1:90-lat,x2:360,y2:90-lat}));
+  grid.append(svgEl('rect',{x:0.5,y:0.5,width:359,height:179,fill:'none'}));
+  svg.append(grid);
+  for(const [name,lng,lat] of [['K. Amerika',-100,48],['G. Amerika',-60,-18],['Avrupa',16,54],['Afrika',20,3],['Asya',95,48],['Okyanusya',140,-27]]){
+    const t=svgEl('text',{x:lng+180,y:90-lat,class:'geo-region-label'});t.textContent=name;svg.append(t);
+  }
+  for(const r of points){
+    const x=r.lng+180,y=90-r.lat;
+    if(Number.isFinite(r.loc_acc)&&r.loc_acc>0)svg.append(svgEl('circle',{cx:x,cy:y,r:Math.min(6,Math.max(1,r.loc_acc/50000)),class:'geo-dot-accuracy'}));
+    const dot=svgEl('circle',{cx:x,cy:y,r:1.6,class:'geo-dot'});
+    const title=svgEl('title',{});title.textContent=(r.email||'')+' · '+(r.country_name||r.country||'');dot.append(title);
+    svg.append(dot);
+  }
+  host.append(svg);
+}
+function renderMap(data){
+  const rows=Array.isArray(data.rows)?data.rows:[];
+  const byCountry=new Map();
+  for(const r of rows){const cc=r.country;if(!cc)continue;const e=byCountry.get(cc)||{cc,name:r.country_name||cc,count:0};e.count++;byCountry.set(cc,e);}
+  const countries=[...byCountry.values()].sort((a,b)=>b.count-a.count),maxC=Math.max(1,...countries.map(c=>c.count));
+  const cEl=el('geo-countries');cEl.replaceChildren();
+  if(!countries.length)cEl.textContent='Henüz ülke verisi yok.';
+  for(const c of countries){
+    const row=document.createElement('div');row.className='geo-country';
+    const flag=document.createElement('span');flag.className='geo-flag';flag.textContent=flagEmoji(c.cc);
+    const name=document.createElement('span');name.className='geo-country-name';name.textContent=c.name;
+    const bar=document.createElement('span');bar.className='geo-bar';bar.style.width=(12+Math.round(c.count/maxC*120))+'px';
+    const count=document.createElement('span');count.className='geo-country-count';count.textContent=String(c.count);
+    row.append(flag,name,bar,count);cEl.append(row);
+  }
+  const pts=rows.filter(r=>r.loc_src==='precise'&&Number.isFinite(r.lat)&&Number.isFinite(r.lng));
+  const pEl=el('geo-points');pEl.replaceChildren();
+  if(!pts.length)pEl.textContent='Henüz cihazından rıza ile kesin konum paylaşan kullanıcı yok.';
+  else{
+    const table=document.createElement('table'),head=table.createTHead().insertRow();
+    for(const h of ['Gmail','Koordinat','Doğruluk','Ülke','Cihaz','Son görülme']){const th=document.createElement('th');th.textContent=h;head.append(th);}
+    const body=table.createTBody();
+    for(const r of pts){const tr=body.insertRow();
+      tr.insertCell().textContent=r.email;
+      const coord=tr.insertCell(),a=document.createElement('a');a.href='https://www.openstreetmap.org/?mlat='+r.lat+'&mlon='+r.lng+'#map=12/'+r.lat+'/'+r.lng;a.target='_blank';a.rel='noopener noreferrer';a.textContent=r.lat.toFixed(4)+', '+r.lng.toFixed(4);coord.append(a);
+      tr.insertCell().textContent=Number.isFinite(r.loc_acc)&&r.loc_acc>0?'± '+Math.round(r.loc_acc)+' m':'—';
+      tr.insertCell().textContent=(flagEmoji(r.country)+' '+(r.country_name||r.country||'')).trim();
+      tr.insertCell().textContent=r.device||'—';
+      tr.insertCell().textContent=r.loc_at?date(r.loc_at):date(r.seen);
+    }
+    pEl.append(table);
+  }
+  renderGeoSvg(pts);
+}
 function resetFilters(){el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
 function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];resetFilters();load();}
 async function overview(ticket){
@@ -201,17 +259,21 @@ async function load(){
     }
     const data=await response.json();if(ticket!==sequence)return;
     el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
+    const isMap=view==='map';
+    el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
+    el('users').setAttribute('aria-pressed',String(view==='users'));el('events').setAttribute('aria-pressed',String(view==='events'));el('locations').setAttribute('aria-pressed',String(isMap));
+    if(isMap){el('title').textContent='Canlı konum';el('status').textContent='Ülke kaba konumdur (IP tabanlı). Harita noktaları yalnızca cihazından rıza ile kesin konum paylaşan kullanıcılardır.';renderMap(data);return;}
     const users=view==='users';el('event-filters').hidden=users;
-    el('users').setAttribute('aria-pressed',String(users));el('events').setAttribute('aria-pressed',String(!users));
     el('title').textContent=users?'Kullanıcılar':selected||'Etkinlik günlüğü';
-    el('status').textContent=users?'Konum alanı kullanıcının paylaştığı şehri veya yaklaşık koordinatı gösterir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
+    el('status').textContent=users?"Ülke IP'den belirlenir; kesin konum yalnızca kullanıcı cihazından rıza ile paylaşılır.":'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
-    for(const h of users?['Gmail','Rol / durum','Etiketler','Günlük kota','Paylaşılan konum','İlk giriş','Son etkinlik','İşlemler']:['Gmail','Zaman','Olay','HTTP','Süre']){
+    for(const h of users?['Gmail','Rol / durum','Etiketler','Ülke','IP','Cihaz','Konum','Günlük kota','Son etkinlik','İşlemler']:['Gmail','Zaman','Olay','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
-    el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?8:5;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
+    el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?10:5;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
     for(const r of data.rows){const row=el('rows').insertRow();
-      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),r.city||'Paylaşılmadı',date(r.created),date(r.seen)]:[r.email,date(r.time),r.event,r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else cell.textContent=String(v);});
+      const precise=r.loc_src==='precise'&&Number.isFinite(r.lat)&&Number.isFinite(r.lng);
+      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.country?(flagEmoji(r.country)+' '+(r.country_name||r.country)):'—',r.ip||'—',r.device||'—',null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===6&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(3)+', '+r.lng.toFixed(3)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='Kesin';cell.append(b);}else if(r.city){cell.append(document.createTextNode(r.city+' '));const b=document.createElement('span');b.className='loc-badge ip';b.textContent='Şehir';cell.append(b);}else cell.textContent='—';}else cell.textContent=String(v);});
       if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);const labelButton=document.createElement('button');labelButton.type='button';labelButton.textContent='Etiketle';labelButton.onclick=()=>showLabels(r);cell.append(labelButton);if(!r.owner){const quotaButton=document.createElement('button');quotaButton.type='button';quotaButton.textContent='Kota';quotaButton.onclick=()=>showQuota(r);cell.append(quotaButton);const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='danger';deleteButton.textContent='Kaydı sil';deleteButton.onclick=()=>showDelete(r);cell.append(deleteButton);for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
     }
     nextOffset=Object.hasOwn(data,'nextOffset')?data.nextOffset:(offset+50<data.total?offset+50:null);
@@ -222,7 +284,7 @@ async function load(){
 el('signout').onclick=signout;
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
-el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');
+el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('locations').onclick=()=>change('map');
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
 load();
