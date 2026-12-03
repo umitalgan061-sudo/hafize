@@ -16,7 +16,7 @@ function fixture() {
     commitFile: vi.fn(async () => ({ action: 'file', branch: BRANCH })),
     prepareFilePatch: vi.fn(async (input: Record<string,unknown>) => ({...input, content:'// complete preserved content'})),
     verifyFileCommit: vi.fn(async (_input: unknown, result: object) => ({...result,verified:true})),
-    createPullRequest: vi.fn(async () => ({ action: 'pull', draft: true }))
+    createPullRequest: vi.fn(async () => ({ action: 'pull', draft: false }))
   };
   const tool = createGitHubAgentDevelopment({
     writer: writer as unknown as Writer,
@@ -56,7 +56,7 @@ describe('GitHub App agent development boundary', () => {
       operation: 'pull', repository: REPOSITORY, branch: BRANCH, title: 'Safe review'
     }, { safeAutonomy: true });
     expect(writer.createPullRequest).toHaveBeenCalledWith('single-use-ticket',
-      expect.objectContaining({ head: BRANCH, base: 'main', draft: true }));
+      expect.objectContaining({ head: BRANCH, base: 'main', draft: false }));
     expect(requestApproval).not.toHaveBeenCalled();
   });
 
@@ -125,7 +125,7 @@ describe('GitHub App agent development boundary', () => {
     }));
   });
 
-  it('forces every agent pull request to be draft and target main', async () => {
+  it('opens every agent pull request ready-for-review and targets main', async () => {
     const { tool, writer, requestApproval } = fixture();
     await tool.execute({
       operation: 'pull', repository: REPOSITORY, branch: BRANCH,
@@ -133,7 +133,7 @@ describe('GitHub App agent development boundary', () => {
     }, { requestApproval });
     expect(writer.createPullRequest).toHaveBeenCalledWith('single-use-ticket', {
       repository: REPOSITORY, head: BRANCH, base: 'main',
-      title: 'Safe change', body: 'Tests pending review', draft: true
+      title: 'Safe change', body: 'Tests pending review', draft: false
     });
   });
 

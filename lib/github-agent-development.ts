@@ -167,10 +167,14 @@ export function createGitHubAgentDevelopment(options: Options) {
         base: DEFAULT_BRANCH,
         title: required(args.title),
         body: typeof args.body === 'string' ? args.body : '',
-        draft: true
+        // Open ready-for-review, not draft: the installation token is scoped to
+        // /repos REST only (no GraphQL), so a draft could never be promoted via
+        // API and would block the owner's merge-when-green flow. The real gate
+        // stays CI-green + mergeable + source-only at merge time.
+        draft: false
       };
       summary = 'Depo: ' + repository + '\nKaynak: ' + branch +
-        '\nHedef: ' + DEFAULT_BRANCH + '\nTaslak PR: EVET' +
+        '\nHedef: ' + DEFAULT_BRANCH + '\nTaslak PR: HAYIR (incelemeye hazır)' +
         '\nBaşlık: ' + payload.title + '\nAçıklama:\n' + String(payload.body).slice(0, 1200);
     }
 
