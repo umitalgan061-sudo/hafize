@@ -91,6 +91,8 @@ export default defineConfig({
     lib: {
       entry: {
         'auth': resolve(ROOT, 'public/typed/auth.ts'),
+        'admin-console': resolve(ROOT, 'public/typed/admin-console.ts'),
+        'member-chat': resolve(ROOT, 'public/typed/member-chat.ts'),
         'app-shell': resolve(ROOT, 'public/typed/app-shell.ts'),
         'image-generation-visual': resolve(ROOT, 'public/typed/image-generation-visual.ts'),
         'ui-shell': resolve(ROOT, 'public/typed/ui-shell.ts'),

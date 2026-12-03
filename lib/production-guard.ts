@@ -1,3 +1,6 @@
+import { createMemberAuditStore } from './member-audit-store.ts';
+import { memberDirectory } from './member-directory.ts';
+import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { createGoogleOwnerAuth } from './google-owner-auth.ts';
@@ -32,6 +35,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
     secureCookie: config.cookieSecure
   }) : null;
 
+  let accounts:ReturnType<typeof memberDirectory>|undefined;
+  const directory=()=>accounts??=memberDirectory(resolve(process.env.HAFIZE_DATA_DIR||'data'));
+  const account=(req:IncomingMessage)=>google.configured && google.members && req.headers.cookie?.includes('__Host-hafize_account=') ? directory().current(req.headers.cookie) : undefined;
+  const audit=google.members&&google.configured?createMemberAuditStore(process.env):null;
   const connectorAuth = connectorToken && connectorSubject
     ? createBearerPrincipalAuthenticator({ token: connectorToken, subject: connectorSubject })
     : null;
@@ -67,8 +74,39 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if (path === '/api/auth/login' && req.method === 'POST') return login(req, res);
       if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, res);
 
+      const member=account(req);
+      const admin=Boolean(member && google.isOwner(member.sub,member.email) && auth?.authenticate(req.headers).ok);
+      if(path==='/api/admin/directory'){
+        if(!member)return deny(res);
+        if(!admin || req.method!=='GET')return send(res,403,{error:'ADMIN_REQUIRED'});
+        const allowance=apiLimit.check('directory:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,result);}
+        catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
+      }
+      if(path==='/api/account/city'){
+        if(!member)return deny(res);
+        if(req.method!=='POST'||!checkCsrf(req,member.csrf))return send(res,403,{error:'CSRF_REQUIRED'});
+        const decision=apiLimit.check('city:'+member.sub);
+        if(!decision.ok)return rate(res,decision.retryAfterSeconds);
+        res.once('finish',decision.release);res.once('close',decision.release);
+        try{
+          const {city}=await readBody(req,512);
+          if(typeof city!=='string'||city.length>80||/[\u0000-\u001f]/.test(city))return send(res,400,{error:'INVALID_CITY'});
+          await audit?.record(member.sub,'location.update',200,0,'',city.trim());
+          directory().city(member.sub,city.trim());return send(res,200,{ok:true});
+        }catch{return send(res,400,{error:'CITY_UPDATE_FAILED'});}
+      }
+      if(member && !admin && (path==='/'||path==='/index.html'))return redirect(res,'/member.html',[]);
+      if(member && !admin && path.startsWith('/api/') && path!=='/api/chat')return send(res,403,{error:'OWNER_ONLY'});
+      if(member && path.startsWith('/api/') && protectedPath(path)){
+        const start=Date.now();
+        const event=path==='/api/chat'?'chat':path==='/api/agent/run'?'agent':platformPath(path)?'workspace':'api';
+        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);void audit?.record(member.sub,event,res.statusCode,ms).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
+      }
       if (required && protectedPath(path)) {
-        const current = protectedAuth(req, path);
+        const current = member && !admin ? {ok:true,session:true,subject:'google:'+member.sub,csrf:member.csrf} : protectedAuth(req, path);
         if (!current.ok) return deny(res);
         if (current.session && !safeMethod(req.method) && !checkCsrf(req, current.csrf)) {
           return send(res, 403, { error: 'CSRF_REQUIRED' });
@@ -162,7 +200,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   function rate(res: ServerResponse, seconds: number): void { res.setHeader('Retry-After',String(seconds)); send(res,429,{error:'RATE_LIMITED',retryAfterSeconds:seconds}); }
   function send(res: ServerResponse,status:number,body:unknown):void{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
   async function readBody(req:IncomingMessage,max=8192):Promise<Record<string,unknown>>{const chunks:Buffer[]=[];let size=0;for await(const chunk of req){const data=Buffer.isBuffer(chunk)?chunk:Buffer.from(String(chunk));size+=data.length;if(size>max)throw new Error('BODY_TOO_LARGE');chunks.push(data);}const value=Buffer.concat(chunks).toString('utf8');return(value?JSON.parse(value):{}) as Record<string,unknown>;}
-  function session(_req:IncomingMessage,res:ServerResponse):void{if(!required)return send(res,200,{required:false,authenticated:true,csrf:''});const current=auth?.authenticate(_req.headers);send(res,200,{required:true,authenticated:Boolean(current?.ok),csrf:current?.ok?current.csrf:'',googleEnabled:google.configured,keyEnabled:!google.googleOnly});}
+  function session(_req:IncomingMessage,res:ServerResponse):void{if(!required)return send(res,200,{required:false,authenticated:true,csrf:''});const member=account(_req);if(member && !google.isOwner(member.sub,member.email))return send(res,200,{required:true,authenticated:true,csrf:member.csrf,member:true,googleEnabled:true,keyEnabled:false});const current=auth?.authenticate(_req.headers);send(res,200,{required:true,authenticated:Boolean(current?.ok),csrf:current?.ok?current.csrf:'',admin:Boolean(current?.ok&&member&&google.isOwner(member.sub,member.email)),googleEnabled:google.configured,keyEnabled:!google.googleOnly});}
   function redirect(res:ServerResponse,location:string,cookies:string[]){
     res.writeHead(303,{'Location':location,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});res.end();
   }
@@ -179,13 +217,24 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
     try{
       const query=new URL(req.url||'/', 'https://hafize.invalid').searchParams;
       if(query.has('error')||query.getAll('code').length!==1||query.getAll('state').length!==1)throw Error('GOOGLE_STATE_INVALID');
-      await google.complete({cookie:typeof req.headers.cookie==='string'?req.headers.cookie:'',code:query.get('code')||'',state:query.get('state')||''});
-      redirect(res,'/',[google.clearCookie(),auth.sessionCookieHeader(auth.issueSession())]);
+      const user=await google.complete({cookie:typeof req.headers.cookie==='string'?req.headers.cookie:'',code:query.get('code')||'',state:query.get('state')||''});
+      const cookies=[google.clearCookie(),user.owner?auth.sessionCookieHeader(auth.issueSession()):auth.clearCookieHeader()];
+      if(google.members){await audit?.record(user.sub,'login',200,0,user.email);cookies.push(directory().login(user));}
+      redirect(res,user.owner?'/':'/member.html',cookies);
     }catch(error){
       const denied=error instanceof Error&&error.message==='GOOGLE_ACCOUNT_DENIED';
       redirect(res,denied?'/?login_error=account':'/?login_error=google',[google.clearCookie()]);
     }
   }
   async function login(req:IncomingMessage,res:ServerResponse):Promise<void>{if(google.googleOnly)return send(res,403,{error:'GOOGLE_LOGIN_REQUIRED'});if(!auth)return send(res,503,{error:'AUTH_NOT_CONFIGURED'});const decision=loginLimit.check('login:'+remoteKey(req));if(!decision.ok)return rate(res,decision.retryAfterSeconds);res.once('close',decision.release);res.once('finish',decision.release);try{const body=await readBody(req);const header=Array.isArray(req.headers.authorization)?'':req.headers.authorization||'';const credential=typeof body.token==='string'?body.token:header.replace(/^Bearer\s+/i,'');if(!auth.verifyCredential(credential))return deny(res);const value=auth.issueSession();const current=auth.verifySessionCookie(value);res.setHeader('Set-Cookie',auth.sessionCookieHeader(value));send(res,200,{authenticated:true,csrf:current.ok?current.csrf:''});}catch(error){const tooLarge=error instanceof Error&&error.message==='BODY_TOO_LARGE';send(res,tooLarge?413:400,{error:tooLarge?'BODY_TOO_LARGE':'INVALID_JSON'});}}
-  function logout(req:IncomingMessage,res:ServerResponse):void{const current=auth?.authenticate(req.headers);if(required&&!current?.ok)return deny(res);if(current?.ok&&!checkCsrf(req,current.csrf))return send(res,403,{error:'CSRF_REQUIRED'});res.setHeader('Set-Cookie',auth?.clearCookieHeader()||'');send(res,200,{ok:true});}
+  function logout(req:IncomingMessage,res:ServerResponse):void{
+    const member=account(req);
+    if(member){
+      const ownerSession=auth?.authenticate(req.headers);
+      if(!checkCsrf(req,member.csrf)&&!(ownerSession?.ok&&checkCsrf(req,ownerSession.csrf)))return send(res,403,{error:'CSRF_REQUIRED'});
+      directory().record(member.sub,'logout',200);void audit?.record(member.sub,'logout',200).catch(()=>console.warn('account audit unavailable'));
+      res.setHeader('Set-Cookie',[directory().logout(req.headers.cookie),auth!.clearCookieHeader()]);
+      return send(res,200,{ok:true});
+    }
+    const current=auth?.authenticate(req.headers);if(required&&!current?.ok)return deny(res);if(current?.ok&&!checkCsrf(req,current.csrf))return send(res,403,{error:'CSRF_REQUIRED'});res.setHeader('Set-Cookie',auth?.clearCookieHeader()||'');send(res,200,{ok:true});}
 }

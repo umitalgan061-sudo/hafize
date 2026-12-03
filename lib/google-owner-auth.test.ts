@@ -18,7 +18,7 @@ describe('Google owner sign-in',()=>{
   expect(u.searchParams.get('code_challenge_method')).toBe('S256');
   expect(u.searchParams.get('redirect_uri')).toBe('https://hafize.example.com/api/auth/google/callback');
   expect(flow.cookie).toContain('HttpOnly; Secure; SameSite=Lax');
-  expect(await f.auth.complete(input)).toBe(true);
+  expect(await f.auth.complete(input)).toEqual({sub:"12345",email:"owner@gmail.com",owner:true});
   const request=f.fetchImpl.mock.calls[0]?.[1]?.body as URLSearchParams;
   expect(request.get('code_verifier')).toMatch(/^[A-Za-z0-9_-]{43,128}$/);
   expect(f.fetchImpl.mock.calls[1]?.[1]?.headers).toEqual({Authorization:'Bearer test-access'});
@@ -43,4 +43,11 @@ describe('Google owner sign-in',()=>{
    expect(()=>auth.start()).toThrow('GOOGLE_NOT_CONFIGURED');
   }
  });
+});
+it('issues a separate member identity for verified Gmail when member access is enabled',async()=>{
+  const f=fixture({email:'member@gmail.com',email_verified:true,sub:'222'});
+  const auth=createGoogleOwnerAuth({env:{...env,HAFIZE_GMAIL_MEMBERS:'true'},sessionSecret,fetchImpl:f.fetchImpl as typeof fetch});
+  const flow=auth.start();
+  expect(await auth.complete({cookie:flow.cookie,state:new URL(flow.url).searchParams.get('state')!,code:'x'})).toEqual({sub:'222',email:'member@gmail.com',owner:false});
+  expect(auth.isOwner('222','member@gmail.com')).toBe(false);
 });
