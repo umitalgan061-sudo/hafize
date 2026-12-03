@@ -41,6 +41,14 @@ describe('GitHub run evidence',()=>{
   expect(githubWorkRequested('Kaldığın yerden devam et',['GitHub üzerinde kodu güncelle'])).toBe(true);
   expect(githubWorkRequested('GitHub nedir?')).toBe(false);
   expect(githubWorkRequested('Bugün hava nasıl?')).toBe(false);
+  // Explicit write-tool names and 'open' phrasings must count as GitHub work,
+  // otherwise the owner's write tools get stripped from the turn.
+  expect(githubWorkRequested('github_release aracını action=open ile çağır: repository=umitalgan061-sudo/hafize')).toBe(true);
+  expect(githubWorkRequested('umitalgan061-sudo/hafize deposunda bu daldan main\'e PR\'ı aç')).toBe(true);
+  expect(githubWorkRequested('hafize deposunda PR aç')).toBe(true);
+  expect(githubWorkRequested('github_develop ile dosyayı yaz')).toBe(true);
+  // Plain questions about GitHub stay non-work.
+  expect(githubWorkRequested('GitHub açık mı bugün?')).toBe(false);
  });
 });
 

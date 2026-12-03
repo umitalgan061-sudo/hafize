@@ -32,8 +32,18 @@ function substantivePrior(previous:readonly unknown[]):unknown{
 export function githubWorkRequested(request:unknown,previous:readonly unknown[]=[]):boolean{
  const current=normal(request);
  const text=bareDevelopmentContinuation(request)?current+' '+normal(substantivePrior(previous)):current;
- return /\b(?:github|retake|hafize|depo|repo|pull request|commit|pr|firebase|nvidia)\b/.test(text)&&
- /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text);
+ // An explicitly named agent write tool, or a structured release command, is
+ // unambiguous GitHub work on its own — no separate noun+verb needed. Without
+ // this, "github_release aracini action=open ile cagir" was read as non-work
+ // and the owner's write tools were stripped from the turn.
+ if(/\b(?:github_release|github_develop|github_development)\b/.test(text)||/\baction\s*=\s*(?:open|merge|publish|rollback)/.test(text))return true;
+ if(!/\b(?:github|retake|hafize|depo|repo|pull request|commit|pr|firebase|nvidia)\b/.test(text))return false;
+ // Action verbs. A bare github noun already had to match, so widening here
+ // only arms owner write tools and never forces a write. "ac" ("ac") is the
+ // open-a-PR imperative, matched as a whole word so it does not catch "acik"
+ // ("acik") or "aciklama"; it covers "bu PR'i ac" where words fall between.
+ return /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|open|rollback|geri al|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text)
+  || /\b(?:ac|acin|aciniz|acacak|acar|acti)\b/.test(text);
 }
 export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true};
 /** Only a single explicit feature branch named in the latest user request.
