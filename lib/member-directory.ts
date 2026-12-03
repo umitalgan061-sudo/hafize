@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import {analyticsWindow, summarizeSample, eventFilter, SAMPLE_LIMIT, DAY} from './admin-analytics.ts';
+import type {AuditSample} from './admin-analytics.ts';
 
 export type Identity = {sub:string; email:string; owner:boolean};
 type Member = {sub:string; email:string; csrf:string};
@@ -43,6 +45,12 @@ export function memberDirectory(dir:string){
   function list(query:URLSearchParams){
     // Retention must also apply to inactive installations when the owner reads logs.
     db.prepare('DELETE FROM activity WHERE time<?').run(Date.now()-30*86400000);
+    if(query.get('view')==='analytics'){
+      const now=Date.now();
+      const trend=analyticsWindow(now).map(({start,end})=>({start,count:Number(db.prepare('SELECT count(*) n FROM activity WHERE time BETWEEN ? AND ?').get(start,end)?.n||0)}));
+      const sample=db.prepare('SELECT status,ms,event FROM activity ORDER BY id DESC LIMIT ?').all(SAMPLE_LIMIT) as AuditSample[];
+      return {view:'analytics',trend,...summarizeSample(sample),asOf:now};
+    }
     if(query.get('view')==='summary'){
       const now=Date.now();
       const count=(sql:string,...args:number[])=>Number(db.prepare(sql).get(...args)?.n||0);
@@ -60,8 +68,10 @@ export function memberDirectory(dir:string){
       const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!'";
       return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,offset)};
     }
-    const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!')";
-    return {view,total:db.prepare('SELECT count(*) n'+join).get(sub,sub,search,search)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(sub,sub,search,search,offset)};
+    const filter=eventFilter(query);
+    const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!') AND e.time>=? AND (?=0 OR (e.status>=? AND e.status<?)) AND (?='' OR e.event=?)";
+    const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
+    return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
   return {login,current,list,record,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
