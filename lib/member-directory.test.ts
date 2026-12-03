@@ -1,7 +1,7 @@
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {memberDirectory} from './member-directory.ts';
 
 it('isolates two Google sessions, lists only requested events, and revokes on logout',()=>{
@@ -19,4 +19,17 @@ it('isolates two Google sessions, lists only requested events, and revokes on lo
     db.logout(second);expect(db.current(second)).toBeUndefined();
     expect(db.current(first)?.sub).toBe('101');
   }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+ it('removes expired audit events on a read even without new activity',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-audit-retention-'));
+  const now=Date.now();const clock=vi.spyOn(Date,'now').mockReturnValue(now-31*86400000);
+  try{
+    const db=memberDirectory(dir);
+    db.login({email:'test@gmail.com',sub:'103',owner:false});
+    expect(db.list(new URLSearchParams({view:'events'})).total).toBe(1);
+    clock.mockReturnValue(now);
+    expect(db.list(new URLSearchParams({view:'events'})).total).toBe(0);
+    expect(db.list(new URLSearchParams({view:'users'})).total).toBe(1);
+  }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
 });
