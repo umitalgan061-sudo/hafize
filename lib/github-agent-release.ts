@@ -7,7 +7,10 @@ export type ReleaseAuthorization={readonly repositories:readonly string[];readon
 type Context={ownerAuthorized:boolean;authorization?:ReleaseAuthorization;signal?:AbortSignal;reserveRender?:()=>boolean;expectedBranch?:string};
 const HAFIZE='umitalgan061-sudo/hafize', SITES='umitalgan061-sudo/hafize-siteler';
 const SHA=/^[a-f0-9]{40}$/i;
-const BRANCH=/^hafize\/auto-[a-z0-9][a-z0-9._-]{0,100}$/;
+// Any branch in the hafize/ namespace can be opened and merged (auto- branches
+// from the agent, and named ones prepared for it). Writes still need auto-.
+const BRANCH=/^hafize\/[a-z0-9][a-z0-9._-]{0,100}$/;
+export const RELEASE_BRANCH=BRANCH;
 const fail=(code:string,status=400):never=>{throw new GitHubAppCiError(code,status);};
 const obj=(v:unknown):Record<string,any>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,any>:fail('RELEASE_INVALID_RESPONSE',502);
 const exact=(v:unknown)=>typeof v==='string'&&SHA.test(v)?v.toLowerCase():fail('RELEASE_EXACT_SHA_REQUIRED');

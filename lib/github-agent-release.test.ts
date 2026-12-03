@@ -234,3 +234,10 @@ it('scopes game releases to the independent game repository, never an implicit h
  for(const path of ['src/game/EnemyManager.js','src/engine/gameplay.test.js','index.html','package.json','vite.config.js','scripts/browser-smoke.mjs','README.md'])expect(releasePathAllowed(game,path)).toBe(true);
  for(const path of ['.github/workflows/quality.yml','src/secrets.js','certs/server.pem','src/../index.html','src/.env','.npmrc'])expect(releasePathAllowed(game,path)).toBe(false);
 });
+
+it('opens PRs from any hafize/ branch but never from other namespaces',async()=>{
+ const {BRANCH_PATTERN_FOR_TEST}=await import('./github-agent-release.ts').then(m=>({BRANCH_PATTERN_FOR_TEST:(m as any).RELEASE_BRANCH}));
+ expect(BRANCH_PATTERN_FOR_TEST.test('hafize/publish-via-workflow')).toBe(true);
+ expect(BRANCH_PATTERN_FOR_TEST.test('hafize/auto-abc')).toBe(true);
+ for(const b of ['main','feature/x','hafize/','hafize/Upper','other/hafize-x'])expect(BRANCH_PATTERN_FOR_TEST.test(b)).toBe(false);
+});

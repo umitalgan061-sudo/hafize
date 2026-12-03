@@ -67,7 +67,10 @@ function featureBranch(raw: unknown,repository:string,operation:Operation): stri
   // The owner-approved imported game PR is an existing source-only edit target.
   // Never create, merge or publish this imported branch through this exception.
   if(repository.toLowerCase()===KALE_REPOSITORY&&operation==='file'&&value==='import/pr-1151')return value;
-  if (!FEATURE_BRANCH.test(value) || value.includes('..') || value.endsWith('.lock')) {
+  // Opening a PR may use any hafize/ branch (e.g. one prepared for the agent);
+  // creating branches and writing files stays limited to hafize/auto-*.
+  const pullable = operation === 'pull' && /^hafize\/[a-z0-9][a-z0-9._-]{0,100}$/.test(value);
+  if ((!FEATURE_BRANCH.test(value) && !pullable) || value.includes('..') || value.endsWith('.lock')) {
     throw new GitHubWorkspaceWriteError('INVALID_GITHUB_BRANCH', 400);
   }
   return value;
