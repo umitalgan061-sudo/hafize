@@ -113,6 +113,25 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       return 1`;
     return await cmd(['EVAL',script,1,profiles,sub,Math.floor(Date.now()/DAY)])===1;
   }
+  async function deleteAccount(sub:string,ownerEmail:string){
+    // Bounded by the existing 50,000-event retention limit. Decode before mutating.
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 'NOT_FOUND' end
+      local p=cjson.decode(raw)
+      if string.lower(p.email)==string.lower(ARGV[2]) then return 'OWNER_PROTECTED' end
+      local rows=redis.call('ZRANGE',KEYS[3],0,-1)
+      local matches={}
+      for _,row in ipairs(rows) do
+        local event=cjson.decode(row)
+        if event.sub==ARGV[1] then matches[#matches+1]=row end
+      end
+      for _,row in ipairs(matches) do redis.call('ZREM',KEYS[3],row) end
+      redis.call('ZREM',KEYS[2],ARGV[1])
+      redis.call('HDEL',KEYS[1],ARGV[1])
+      return 'OK'`;
+    return await cmd(['EVAL',script,3,profiles,users,events,sub,ownerEmail]) as string;
+  }
   async function list(params:URLSearchParams){
     if(params.get('view')==='analytics'){
       const now=Date.now(),windows=analyticsWindow(now);
@@ -152,5 +171,5 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {record,list,policy,control,setLabels,setQuota,consumeQuota};
+  return {record,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
 }
