@@ -6,6 +6,7 @@ const writeScript=`
 local user=redis.call('HGET',KEYS[1],ARGV[1])
 if not user and ARGV[2]=='' then return redis.error_reply('UNKNOWN_ACCOUNT') end
 local profile=user and cjson.decode(user) or {sub=ARGV[1],created=tonumber(ARGV[3]),city=''}
+if ARGV[4]=='login' and profile.suspended==true then return redis.error_reply('ACCOUNT_SUSPENDED') end
 if ARGV[2]~='' then profile.email=ARGV[2] end
 if ARGV[4]=='location.update' then profile.city=ARGV[7] end
 profile.seen=tonumber(ARGV[3])
@@ -35,6 +36,33 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
   }
   async function record(sub:string,event:string,status:number,ms=0,email='',city=''){
     await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID()]);
+  }
+  async function policy(sub:string){
+    const script=`local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return {0,0,0} end
+      local p=cjson.decode(raw)
+      return {1,p.suspended==true and 1 or 0,p.revokedAt or 0}`;
+    const [exists,suspended,revokedAt]=await cmd(['EVAL',script,1,profiles,sub]) as number[];
+    if(exists!==1)throw Error('UNKNOWN_ACCOUNT');
+    return {suspended:suspended===1,revokedAt:Number(revokedAt)};
+  }
+  async function control(sub:string,action:'suspend'|'restore'|'revoke',ownerEmail:string){
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 'NOT_FOUND' end
+      local p=cjson.decode(raw)
+      if string.lower(p.email)==string.lower(ARGV[3]) then return 'OWNER_PROTECTED' end
+      local now=tonumber(ARGV[4])
+      if ARGV[2]=='suspend' then p.suspended=true elseif ARGV[2]=='restore' then p.suspended=false end
+      if ARGV[2]~='restore' then p.revokedAt=math.max(p.revokedAt or 0,now) end
+      redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p))
+      local event=cjson.encode({id=ARGV[5],sub=ARGV[1],email=p.email,time=now,event='admin.'..ARGV[2],status=200,ms=0})
+      redis.call('ZADD',KEYS[2],now,event)
+      redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf',now-2592000000)
+      redis.call('ZREMRANGEBYRANK',KEYS[2],0,-50001)
+      redis.call('EXPIRE',KEYS[2],2592000)
+      return 'OK'`;
+    return await cmd(['EVAL',script,2,profiles,events,sub,action,ownerEmail,Date.now(),randomUUID()]) as string;
   }
   async function list(params:URLSearchParams){
     if(params.get('view')==='analytics'){
@@ -74,5 +102,5 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {record,list};
+  return {record,list,policy,control};
 }
