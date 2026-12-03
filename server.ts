@@ -4,6 +4,7 @@ import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
 import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
+import {createOpenRouterChat, OPENROUTER_FREE_MODEL} from './lib/openrouter-chat.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
@@ -637,6 +638,7 @@ function normalizeRootCompletion(response) {
 }
 
 const DEDICATED_CHAT = createDedicatedChat();
+const OPENROUTER_CHAT = createOpenRouterChat();
 const FREE_GROQ_BUDGET=createFreeGroqBudget();
 const GROQ_CHAT = createGroqChat(process.env.GROQ_API_KEY?.trim(),FREE_GROQ_BUDGET.transport('chat'));
 const GROQ_AGENT = createGroqAgentRouter({send:FREE_GROQ_BUDGET.transport('agent'),models:FREE_GROQ_MODELS});
@@ -2586,7 +2588,14 @@ async function handleChat(req, res) {
   try {
     upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
     if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');console.info('hafize.dedicated_chat first_text');}
-    else {
+    if (!upstream && !voiceConversation) {
+      upstream = await OPENROUTER_CHAT.open(payload, requestAbort.signal);
+      if (upstream) {
+        res.setHeader('X-Hafize-Chat-Provider','openrouter');
+        res.setHeader('X-Hafize-Chat-Model',OPENROUTER_FREE_MODEL);
+      }
+    }
+    if (!upstream) {
       upstream = await GROQ_CHAT.open(payload, requestAbort.signal, voiceConversation);
       if (upstream) {
         res.setHeader('X-Hafize-Chat-Provider', 'groq');
@@ -2832,6 +2841,7 @@ const server = createServer(async (req, res) => {
         nvidiaConfigured: Boolean(NVIDIA_API_KEY),
         localModelEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled,
         dedicatedChat: DEDICATED_CHAT.status(),
+        openRouterChat: OPENROUTER_CHAT.status(),
         groqChat: {configured: GROQ_CHAT.configured, models: GROQ_CHAT_MODELS},
         groqAgent: {...GROQ_AGENT.status(),fallbackQueue:AGENT_FALLBACK_QUEUE.status()},
         freeGroqBudget:FREE_GROQ_BUDGET.status(),
@@ -3126,6 +3136,7 @@ server.listen(PORT, HOST, () => {
   if (process.env.HAFIZE_GROQ_PROBE_UNTIL) {
     void deploymentGroqProbe(PLATFORM.db, process.env.HAFIZE_GROQ_PROBE_UNTIL).catch(() => console.warn('hafize.groq_probe unavailable'));
   }
+  void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
   console.log(`Hafize listening on http://${HOST}:${PORT}`);
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();
