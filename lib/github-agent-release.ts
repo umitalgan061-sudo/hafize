@@ -51,7 +51,18 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
   return {action:'merge',repository:repo,number,headSha:sha,mergeCommitSha:exact(pr.merge_commit_sha),merged:true,published:false,existing:true};
  }
  async function preflight(repo:string,number:number,sha:string,signal?:AbortSignal,expectedBranch?:string){
-  const pr=obj(await api(repo,'/pulls/'+number,'GET',undefined,signal));
+  // GitHub computes `mergeable`/`mergeable_state` asynchronously after a PR
+  // opens or its head moves; until then mergeable is null and mergeable_state
+  // is "unknown". Poll briefly so a freshly opened PR is judged on its settled
+  // state instead of failing RELEASE_BRANCH_PROTECTION_OR_CONFLICT on a value
+  // GitHub has not finished computing. This waits for a verdict; it never
+  // forces one — a real "blocked"/"dirty"/"behind" still fails below.
+  let pr=obj(await api(repo,'/pulls/'+number,'GET',undefined,signal));
+  for(let attempt=0;pr.mergeable===null&&pr.state==='open'&&attempt<6;attempt++){
+   signal?.throwIfAborted();
+   await new Promise<void>((resolve,reject)=>{const t=setTimeout(resolve,1500);signal?.addEventListener('abort',()=>{clearTimeout(t);reject(signal.reason);},{once:true});});
+   pr=obj(await api(repo,'/pulls/'+number,'GET',undefined,signal));
+  }
   if(pr.state!=='open'||pr.draft!==false||pr.merged!==false||pr.base?.ref!=='main'||pr.base?.repo?.full_name?.toLowerCase()!==repo||pr.head?.repo?.full_name?.toLowerCase()!==repo||exact(pr.head?.sha)!==sha)fail('RELEASE_PR_NOT_READY',409);
   if(expectedBranch&&safeBranch(pr.head.ref)!==expectedBranch)fail('RELEASE_BRANCH_MISMATCH',409);
   safeBranch(pr.head.ref);

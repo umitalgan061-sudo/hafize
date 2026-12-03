@@ -5,13 +5,14 @@ const repo='umitalgan061-sudo/hafize-siteler',sha='a'.repeat(40),base='b'.repeat
 function fixture(opts:{failed?:boolean;path?:string;draft?:boolean;mainFailed?:boolean;incomplete?:boolean;alreadyMerged?:boolean;lostMergeResponse?:boolean;wrongMergedHead?:boolean}={}){
  let mergedState=opts.alreadyMerged===true;
  let draftState=opts.draft===true;
+ let mergeableReads=0;
  const writer={configured:()=>true} as unknown as ReturnType<typeof createGitHubWorkspaceWriter>;
  const fetchImpl=vi.fn(async(u:URL|string,init?:RequestInit)=>{
   const p=new URL(String(u)).pathname;
   const json=(v:unknown)=>new Response(JSON.stringify(v));
   if(p.endsWith('/merge')){mergedState=true;if(opts.lostMergeResponse)throw Error('connection lost');return json({merged:true,sha:'c'.repeat(40)});}
   if(p.endsWith('/graphql')){const q=JSON.parse(String(init?.body));expect(q.query).toMatch(/markPullRequestReadyForReview/);draftState=false;return json({data:{markPullRequestReadyForReview:{pullRequest:{isDraft:false}}}});}
-  if(p.endsWith('/pulls/3'))return json({number:3,node_id:'PR_node',state:mergedState?'closed':'open',draft:draftState,merged:mergedState,merge_commit_sha:mergedState?'c'.repeat(40):null,mergeable:true,mergeable_state:'clean',changed_files:1,head:{ref:'hafize/auto-borsa',sha:mergedState&&opts.wrongMergedHead?'d'.repeat(40):sha,repo:{full_name:repo}},base:{ref:'main',sha:base,repo:{full_name:repo}}});
+  if(p.endsWith('/pulls/3')){const computing=opts.mergeableComputing&&init?.method!=='PUT'&&mergeableReads++<2;return json({number:3,node_id:'PR_node',state:mergedState?'closed':'open',draft:draftState,merged:mergedState,merge_commit_sha:mergedState?'c'.repeat(40):null,mergeable:computing?null:true,mergeable_state:computing?'unknown':'clean',changed_files:1,head:{ref:'hafize/auto-borsa',sha:mergedState&&opts.wrongMergedHead?'d'.repeat(40):sha,repo:{full_name:repo}},base:{ref:'main',sha:base,repo:{full_name:repo}}});}
   if(p.endsWith('/heads/main'))return json({object:{sha:base}});
   if(p.endsWith('/files'))return json([{filename:opts.path??'borsa-worker/src/market.js',status:'modified'}]);
   if(p.endsWith('/actions/runs')){const head=new URL(String(u)).searchParams.get('head_sha');return json({total_count:opts.incomplete?2:1,workflow_runs:[{id:42,head_sha:head,head_branch:head===base?'main':'hafize/auto-borsa',path:'.github/workflows/borsa-worker-live.yml',status:'completed',conclusion:opts.failed?'failure':'success'}]});}
@@ -174,6 +175,12 @@ describe('canonical Render publication',()=>{
    await expect(f.release.execute(args,{ownerAuthorized:true,authorization})).rejects.toMatchObject({code});
    expect((f.renderFetch as any).mock.calls.every(([url]:[URL|string])=>new URL(String(url)).hostname==='hafize-free.onrender.com')).toBe(true);
   }
+ });
+ it('waits for GitHub to finish computing mergeable before judging the PR',async()=>{
+  const f=fixture({mergeableComputing:true});
+  await expect(f.release.execute({action:'merge',repository:repo,number:3,sha},{ownerAuthorized:true,authorization:f.authorization})).resolves.toMatchObject({merged:true});
+  const reads=(f.fetchImpl as any).mock.calls.filter(([u,i]:[URL,RequestInit])=>String(u).endsWith('/pulls/3')&&i?.method!=='PUT').length;
+  expect(reads).toBeGreaterThan(2);
  });
  it('promotes a draft PR to ready-for-review before merging, keeping the CI gate',async()=>{
   const ok=fixture({draft:true});
