@@ -54,7 +54,7 @@ import { createGitHubWorkspaceWriter, GitHubWorkspaceWriteError } from './lib/gi
 import { createGitHubAppAuth } from './lib/github-app-auth.ts';
 import { createGitHubAgentInspection } from './lib/github-agent-inspection.ts';
 import { createGitHubAgentDevelopment } from './lib/github-agent-development.ts';
-import { allowSafeGitHubAutonomy, durableOwnerAdmission } from './lib/github-agent-autonomy.ts';
+import { allowSafeGitHubAutonomy, safeGitHubAutonomyDiagnostics, durableOwnerAdmission } from './lib/github-agent-autonomy.ts';
 import { parseRuntimeConfig } from './lib/runtime-config.ts';
 import { createCanvaAgentRuntime } from './lib/canva-agent-runtime.ts';
 import { createGmailAgentRuntime } from './lib/gmail-agent-runtime.ts';
@@ -1392,6 +1392,20 @@ async function handleAgentRun(req, res, internalResume=null) {
   const releaseAutonomyOptIn=/^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_RELEASE_AUTONOMY || '').trim());
   const explicitReleaseScope=safeGitHubAutonomy&&durableId?releaseAuthorizationForRequest(lastUserText,releaseAutonomyOptIn):undefined;
   const standingKaleReleaseScope=safeGitHubAutonomy&&durableId&&GITHUB_KALE_AGENT_ENABLED&&!explicitReleaseScope&&naturalBroadDevelopmentRepository(developmentRequest)?.toLowerCase()===GITHUB_KALE_AGENT_REPO.toLowerCase()?Object.freeze({repositories:Object.freeze([GITHUB_KALE_AGENT_REPO]),actions:Object.freeze(['open','merge','rollback_pr'])}):undefined;
+  // Self-explaining owner write gate. Each flag is a precondition for the
+  // github_develop / github_release tools being offered; runtime_status now
+  // reports them so a blocked owner sees exactly which one failed (e.g. a
+  // lapsed session, a non-primary agent, or a server opt-in) instead of a bare
+  // "unavailable". Diagnostic only — it changes no authorization decision.
+  const writeGate = Object.freeze({
+    appConfigured: Boolean(GITHUB_APP_AUTH),
+    ...safeGitHubAutonomyDiagnostics({optedIn:GITHUB_SAFE_AUTONOMY_OPT_IN,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent}),
+    githubWorkIntent: githubWork,
+    validConversationId: isAgentTurnId(conversationId),
+    validTurnId: isAgentTurnId(requestedTurnId),
+    durableTurn: Boolean(durableId),
+    noUnresolvedWrites: !inheritedPending.length && !recoveryReadOnly
+  });
   const toolContextBase = {
 
     traceId,
@@ -1408,6 +1422,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     projectHealth:ownerId?PROJECT_DELIVERY_HEALTH:undefined,
     githubConnection: { readMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured', appConfigured: Boolean(GITHUB_APP_AUTH), readRepositories: GITHUB_ALLOWED_REPOS, developmentRepositories: GITHUB_AGENT_REPOS, staticSiteRepositories: GITHUB_STATIC_SITE_REPOS, staticPreviewRepositories: STATIC_PREVIEW_ENABLED?STATIC_PREVIEW_TARGETS.map(t=>t.repository):[], staticLiveRepositories: STATIC_LIVE_ENABLED?STATIC_PREVIEW_TARGETS.map(t=>t.repository):[], developmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()), safeOwnerDevelopment: safeGitHubAutonomy&&Boolean(durableId), interactiveApproval: typeof runContext.contextExtras.requestApproval === 'function' },
     safeGitHubAutonomy:safeGitHubAutonomy&&Boolean(durableId),
+    writeGate,
     delegateAgent: (args, signal) => delegator.delegate(args, { depth: 0,signal }),
     delegateTeam: agent.kind==='primary' ? (tasks,signal)=>delegator.delegateBatch(tasks,signal) : undefined,
     approvalGranted: false,

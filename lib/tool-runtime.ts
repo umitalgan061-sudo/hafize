@@ -77,6 +77,9 @@ export interface ToolRuntimeContext {
   };
   /** Set ONLY by trusted server after owner session and config checks. */
   readonly safeGitHubAutonomy?: boolean;
+  /** Per-condition breakdown of why the owner write gate is open or closed;
+   * surfaced in runtime_status so a blocked owner sees the exact failing flag. */
+  readonly writeGate?: Readonly<Record<string, boolean>>;
   readonly githubReleaseAuthorization?: import('./github-agent-release.ts').ReleaseAuthorization;
   readonly githubRelease?: {enabled:()=>boolean;execute:(args:unknown,context:{ownerAuthorized:boolean;authorization?:import('./github-agent-release.ts').ReleaseAuthorization;signal?:AbortSignal})=>Promise<unknown>};
   readonly delegateAgent?: (args: unknown, signal?:AbortSignal) => Promise<unknown>;
@@ -767,7 +770,7 @@ export function getRuntimeCapabilities(agent: ToolAgent, context: ToolRuntimeCon
       : advertised.has(name) && (!entry.available || entry.available(context)) ? 'available' : 'unavailable';
     return { name, state };
   });
-  return capabilitySnapshot(inventory, context.runtimeBudget?.() ?? null, context.registry?.agents?.length ?? 1, context.githubConnection ?? null);
+  return capabilitySnapshot(inventory, context.runtimeBudget?.() ?? null, context.registry?.agents?.length ?? 1, context.githubConnection ?? null, context.writeGate ?? null);
 }
 export function getPublicToolRunningActivity(name: unknown): Readonly<{ label: string; state: 'running'; tool: string; timeoutMs: number } | null> {
   const entry = typeof name === 'string' ? CATALOG.get(name) : undefined;

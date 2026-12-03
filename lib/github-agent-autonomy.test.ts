@@ -46,3 +46,23 @@ describe('owner durable admission',()=>{
   expect(durableOwnerAdmission({safeOwner:false,githubWork:true,validConversation:true,validTurn:true})).toEqual({durable:false,missingIds:false,blockStandingWrites:false});
  });
 });
+
+import { safeGitHubAutonomyDiagnostics } from './github-agent-autonomy.ts';
+describe('safeGitHubAutonomyDiagnostics',()=>{
+ const ok={optedIn:true,authenticatedRuntime:true,principal:{ownerId:'google:owner',sessionId:'a'.repeat(64)},configuredOwnerId:'google:owner',agentId:'hafize-general',primaryAgentId:'hafize-general'};
+ it('names every passing condition so writable can be derived',()=>{
+  const d=safeGitHubAutonomyDiagnostics(ok);
+  expect(d).toEqual({optedIn:true,authenticatedRuntime:true,primaryAgent:true,ownerSignedIn:true,ownerMatches:true,sessionAuthenticated:true});
+  expect(Object.values(d).every(Boolean)).toBe(true);
+  expect(allowSafeGitHubAutonomy(ok)).toBe(true);
+ });
+ it('pinpoints the single failing condition',()=>{
+  expect(safeGitHubAutonomyDiagnostics({...ok,agentId:'expert-coder'}).primaryAgent).toBe(false);
+  expect(safeGitHubAutonomyDiagnostics({...ok,principal:{ownerId:'google:owner',sessionId:'short'}}).sessionAuthenticated).toBe(false);
+  expect(safeGitHubAutonomyDiagnostics({...ok,configuredOwnerId:'google:someone-else'}).ownerMatches).toBe(false);
+  expect(safeGitHubAutonomyDiagnostics({...ok,principal:null}).ownerSignedIn).toBe(false);
+  expect(safeGitHubAutonomyDiagnostics({...ok,optedIn:false}).optedIn).toBe(false);
+  // Any false condition means the boolean gate is closed too.
+  expect(allowSafeGitHubAutonomy({...ok,agentId:'expert-coder'})).toBe(false);
+ });
+});
