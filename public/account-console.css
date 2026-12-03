@@ -15,8 +15,7 @@ html[data-theme] .admin-v2 .metrics article,html[data-theme] .admin-v2 .module,h
 html[data-theme] .admin-v2 .quality-grid div,html[data-theme] .admin-v2 button,html[data-theme] .admin-v2 input,html[data-theme] .admin-v2 select{background:var(--hz-subtle);color:var(--ink);border-color:var(--line)}
 html[data-theme] .admin-v2 button[aria-pressed=true],html[data-theme] .admin-v2 form button[type=submit]{background:var(--hz-solid);color:white;border-color:var(--hz-solid)}
 html[data-theme] .admin-v2 a,html[data-theme] .admin-v2 .eyebrow,html[data-theme] .admin-v2 .secure-label,html[data-theme] .admin-v2 #control-status{color:var(--accent-strong)}
-.admin-v2 #labels-dialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:14px;padding:24px}
-.admin-v2 #labels-dialog::backdrop{background:#0008}.admin-v2 #labels-dialog form{display:grid;gap:12px;margin:0}
+.admin-v2 #labels-dialog{width:min(480px,calc(100vw - 32px));border-radius:var(--hz-radius);padding:24px}.admin-v2 #labels-dialog form{display:grid;gap:12px;margin:0}
 .admin-v2 #labels-target{overflow-wrap:anywhere}
 html[data-theme] .admin-v2 progress{accent-color:var(--accent)}
 
