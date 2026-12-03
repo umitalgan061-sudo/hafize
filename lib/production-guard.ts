@@ -96,6 +96,32 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         const memory=process.memoryUsage(),cpu=process.cpuUsage();
         return send(res,200,{uptimeSeconds:Math.floor(process.uptime()),rssBytes:memory.rss,heapUsedBytes:memory.heapUsed,heapTotalBytes:memory.heapTotal,cpuSeconds:(cpu.user+cpu.system)/1e6,storage:audit?'redis':'sqlite'});
       }
+      if(path==='/api/admin/account-delete'){
+        if(!member)return deny(res);
+        const ownerSession=auth?.authenticate(req.headers);
+        if(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
+        const allowance=apiLimit.check('admin-delete:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        try{
+          const {sub,email}=await readBody(req,1024);
+          if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof email!=='string'||email.length>254)return send(res,400,{error:'INVALID_DELETE'});
+          if(sub===member.sub||email.toLowerCase()===member.email.toLowerCase())return send(res,403,{error:'OWNER_PROTECTED'});
+          const local=directory();
+          if(audit){
+            const result=await audit.deleteAccount(sub,member.email,email);
+            if(result!=='OK')return send(res,result==='OWNER_PROTECTED'?403:result==='NOT_FOUND'?404:409,{error:result});
+            const localResult=local.deleteAccount(sub,member.email,email);
+            if(localResult!=='OK'&&localResult!=='NOT_FOUND')return send(res,409,{error:'LOCAL_ERASURE_INCOMPLETE'});
+            await audit.record(member.sub,'admin.delete',200);
+          }else{
+            const result=local.deleteAccount(sub,member.email,email);
+            if(result!=='OK')return send(res,result==='OWNER_PROTECTED'?403:result==='NOT_FOUND'?404:409,{error:result});
+          }
+          local.record(member.sub,'admin.delete',200);
+          return send(res,200,{ok:true,scope:'account-directory'});
+        }catch{return send(res,503,{error:'DELETE_UNAVAILABLE'});}
+      }
       if(path==='/api/admin/account-quota'){
         if(!member)return deny(res);
         const ownerSession=auth?.authenticate(req.headers);
