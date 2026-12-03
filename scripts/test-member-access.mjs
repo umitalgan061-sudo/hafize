@@ -31,8 +31,10 @@ try{
     assert.equal(res.status,303);return res.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
   }
   assert.equal((await req('/api/admin/directory')).status,401);
+  assert.equal((await req('/api/admin/directory?view=summary')).status,401);
   const member=await login('member'),owner=await login('owner');
   assert.equal((await req('/api/admin/directory',member)).status,403);
+  assert.equal((await req('/api/admin/directory?view=summary',member)).status,403);
   assert.equal((await req('/api/agent/run',member,'POST')).status,403);
   assert.equal((await req('/api/backup',member)).status,403);
   assert.equal((await req('/api/chat',member,'POST')).status,403);
@@ -40,6 +42,10 @@ try{
   assert.equal((await req('/api/chat',member,'POST',csrf)).status,200);
   const records=await(await req('/api/admin/directory',owner)).json();
   assert.equal(records.total,2);
+  const summary=await(await req('/api/admin/directory?view=summary',owner)).json();
+  assert.equal(summary.users,2);assert.equal(summary.active24h,2);
+  assert.equal(summary.active7d,2);assert.ok(summary.events24h>=2);
+  assert.ok(!JSON.stringify(summary).includes('@gmail.com'));
   assert.equal((await req('/api/auth/logout',member,'POST',csrf)).status,200);
   assert.equal((await req('/api/chat',member,'POST',csrf)).status,401);
   console.log('Google owner, member and anonymous authorization verified');
