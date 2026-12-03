@@ -121,9 +121,20 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
    // silently mark it ready; expose the explicit blocker to the model.
    return result.draft===true?{...result,readyForReviewRequired:true,note:'Existing draft PR; cannot merge until marked ready for review. No duplicate PR was created.'}:result;
   }
-  // Publish accepts a short SHA only when it names the current main head:
-  // a human types "5f2231b"; the exact 40-char head is resolved, never guessed.
-  const sha=action==='publish'&&typeof args.sha==='string'&&/^[0-9a-f]{7,39}$/i.test(args.sha)?await (async()=>{const head=await current(repo,ctx.signal);return head.startsWith(args.sha.toLowerCase())?head:fail('RELEASE_EXACT_SHA_REQUIRED');})():exact(args.sha);
+  // Publish and merge accept a short SHA, or (for merge) none, resolving the
+  // exact 40-char head the agent would otherwise have to copy by hand: publish
+  // against the current main head, merge against the target PR's head. The
+  // resolved value is always GitHub's own head; a short SHA must be a real
+  // prefix of it, and the squash merge still passes that exact head so a moved
+  // branch is rejected. This removes the arg-construction failures the agent
+  // hit (RELEASE_EXACT_SHA_REQUIRED) without loosening any merge guarantee.
+  const shortSha=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{7,39}$/i.test(v);
+  const matchPrefix=(head:string,pfx:string)=>head.startsWith(pfx.toLowerCase())?head:fail('RELEASE_EXACT_SHA_REQUIRED');
+  const sha=action==='publish'&&shortSha(args.sha)
+    ?matchPrefix(await current(repo,ctx.signal),args.sha)
+    :action==='merge'&&(args.sha===undefined||args.sha===''||shortSha(args.sha))&&typeof args.number==='number'
+    ?await (async()=>{const head=exact(obj(await api(repo,'/pulls/'+id(args.number),'GET',undefined,ctx.signal)).head?.sha);return shortSha(args.sha)?matchPrefix(head,args.sha):head;})()
+    :exact(args.sha);
   if(action==='rollback_pr'){
    const plan=await rollbackPlan(repo,sha,ctx.signal);
    const branch='hafize/auto-rollback-'+randomUUID().replace(/-/g,'');

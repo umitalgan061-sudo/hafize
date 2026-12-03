@@ -241,3 +241,14 @@ it('opens PRs from any hafize/ branch but never from other namespaces',async()=>
  expect(BRANCH_PATTERN_FOR_TEST.test('hafize/auto-abc')).toBe(true);
  for(const b of ['main','feature/x','hafize/','hafize/Upper','other/hafize-x'])expect(BRANCH_PATTERN_FOR_TEST.test(b)).toBe(false);
 });
+
+it('merges from the PR head when given a short sha or none, and rejects a wrong prefix',async()=>{
+ const short=sha.slice(0,8);
+ const a=fixture();
+ await expect(a.release.execute({action:'merge',repository:repo,number:3,sha:short},{ownerAuthorized:true,authorization:a.authorization})).resolves.toMatchObject({merged:true,headSha:sha});
+ const b=fixture();
+ await expect(b.release.execute({action:'merge',repository:repo,number:3},{ownerAuthorized:true,authorization:b.authorization})).resolves.toMatchObject({merged:true,headSha:sha});
+ expect((b.fetchImpl as any).mock.calls.filter(([u]:[URL])=>new URL(String(u)).pathname.endsWith('/merge'))).toHaveLength(1);
+ const c=fixture();
+ await expect(c.release.execute({action:'merge',repository:repo,number:3,sha:'deadbee'},{ownerAuthorized:true,authorization:c.authorization})).rejects.toMatchObject({code:'RELEASE_EXACT_SHA_REQUIRED'});
+});
