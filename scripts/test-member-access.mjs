@@ -53,5 +53,22 @@ try{
   assert.ok(!JSON.stringify(analytics).includes('@gmail.com'));
   assert.equal((await req('/api/auth/logout',member,'POST',csrf)).status,200);
   assert.equal((await req('/api/chat',member,'POST',csrf)).status,401);
+  const fresh=await login('member');
+  const memberCsrf=(await(await req('/api/auth/session',fresh)).json()).csrf;
+  const ownerCsrf=(await(await req('/api/auth/session',owner)).json()).csrf;
+  const control=(cookie,csrf,sub,action)=>fetch(base+'/api/admin/account-control',{method:'POST',headers:{cookie,'x-hafize-csrf':csrf,'content-type':'application/json'},body:JSON.stringify({sub,action})});
+  assert.equal((await control(fresh,memberCsrf,'100','suspend')).status,403);
+  assert.equal((await control(owner,'','101','suspend')).status,403);
+  assert.equal((await control(owner,ownerCsrf,'100','suspend')).status,403);
+  assert.equal((await control(owner,ownerCsrf,'101','suspend')).status,200);
+  assert.equal((await req('/api/chat',fresh,'POST',memberCsrf)).status,401);
+  assert.equal((await control(owner,ownerCsrf,'101','restore')).status,200);
+  const restored=await login('member');
+  const restoredCsrf=(await(await req('/api/auth/session',restored)).json()).csrf;
+  assert.ok(restoredCsrf);
+  assert.equal((await control(owner,ownerCsrf,'101','revoke')).status,200);
+  assert.equal((await req('/api/chat',restored,'POST',restoredCsrf)).status,401);
+  const log=await(await req('/api/admin/directory?view=events&event=admin.suspend',owner)).json();
+  assert.equal(log.total,1);
   console.log('Google owner, member and anonymous authorization verified');
 }finally{child.kill();await once(child,'exit');rmSync(dir,{recursive:true,force:true});}

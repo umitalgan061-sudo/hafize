@@ -70,19 +70,49 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
 
       if (path === '/api/auth/google/start' && req.method === 'GET') return googleStart(req,res);
       if (path === '/api/auth/google/callback' && req.method === 'GET') return googleCallback(req,res);
-      if (path === '/api/auth/session' && req.method === 'GET') return session(req, res);
       if (path === '/api/auth/login' && req.method === 'POST') return login(req, res);
       if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, res);
 
       const member=account(req);
       const admin=Boolean(member && google.isOwner(member.sub,member.email) && auth?.authenticate(req.headers).ok);
+      if(member&&!google.isOwner(member.sub,member.email)){
+        try{
+          const state=audit?await audit.policy(member.sub):directory().policy(member.sub);
+          if(state.suspended||state.revokedAt>=member.issuedAt){
+            res.setHeader('Set-Cookie',directory().logout(req.headers.cookie));
+            if(path==='/api/auth/session')return send(res,200,{required:true,authenticated:false,csrf:'',googleEnabled:true,keyEnabled:false});
+            return send(res,403,{error:state.suspended?'ACCOUNT_SUSPENDED':'SESSION_REVOKED'});
+          }
+        }catch{return send(res,503,{error:'ACCOUNT_POLICY_UNAVAILABLE'});}
+      }
+      if(path==='/api/auth/session' && req.method==='GET')return session(req,res);
+      if(path==='/api/admin/account-control'){
+        if(!member)return deny(res);
+        const ownerSession=auth?.authenticate(req.headers);
+        if(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
+        const allowance=apiLimit.check('admin-control:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        let body:Record<string,unknown>;
+        try{body=await readBody(req,1024);}catch{return send(res,400,{error:'INVALID_CONTROL_REQUEST'});}
+        const {sub,action}=body;
+        if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||!(action==='suspend'||action==='restore'||action==='revoke'))return send(res,400,{error:'INVALID_CONTROL_REQUEST'});
+        if(sub===member.sub)return send(res,403,{error:'OWNER_PROTECTED'});
+        try{
+          const outcome=audit?await audit.control(sub,action,member.email):directory().control(sub,action,member.email);
+          if(outcome==='NOT_FOUND')return send(res,404,{error:outcome});
+          if(outcome==='OWNER_PROTECTED')return send(res,403,{error:outcome});
+          if(outcome!=='OK')return send(res,503,{error:'CONTROL_UNAVAILABLE'});
+          return send(res,200,{ok:true});
+        }catch{return send(res,503,{error:'CONTROL_UNAVAILABLE'});}
+      }
       if(path==='/api/admin/directory'){
         if(!member)return deny(res);
         if(!admin || req.method!=='GET')return send(res,403,{error:'ADMIN_REQUIRED'});
         const allowance=apiLimit.check('directory:'+member.sub);
         if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
         res.once('finish',allowance.release);res.once('close',allowance.release);
-        try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,result);}
+        try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,result.view==='users'&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>({...row,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()}))}:result);}
         catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
       }
       if(path==='/api/account/city'){
@@ -219,10 +249,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if(query.has('error')||query.getAll('code').length!==1||query.getAll('state').length!==1)throw Error('GOOGLE_STATE_INVALID');
       const user=await google.complete({cookie:typeof req.headers.cookie==='string'?req.headers.cookie:'',code:query.get('code')||'',state:query.get('state')||''});
       const cookies=[google.clearCookie(),user.owner?auth.sessionCookieHeader(auth.issueSession()):auth.clearCookieHeader()];
-      if(google.members){await audit?.record(user.sub,'login',200,0,user.email);cookies.push(directory().login(user));}
+      if(google.members){const issuedAt=Date.now();await audit?.record(user.sub,'login',200,0,user.email);cookies.push(directory().login(user,issuedAt));}
       redirect(res,user.owner?'/':'/member.html',cookies);
     }catch(error){
-      const denied=error instanceof Error&&error.message==='GOOGLE_ACCOUNT_DENIED';
+      const denied=error instanceof Error&&['GOOGLE_ACCOUNT_DENIED','ACCOUNT_SUSPENDED'].includes(error.message);
       redirect(res,denied?'/?login_error=account':'/?login_error=google',[google.clearCookie()]);
     }
   }

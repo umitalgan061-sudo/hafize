@@ -47,3 +47,29 @@ it('reports total and recent active accounts without exposing personal data in s
     expect(db.list(new URLSearchParams({view:'summary'}))).toMatchObject({view:'summary',storage:'sqlite',users:3,active24h:1,active7d:2,events24h:1,events30d:3});
   }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
 });
+
+it('suspends, restores and revokes members without allowing owner changes',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-account-control-'));
+  const now=Date.now(),clock=vi.spyOn(Date,'now').mockReturnValue(now);
+  try{
+    const db=memberDirectory(dir);
+    const owner={sub:'100',email:'owner@gmail.com',owner:true},member={sub:'101',email:'member@gmail.com',owner:false};
+    const o=db.login(owner),a=db.login(member),b=db.login(member);
+    expect(db.control('100','suspend',owner.email)).toBe('OWNER_PROTECTED');
+    expect(db.control('999','revoke',owner.email)).toBe('NOT_FOUND');
+    clock.mockReturnValue(now+1000);
+    expect(db.control('101','suspend',owner.email)).toBe('OK');
+    expect(db.policy('101')).toEqual({suspended:true,revokedAt:now+1000});
+    expect(db.current(a)).toBeUndefined();expect(db.current(b)).toBeUndefined();
+    expect(()=>db.login(member)).toThrow('ACCOUNT_SUSPENDED');
+    expect(db.current(o)?.sub).toBe('100');
+    clock.mockReturnValue(now+2000);
+    expect(db.control('101','restore',owner.email)).toBe('OK');
+    const fresh=db.login(member);
+    expect(db.current(fresh)?.issuedAt).toBe(now+2000);
+    expect(db.control('101','revoke',owner.email)).toBe('OK');
+    expect(db.current(fresh)).toBeUndefined();
+    expect(db.policy('101').suspended).toBe(false);
+    expect(db.list(new URLSearchParams('view=events&event=admin.suspend')).total).toBe(1);
+  }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
+});

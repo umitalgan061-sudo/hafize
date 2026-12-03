@@ -6,7 +6,7 @@ import {analyticsWindow, summarizeSample, eventFilter, SAMPLE_LIMIT, DAY} from '
 import type {AuditSample} from './admin-analytics.ts';
 
 export type Identity = {sub:string; email:string; owner:boolean};
-type Member = {sub:string; email:string; csrf:string};
+type Member = {sub:string; email:string; csrf:string; issuedAt:number};
 const cookieName = '__Host-hafize_account';
 const digest = (value:string) => createHash('sha256').update(value).digest('hex');
 const cookie = (value:string, age:number) => cookieName+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;
@@ -19,6 +19,7 @@ export function memberDirectory(dir:string){
     CREATE TABLE IF NOT EXISTS accounts(sub TEXT PRIMARY KEY,email TEXT NOT NULL,city TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,seen INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,sub TEXT NOT NULL,csrf TEXT NOT NULL,until INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY,sub TEXT NOT NULL,time INTEGER NOT NULL,event TEXT NOT NULL,status INTEGER NOT NULL,ms INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS account_controls(sub TEXT PRIMARY KEY,suspended INTEGER NOT NULL DEFAULT 0,revoked_at INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS activity_subject ON activity(sub,id);
     CREATE INDEX IF NOT EXISTS activity_time ON activity(time);`);
   function record(sub:string,event:string,status:number,ms=0){
@@ -26,11 +27,12 @@ export function memberDirectory(dir:string){
     db.prepare('UPDATE accounts SET seen=? WHERE sub=?').run(Date.now(),sub);
     db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(Date.now()-30*86400000);
   }
-  function login(user:Identity){
+  function login(user:Identity,issuedAt=Date.now()){
+    if(!user.owner&&policy(user.sub).suspended)throw Error('ACCOUNT_SUSPENDED');
     const token=randomBytes(32).toString('hex'), csrf=randomBytes(24).toString('base64url'), now=Date.now();
     db.prepare('INSERT INTO accounts(sub,email,created,seen) VALUES(?,?,?,?) ON CONFLICT(sub) DO UPDATE SET email=excluded.email,seen=excluded.seen').run(user.sub,user.email,now,now);
     db.prepare('DELETE FROM sessions WHERE until<=?').run(now);
-    db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(digest(token),user.sub,csrf,now+ttl*1000);
+    db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(digest(token),user.sub,csrf,issuedAt+ttl*1000);
     record(user.sub,'login',200);
     return cookie(token,ttl);
   }
@@ -40,7 +42,28 @@ export function memberDirectory(dir:string){
   }
   function current(header:string|undefined):Member|undefined{
     const hash=key(header);
-    return hash?db.prepare('SELECT a.sub,a.email,s.csrf FROM sessions s JOIN accounts a ON a.sub=s.sub WHERE s.key=? AND s.until>?').get(hash,Date.now()) as Member|undefined:undefined;
+    return hash?db.prepare('SELECT a.sub,a.email,s.csrf,s.until-604800000 AS issuedAt FROM sessions s JOIN accounts a ON a.sub=s.sub WHERE s.key=? AND s.until>?').get(hash,Date.now()) as Member|undefined:undefined;
+  }
+  function policy(sub:string){
+    const row=db.prepare('SELECT suspended,revoked_at FROM account_controls WHERE sub=?').get(sub);
+    return {suspended:row?.suspended===1,revokedAt:Number(row?.revoked_at||0)};
+  }
+  function control(sub:string,action:'suspend'|'restore'|'revoke',ownerEmail:string){
+    const target=db.prepare('SELECT email FROM accounts WHERE sub=?').get(sub);
+    if(!target)return 'NOT_FOUND';
+    if(String(target.email).toLowerCase()===ownerEmail.toLowerCase())return 'OWNER_PROTECTED';
+    const previous=policy(sub),now=Date.now();
+    const suspended=action==='suspend'?true:action==='restore'?false:previous.suspended;
+    const revokedAt=action==='restore'?previous.revokedAt:Math.max(previous.revokedAt,now);
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      db.prepare('INSERT INTO account_controls VALUES(?,?,?) ON CONFLICT(sub) DO UPDATE SET suspended=excluded.suspended,revoked_at=excluded.revoked_at').run(sub,Number(suspended),revokedAt);
+      if(action!=='restore')db.prepare('DELETE FROM sessions WHERE sub=?').run(sub);
+      db.prepare('INSERT INTO activity(sub,time,event,status,ms) VALUES(?,?,?,?,?)').run(sub,now,'admin.'+action,200,0);
+      db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(now-30*DAY);
+      db.exec('COMMIT');
+      return 'OK';
+    }catch(e){db.exec('ROLLBACK');throw e;}
   }
   function list(query:URLSearchParams){
     // Retention must also apply to inactive installations when the owner reads logs.
@@ -66,12 +89,12 @@ export function memberDirectory(dir:string){
     const view=query.get('view')==='events'?'events':'users';
     if(view==='users'){
       const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!'";
-      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,offset)};
+      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,offset).map(row=>({...row,...policy(String(row.sub))}))};
     }
     const filter=eventFilter(query);
     const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!') AND e.time>=? AND (?=0 OR (e.status>=? AND e.status<?)) AND (?='' OR e.event=?)";
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,list,record,policy,control,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
