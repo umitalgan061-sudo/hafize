@@ -209,13 +209,13 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         res.once('finish',decision.release);res.once('close',decision.release);
         try{
           const body=await readBody(req,512);
-          if(body.clear===true){directory().clearLocation(member.sub);return send(res,200,{ok:true,cleared:true});}
+          if(body.clear===true){directory().clearLocation(member.sub);await audit?.clearLocation(member.sub).catch(()=>{});return send(res,200,{ok:true,cleared:true});}
           const {lat,lng,accuracy}=body;
           if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return send(res,400,{error:'INVALID_LOCATION'});
           const acc=typeof accuracy==='number'&&Number.isFinite(accuracy)&&accuracy>=0?Math.min(accuracy,1_000_000):0;
           const outcome=directory().locate(member.sub,lat,lng,acc);
           if(outcome!=='OK')return send(res,404,{error:'NOT_FOUND'});
-          await audit?.record(member.sub,'location.precise',200,0,'','').catch(()=>{});
+          await audit?.locate(member.sub,lat,lng,acc).catch(()=>{});
           return send(res,200,{ok:true});
         }catch{return send(res,400,{error:'LOCATION_FAILED'});}
       }
@@ -226,7 +226,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         const start=Date.now();
         const event=path==='/api/chat'?'chat':path==='/api/agent/run'?'agent':platformPath(path)?'workspace':'api';
         const geo=requestGeo(req);
-        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);directory().touch(member.sub,geo);void audit?.record(member.sub,event,res.statusCode,ms).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
+        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);directory().touch(member.sub,geo);void audit?.record(member.sub,event,res.statusCode,ms,'','',geo).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
       }
       if (required && protectedPath(path)) {
         const current = member && !admin ? {ok:true,session:true,subject:'google:'+member.sub,csrf:member.csrf} : protectedAuth(req, path);
