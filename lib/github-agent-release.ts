@@ -7,7 +7,10 @@ export type ReleaseAuthorization={readonly repositories:readonly string[];readon
 type Context={ownerAuthorized:boolean;authorization?:ReleaseAuthorization;signal?:AbortSignal;reserveRender?:()=>boolean;expectedBranch?:string};
 const HAFIZE='umitalgan061-sudo/hafize', SITES='umitalgan061-sudo/hafize-siteler';
 const SHA=/^[a-f0-9]{40}$/i;
-const BRANCH=/^hafize\/auto-[a-z0-9][a-z0-9._-]{0,100}$/;
+// Any branch in the hafize/ namespace can be opened and merged (auto- branches
+// from the agent, and named ones prepared for it). Writes still need auto-.
+const BRANCH=/^hafize\/[a-z0-9][a-z0-9._-]{0,100}$/;
+export const RELEASE_BRANCH=BRANCH;
 const fail=(code:string,status=400):never=>{throw new GitHubAppCiError(code,status);};
 const obj=(v:unknown):Record<string,any>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,any>:fail('RELEASE_INVALID_RESPONSE',502);
 const exact=(v:unknown)=>typeof v==='string'&&SHA.test(v)?v.toLowerCase():fail('RELEASE_EXACT_SHA_REQUIRED');
@@ -118,7 +121,20 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
    // silently mark it ready; expose the explicit blocker to the model.
    return result.draft===true?{...result,readyForReviewRequired:true,note:'Existing draft PR; cannot merge until marked ready for review. No duplicate PR was created.'}:result;
   }
-  const sha=exact(args.sha);
+  // Publish and merge accept a short SHA, or (for merge) none, resolving the
+  // exact 40-char head the agent would otherwise have to copy by hand: publish
+  // against the current main head, merge against the target PR's head. The
+  // resolved value is always GitHub's own head; a short SHA must be a real
+  // prefix of it, and the squash merge still passes that exact head so a moved
+  // branch is rejected. This removes the arg-construction failures the agent
+  // hit (RELEASE_EXACT_SHA_REQUIRED) without loosening any merge guarantee.
+  const shortSha=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{7,39}$/i.test(v);
+  const matchPrefix=(head:string,pfx:string)=>head.startsWith(pfx.toLowerCase())?head:fail('RELEASE_EXACT_SHA_REQUIRED');
+  const sha=action==='publish'&&shortSha(args.sha)
+    ?matchPrefix(await current(repo,ctx.signal),args.sha)
+    :action==='merge'&&(args.sha===undefined||args.sha===''||shortSha(args.sha))&&typeof args.number==='number'
+    ?await (async()=>{const head=exact(obj(await api(repo,'/pulls/'+id(args.number),'GET',undefined,ctx.signal)).head?.sha);return shortSha(args.sha)?matchPrefix(head,args.sha):head;})()
+    :exact(args.sha);
   if(action==='rollback_pr'){
    const plan=await rollbackPlan(repo,sha,ctx.signal);
    const branch='hafize/auto-rollback-'+randomUUID().replace(/-/g,'');
@@ -181,7 +197,12 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
    assertActive();
    if(otherActiveTasks())fail('RENDER_ACTIVE_TASKS',409);
    let hook:URL;
-   try{hook=new URL(renderHook);}catch{return fail('RENDER_DEPLOY_HOOK_NOT_CONFIGURED',409);}
+   try{hook=new URL(renderHook);}catch{
+    // No hook on this server: the gated GitHub release workflow holds it as
+    // a repository secret, re-checks quality and verifies /release.json.
+    await api(repo,'/actions/workflows/hafize-render-release.yml/dispatches','POST',{ref:'main',inputs:{force:true}},ctx.signal);
+    return {action:'publish',repository:repo,target:'render',requestedSha:sha,workflow:'hafize-render-release.yml',dispatchAccepted:true,published:false,note:'Release workflow dispatched for the current green main. Check the run and /api/health/live revision; dispatch is not deployment success.'};
+   }
    if(hook.origin!=='https://api.render.com'||hook.pathname!=='/deploy/'+RENDER_SERVICE||hook.username||hook.password||hook.hash||!hook.searchParams.get('key')||[...hook.searchParams.keys()].some(k=>k!=='key')||hook.searchParams.getAll('key').length!==1)fail('RENDER_DEPLOY_HOOK_INVALID',409);
    hook.searchParams.set('ref',sha);
    if(await current(repo,ctx.signal)!==sha)fail('RELEASE_BASE_MOVED',409);

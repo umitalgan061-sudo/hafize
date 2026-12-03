@@ -147,6 +147,7 @@ describe('canonical Render publication',()=>{
    const url=new URL(String(u));
    if(url.pathname.endsWith('/heads/main'))return Response.json({object:{sha:moved?sha:base}});
    if(url.pathname.endsWith('/actions/runs'))return Response.json({total_count:1,workflow_runs:[{head_sha:base,head_branch:'main',path:'.github/workflows/quality.yml',status:'completed',conclusion:failed?'failure':'success'}]});
+   if(url.pathname.endsWith('/actions/workflows/hafize-render-release.yml/dispatches'))return new Response(null,{status:204});
    throw Error('Unexpected GitHub call');
   }) as unknown as typeof fetch;
   const renderFetch=vi.fn(async(u:URL|string)=>{
@@ -155,7 +156,7 @@ describe('canonical Render publication',()=>{
    if(url.hostname==='api.render.com')return Response.json({deploy:{id:'dep-fixture123456'}});
    throw Error('unexpected origin');
   }) as unknown as typeof fetch;
-  return {release:createGitHubAgentRelease({writer,allowedRepositories:[hafize],fetchImpl,renderHook:hook,renderFetch,otherActiveTasks:()=>busy}),renderFetch};
+  return {release:createGitHubAgentRelease({writer,allowedRepositories:[hafize],fetchImpl,renderHook:hook,renderFetch,otherActiveTasks:()=>busy}),renderFetch,fetchImpl};
  }
  const args={action:'publish',repository:hafize,sha:base,target:'render'};
  it('verifies an already live exact revision without a secret or redeploy',async()=>{
@@ -164,11 +165,22 @@ describe('canonical Render publication',()=>{
   expect(f.renderFetch).toHaveBeenCalledTimes(2);
  });
  it('requires a service-specific configured hook and exact main with passed CI',async()=>{
-  for(const [options,code] of [[{},'RENDER_DEPLOY_HOOK_NOT_CONFIGURED'],[{hook:'https://example.org/deploy/key'},'RENDER_DEPLOY_HOOK_INVALID'],[{hook:'https://api.render.com/deploy/srv-other?key=test'},'RENDER_DEPLOY_HOOK_INVALID'],[{failed:true},'RELEASE_MAIN_TESTS_NOT_GREEN'],[{moved:true},'RELEASE_BASE_MOVED'],[{busy:true},'RENDER_ACTIVE_TASKS']] as const){
+  for(const [options,code] of [[{hook:'https://example.org/deploy/key'},'RENDER_DEPLOY_HOOK_INVALID'],[{hook:'https://api.render.com/deploy/srv-other?key=test'},'RENDER_DEPLOY_HOOK_INVALID'],[{failed:true},'RELEASE_MAIN_TESTS_NOT_GREEN'],[{moved:true},'RELEASE_BASE_MOVED'],[{busy:true},'RENDER_ACTIVE_TASKS']] as const){
    const f=renderFixture(options);
    await expect(f.release.execute(args,{ownerAuthorized:true,authorization})).rejects.toMatchObject({code});
    expect((f.renderFetch as any).mock.calls.every(([url]:[URL|string])=>new URL(String(url)).hostname==='hafize-free.onrender.com')).toBe(true);
   }
+ });
+ it('without a server hook, dispatches the gated release workflow instead of stopping',async()=>{
+  const f=renderFixture();
+  await expect(f.release.execute(args,{ownerAuthorized:true,authorization})).resolves.toMatchObject({target:'render',workflow:'hafize-render-release.yml',dispatchAccepted:true,published:false,requestedSha:base});
+  const dispatch=(f.fetchImpl as any).mock.calls.find(([u]:[URL|string])=>String(u).endsWith('/dispatches'));
+  expect(JSON.parse(dispatch[1].body)).toEqual({ref:'main',inputs:{force:true}});
+  expect((f.renderFetch as any).mock.calls.every(([url]:[URL|string])=>new URL(String(url)).hostname==='hafize-free.onrender.com')).toBe(true);
+ });
+ it('resolves a short SHA only when it names the current main head',async()=>{
+  await expect(renderFixture().release.execute({...args,sha:base.slice(0,7)},{ownerAuthorized:true,authorization})).resolves.toMatchObject({requestedSha:base});
+  await expect(renderFixture().release.execute({...args,sha:'0123456'},{ownerAuthorized:true,authorization})).rejects.toMatchObject({code:'RELEASE_EXACT_SHA_REQUIRED'});
  });
  it('dispatches only the exact approved main SHA and never discloses the hook',async()=>{
   const f=renderFixture({hook:'https://api.render.com/deploy/srv-dc1valbl550s73flt7rg?key=fixture-only'});
@@ -221,4 +233,22 @@ it('scopes game releases to the independent game repository, never an implicit h
  expect(releaseAuthorizationForRequest('Kale Muhafızı AR ve Borsa Günlüğü merge et',true)).toBeUndefined();
  for(const path of ['src/game/EnemyManager.js','src/engine/gameplay.test.js','index.html','package.json','vite.config.js','scripts/browser-smoke.mjs','README.md'])expect(releasePathAllowed(game,path)).toBe(true);
  for(const path of ['.github/workflows/quality.yml','src/secrets.js','certs/server.pem','src/../index.html','src/.env','.npmrc'])expect(releasePathAllowed(game,path)).toBe(false);
+});
+
+it('opens PRs from any hafize/ branch but never from other namespaces',async()=>{
+ const {BRANCH_PATTERN_FOR_TEST}=await import('./github-agent-release.ts').then(m=>({BRANCH_PATTERN_FOR_TEST:(m as any).RELEASE_BRANCH}));
+ expect(BRANCH_PATTERN_FOR_TEST.test('hafize/publish-via-workflow')).toBe(true);
+ expect(BRANCH_PATTERN_FOR_TEST.test('hafize/auto-abc')).toBe(true);
+ for(const b of ['main','feature/x','hafize/','hafize/Upper','other/hafize-x'])expect(BRANCH_PATTERN_FOR_TEST.test(b)).toBe(false);
+});
+
+it('merges from the PR head when given a short sha or none, and rejects a wrong prefix',async()=>{
+ const short=sha.slice(0,8);
+ const a=fixture();
+ await expect(a.release.execute({action:'merge',repository:repo,number:3,sha:short},{ownerAuthorized:true,authorization:a.authorization})).resolves.toMatchObject({merged:true,headSha:sha});
+ const b=fixture();
+ await expect(b.release.execute({action:'merge',repository:repo,number:3},{ownerAuthorized:true,authorization:b.authorization})).resolves.toMatchObject({merged:true,headSha:sha});
+ expect((b.fetchImpl as any).mock.calls.filter(([u]:[URL])=>new URL(String(u)).pathname.endsWith('/merge'))).toHaveLength(1);
+ const c=fixture();
+ await expect(c.release.execute({action:'merge',repository:repo,number:3,sha:'deadbee'},{ownerAuthorized:true,authorization:c.authorization})).rejects.toMatchObject({code:'RELEASE_EXACT_SHA_REQUIRED'});
 });
