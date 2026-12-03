@@ -35,6 +35,14 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID()]);
   }
   async function list(params:URLSearchParams){
+    if(params.get('view')==='summary'){
+      const now=Date.now();
+      const summaryScript=`
+        redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf',tonumber(ARGV[1])-2592000000)
+        return {redis.call('ZCARD',KEYS[1]),redis.call('ZCOUNT',KEYS[1],tonumber(ARGV[1])-86400000,'+inf'),redis.call('ZCOUNT',KEYS[1],tonumber(ARGV[1])-604800000,'+inf'),redis.call('ZCARD',KEYS[2]),redis.call('ZCOUNT',KEYS[2],tonumber(ARGV[1])-86400000,'+inf')}`;
+      const [total,active24h,active7d,events30d,events24h]=await cmd(['EVAL',summaryScript,2,users,events,now]) as number[];
+      return {view:'summary',storage:'redis',users:total,active24h,active7d,events30d,events24h};
+    }
     const view=params.get('view')==='events'?'events':'users',sub=params.get('user')||'',q=(params.get('q')||'').slice(0,160).toLocaleLowerCase('tr');
     let cursor=Math.max(0,Number.parseInt(params.get('offset')||'0',10)||0), count=0;
     const rows=[];
