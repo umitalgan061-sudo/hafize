@@ -1,5 +1,7 @@
 // Redis stores account metadata and bounded audit events. Session credentials stay on the instance.
 import {randomUUID} from 'node:crypto';
+import {analyticsWindow, summarizeSample, eventFilter, SAMPLE_LIMIT, DAY} from './admin-analytics.ts';
+import type {AuditSample} from './admin-analytics.ts';
 const writeScript=`
 local user=redis.call('HGET',KEYS[1],ARGV[1])
 if not user and ARGV[2]=='' then return redis.error_reply('UNKNOWN_ACCOUNT') end
@@ -35,6 +37,17 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID()]);
   }
   async function list(params:URLSearchParams){
+    if(params.get('view')==='analytics'){
+      const now=Date.now(),windows=analyticsWindow(now);
+      const script=`
+        redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',tonumber(ARGV[1])-2592000000)
+        local counts={}
+        for i=3,#ARGV,2 do counts[#counts+1]=redis.call('ZCOUNT',KEYS[1],ARGV[i],ARGV[i+1]) end
+        return {counts,redis.call('ZREVRANGE',KEYS[1],0,tonumber(ARGV[2])-1)}`;
+      const [counts,raw]=await cmd(['EVAL',script,1,events,now,SAMPLE_LIMIT,...windows.flatMap(w=>[w.start,w.end])]) as [number[],string[]];
+      const sample=raw.map(s=>JSON.parse(s) as AuditSample);
+      return {view:'analytics',trend:windows.map((w,i)=>({start:w.start,count:counts[i]||0})),...summarizeSample(sample),asOf:now};
+    }
     if(params.get('view')==='summary'){
       const now=Date.now();
       const summaryScript=`
@@ -44,7 +57,8 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       return {view:'summary',storage:'redis',users:total,active24h,active7d,events30d,events24h};
     }
     const view=params.get('view')==='events'?'events':'users',sub=params.get('user')||'',q=(params.get('q')||'').slice(0,160).toLocaleLowerCase('tr');
-    let cursor=Math.max(0,Number.parseInt(params.get('offset')||'0',10)||0), count=0;
+    const filter=eventFilter(params), cutoff=Date.now()-filter.days*DAY;
+    let cursor=Math.max(0,Math.min(1000000,Number.parseInt(params.get('offset')||'0',10)||0)), count=0;
     const rows=[];
     for(let i=0;i<5;i++){
       const [total,items]=await cmd(['EVAL',readScript,2,view==='users'?users:events,profiles,cursor,view,Date.now()]) as [number,string[]];
@@ -52,6 +66,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       for(const raw of items){
         cursor++;
         const row=JSON.parse(raw);
+        if(view==='events'&&(row.time<cutoff||(filter.category&&Math.floor(row.status/100)!==filter.category)||(filter.type&&row.event!==filter.type)))continue;
         if((!sub||row.sub===sub)&&[row.email,row.city,row.event].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
         if(rows.length===50)break;
       }
