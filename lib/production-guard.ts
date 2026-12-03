@@ -112,7 +112,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         const allowance=apiLimit.check('directory:'+member.sub);
         if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
         res.once('finish',allowance.release);res.once('close',allowance.release);
-        try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,result.view==='users'&&'rows' in result?{...result,rows:result.rows.map(row=>({...row,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()}))}:result);}
+        try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,result.view==='users'&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>({...row,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()}))}:result);}
         catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
       }
       if(path==='/api/account/city'){
