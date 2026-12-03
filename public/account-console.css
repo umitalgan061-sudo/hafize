@@ -11,7 +11,7 @@
 html[data-theme] .admin-v2{background:var(--bg);color:var(--ink);color-scheme:inherit;--stroke:var(--line)}
 html[data-theme] .admin-v2 .brand,html[data-theme] .admin-v2 .metrics strong{color:var(--ink)}
 html[data-theme] .admin-v2 .brand span,html[data-theme] .admin-v2 .muted,html[data-theme] .admin-v2 #status,html[data-theme] .admin-v2 th,html[data-theme] .admin-v2 .metrics span,html[data-theme] .admin-v2 .quality-grid span,html[data-theme] .admin-v2 .check,html[data-theme] .admin-v2 #page,html[data-theme] .admin-v2 .trend-col small{color:var(--muted)}
-html[data-theme] .admin-v2 .metrics article,html[data-theme] .admin-v2 .module,html[data-theme] .admin-v2 .directory,html[data-theme] .admin-v2 #control-dialog,html[data-theme] .admin-v2 #labels-dialog{background:var(--card);border-color:var(--line);color:var(--ink);box-shadow:var(--hz-card-shadow)}
+html[data-theme] .admin-v2 .metrics article,html[data-theme] .admin-v2 .module,html[data-theme] .admin-v2 .directory{background:var(--card);border-color:var(--line);color:var(--ink);box-shadow:var(--hz-card-shadow)}
 html[data-theme] .admin-v2 .quality-grid div,html[data-theme] .admin-v2 button,html[data-theme] .admin-v2 input,html[data-theme] .admin-v2 select{background:var(--hz-subtle);color:var(--ink);border-color:var(--line)}
 html[data-theme] .admin-v2 button[aria-pressed=true],html[data-theme] .admin-v2 form button[type=submit]{background:var(--hz-solid);color:white;border-color:var(--hz-solid)}
 html[data-theme] .admin-v2 a,html[data-theme] .admin-v2 .eyebrow,html[data-theme] .admin-v2 .secure-label,html[data-theme] .admin-v2 #control-status{color:var(--accent-strong)}
