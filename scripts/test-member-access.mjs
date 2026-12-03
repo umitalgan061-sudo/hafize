@@ -73,6 +73,15 @@ try{
   const locations=await(await req('/api/admin/directory?q=member@gmail.com',owner)).json();
   assert.equal(locations.rows[0].city,'Yaklaşık koordinat: 40.0, 32.1');
   assert.equal((await location('')).status,200);
+  const adminPost=(endpoint,cookie,csrf,payload)=>fetch(base+endpoint,{method:'POST',headers:{cookie,'x-hafize-csrf':csrf,'content-type':'application/json'},body:JSON.stringify(payload)});
+  assert.equal((await req('/api/admin/system',fresh)).status,403);
+  assert.equal((await req('/api/admin/system',owner)).status,200);
+  assert.equal((await adminPost('/api/admin/account-quota',fresh,memberCsrf,{sub:'101',limit:0})).status,403);
+  assert.equal((await adminPost('/api/admin/account-quota',owner,ownerCsrf,{sub:'101',limit:0})).status,200);
+  assert.equal((await req('/api/chat',fresh,'POST',memberCsrf)).status,429);
+  assert.equal((await adminPost('/api/admin/account-quota',owner,ownerCsrf,{sub:'101',limit:100})).status,200);
+  assert.equal((await adminPost('/api/admin/account-delete',fresh,memberCsrf,{sub:'101',email:'member@gmail.com'})).status,403);
+  assert.equal((await adminPost('/api/admin/account-delete',owner,ownerCsrf,{sub:'100',email:'owner@gmail.com'})).status,403);
   assert.equal((await control(owner,ownerCsrf,'101','suspend')).status,200);
   assert.equal((await req('/api/chat',fresh,'POST',memberCsrf)).status,401);
   assert.equal((await control(owner,ownerCsrf,'101','restore')).status,200);
@@ -83,5 +92,8 @@ try{
   assert.equal((await req('/api/chat',restored,'POST',restoredCsrf)).status,401);
   const log=await(await req('/api/admin/directory?view=events&event=admin.suspend',owner)).json();
   assert.equal(log.total,1);
+  assert.equal((await adminPost('/api/admin/account-delete',owner,ownerCsrf,{sub:'101',email:'wrong@gmail.com'})).status,409);
+  assert.equal((await adminPost('/api/admin/account-delete',owner,ownerCsrf,{sub:'101',email:'member@gmail.com'})).status,200);
+  const deleted=await(await req('/api/admin/directory?q=member@gmail.com',owner)).json();assert.equal(deleted.total,0);
   console.log('Google owner, member and anonymous authorization verified');
 }finally{child.kill();await once(child,'exit');rmSync(dir,{recursive:true,force:true});}
