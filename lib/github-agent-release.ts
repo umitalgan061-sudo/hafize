@@ -118,7 +118,9 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
    // silently mark it ready; expose the explicit blocker to the model.
    return result.draft===true?{...result,readyForReviewRequired:true,note:'Existing draft PR; cannot merge until marked ready for review. No duplicate PR was created.'}:result;
   }
-  const sha=exact(args.sha);
+  // Publish accepts a short SHA only when it names the current main head:
+  // a human types "5f2231b"; the exact 40-char head is resolved, never guessed.
+  const sha=action==='publish'&&typeof args.sha==='string'&&/^[0-9a-f]{7,39}$/i.test(args.sha)?await (async()=>{const head=await current(repo,ctx.signal);return head.startsWith(args.sha.toLowerCase())?head:fail('RELEASE_EXACT_SHA_REQUIRED');})():exact(args.sha);
   if(action==='rollback_pr'){
    const plan=await rollbackPlan(repo,sha,ctx.signal);
    const branch='hafize/auto-rollback-'+randomUUID().replace(/-/g,'');
@@ -181,7 +183,12 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
    assertActive();
    if(otherActiveTasks())fail('RENDER_ACTIVE_TASKS',409);
    let hook:URL;
-   try{hook=new URL(renderHook);}catch{return fail('RENDER_DEPLOY_HOOK_NOT_CONFIGURED',409);}
+   try{hook=new URL(renderHook);}catch{
+    // No hook on this server: the gated GitHub release workflow holds it as
+    // a repository secret, re-checks quality and verifies /release.json.
+    await api(repo,'/actions/workflows/hafize-render-release.yml/dispatches','POST',{ref:'main',inputs:{force:true}},ctx.signal);
+    return {action:'publish',repository:repo,target:'render',requestedSha:sha,workflow:'hafize-render-release.yml',dispatchAccepted:true,published:false,note:'Release workflow dispatched for the current green main. Check the run and /api/health/live revision; dispatch is not deployment success.'};
+   }
    if(hook.origin!=='https://api.render.com'||hook.pathname!=='/deploy/'+RENDER_SERVICE||hook.username||hook.password||hook.hash||!hook.searchParams.get('key')||[...hook.searchParams.keys()].some(k=>k!=='key')||hook.searchParams.getAll('key').length!==1)fail('RENDER_DEPLOY_HOOK_INVALID',409);
    hook.searchParams.set('ref',sha);
    if(await current(repo,ctx.signal)!==sha)fail('RELEASE_BASE_MOVED',409);
