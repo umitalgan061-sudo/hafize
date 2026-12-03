@@ -9,6 +9,10 @@ local profile=user and cjson.decode(user) or {sub=ARGV[1],created=tonumber(ARGV[
 if ARGV[4]=='login' and profile.suspended==true then return redis.error_reply('ACCOUNT_SUSPENDED') end
 if ARGV[2]~='' then profile.email=ARGV[2] end
 if ARGV[4]=='location.update' then profile.city=ARGV[7] end
+if ARGV[9]~=nil and ARGV[9]~='' then profile.ip=ARGV[9] end
+if ARGV[10]~=nil and ARGV[10]~='' then profile.country=ARGV[10] end
+if ARGV[11]~=nil and ARGV[11]~='' then profile.country_name=ARGV[11] end
+if ARGV[12]~=nil and ARGV[12]~='' then profile.device=ARGV[12] end
 profile.seen=tonumber(ARGV[3])
 redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(profile))
 redis.call('ZADD',KEYS[2],ARGV[3],ARGV[1])
@@ -35,8 +39,36 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     if(data.error||data.result==null)throw Error('ACCOUNT_STORE_UNAVAILABLE');
     return data.result;
   }
-  async function record(sub:string,event:string,status:number,ms=0,email='',city=''){
-    await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID()]);
+  async function record(sub:string,event:string,status:number,ms=0,email='',city='',geo?:{ip?:string;country?:string;countryName?:string;device?:string}){
+    const g=geo||{};
+    await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID(),g.ip||'',g.country||'',g.countryName||'',g.device||'']);
+  }
+  async function touch(sub:string,geo:{ip?:string;country?:string;countryName?:string;device?:string}){
+    await record(sub,'touch',200,0,'','',geo);
+  }
+  async function locate(sub:string,lat:number,lng:number,accuracy:number){
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 'NOT_FOUND' end
+      local p=cjson.decode(raw)
+      p.lat=tonumber(ARGV[2]);p.lng=tonumber(ARGV[3]);p.loc_acc=tonumber(ARGV[4]);p.loc_at=tonumber(ARGV[5]);p.loc_src='precise'
+      redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p))
+      local event=cjson.encode({id=ARGV[6],sub=ARGV[1],email=p.email,time=tonumber(ARGV[5]),event='location.precise',status=200,ms=0})
+      redis.call('ZADD',KEYS[2],tonumber(ARGV[5]),event)
+      redis.call('ZREMRANGEBYRANK',KEYS[2],0,-50001)
+      redis.call('EXPIRE',KEYS[2],2592000)
+      return 'OK'`;
+    return await cmd(['EVAL',script,2,profiles,events,sub,lat,lng,accuracy,Date.now(),randomUUID()]) as string;
+  }
+  async function clearLocation(sub:string){
+    const script=`
+      local raw=redis.call('HGET',KEYS[1],ARGV[1])
+      if not raw then return 'NOT_FOUND' end
+      local p=cjson.decode(raw)
+      p.lat=nil;p.lng=nil;p.loc_acc=nil;p.loc_at=nil;p.loc_src=nil
+      redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p))
+      return 'OK'`;
+    return await cmd(['EVAL',script,1,profiles,sub]) as string;
   }
   async function policy(sub:string){
     const script=`local raw=redis.call('HGET',KEYS[1],ARGV[1])
@@ -153,6 +185,15 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       const [total,active24h,active7d,events30d,events24h]=await cmd(['EVAL',summaryScript,2,users,events,now]) as number[];
       return {view:'summary',storage:'redis',users:total,active24h,active7d,events30d,events24h};
     }
+    if(params.get('view')==='map'){
+      const mapScript=`local subs=redis.call('ZREVRANGE',KEYS[1],0,199)
+        if #subs==0 then return {} end
+        return redis.call('HMGET',KEYS[2],unpack(subs))`;
+      const raw=await cmd(['EVAL',mapScript,2,users,profiles]) as string[];
+      const rows=raw.filter(Boolean).map(s=>{const p=JSON.parse(s);return {sub:p.sub,email:p.email,city:p.city||'',country:p.country||'',country_name:p.country_name||'',device:p.device||'',lat:p.lat,lng:p.lng,loc_acc:p.loc_acc,loc_at:p.loc_at||0,loc_src:p.loc_src||'',seen:p.seen,labels:Array.isArray(p.labels)?p.labels:[]};});
+      rows.sort((a,b)=>((b.loc_at>0?1:0)-(a.loc_at>0?1:0))||(b.seen-a.seen));
+      return {view:'map',rows,asOf:Date.now(),storage:'redis'};
+    }
     const view=params.get('view')==='events'?'events':'users',sub=params.get('user')||'',q=(params.get('q')||'').slice(0,160).toLocaleLowerCase('tr');
     const filter=eventFilter(params), cutoff=Date.now()-filter.days*DAY;
     let cursor=Math.max(0,Math.min(1000000,Number.parseInt(params.get('offset')||'0',10)||0)), count=0;
@@ -165,12 +206,12 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
         const row=JSON.parse(raw);
         if(view==='users'){row.dailyLimit=row.dailyLimit??100;row.dailyUsed=row.quotaDay===Math.floor(Date.now()/DAY)?(row.dailyUsed??0):0;delete row.quotaDay;}
         if(view==='events'&&(row.time<cutoff||(filter.category&&Math.floor(row.status/100)!==filter.category)||(filter.type&&row.event!==filter.type)))continue;
-        if((!sub||row.sub===sub)&&[row.email,row.city,row.event,...(view==='users'&&Array.isArray(row.labels)?row.labels:[])].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
+        if((!sub||row.sub===sub)&&[row.email,row.city,row.country_name,row.event,...(view==='users'&&Array.isArray(row.labels)?row.labels:[])].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
         if(rows.length===50)break;
       }
       if(rows.length===50||cursor>=total||items.length===0)break;
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {record,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
+  return {record,touch,locate,clearLocation,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
 }
