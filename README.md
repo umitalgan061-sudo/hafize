@@ -464,3 +464,5 @@ Kimi K3.1 Pro (2.8T): NVIDIA model kartında önizleme mevcut, ancak 2026-11-30 
 - https://render.com/docs/compute-plans
 
 Önceki taşınabilir başlatıcı kaynak geçmişinde kalır; canlı arayüz artık cihazın localhost:8080 servisine bağlanmaz. Mevcut sunucu tarafı Ollama/NIM desteği değişmez ve varsayılan olarak kapalıdır.
+
+<!-- owner-write test -->
