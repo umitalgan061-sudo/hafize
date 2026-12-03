@@ -3,6 +3,27 @@ let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
 const date=n=>new Date(n).toLocaleString('tr-TR');
 function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];el('query').value='';load();}
+async function overview(ticket){
+  try{
+    const response=await fetch('/api/admin/directory?view=summary',{cache:'no-store'});
+    if(!response.ok)throw Error('summary unavailable');
+    const data=await response.json();if(ticket!==sequence)return;
+    for(const key of ['users','active24h','active7d','events24h','events30d']){
+      el('metric-'+key).textContent=Number.isFinite(data[key])?Number(data[key]).toLocaleString('tr-TR'):'—';
+    }
+    el('storage').textContent=data.storage==='redis'?'Depolama: kalıcı Redis · Son 30 gün, en fazla 50.000 etkinlik.':'Depolama: yerel SQLite · Sunucu yeniden başlatıldığında kayıtlar kaybolabilir.';
+  }catch{if(ticket===sequence){for(const key of ['users','active24h','active7d','events24h','events30d'])el('metric-'+key).textContent='—';el('storage').textContent='Özet istatistikler alınamadı.';}}
+}
+async function signout(){
+  const button=el('signout');button.disabled=true;
+  try{
+    const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
+    if(!session.admin||!session.csrf)throw Error('session');
+    const response=await fetch('/api/auth/logout',{method:'POST',headers:{'X-Hafize-CSRF':session.csrf,'Content-Type':'application/json'},body:'{}'});
+    if(!response.ok)throw Error('logout');
+    location.replace('/admin.html');
+  }catch{el('status').textContent='Çıkış tamamlanamadı. Yeniden dene.';button.disabled=false;}
+}
 async function load(){
   const ticket=++sequence;
   const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user});
@@ -21,7 +42,7 @@ async function load(){
       return;
     }
     const data=await response.json();if(ticket!==sequence)return;
-    el('login').hidden=true;el('panel').hidden=false;
+    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);
     const users=view==='users';
     el('users').setAttribute('aria-pressed',String(users));el('events').setAttribute('aria-pressed',String(!users));
     el('title').textContent=users?'Kullanıcılar':selected||'Etkinlik günlüğü';
@@ -40,6 +61,7 @@ async function load(){
     el('prev').disabled=offset===0;el('next').disabled=nextOffset===null;
   }catch{if(ticket===sequence){el('panel').hidden=true;el('status').textContent='Kayıtlar yüklenemedi. Sayfayı yenileyerek tekrar deneyebilirsin.';}}
 }
+el('signout').onclick=signout;
 el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
