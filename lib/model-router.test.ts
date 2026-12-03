@@ -241,9 +241,11 @@ it('observes provider fallback, actual stream errors and excludes caller cancell
  expect(events).toHaveLength(3);
 });
 
-it('prioritizes the largest programmatically documented cloud candidate and keeps preview-only Kimi out', () => {
-  expect(DEFAULT_MODEL_CHAIN.slice(0,2)).toEqual(['mistralai/mistral-large-4-1t-a52b','nvidia/nemotron-3-ultra-550b-a55b']);
+it('leads with the NVIDIA flagship for agentic reliability and keeps preview-only Kimi out', () => {
+  expect(DEFAULT_MODEL_CHAIN.slice(0,2)).toEqual(['nvidia/nemotron-3-ultra-550b-a55b','mistralai/mistral-large-4-1t-a52b']);
   expect(DEFAULT_MODEL_CHAIN).not.toContain('moonshotai/kimi-k3.1-pro');
+  // Every chain entry must be a real, currently served model id.
+  expect(DEFAULT_MODEL_CHAIN).not.toContain('meta/muse-glimmer-30b');
 });
 it('prefers fast voice candidates even when the requested model is a large default', async () => {
   const calls:string[]=[];
