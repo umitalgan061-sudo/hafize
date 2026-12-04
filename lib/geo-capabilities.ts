@@ -1,0 +1,188 @@
+// Fetches and summarizes an OGC web-service GetCapabilities document (WMS, WFS,
+// WMTS, WCS, CSW) — including Turkey's TUCBS / national geoportal services — and
+// returns a compact structured summary instead of the raw multi-megabyte XML, so
+// the model can see a service's layers, operations, CRS and formats at a glance.
+import { XMLParser } from 'fast-xml-parser';
+
+export class GeoCapabilitiesError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(code: string, status = 400) { super(code); this.name = 'GeoCapabilitiesError'; this.code = code; this.status = status; }
+}
+
+const FETCH_TIMEOUT_MS = 25_000;
+const MAX_BYTES = 12 * 1024 * 1024;
+const MAX_LAYERS = 300;
+const KNOWN_SERVICES = new Set(['WMS', 'WFS', 'WMTS', 'WCS', 'CSW']);
+
+const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', removeNSPrefix: true, parseAttributeValue: false, trimValues: true });
+
+const asArray = <T,>(value: T | T[] | undefined | null): T[] => value == null ? [] : Array.isArray(value) ? value : [value];
+const text = (value: unknown): string => {
+  if (typeof value === 'string') return value.trim();
+  if (value && typeof value === 'object' && '#text' in (value as Record<string, unknown>)) return String((value as Record<string, unknown>)['#text'] ?? '').trim();
+  return typeof value === 'number' ? String(value) : '';
+};
+
+function assertSafeUrl(raw: unknown): URL {
+  if (typeof raw !== 'string' || raw.length > 4096 || !raw.trim()) throw new GeoCapabilitiesError('GEO_INVALID_URL');
+  let url: URL;
+  try { url = new URL(raw.trim()); } catch { throw new GeoCapabilitiesError('GEO_INVALID_URL'); }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new GeoCapabilitiesError('GEO_UNSUPPORTED_SCHEME');
+  const host = url.hostname.toLowerCase();
+  // Block loopback, link-local and private ranges to avoid SSRF against internal hosts.
+  if (host === 'localhost' || host === '::1' || host.endsWith('.local') || host.endsWith('.internal') ||
+      /^(?:127\.|10\.|169\.254\.|0\.)/.test(host) || /^192\.168\./.test(host) ||
+      /^172\.(?:1[6-9]|2\d|3[01])\./.test(host) || host === '[::1]' || /^fe80:/i.test(host) || /^f[cd][0-9a-f]{2}:/i.test(host)) {
+    throw new GeoCapabilitiesError('GEO_BLOCKED_HOST', 403);
+  }
+  return url;
+}
+
+function detectServiceFromUrl(url: URL): string | null {
+  const existing = [...url.searchParams].find(([k]) => k.toLowerCase() === 'service');
+  if (existing && KNOWN_SERVICES.has(existing[1].toUpperCase())) return existing[1].toUpperCase();
+  const path = url.pathname.toLowerCase();
+  for (const svc of KNOWN_SERVICES) if (path.includes('/' + svc.toLowerCase()) || path.endsWith(svc.toLowerCase())) return svc;
+  if (/wmts/.test(path)) return 'WMTS';
+  return null;
+}
+
+export function buildCapabilitiesUrl(raw: unknown, service?: string, version?: string): URL {
+  const url = assertSafeUrl(raw);
+  const svc = (typeof service === 'string' && KNOWN_SERVICES.has(service.toUpperCase()) ? service.toUpperCase() : null) || detectServiceFromUrl(url) || 'WMS';
+  // Rebuild the query so an existing REQUEST/SERVICE/VERSION (any casing) is normalized.
+  const existingVersion = [...url.searchParams].find(([k]) => k.toLowerCase() === 'version')?.[1];
+  const keep = new URLSearchParams();
+  for (const [k, v] of url.searchParams) if (!['service', 'request', 'version'].includes(k.toLowerCase())) keep.append(k, v);
+  keep.set('SERVICE', svc);
+  keep.set('REQUEST', 'GetCapabilities');
+  const chosenVersion = typeof version === 'string' && version ? version : existingVersion;
+  if (chosenVersion && /^\d+\.\d+(?:\.\d+)?$/.test(chosenVersion)) keep.set('VERSION', chosenVersion);
+  url.search = keep.toString();
+  return url;
+}
+
+function rootInfo(doc: Record<string, unknown>): { root: Record<string, unknown>; service: string; version: string } {
+  const rootKey = Object.keys(doc).find(k => k !== '?xml') || '';
+  const root = (doc[rootKey] && typeof doc[rootKey] === 'object' ? doc[rootKey] : {}) as Record<string, unknown>;
+  const name = rootKey.toLowerCase();
+  const service = name.includes('wfs') ? 'WFS'
+    : name.includes('wmt_ms') || name.includes('wms') ? 'WMS'
+    : name.includes('csw') ? 'CSW'
+    : name.includes('wcs') ? 'WCS'
+    : text((root as Record<string, unknown>)['@_service']) || (name === 'capabilities' ? 'WMTS' : '');
+  return { root, service: (KNOWN_SERVICES.has(service.toUpperCase()) ? service.toUpperCase() : service || 'UNKNOWN'), version: text((root as Record<string, unknown>)['@_version']) };
+}
+
+function serviceMeta(root: Record<string, unknown>): { title: string; abstract: string; provider: string } {
+  const si = (root.ServiceIdentification || {}) as Record<string, unknown>;
+  const svc = (root.Service || {}) as Record<string, unknown>;
+  const sp = (root.ServiceProvider || {}) as Record<string, unknown>;
+  return {
+    title: text(si.Title) || text(svc.Title) || '',
+    abstract: text(si.Abstract) || text(svc.Abstract) || '',
+    provider: text(sp.ProviderName) || text((svc.ContactInformation as Record<string, unknown>)?.ContactPersonPrimary) || '',
+  };
+}
+
+function operations(root: Record<string, unknown>): string[] {
+  const om = (root.OperationsMetadata || {}) as Record<string, unknown>;
+  const ops = asArray(om.Operation as Record<string, unknown>[]).map(o => text(o['@_name'])).filter(Boolean);
+  if (ops.length) return ops;
+  // WMS 1.x lists request types as element names under Capability/Request.
+  const req = ((root.Capability as Record<string, unknown>)?.Request || {}) as Record<string, unknown>;
+  return Object.keys(req).filter(k => !k.startsWith('@_'));
+}
+
+function flattenWmsLayers(layer: unknown, out: { name: string; title: string; crs: string[]; queryable: boolean }[]): void {
+  for (const l of asArray(layer) as Record<string, unknown>[]) {
+    const name = text(l.Name);
+    if (name) out.push({ name, title: text(l.Title), crs: asArray((l.CRS ?? l.SRS) as string[]).map(text).filter(Boolean).slice(0, 8), queryable: text(l['@_queryable']) === '1' });
+    if (out.length >= MAX_LAYERS) return;
+    flattenWmsLayers(l.Layer as Record<string, unknown>, out);
+    if (out.length >= MAX_LAYERS) return;
+  }
+}
+
+function layers(service: string, root: Record<string, unknown>): { name: string; title: string; crs?: string[] }[] {
+  if (service === 'WMS') {
+    const out: { name: string; title: string; crs: string[]; queryable: boolean }[] = [];
+    flattenWmsLayers((root.Capability as Record<string, unknown>)?.Layer as Record<string, unknown>, out);
+    return out;
+  }
+  if (service === 'WFS') {
+    const list = ((root.FeatureTypeList as Record<string, unknown>)?.FeatureType) as Record<string, unknown>[] | undefined;
+    return asArray(list).slice(0, MAX_LAYERS).map(f => ({ name: text(f.Name), title: text(f.Title), crs: [text(f.DefaultCRS ?? f.DefaultSRS)].filter(Boolean) }));
+  }
+  if (service === 'WMTS') {
+    const list = ((root.Contents as Record<string, unknown>)?.Layer) as Record<string, unknown>[] | undefined;
+    return asArray(list).slice(0, MAX_LAYERS).map(l => ({ name: text(l.Identifier), title: text(l.Title) }));
+  }
+  if (service === 'WCS') {
+    const summ = ((root.Contents as Record<string, unknown>)?.CoverageSummary ?? root.ContentMetadata) as Record<string, unknown>[] | undefined;
+    return asArray(summ).slice(0, MAX_LAYERS).map(c => ({ name: text((c as Record<string, unknown>).CoverageId ?? (c as Record<string, unknown>).CoverageOfferingBrief) , title: text((c as Record<string, unknown>).Title) }));
+  }
+  return [];
+}
+
+function outputFormats(service: string, root: Record<string, unknown>): string[] {
+  if (service === 'WMS') {
+    const getMap = ((root.Capability as Record<string, unknown>)?.Request as Record<string, unknown>)?.GetMap as Record<string, unknown>;
+    return asArray(getMap?.Format as string[]).map(text).filter(Boolean).slice(0, 20);
+  }
+  if (service === 'WFS') {
+    const om = (root.OperationsMetadata || {}) as Record<string, unknown>;
+    const getFeature = asArray(om.Operation as Record<string, unknown>[]).find(o => text(o['@_name']) === 'GetFeature');
+    const params = asArray(getFeature?.Parameter as Record<string, unknown>[]).find(p => text(p['@_name']) === 'outputFormat');
+    const values = (params?.AllowedValues as Record<string, unknown>)?.Value ?? params?.Value;
+    return asArray(values as string[]).map(text).filter(Boolean).slice(0, 20);
+  }
+  return [];
+}
+
+export function createGeoCapabilities(options: { fetchImpl?: typeof fetch } = {}) {
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  async function capabilities(input: { url?: unknown; service?: unknown; version?: unknown }): Promise<Record<string, unknown>> {
+    const requestUrl = buildCapabilitiesUrl(input.url, typeof input.service === 'string' ? input.service : undefined, typeof input.version === 'string' ? input.version : undefined);
+    let response: Response;
+    try {
+      response = await fetchImpl(requestUrl, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'Hafize-GeoCapabilities/1.0' } });
+    } catch (error) {
+      throw new GeoCapabilitiesError(error instanceof Error && error.name === 'TimeoutError' ? 'GEO_SERVICE_TIMEOUT' : 'GEO_SERVICE_UNREACHABLE', 504);
+    }
+    if (!response.ok) throw new GeoCapabilitiesError('GEO_SERVICE_HTTP_' + response.status, response.status);
+    const declaredLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES) { await response.body?.cancel().catch(() => {}); throw new GeoCapabilitiesError('GEO_CAPABILITIES_TOO_LARGE', 413); }
+    const body = await response.text();
+    if (body.length > MAX_BYTES * 2) throw new GeoCapabilitiesError('GEO_CAPABILITIES_TOO_LARGE', 413);
+    if (!/<[^>]+(?:Capabilities|FeatureCollection|ExceptionReport)/i.test(body)) {
+      if (/<(?:html|!doctype html)/i.test(body.slice(0, 200))) throw new GeoCapabilitiesError('GEO_NOT_A_CAPABILITIES_DOCUMENT', 422);
+    }
+    let doc: Record<string, unknown>;
+    try { doc = parser.parse(body) as Record<string, unknown>; } catch { throw new GeoCapabilitiesError('GEO_CAPABILITIES_PARSE_FAILED', 502); }
+    // Surface a service-side OGC ServiceException instead of a silent empty summary.
+    const exceptionKey = Object.keys(doc).find(k => /exception/i.test(k));
+    if (exceptionKey) {
+      const ex = doc[exceptionKey] as Record<string, unknown>;
+      throw new GeoCapabilitiesError('GEO_SERVICE_EXCEPTION: ' + (text((ex.Exception as Record<string, unknown>)?.ExceptionText) || text(ex.ServiceException) || text(ex.Exception) || 'service exception').slice(0, 200), 422);
+    }
+    const { root, service, version } = rootInfo(doc);
+    const meta = serviceMeta(root);
+    const allLayers = layers(service, root);
+    return {
+      requestUrl: requestUrl.toString(),
+      service,
+      version: version || '',
+      title: meta.title,
+      abstract: meta.abstract.slice(0, 600),
+      provider: meta.provider,
+      operations: operations(root),
+      outputFormats: outputFormats(service, root),
+      layerCount: allLayers.length,
+      layers: allLayers.slice(0, MAX_LAYERS),
+      truncated: allLayers.length >= MAX_LAYERS,
+    };
+  }
+  return Object.freeze({ capabilities });
+}

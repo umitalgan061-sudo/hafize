@@ -34,6 +34,7 @@
   "dependencies": {
     "@viz-js/viz": "3.31.0",
     "acorn": "8.15.0",
+    "fast-xml-parser": "^5.12.1",
     "geoip-country": "^5.0.202612021827",
     "katex": "0.18.10",
     "mermaid": "12.2.0",
