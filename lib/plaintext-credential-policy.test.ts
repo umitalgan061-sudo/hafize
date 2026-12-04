@@ -26,3 +26,14 @@ it('exempts only exact nonliteral source references and preserves real credentia
  expect(containsSourcePlaintextCredential(safe.replace("|| ''","|| 'hardcoded-value'"),'server.ts')).toBe(true);
  expect(containsSourcePlaintextCredential("const authToken = typeof token === 'string' ? token.trim() : '';",'lib/github-read.ts')).toBe(false);
 });
+
+it('treats public Google/Firebase browser API keys as non-secret but still blocks real secrets',()=>{
+ const key='AIzaSyBoCUzEY1xBlDIa1ug2sx7F6VTBPbd-1gY';
+ // A Firebase web config key is public by design — it must not block read/edit.
+ expect(containsPlaintextCredential('apiKey: "'+key+'"')).toBe(false);
+ expect(containsSourcePlaintextCredential('<script>const cfg={apiKey:"'+key+'",authDomain:"x.firebaseapp.com"};</script>','etkinlik/index.html')).toBe(false);
+ // A real secret alongside the public key is still caught.
+ expect(containsPlaintextCredential('apiKey:"'+key+'"\nclient_secret=real-secret-value-xyz')).toBe(true);
+ expect(containsPlaintextCredential('apiKey: "sk-this-is-a-real-secret"')).toBe(true);
+ expect(containsPlaintextCredential('nvapi-abcdefghijklmnopqrstuvwxyz0123')).toBe(true);
+});

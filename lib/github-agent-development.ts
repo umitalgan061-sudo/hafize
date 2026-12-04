@@ -143,9 +143,13 @@ export function createGitHubAgentDevelopment(options: Options) {
       const patch = args.find !== undefined || args.replace !== undefined;
       if (patch) {
         if (args.content !== undefined) return invalid('AMBIGUOUS_WRITE_MODE');
-        if (typeof args.find !== 'string' || !args.find.length || typeof args.replace !== 'string' || typeof args.existingSha !== 'string' || !/^[a-f0-9]{40}$/i.test(args.existingSha)) return invalid('INVALID_PATCH');
+        // existingSha is optional: when omitted the server resolves the current blob,
+        // so a large file (beyond github_read_file's cap) can still be patched by its
+        // unique find anchor. When provided it must be a valid blob SHA.
+        if (typeof args.find !== 'string' || !args.find.length || typeof args.replace !== 'string') return invalid('INVALID_PATCH');
+        if (args.existingSha !== undefined && args.existingSha !== null && args.existingSha !== '' && (typeof args.existingSha !== 'string' || !/^[a-f0-9]{40}$/i.test(args.existingSha))) return invalid('INVALID_PATCH');
         payload = await writer.prepareFilePatch({ repository, branch, path,
-          existingSha: args.existingSha, find: args.find, replace: args.replace, message: required(args.message) });
+          ...(typeof args.existingSha === 'string' && args.existingSha ? { existingSha: args.existingSha } : {}), find: args.find, replace: args.replace, message: required(args.message) });
       } else {
         if (typeof args.content !== 'string' || !args.content.length || args.content.length > 96 * 1024) return invalid('INVALID_CONTENT');
         payload = { repository, branch, path, content: args.content,

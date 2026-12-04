@@ -8,7 +8,10 @@ const MAX_REPOSITORY = 120;
 const MAX_REF = 200;
 const MAX_BRANCH = 200;
 const MAX_PATH = 400;
-const MAX_CONTENT = 256 * 1024;
+// 1 MiB matches GitHub's Contents API base64 ceiling, so single-file sites (e.g.
+// etkinlik/index.html ~355 KB) can be read and patched. Larger files would need
+// the git blobs API, which this path does not use.
+const MAX_CONTENT = 1024 * 1024;
 const MAX_PATCH_TEXT = 12 * 1024;
 const MAX_COMMIT_MESSAGE = 180;
 const MAX_PR_TITLE = 240;
@@ -461,10 +464,14 @@ export function createGitHubWorkspaceWriter(options: Options = {}) {
     assertAllowed(repo);
     const targetBranch = branch(input.branch);
     const filePath = pathValue(input.path);
-    const existingSha = sha(input.existingSha);
+    // existingSha is an optional compare-and-swap guard. When omitted, the server
+    // resolves the current blob SHA from the fetch below, so the agent can patch a
+    // file it never read (e.g. one too large for github_read_file). Safety is kept
+    // by the unique-anchor requirement and the fresh-SHA commit compare-and-swap.
+    const requestedSha = sha(input.existingSha);
     const before = input.find;
     const after = input.replace;
-    if (!existingSha || typeof before !== 'string' || !before.length ||
+    if (typeof before !== 'string' || !before.length ||
         before.length > MAX_PATCH_TEXT || typeof after !== 'string' ||
         after.length > MAX_PATCH_TEXT || before === after ||
         before.includes('\0') || after.includes('\0')) {
@@ -474,7 +481,7 @@ export function createGitHubWorkspaceWriter(options: Options = {}) {
     const snapshot = safeResponseRecord(await request('GET',
       '/repos/' + encodedRepository(repo) + '/contents/' + encodedPath(filePath) +
       '?ref=' + encodedRef(targetBranch)));
-    if (snapshot.sha !== existingSha) throw new GitHubWorkspaceWriteError('GITHUB_HEAD_MOVED', 409);
+    if (requestedSha && snapshot.sha !== requestedSha) throw new GitHubWorkspaceWriteError('GITHUB_HEAD_MOVED', 409);
     if (snapshot.type !== 'file' || snapshot.encoding !== 'base64' ||
         typeof snapshot.content !== 'string' || typeof snapshot.size !== 'number' ||
         !Number.isSafeInteger(snapshot.size) || snapshot.size < 1 || snapshot.size > MAX_CONTENT ||
@@ -482,7 +489,8 @@ export function createGitHubWorkspaceWriter(options: Options = {}) {
     const bytes = Buffer.from(snapshot.content.replace(/\s/g, ''), 'base64');
     const original = bytes.toString('utf8');
     const gitSha = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
-    if (bytes.length !== snapshot.size || gitSha !== existingSha ||
+    if (bytes.length !== snapshot.size || typeof snapshot.sha !== 'string' || snapshot.sha !== gitSha ||
+        (requestedSha && gitSha !== requestedSha) ||
         !Buffer.from(original, 'utf8').equals(bytes) || original.includes('\0')) {
       throw new GitHubWorkspaceWriteError('INVALID_GITHUB_RESPONSE', 502);
     }
@@ -492,7 +500,7 @@ export function createGitHubWorkspaceWriter(options: Options = {}) {
       throw new GitHubWorkspaceWriteError('GITHUB_PATCH_ANCHOR_NOT_UNIQUE', 409);
     }
     return normalizeInput('file', { repository: repo, branch: targetBranch, path: filePath,
-      existingSha, message: input.message,
+      existingSha: gitSha, message: input.message,
       content: original.slice(0, offset) + after + original.slice(offset + before.length) });
   }
 
