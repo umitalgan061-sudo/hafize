@@ -78,7 +78,7 @@ export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: n
       const executable = findBrowser();
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
-      child = spawn(executable, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+      child = spawn(executable, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
       const wsUrl = await new Promise<string>((resolve, reject) => {
         let buffer = '';
         const timer = setTimeout(() => reject(Object.assign(new Error('BROWSER_START_TIMEOUT'), { code: 'BROWSER_START_TIMEOUT', status: 503 })), 15_000);
