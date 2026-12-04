@@ -283,6 +283,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
     return ['/api/preferences','/api/conversations','/api/memory','/api/images','/api/uploads','/api/approvals','/api/actions','/api/orchestrator','/api/experts','/api/observability','/api/feedback','/api/backup','/api/task-results','/api/models/status','/api/nim-specialists','/api/documents','/api/localhost','/api/screen','/api/install-info','/api/skills','/api/capabilities','/api/prompts','/api/self-portrait','/api/static-sites'].some((prefix) => path === prefix || path.startsWith(prefix + '/'));
   }
   function protectedPath(path: string): boolean {
+    if (path === '/api/adobe/status' || path === '/api/adobe/pdf') return true;
     if (platformPath(path) || isSchedulePath(path)) return true;
     return ['/api/models','/api/agents','/api/chat','/api/agent/run','/api/skills/consent','/api/connectors/canva/status','/api/connectors/gmail/status','/api/github/app/ci','/api/github/workspace','/api/github/workspace/directory','/api/github/workspace/compare','/api/github/workspace/commit','/api/github/workspace/pull','/api/github/workspace/write/approval','/api/github/workspace/write'].includes(path);
   }
