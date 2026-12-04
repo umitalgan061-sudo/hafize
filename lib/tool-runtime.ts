@@ -506,7 +506,7 @@ const CATALOG = new Map<string, ToolEntry>([
     kind: 'media',
     timeoutMs: timeout(100000, 100000),
     activity: {"running":"Görsel oluşturuluyor","success":"Görsel oluşturuldu","failure":"Görsel oluşturulamadı"},
-    definition: strictDefinition('image_generate', "Metin açıklamasından görsel üretir (güvenlik denetimli). Dönen markdown satırını yanıtına ekle. Açıklamayı ayrıntılı ve İngilizce yazarsan sonuç daha iyi olur.", {"prompt":{"type":"string","maxLength":1500},"width":{"type":"integer","enum":[1024]},"height":{"type":"integer","enum":[1024]},"seed":{"type":"integer"}}, ["prompt"]),
+    definition: strictDefinition('image_generate', "Metin açıklamasından SIFIRDAN YENİ bir görsel üretir (metin→görsel; güvenlik denetimli). Yüklenen bir fotoğrafı DÜZENLEYEMEZ ve içindeki kişinin yüzünü/kimliğini KORUYAMAZ — her çağrı yeni bir görsel çizer. Kullanıcı kendi fotoğrafını 'profesyonelleştir / düzenle / arka planını değiştir' derse: yüzünü koruyamayacağını TEK cümleyle söyle, aracı çağırma; yabancı birini üretip kullanıcının fotoğrafıymış gibi sunma. Yalnız kullanıcı açıkça yeni/temsilî bir görsel istediğinde üret. Prompt'u İngilizce yaz ama SADECE istenen şeyi çiz, sahneyi kendin yeniden icat etme. Yanıt çok kısa olsun: dönen markdown görsel satırı + en çok bir kısa cümle; uzun 'değişiklikler' dökümü yazma.", {"prompt":{"type":"string","maxLength":1500},"width":{"type":"integer","enum":[1024]},"height":{"type":"integer","enum":[1024]},"seed":{"type":"integer"}}, ["prompt"]),
     available: (context) => typeof context.services?.imageGenerate === 'function',
     execute: async (args, context) => context.services!.imageGenerate!(args, context)
   }],
