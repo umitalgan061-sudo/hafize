@@ -382,7 +382,7 @@ const GITHUB_AGENT_WRITER = (GITHUB_BORSA_AGENT_ENABLED || GITHUB_KALE_AGENT_ENA
 const GITHUB_AGENT_RELEASE = GITHUB_APP_AUTH ? createGitHubAgentRelease({writer:GITHUB_AGENT_WRITER,allowedRepositories:GITHUB_AGENT_REPOS,fetchImpl:GITHUB_FETCH,renderHook:process.env.HAFIZE_RENDER_DEPLOY_HOOK||'',otherActiveTasks:()=>PLATFORM.agentTurns.activeCount()>1}) : null;
 const GITHUB_AGENT_DEVELOPMENT = GITHUB_APP_AUTH
   ? createGitHubAgentDevelopment({ writer: GITHUB_AGENT_WRITER, allowedRepositories: GITHUB_AGENT_REPOS,
-      sourcePathRestrictions: GITHUB_BORSA_AGENT_ENABLED ? { [GITHUB_BORSA_AGENT_REPO]: ['borsa-gunlugu/', 'borsa-worker/'] } : {},
+      sourcePathRestrictions: GITHUB_BORSA_AGENT_ENABLED ? { [GITHUB_BORSA_AGENT_REPO]: ['borsa-gunlugu/', 'borsa-worker/', 'etkinlik/', 'hafize-uyum/'] } : {},
       staticSiteRepositories: GITHUB_STATIC_SITE_REPOS })
   : null;
 // Hafize's mirror: Hafize imagines, codes, looks at and ships its own home-card portrait.

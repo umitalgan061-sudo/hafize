@@ -24,7 +24,11 @@ export function releasePathAllowed(repo:string,path:string){
  if(repo===HAFIZE&&path==='public/hafize-self-portrait.json')return true;
  if(repo===HAFIZE)return /^public\/(?:typed\/)?[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:css|html|ts|js|svg)$/.test(path)&&!/(?:sw|service-worker|theme-init|composer-focus-guard)\.(?:ts|js)$/.test(path);
  if(repo===KALE_REPOSITORY)return kaleSourcePathAllowed(path);
- if(repo===SITES)return /^(?:borsa-gunlugu|borsa-worker)\/src\/[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:js|ts|css|html)$/.test(path);
+ if(repo===SITES)return /^(?:borsa-gunlugu|borsa-worker)\/src\/[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:js|ts|css|html)$/.test(path)
+   // Cataloged hafize-siteler sites (etkinlik, hafize-uyum): site source only —
+   // top-level index.html plus src/public/assets. Configs, manifests, workflows
+   // and secrets stay out (the guard above already blocks hidden/secret paths).
+   ||/^(?:etkinlik|hafize-uyum)\/(?:index\.html|(?:src|public|assets)\/[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:js|ts|css|html|svg))$/.test(path);
  return false;
 }
 const RENDER_ORIGIN='https://hafize-free.onrender.com';
@@ -276,7 +280,7 @@ export function releaseAuthorizationForRequest(request:unknown,optedIn:boolean):
  const projects=matchOwnerProjects(request);
  // Shared/ambiguous project names are not production authorization.
  const project=projects.length===1?projects[0]?.id:projects.length===0&&/\bhafize\b/.test(s)?'hafize':null;
- const repository=project==='hafize'?HAFIZE:project==='borsa'?SITES:project==='kale-ar'?KALE_REPOSITORY:null;
+ const repository=project==='hafize'?HAFIZE:(project==='borsa'||project==='etkinlik'||project==='hafize-legacy')?SITES:project==='kale-ar'?KALE_REPOSITORY:null;
  if(!repository)return;
  return Object.freeze({repositories:Object.freeze([repository]),actions:Object.freeze([...(publish&&repository!==KALE_REPOSITORY?['open','merge','publish']:merge?['open','merge']:['open']),...(rollback?['rollback_pr']:[])]),...(repository===HAFIZE&&publish?{hafizePublishTarget:/\b(?:firebase (?:giris|yonlendirme)|firebase hosting|target\s*"\s*:\s*"firebase")\b/.test(s)?'firebase' as const:'render' as const}:{})});
 }
