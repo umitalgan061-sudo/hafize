@@ -50,6 +50,15 @@ describe('bounded GitHub release',()=>{
  });
 });
 
+it('lets the retake repo be developed and merged (not published) with source-only paths',()=>{
+ const retake='umitalgan061-sudo/retake';
+ expect(releaseAuthorizationForRequest('Retake projesini geliştir ve merge et',true)).toEqual({repositories:[retake],actions:['open','merge']});
+ // Deploy stays on the hafize-side workflow, so no publish action is granted.
+ expect(releaseAuthorizationForRequest('Retake projesini geliştir, merge et ve canlıya al',true)?.actions).toEqual(['open','merge']);
+ for(const path of ['worker/index.js','app.js','index.html','styles.css','src/face/pipeline.ts','assets/ui/panel.css'])expect(releasePathAllowed(retake,path)).toBe(true);
+ for(const path of ['functions/api.js','ios/App.swift','firebase.json','package.json','.github/workflows/web-quality.yml','worker/.env','src/token.ts','models/weights.bin'])expect(releasePathAllowed(retake,path)).toBe(false);
+});
+
 it('allows etkinlik and hafize-uyum site source, still blocks their configs and secrets',()=>{
  // Cataloged hafize-siteler sites opened for autonomous development.
  for(const path of ['etkinlik/index.html','hafize-uyum/index.html','hafize-uyum/src/app.ts','hafize-uyum/src/ui/panel.css','hafize-uyum/public/boot.js','etkinlik/assets/logo.svg'])expect(releasePathAllowed(repo,path)).toBe(true);
