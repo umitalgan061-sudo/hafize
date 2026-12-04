@@ -57,6 +57,7 @@ import { createGitHubAgentInspection } from './lib/github-agent-inspection.ts';
 import { createGitHubAgentDevelopment } from './lib/github-agent-development.ts';
 import { allowSafeGitHubAutonomy, safeGitHubAutonomyDiagnostics, durableOwnerAdmission } from './lib/github-agent-autonomy.ts';
 import { parseRuntimeConfig } from './lib/runtime-config.ts';
+import { createAdobePdfServices, AdobePdfError } from './lib/adobe-pdf-services.ts';
 import { createCanvaAgentRuntime } from './lib/canva-agent-runtime.ts';
 import { createGmailAgentRuntime } from './lib/gmail-agent-runtime.ts';
 import { createContextCompactor } from './lib/context-compaction.ts';
@@ -477,6 +478,7 @@ const PLATFORM = createHafizePlatform({
   }
 });
 const RUNTIME_METRICS = createRuntimeMetrics();
+const ADOBE_PDF = createAdobePdfServices();
 const CANVA_AGENT_RUNTIME = createCanvaAgentRuntime();
 const GMAIL_AGENT_RUNTIME = createGmailAgentRuntime();
 const NVIDIA_CIRCUIT = createUpstreamCircuitBreaker({
@@ -1702,6 +1704,17 @@ async function handleAgentRun(req, res, internalResume=null) {
     return;
   }
 
+  // Adobe operations are explicit owner actions; attachments are never forwarded implicitly.
+  if(typeof lastUserText==='string' && /^\/adobe-(?:status|pdf)\s*$/.test(lastUserText.trim())){
+    const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+    if(!owner){await finishWithAnswer('Adobe PDF hizmetleri yalnızca doğrulanmış hesap sahibine açıktır.',false,true);return;}
+    if(lastUserText.trim()==='/adobe-status'){
+      try{await ADOBE_PDF.verify(requestAbort.signal);await finishWithAnswer('Adobe PDF Services kimlik doğrulaması başarılı. [PDF çalışma alanını aç](/adobe-pdf.html).',false);}
+      catch(error){await finishWithAnswer('Adobe bağlantısı doğrulanamadı: '+(error instanceof AdobePdfError?error.code:'ADOBE_REQUEST_FAILED'),false,true);}
+    }else{await finishWithAnswer('[Adobe PDF çalışma alanını aç](/adobe-pdf.html). Dosya seçip Adobe aktarımını onaylayarak PDF oluşturabilir, birleştirebilir, sıkıştırabilir, dönüştürebilir ve OCR uygulayabilirsin.',false);}
+    return;
+  }
+
   // Lab requests are explicit standalone user commands, never model-triggered or delegated.
   const labCommand = !attachmentText ? modelLabCommand(lastUserText) : null;
   if (labCommand) {
@@ -2877,6 +2890,7 @@ const server = createServer(async (req, res) => {
         githubReadMode: GITHUB_READ_CONFIGURED ? (GITHUB_APP_AUTH ? 'app' : GITHUB_TOKEN ? 'configured_credential' : 'public_read_only') : 'not_configured',
         githubAppConfigured: Boolean(GITHUB_APP_AUTH),
         githubAgentDevelopmentConfigured: Boolean(GITHUB_AGENT_DEVELOPMENT?.enabled()),
+        adobePdfConfigured: ADOBE_PDF.configured,
         canvaReadConfigured: CANVA_AGENT_RUNTIME.configured,
         gmailReadConfigured: GMAIL_AGENT_RUNTIME.configured,
         contextCompactionConfigured: true,
@@ -2891,6 +2905,32 @@ const server = createServer(async (req, res) => {
         memoryBackend: true,
         readiness
       });
+      return;
+    }
+    if (url.pathname === '/api/adobe/status' || url.pathname === '/api/adobe/pdf') {
+      res.setHeader('Cache-Control','private, no-store');
+      const owner=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent});
+      if(!owner){sendJson(res,403,{error:'ADOBE_OWNER_REQUIRED'});return;}
+      let request;
+      try{
+        if(req.method==='GET'&&url.pathname==='/api/adobe/status'){
+          sendJson(res,200,await ADOBE_PDF.verify());return;
+        }
+        if(req.method!=='POST'||url.pathname!=='/api/adobe/pdf'){sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return;}
+        if(!ADOBE_PDF.configured){sendJson(res,503,{error:'ADOBE_NOT_CONFIGURED'});return;}
+        request=attachDisconnectAbort(req,90000,res);
+        const body=await readJson(req,12*1024*1024);
+        const output=await ADOBE_PDF.run(body,request.signal);
+        if(!res.destroyed){
+          setSecurityHeaders(res);
+          res.writeHead(200,{'Content-Type':output.mime,'Content-Disposition':'attachment; filename="'+output.name+'"','Content-Length':output.bytes.length,'Cache-Control':'private, no-store'});
+          res.end(output.bytes);
+        }
+      }catch(error){
+        const code=error instanceof AdobePdfError||error instanceof HttpRuntimeError?error.code:'ADOBE_REQUEST_FAILED';
+        const status=error instanceof AdobePdfError||error instanceof HttpRuntimeError?error.status:502;
+        if(!res.destroyed&&!res.writableEnded)sendJson(res,status,{error:code});
+      }finally{request?.cleanup?.();}
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/connectors/canva/status') {
