@@ -50,6 +50,13 @@ describe('bounded GitHub release',()=>{
  });
 });
 
+it('allows etkinlik and hafize-uyum site source, still blocks their configs and secrets',()=>{
+ // Cataloged hafize-siteler sites opened for autonomous development.
+ for(const path of ['etkinlik/index.html','hafize-uyum/index.html','hafize-uyum/src/app.ts','hafize-uyum/src/ui/panel.css','hafize-uyum/public/boot.js','etkinlik/assets/logo.svg'])expect(releasePathAllowed(repo,path)).toBe(true);
+ // Configs, manifests, workflows, secrets and uncataloged dirs stay out.
+ for(const path of ['etkinlik/package.json','hafize-uyum/vite.config.js','hafize-uyum/package.json','hafize-uyum/.env','etkinlik/firebase.json','hafize-hafif/index.html','weight-space/public/app.js','hafize-uyum/src/token.ts','.github/workflows/yayin.yml'])expect(releasePathAllowed(repo,path)).toBe(false);
+});
+
 it('limits no-prompt releases to explicit user requests and the correct project',()=>{
  expect(releaseAuthorizationForRequest('Borsa Günlüğü hatasını çöz, merge et ve canlıya al',true)).toEqual({repositories:[repo],actions:['open','merge','publish']});
  expect(releaseAuthorizationForRequest('Borsa Günlüğü sitesini incele',true)).toBeUndefined();
@@ -58,6 +65,10 @@ it('limits no-prompt releases to explicit user requests and the correct project'
  expect(releaseAuthorizationForRequest('Borsa Günlüğü ve Retake merge et',true)).toBeUndefined();
  expect(releaseAuthorizationForRequest('Hafize-ua.web.app canlıya al',true)).toBeUndefined();
  expect(releaseAuthorizationForRequest("Hafize'yi geliştir ve merge et",true)?.actions).toEqual(['open','merge']);
+ // Cataloged hafize-siteler sites (etkinlik, hafize-uyum) now authorize on the same repo.
+ expect(releaseAuthorizationForRequest('Etkinlik Günlüğü sitesini düzelt, merge et ve canlıya al',true)).toEqual({repositories:[repo],actions:['open','merge','publish']});
+ expect(releaseAuthorizationForRequest('Hafize uyum sitesini geliştir ve merge et',true)).toEqual({repositories:[repo],actions:['open','merge']});
+ expect(releaseAuthorizationForRequest('Etkinlik Günlüğü sitesini incele',true)).toBeUndefined();
 });
 it('rejects an unrelated repository even in an authenticated session',async()=>{
  const {release,fetchImpl}=fixture();
