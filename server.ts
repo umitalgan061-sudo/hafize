@@ -3203,6 +3203,8 @@ server.listen(PORT, HOST, () => {
   if (process.env.HAFIZE_GROQ_PROBE_UNTIL) {
     void deploymentGroqProbe(PLATFORM.db, process.env.HAFIZE_GROQ_PROBE_UNTIL).catch(() => console.warn('hafize.groq_probe unavailable'));
   }
+  // No document is transmitted by this credential-only startup check.
+  if(ADOBE_PDF.configured)void ADOBE_PDF.verify().then(()=>console.info(JSON.stringify({event:'hafize.adobe.pdf',authenticated:true}))).catch(error=>console.warn(JSON.stringify({event:'hafize.adobe.pdf',authenticated:false,code:error instanceof AdobePdfError?error.code:'ADOBE_REQUEST_FAILED'})));
   void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
   console.log(`Hafize listening on http://${HOST}:${PORT}`);
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
