@@ -64,7 +64,8 @@ describe('geo-capabilities', () => {
       { label: 'C', url: 'https://x.tucbs.gov.tr/c/wms', service: 'WMS' },
     ] });
     expect(calls).toHaveLength(3);
-    expect(result).toMatchObject({ total: 3, working: 2, failed: 1, complete: true });
+    expect(result).toMatchObject({ total: 3, working: 2, failed: 1, complete: true, networkPerspective: 'hafize_server' });
     expect((result.results as Record<string, unknown>[]).map(item => item.ok)).toEqual([true, false, true]);
+    expect((result.results as Record<string, unknown>[])[1]).toMatchObject({ networkPerspective: 'hafize_server' });
   });
 });
