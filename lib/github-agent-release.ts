@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import { GitHubAppCiError } from './github-app-ci.ts';
 import type { createGitHubWorkspaceWriter } from './github-workspace-write.ts';
 type Writer=ReturnType<typeof createGitHubWorkspaceWriter>;
-import { matchOwnerProjects, KALE_REPOSITORY, kaleSourcePathAllowed, RETAKE_REPOSITORY, retakeSourcePathAllowed } from './owner-project-catalog.ts';
+import { matchOwnerProjects, OWNER_PROJECTS, KALE_REPOSITORY, kaleSourcePathAllowed, RETAKE_REPOSITORY, retakeSourcePathAllowed } from './owner-project-catalog.ts';
 export type ReleaseAuthorization={readonly repositories:readonly string[];readonly actions:readonly string[];readonly hafizePublishTarget?:'render'|'firebase'};
 type Context={ownerAuthorized:boolean;authorization?:ReleaseAuthorization;signal?:AbortSignal;reserveRender?:()=>boolean;expectedBranch?:string};
 const HAFIZE='umitalgan061-sudo/hafize', SITES='umitalgan061-sudo/hafize-siteler';
@@ -18,6 +18,24 @@ const id=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?v:fail('
 const safeBranch=(v:unknown)=>typeof v==='string'&&BRANCH.test(v)&&!v.includes('..')&&!v.endsWith('.lock')?v:fail('INVALID_GITHUB_BRANCH');
 const text=(v:unknown,n:number)=>typeof v==='string'&&v.trim()&&v.length<=n?v.trim():fail('INVALID_GITHUB_ARGUMENTS');
 /** Production merge intentionally starts with bounded source scopes; no policy, secret, CI, dependency or infra editing. */
+// Generic owner-project source scope. Used for any owner repository that the
+// GitHub App is installed on but that has no bespoke rule above (westeros/aapw,
+// tarim/v3, tiyatro/Tiyatro, ankara3d, the ankara-event collectors, the weight
+// demos, …). The universal guard in releasePathAllowed already rejects hidden,
+// secret, credential, token, auth, policy and security paths; here we also keep
+// CI/workflow, dependency manifests, lockfiles, build/deploy config and infra
+// files out, and restrict writes to recognised web/app source and content
+// extensions. So a newly added project can have its own code developed, merged
+// and (via its own push-to-main workflow) deployed, but its pipeline, secrets
+// and release configuration stay off-limits to autonomy.
+function defaultSourcePathAllowed(path:string){
+ if(/^\.github\//.test(path))return false;                                  // CI / workflows
+ if(/(?:^|\/)node_modules\//.test(path))return false;
+ if(/(?:^|\/)(?:package(?:-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|package\.json5|firebase\.json|\.firebaserc|firestore\.rules|storage\.rules|Dockerfile|Procfile|vercel\.json|netlify\.toml|render\.yaml|app\.yaml|wrangler\.toml)$/i.test(path))return false;
+ if(/(?:^|\/)[a-zA-Z0-9_.-]*\.config\.(?:js|ts|mjs|cjs|json)$/i.test(path))return false; // vite/webpack/rollup/etc.
+ if(/(?:^|\/)tsconfig[a-zA-Z0-9_.-]*\.json$/i.test(path))return false;
+ return /^[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:js|mjs|cjs|jsx|ts|tsx|vue|svelte|css|scss|less|html|htm|svg|json|webmanifest|md|txt)$/.test(path);
+}
 export function releasePathAllowed(repo:string,path:string){
  if(path.split('/').some(x=>!x||x==='.'||x==='..'||x.startsWith('.'))||path.includes('\\')||/(?:secret|credential|private[-_]?key|token|auth|permission|policy|security)/i.test(path))return false;
  // Hafize's self-portrait (mirror studio) is a single, schema-checked data file.
@@ -30,12 +48,16 @@ export function releasePathAllowed(repo:string,path:string){
    // top-level index.html plus src/public/assets. Configs, manifests, workflows
    // and secrets stay out (the guard above already blocks hidden/secret paths).
    ||/^(?:etkinlik|hafize-uyum)\/(?:index\.html|(?:src|public|assets)\/[a-zA-Z0-9_/-][a-zA-Z0-9_./-]*\.(?:js|ts|css|html|svg))$/.test(path);
- return false;
+ // Every other owner project the App is installed on: generic source scope.
+ return defaultSourcePathAllowed(path);
 }
 const RENDER_ORIGIN='https://hafize-free.onrender.com';
 const RENDER_SERVICE='srv-dc1valbl550s73flt7rg';
 export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,renderHook='',renderFetch=globalThis.fetch,otherActiveTasks=()=>false}:{writer:Writer;allowedRepositories:readonly string[];fetchImpl:typeof fetch;renderHook?:string;renderFetch?:typeof fetch;otherActiveTasks?:()=>boolean}){
- const allowed=new Set<string>(allowedRepositories.map(r=>r.toLowerCase()).filter(r=>r===HAFIZE||r===SITES||r===KALE_REPOSITORY||r===RETAKE_REPOSITORY));
+ // Release is enabled for every owner repository the GitHub App is installed on
+ // (installation is the owner's own opt-in). The per-repo path scope above still
+ // bounds what may change, and merge still needs green CI plus an owner session.
+ const allowed=new Set<string>(allowedRepositories.map(r=>r.toLowerCase()).filter(r=>r.startsWith('umitalgan061-sudo/')));
  const enabled=()=>allowed.size>0&&writer.configured();
  async function api(repo:string,path:string,method='GET',body?:unknown,signal?:AbortSignal){
   const r=await fetchImpl(new URL('https://api.github.com/repos/'+repo+path),{method,redirect:'error',headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Hafize-Release','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
@@ -280,10 +302,17 @@ export function releaseAuthorizationForRequest(request:unknown,optedIn:boolean):
  if(!open)return;
  const projects=matchOwnerProjects(request);
  // Shared/ambiguous project names are not production authorization.
- const project=projects.length===1?projects[0]?.id:projects.length===0&&/\bhafize\b/.test(s)?'hafize':null;
- const repository=project==='hafize'?HAFIZE:(project==='borsa'||project==='etkinlik'||project==='hafize-legacy')?SITES:project==='kale-ar'?KALE_REPOSITORY:project==='retake'?RETAKE_REPOSITORY:null;
+ // A single unambiguous project match maps to its own repository; a bare
+ // "hafize" with no other project named stays the core app. Shared/ambiguous
+ // names are not production authorization.
+ const matched=projects.length===1?projects[0]:projects.length===0&&/\bhafize\b/.test(s)?OWNER_PROJECTS.find(p=>p.id==='hafize'):undefined;
+ const repository=matched?.repository??null;
  if(!repository)return;
- return Object.freeze({repositories:Object.freeze([repository]),actions:Object.freeze([...(publish&&repository!==KALE_REPOSITORY&&repository!==RETAKE_REPOSITORY?['open','merge','publish']:merge?['open','merge']:['open']),...(rollback?['rollback_pr']:[])]),...(repository===HAFIZE&&publish?{hafizePublishTarget:/\b(?:firebase (?:giris|yonlendirme)|firebase hosting|target\s*"\s*:\s*"firebase")\b/.test(s)?'firebase' as const:'render' as const}:{})});
+ // Explicit publish (Firebase/Render dispatch) is only wired for the core app
+ // and the hafize-siteler monorepo. Every other project deploys through its own
+ // push-to-main workflow, so there merge is the deploy and publish is withheld.
+ const publishWired=repository===HAFIZE||repository===SITES;
+ return Object.freeze({repositories:Object.freeze([repository]),actions:Object.freeze([...(publish&&publishWired?['open','merge','publish']:merge?['open','merge']:['open']),...(rollback?['rollback_pr']:[])]),...(repository===HAFIZE&&publish?{hafizePublishTarget:/\b(?:firebase (?:giris|yonlendirme)|firebase hosting|target\s*"\s*:\s*"firebase")\b/.test(s)?'firebase' as const:'render' as const}:{})});
 }
 
 /** Exact, user-authored merge command. No repository or model output is parsed.

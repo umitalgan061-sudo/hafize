@@ -15,6 +15,7 @@ import {createStaticSiteProvisioner,staticHostingProject} from './lib/static-sit
 import {inspectSiteRepository} from './lib/static-site-repo-readiness.ts';
 import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupCommand,parseStaticRepoCommand,parseStaticLiveCommand,formatStaticLiveResult} from './lib/static-preview-command.ts';
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
+import { OWNER_PROJECTS } from './lib/owner-project-catalog.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
 import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
 import {runProviderBenchmark,createQuickProviderComparison,isDirectProviderComparison} from './lib/provider-speed-benchmark.ts';
@@ -327,8 +328,19 @@ async function publishStaticPreview(repository,sha,signal){
 // Dedicated owner-approved game source access; never enables the UI writer or deployment.
 const GITHUB_KALE_AGENT_REPO='umitalgan061-sudo/kale-muhafizi-ar';
 const GITHUB_KALE_AGENT_ENABLED=Boolean(GITHUB_APP_AUTH)&&/^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_KALE_AGENT_DEVELOPMENT||'').trim());
-const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS,...(GITHUB_KALE_AGENT_ENABLED?[GITHUB_KALE_AGENT_REPO]:[])]);
 const GITHUB_WRITE_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_WRITE_REPOS || '');
+// Owner-wide autonomy. With HAFIZE_OWNER_PROJECTS_AUTONOMY on, every cataloged
+// owner project whose repository the App may already write (it is listed in
+// HAFIZE_GITHUB_WRITE_REPOS) is promoted to a full agent repo: Hafize can read,
+// develop, open PRs, merge on green CI and — through each project's own
+// push-to-main workflow — deploy it, end to end. One flag enables all projects
+// at once instead of a per-repo HAFIZE_GITHUB_AGENT_REPOS list; the per-repo
+// source-path scope, green-CI requirement and owner-session gate all remain.
+const GITHUB_OWNER_PROJECTS_AUTONOMY = /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_OWNER_PROJECTS_AUTONOMY || '').trim());
+const GITHUB_OWNER_PROJECT_REPOS = GITHUB_OWNER_PROJECTS_AUTONOMY
+  ? [...new Set(OWNER_PROJECTS.map((p) => p.repository))].filter((repo) => GITHUB_WRITE_REPOS.some((item) => item.toLowerCase() === repo.toLowerCase()))
+  : [];
+const GITHUB_ALLOWED_REPOS = parseGitHubRepoAllowlist([...resolveGitHubReadAllowlist(process.env), ...GITHUB_STATIC_SITE_REPOS,...(GITHUB_KALE_AGENT_ENABLED?[GITHUB_KALE_AGENT_REPO]:[]), ...GITHUB_OWNER_PROJECT_REPOS]);
 // Agent access is narrower than the UI writer; Retake is not enabled by default.
 const GITHUB_EXISTING_AGENT_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_GITHUB_AGENT_REPOS ?? 'umitalgan061-sudo/hafize')
   .filter((repo) => GITHUB_WRITE_REPOS.some((item) => item.toLowerCase() === repo.toLowerCase()));
@@ -337,7 +349,7 @@ const GITHUB_EXISTING_AGENT_REPOS = parseGitHubRepoAllowlist(process.env.HAFIZE_
 const GITHUB_BORSA_AGENT_REPO = 'umitalgan061-sudo/hafize-siteler';
 const GITHUB_BORSA_AGENT_ENABLED = /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_BORSA_AGENT_DEVELOPMENT || '').trim())
   && GITHUB_ALLOWED_REPOS.some(repo=>repo.toLowerCase()===GITHUB_BORSA_AGENT_REPO);
-const GITHUB_AGENT_REPOS = parseGitHubRepoAllowlist([...GITHUB_EXISTING_AGENT_REPOS, ...(GITHUB_BORSA_AGENT_ENABLED?[GITHUB_BORSA_AGENT_REPO]:[]), ...(GITHUB_KALE_AGENT_ENABLED?[GITHUB_KALE_AGENT_REPO]:[]), ...GITHUB_STATIC_SITE_REPOS]);
+const GITHUB_AGENT_REPOS = parseGitHubRepoAllowlist([...GITHUB_EXISTING_AGENT_REPOS, ...(GITHUB_BORSA_AGENT_ENABLED?[GITHUB_BORSA_AGENT_REPO]:[]), ...(GITHUB_KALE_AGENT_ENABLED?[GITHUB_KALE_AGENT_REPO]:[]), ...GITHUB_STATIC_SITE_REPOS, ...GITHUB_OWNER_PROJECT_REPOS]);
 const GITHUB_PUBLIC_READ = /^(1|true|yes|on)$/i.test(String(process.env.HAFIZE_GITHUB_PUBLIC_READ || '').trim());
 const GITHUB_READ_CONFIGURED = Boolean((GITHUB_TOKEN || GITHUB_PUBLIC_READ) && GITHUB_ALLOWED_REPOS.length);
 const GITHUB_WRITE_CONFIGURED = Boolean(GITHUB_TOKEN && GITHUB_WRITE_REPOS.length);
