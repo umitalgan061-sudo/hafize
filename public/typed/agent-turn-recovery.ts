@@ -3,6 +3,7 @@ const legacyGroups:readonly (readonly string[])[]=[["fs_read","Workspace dosyas�
 const legacy=new Map(legacyGroups.flatMap(([id,...labels])=>labels.map(label=>[label,id!] as const)));
 export const CLOUD_WAIT_TEXT='Yanıtın hazırlanıyor, birazdan buraya yazılacak.';
 export const INTERRUPTED_TEXT='İşlem tamamlanamadı veya bağlantı kesildi. Yukarıdaki araç sonuçları kısmi çalışmayı gösterir. GitHub değişikliği yaptıysan yeniden denemeden önce dalı ve PR durumunu kontrol et.';
+export const ORDINARY_STREAM_INTERRUPTED_TEXT='Yanıt bağlantısı tamamlanmadan kapandı. Yukarıdaki yanıt ve araç sonuçları korunuyor; eksik görünüyorsa yeniden dene.';
 export function normalizeToolActivity(value:unknown):ToolActivity|null{
  if(!value||typeof value!=='object')return null;
  const v=value as Record<string,unknown>;

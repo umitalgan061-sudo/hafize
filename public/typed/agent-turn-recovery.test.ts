@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {compactToolActivities,recoverCloudWait,CLOUD_WAIT_TEXT,INTERRUPTED_TEXT,settleToolActivities,agentStreamFailure,missingCheckpointAnswer,checkpointEvidence,withCheckpointEvidence,recoveryCapsule,recoveredCheckpointAnswer} from './agent-turn-recovery.ts';
+import {compactToolActivities,recoverCloudWait,CLOUD_WAIT_TEXT,INTERRUPTED_TEXT,ORDINARY_STREAM_INTERRUPTED_TEXT,settleToolActivities,agentStreamFailure,missingCheckpointAnswer,checkpointEvidence,withCheckpointEvidence,recoveryCapsule,recoveredCheckpointAnswer} from './agent-turn-recovery.ts';
 describe('agent activity and interrupted turn regression',()=>{
  it('deduplicates separated legacy badges without counters or duplicated GitHub state',()=>{
   const a=compactToolActivities([
@@ -21,6 +21,12 @@ describe('agent activity and interrupted turn regression',()=>{
   expect(recoverCloudWait(CLOUD_WAIT_TEXT,true)).toBe(CLOUD_WAIT_TEXT);
   expect(recoverCloudWait('Gerçek cevap',false)).toBe('Gerçek cevap');
  });
+});
+
+it('keeps ordinary interrupted tool replies separate from GitHub recovery',()=>{
+ expect(ORDINARY_STREAM_INTERRUPTED_TEXT).toContain('Yukarıdaki yanıt');
+ expect(ORDINARY_STREAM_INTERRUPTED_TEXT).not.toContain('GitHub');
+ expect(ORDINARY_STREAM_INTERRUPTED_TEXT).not.toContain('görev kimliği');
 });
 
 it('preserves the original error and distinguishes absent from previously confirmed checkpoints',()=>{
