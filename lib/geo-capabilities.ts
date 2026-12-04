@@ -201,13 +201,13 @@ export function createGeoCapabilities(options: { fetchImpl?: typeof fetch } = {}
           const result = await capabilities(item);
           results[item.index] = { index: item.index, label: item.label, ok: true, ...result };
         } catch (error) {
-          results[item.index] = { index: item.index, label: item.label, ok: false, networkPerspective: 'hafize_server', code: error instanceof GeoCapabilitiesError ? error.code : 'GEO_SERVICE_UNREACHABLE', status: error instanceof GeoCapabilitiesError ? error.status : 504 };
+          results[item.index] = { index: item.index, label: item.label, ok: false, classification: 'hafize_server_access_failed', networkPerspective: 'hafize_server', code: error instanceof GeoCapabilitiesError ? error.code : 'GEO_SERVICE_UNREACHABLE', status: error instanceof GeoCapabilitiesError ? error.status : 504 };
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(8, items.length) }, worker));
     const working = results.filter((item) => item.ok === true).length;
-    return { total: results.length, working, failed: results.length - working, results, complete: true, networkPerspective: 'hafize_server', note: 'Her girdi ayrı ayrı Hafize sunucusunun ağından sınandı. Sonuçları satır satır raporla. HTTP hatasını servisin küresel olarak kapalı olduğunun kanıtı diye sunma; yalnızca Hafize sunucusundan erişilemediğini söyle ve istemci ağı, IP izin listesi veya veri merkezi engeli olabileceğini belirt.' };
+    return { total: results.length, working, failed: results.length - working, results, complete: true, networkPerspective: 'hafize_server', requiredWording: 'Hafize sunucusundan erişilemedi', forbiddenWording: 'çalışmıyor', note: 'Her girdi ayrı ayrı Hafize sunucusunun ağından sınandı. Başlıkta, özette ve tabloda HTTP hatası için ASLA “çalışmıyor” deme; zorunlu ifade “Hafize sunucusundan erişilemedi”dir. Sonucu küresel servis durumu diye sunma. İstemci ağı, IP izin listesi veya veri merkezi engeli olabileceğini belirt.' };
   }
   return Object.freeze({ capabilities, batch });
 }
