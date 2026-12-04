@@ -186,7 +186,12 @@ it('routes patch through the trusted writer and verifies the commit', async()=>{
  expect(writer.commitFile).toHaveBeenCalledWith('single-use-ticket',expect.objectContaining({content:'// complete preserved content'}));
  expect(writer.verifyFileCommit).toHaveBeenCalled();
  expect(result.verified).toBe(true);
- await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'app.js',find:'old',replace:'new',message:'edit'},{safeAutonomy:true})).rejects.toMatchObject({code:'INVALID_GITHUB_ARGUMENTS'});
+ // existingSha is optional now: a patch without it routes to the writer, which
+ // resolves the current blob SHA itself (needed for files too large to read).
+ await tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'app.js',find:'old block',replace:'new block',message:'edit'},{safeAutonomy:true});
+ expect(writer.prepareFilePatch).toHaveBeenLastCalledWith(expect.not.objectContaining({existingSha:expect.anything()}));
+ // A malformed existingSha is still rejected.
+ await expect(tool.execute({operation:'file',repository:REPOSITORY,branch:BRANCH,path:'app.js',existingSha:'nothex',find:'old',replace:'new',message:'edit'},{safeAutonomy:true})).rejects.toMatchObject({code:expect.stringMatching(/INVALID/)});
 });
 
 it('creates a new file through the real writer without an existing blob SHA',async()=>{

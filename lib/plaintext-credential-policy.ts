@@ -3,10 +3,18 @@ const AUTHORIZATION=/\b(?:authorization|proxy-authorization)\s*:\s*(?:bearer|bas
 const KNOWN=/\b(?:github_pat_[a-z0-9_]{20,}|gh[pousr]_[a-z0-9]{30,}|nvapi-[a-z0-9_-]{20,})\b/i;
 const GOOGLE=/(?:^|[^a-z0-9._~-])ya29\.[a-z0-9._~-]{20,}(?=$|[^a-z0-9._~-])/i;
 const PRIVATE_KEY=/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i;
+// Google/Firebase browser API keys (AIza…, 39 chars) are public by design: Google
+// documents that they are safe to embed in client code, and in a Firebase-hosted
+// site they already ship in the deployed HTML. Neutralize them before scanning so
+// their mere presence does not block the agent from reading or editing a file.
+// Real secrets (OAuth ya29., ghp_/github_pat_, nvapi-, private keys, and any other
+// api_key/secret assignment) are still detected.
+const GOOGLE_BROWSER_API_KEY=/AIza[0-9A-Za-z_-]{35}/g;
+const dropPublicApiKeys=(value:string):string=>value.replace(GOOGLE_BROWSER_API_KEY,'');
 const FIELDS=new Set(['apikey','accesstoken','refreshtoken','authtoken','authorization','proxyauthorization','password','passwd','clientsecret','secret']);
 const fieldName=(value:unknown)=>typeof value==='string'?value.toLowerCase().replace(/[^a-z0-9]/g,''):'';
 export function isPlaintextCredentialField(name:unknown,value:unknown):boolean{return FIELDS.has(fieldName(name))&&typeof value==='string'&&value.trim().length>0;}
-export function containsPlaintextCredential(value:unknown):boolean{return typeof value==='string'&&(ASSIGNMENT.test(value)||AUTHORIZATION.test(value)||KNOWN.test(value)||GOOGLE.test(value)||PRIVATE_KEY.test(value));}
+export function containsPlaintextCredential(value:unknown):boolean{if(typeof value!=='string')return false;const scan=dropPublicApiKeys(value);return ASSIGNMENT.test(scan)||AUTHORIZATION.test(scan)||KNOWN.test(scan)||GOOGLE.test(scan)||PRIVATE_KEY.test(scan);}
 const REDACTABLE=[ASSIGNMENT,AUTHORIZATION,KNOWN,GOOGLE,PRIVATE_KEY].map((pattern)=>new RegExp(pattern.source,pattern.flags.includes('g')?pattern.flags:pattern.flags+'g'));
 // Untrusted text (e.g. a fetched web page) is redacted rather than rejected, so one sample
 // "api_key=..." line in documentation does not make the whole page unreadable.
