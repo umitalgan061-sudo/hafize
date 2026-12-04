@@ -2,6 +2,18 @@
  * URLs are documented/configured destinations, never evidence of live health.
  * This module grants no access and performs no network or mutation. */
 export const KALE_REPOSITORY = "umitalgan061-sudo/kale-muhafizi-ar";
+export const RETAKE_REPOSITORY = "umitalgan061-sudo/retake";
+// Retake web/app/worker source only. CI workflows (deploy secrets), native iOS
+// build, Cloud Functions, dependency manifests and secret/config files stay
+// operator-owned. Deploy itself runs from the hafize repo's retake workflow.
+export function retakeSourcePathAllowed(path:string):boolean{
+  if(!/^[A-Za-z0-9_./-]{1,200}$/.test(path)||path.split('/').some(s=>!s||s==='.'||s==='..'||s.startsWith('.')))return false;
+  if(/(?:^|[/._-])(?:secrets?|credentials?|private[-_]?key|id_rsa|token|auth|permission|policy|security)(?:[/._-]|$)/i.test(path))return false;
+  if(/\.(?:pem|key|p12|pfx|crt|cer|keystore|jks|env)$/i.test(path))return false;
+  if(/^(?:functions|ios|workflows|tools|models|reference-faces)\//.test(path))return false;
+  if(/(?:^|\/)(?:package(?:-lock)?|firebase|firebaserc|manifest\.webmanifest|tsconfig|vite\.config)\b/i.test(path))return false;
+  return /^(?:(?:index\.html|app\.js|styles\.css|sw\.js)|(?:src|worker|assets|icons)\/[A-Za-z0-9_/-][A-Za-z0-9_./-]*\.(?:js|ts|mjs|css|html|svg))$/.test(path);
+}
 // Game code only. Workflows, dependency manifests, secrets and infrastructure
 // remain operator-owned; changing the game does not authorize a new deployment.
 export function kaleSourcePathAllowed(path:string):boolean{
