@@ -21,6 +21,7 @@ import { createHeadlessBrowser } from './headless-browser.ts';
 import { createImageStore, createImageRepository, createMediaTools, MEDIA_LIMITS, sniffImageType } from './media-tools.ts';
 import { createDurableImageStore } from './durable-image-store.ts';
 import { createDocumentStore, createDocumentRepository } from './document-store.ts';
+import { createGeoCapabilities } from './geo-capabilities.ts';
 import { analyzeVideoFrames } from './video-frame-analysis.ts';
 import { createNimSpecialists } from './nim-specialists.ts';
 import { createResearchAgent } from './research-agent.ts';
@@ -129,6 +130,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const journal = createActionJournal({ db });
   const sandbox = createSandboxRunner();
   const browser = createHeadlessBrowser();
+  const geoCapabilitiesService = createGeoCapabilities();
   const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
   const durableImages = createDurableImageStore({env,recoveryKey});
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
@@ -344,6 +346,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       },
       diagramRender: async (args, context) => media.renderDiagram({ ownerId: owner(context), kind: args.kind, source: args.source }),
       webRender: async (args, context) => media.renderPage({ ownerId: owner(context), url: args.url, screenshot: args.screenshot }),
+      geoCapabilities: async (args) => geoCapabilitiesService.capabilities({ url: args.url, service: args.service, version: args.version }),
       actionUndo: async (args, context) => {
         const ownerId = owner(context);
         if (!args.actionId) return { recent: journal.list(ownerId, 10).filter((item) => item.status === 'done') };

@@ -31,6 +31,7 @@ export interface ToolServices {
   readonly imageGenerate?: ToolService;
   readonly diagramRender?: ToolService;
   readonly webRender?: ToolService;
+  readonly geoCapabilities?: ToolService;
   readonly actionUndo?: ToolService;
   readonly workspaceFiles?: ToolService;
   readonly workspaceSqlite?: ToolService;
@@ -527,6 +528,15 @@ const CATALOG = new Map<string, ToolEntry>([
     definition: strictDefinition('web_page_render', "JavaScript ile yüklenen bir web sayfasını gerçek tarayıcıda açar ve görünen metnini (isteğe bağlı ekran görüntüsüyle) getirir. web_page_read boş/eksik içerik döndürürse kullan.", {"url":{"type":"string","maxLength":2048},"screenshot":{"type":"boolean"}}, ["url"]),
     available: (context) => typeof context.services?.webRender === 'function',
     execute: async (args, context) => context.services!.webRender!(args, context)
+  }],
+  ['geo_capabilities', {
+    permission: 'web.read',
+    kind: 'web',
+    timeoutMs: timeout(30000, 30000),
+    activity: {"running":"Coğrafi servis yetenekleri okunuyor","success":"Coğrafi servis yetenekleri okundu","failure":"Coğrafi servis okunamadı"},
+    definition: strictDefinition('geo_capabilities', "Bir OGC coğrafi web servisinin (WMS, WFS, WMTS, WCS, CSW — TUCBS/ulusal jeoportal servisleri dahil) GetCapabilities belgesini çeker ve kompakt özet döndürür: servis türü/sürümü, başlık, işlemler, katman/öznitelik listesi (ad, başlık, CRS), çıktı biçimleri. Kullanıcı bir harita/coğrafi servis URL'si verip yeteneklerini, katmanlarını veya GetCapabilities'ini sorduğunda kullan. service verilmezse URL'den sezilir; sürüm isteğe bağlı.", {"url":{"type":"string","maxLength":4096},"service":{"type":"string","enum":["WMS","WFS","WMTS","WCS","CSW"]},"version":{"type":"string","maxLength":12}}, ["url"]),
+    available: (context) => typeof context.services?.geoCapabilities === 'function',
+    execute: async (args, context) => context.services!.geoCapabilities!(args, context)
   }],
   ['action_undo', {
     permission: 'action.undo',
