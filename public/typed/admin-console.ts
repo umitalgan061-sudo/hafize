@@ -5,10 +5,27 @@ const date=n=>new Date(n).toLocaleString('tr-TR');
 const flagEmoji=cc=>typeof cc==='string'&&/^[A-Za-z]{2}$/.test(cc)?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1A5+c.charCodeAt(0))):'🏳️';
 const SVGNS='http://www.w3.org/2000/svg';
 const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,String(attrs[k]));return e;};
+// Simplified local silhouettes keep the dashboard useful offline and avoid
+// leaking owner visits to a third-party tile provider.
+const GEO_LAND=[
+ [[-168,72],[-145,70],[-128,55],[-112,52],[-100,25],[-82,25],[-80,9],[-98,17],[-118,31],[-132,50],[-168,60]],
+ [[-82,12],[-68,10],[-50,3],[-34,-8],[-45,-24],[-56,-38],[-70,-55],[-78,-34],[-76,-10]],
+ [[-55,83],[-22,76],[-18,61],[-42,58],[-60,67]],
+ [[-11,36],[-5,59],[20,71],[45,69],[60,55],[48,42],[28,36],[12,35]],
+ [[-17,35],[10,37],[32,30],[51,12],[42,-15],[27,-35],[12,-35],[-5,-5]],
+ [[38,70],[75,76],[112,72],[150,60],[171,52],[158,40],[130,32],[122,18],[104,3],[80,8],[60,24],[45,40]],
+ [[112,-11],[154,-10],[153,-28],[136,-44],[116,-34]],
+ [[166,-34],[178,-38],[174,-47],[166,-45]]
+];
+const projectGeo=([lng,lat])=>(lng+180)+','+(90-lat);
 // Dependency-free equirectangular projection: x=lng+180, y=90-lat on a 360×180 viewBox.
 function renderGeoSvg(points){
   const host=el('geo-map');host.replaceChildren();
   const svg=svgEl('svg',{viewBox:'0 0 360 180',preserveAspectRatio:'xMidYMid meet'});
+  const title=svgEl('title',{});title.textContent='Dünya haritası ve izinle paylaşılan kesin kullanıcı konumları';svg.append(title);
+  const land=svgEl('g',{class:'geo-landmasses'});
+  for(const polygon of GEO_LAND)land.append(svgEl('polygon',{points:polygon.map(projectGeo).join(' '),class:'geo-land'}));
+  svg.append(land);
   const grid=svgEl('g',{class:'geo-graticule'});
   for(let lng=-150;lng<=150;lng+=30)grid.append(svgEl('line',{x1:lng+180,y1:0,x2:lng+180,y2:180}));
   for(let lat=-60;lat<=60;lat+=30)grid.append(svgEl('line',{x1:0,y1:90-lat,x2:360,y2:90-lat}));

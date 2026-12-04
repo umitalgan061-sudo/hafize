@@ -67,7 +67,9 @@ html[data-theme] .admin-v2 .geo-map{background:var(--card);border-color:var(--li
 .admin-v2 .geo-map svg{width:100%;height:100%;display:block}
 .admin-v2 .geo-graticule{stroke:var(--stroke);stroke-width:.3;fill:none;opacity:.5}
 html[data-theme] .admin-v2 .geo-graticule{stroke:var(--line)}
-.admin-v2 .geo-land{fill:var(--hz-subtle,#223042);opacity:.55}
+.admin-v2 .geo-land{fill:color-mix(in srgb,var(--accent,#d98c4a) 18%,var(--hz-subtle,#223042));stroke:color-mix(in srgb,var(--accent,#d98c4a) 38%,var(--stroke));stroke-width:.45;opacity:.9;vector-effect:non-scaling-stroke}
+html[data-theme="light"] .admin-v2 .geo-land{fill:#ded8ce;stroke:#aaa092}
+html[data-theme="dark"] .admin-v2 .geo-land{fill:#3b3935;stroke:#69645c}
 .admin-v2 .geo-region-label{fill:var(--muted);font-size:4px;font-weight:600;letter-spacing:.04em;text-anchor:middle;opacity:.8}
 .admin-v2 .geo-dot{fill:var(--accent,#d98c4a);stroke:#fff;stroke-width:.4;opacity:.92}
 .admin-v2 .geo-dot-accuracy{fill:var(--accent,#d98c4a);opacity:.14;stroke:none}

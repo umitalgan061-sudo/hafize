@@ -65,7 +65,8 @@ export class NimCaptureSession{
  private generation=0;private stream:MediaStream|null=null;private ctx:AudioContext|null=null;private node:ScriptProcessorNode|null=null;
  private source:MediaStreamAudioSourceNode|null=null;private gain:GainNode|null=null;
  private pending:Promise<void>|null=null;private consumer:CaptureConsumer|null=null;
- constructor(private root:typeof globalThis){}
+ private root:typeof globalThis;
+ constructor(root:typeof globalThis){this.root=root;}
  async attach(consumer:CaptureConsumer){
   if(this.consumer&&this.consumer!==consumer)throw Error('NIM_CAPTURE_BUSY');
   this.consumer=consumer;
@@ -116,11 +117,12 @@ export class NimRecognition{
  private controller=new AbortController();private capture:NimCaptureSession;private owned:boolean;private rate=16000;
  private gate:ReturnType<typeof createVoiceActivityGate>|null=null;
  private finished=false;private ending=false;
+ private root:typeof globalThis;private language:string;
  private consumer:CaptureConsumer={frame:(samples,rate)=>{
   if(this.ending||this.finished||!this.gate)return;
   this.rate=rate;const frame=this.gate.push(samples);if(frame.started)this.onspeechstart?.();if(frame.done)this.stop();
  },failed:()=>this.fail('audio-capture')};
- constructor(private root:typeof globalThis,private language:string,session?:NimCaptureSession){this.capture=session??new NimCaptureSession(root);this.owned=!session;}
+ constructor(root:typeof globalThis,language:string,session?:NimCaptureSession){this.root=root;this.language=language;this.capture=session??new NimCaptureSession(root);this.owned=!session;}
  start(){void this.begin();}
  private async begin(){
   try{

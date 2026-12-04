@@ -14,8 +14,10 @@ export function classifyAdvancedCard(id:string, classes:string, title:string):Ad
   if(/github|connect|baglanti|gmail|canva|notion|slack|figma|linear|browserbridge/.test(key))return 'connections';
   if(/calendar|voice-card|takvim|sesli asistan|agenda/.test(key))return 'daily';
   if(/schedule|task|gorev|planlan/.test(key))return 'tasks';
-  if(/prompt|conversation|messageworkspace|message-workspace|history|sohbet|istem|mesaj/.test(key))return 'chat';
+  // Classify system cards before prompt cards: Turkish "sistem" contains
+  // "istem", so the generic prompt keyword would otherwise steal them.
   if(/system|readiness|runtime|model|agent|sistem|durum|hafiza|backup|privacy/.test(key))return 'system';
+  if(/prompt|conversation|messageworkspace|message-workspace|history|sohbet|istem|mesaj/.test(key))return 'chat';
   return 'other';
 }
 export function advancedCardMatches(category:AdvancedCategory, query:string, cardCategory:AdvancedCategory, label:string):boolean {

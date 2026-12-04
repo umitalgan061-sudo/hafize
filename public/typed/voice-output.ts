@@ -114,7 +114,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
   utterance.onstart=()=>{if(token!==generation||finished)return;started=true;progress(-1,0);};
   utterance.onboundary=(event:{name?:string;charIndex?:number;charLength?:number})=>{if(token!==generation||finished)return;if(event?.name&&event.name!=='word')return;const index=Number(event?.charIndex);if(!Number.isFinite(index)||index<0)return;const length=Number(event?.charLength)>0?Number(event.charLength):(text.slice(index).match(/^\S+/)?.[0].length||0);progress(index,length);};
   utterance.onend=()=>{if(token!==generation||finished)return;finished=true;started=true;next(token);};
-  utterance.onerror=()=>{if(token!==generation||finished)return;finished=true;started=true;generation+=1;queue=[];speaking=false;render();announce('Sesli yanıt kesildi. Konuşmaya devam edebilirsin.');};
+  utterance.onerror=(event:{error?:string})=>{if(token!==generation||finished)return;finished=true;started=true;generation+=1;queue=[];speaking=false;render();announce(event?.error==='interrupted'||event?.error==='canceled'?'Sesli yanıt kesildi. Konuşmaya devam edebilirsin.':'Sesli yanıt tamamlanamadı.');};
   speaking=true;thinking=false;render();
   // Chrome can leave the engine paused after a tab switch; speak() then queues forever.
   try{if(synth.paused)synth.resume();synth.speak(utterance);}catch{finished=true;queue=[];speaking=false;render();announce('Sesli yanıt tamamlanamadı.');return;}
