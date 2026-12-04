@@ -131,7 +131,8 @@ export async function inspectPythonTestDelta(path:string,before:string,after:str
   const finish=(result:{status:'valid'|'invalid'|'unavailable';issues:Issue[]})=>{if(!done){done=true;active--;resolve(result);}};
   const unavailable=()=>finish({status:'unavailable',issues:[]});
   try{
-   const child=spawn('/usr/bin/python3',['-I','-B','-c',PROGRAM],{shell:false,env:{},stdio:['pipe','pipe','ignore'],timeout:3000,killSignal:'SIGKILL'});
+   const python=process.env.HAFIZE_PYTHON_BINARY||(process.platform==='win32'?'python':'/usr/bin/python3');
+   const child=spawn(python,['-I','-B','-c',PROGRAM],{shell:false,env:{},stdio:['pipe','pipe','ignore'],timeout:3000,killSignal:'SIGKILL'});
    child.stdout?.on('data',chunk=>{output+=String(chunk);if(output.length>8192){child.kill('SIGKILL');unavailable();}});
    child.once('error',unavailable);
    child.once('close',(code,signal)=>{

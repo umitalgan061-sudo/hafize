@@ -174,5 +174,5 @@ export function memberDirectory(dir:string){
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,touch,locate,clearLocation,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,list,record,touch,locate,clearLocation,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }

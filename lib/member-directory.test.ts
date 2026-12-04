@@ -3,11 +3,14 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {expect,it,vi} from 'vitest';
 import {memberDirectory} from './member-directory.ts';
+type Directory=ReturnType<typeof memberDirectory>;
+const closeAndRemove=(db:Directory|undefined,dir:string)=>{db?.close();rmSync(dir,{recursive:true,force:true});};
 
 it('isolates two Google sessions, lists only requested events, and revokes on logout',()=>{
   const dir=mkdtempSync(join(tmpdir(),'hafize-accounts-'));
+  let db:Directory|undefined;
   try{
-    const db=memberDirectory(dir);
+    db=memberDirectory(dir);
     const first=db.login({email:'a@gmail.com',sub:'101',owner:true});
     const second=db.login({email:'b@gmail.com',sub:'102',owner:false});
     expect(db.current(first)?.sub).toBe('101');
@@ -18,41 +21,44 @@ it('isolates two Google sessions, lists only requested events, and revokes on lo
     expect(db.list(new URLSearchParams({view:'events',user:'101'})).rows).toMatchObject([{event:'login',email:'a@gmail.com'}]);
     db.logout(second);expect(db.current(second)).toBeUndefined();
     expect(db.current(first)?.sub).toBe('101');
-  }finally{rmSync(dir,{recursive:true,force:true});}
+  }finally{closeAndRemove(db,dir);}
 });
 
  it('removes expired audit events on a read even without new activity',()=>{
   const dir=mkdtempSync(join(tmpdir(),'hafize-audit-retention-'));
   const now=Date.now();const clock=vi.spyOn(Date,'now').mockReturnValue(now-31*86400000);
+  let db:Directory|undefined;
   try{
-    const db=memberDirectory(dir);
+    db=memberDirectory(dir);
     db.login({email:'test@gmail.com',sub:'103',owner:false});
     expect(db.list(new URLSearchParams({view:'events'})).total).toBe(1);
     clock.mockReturnValue(now);
     expect(db.list(new URLSearchParams({view:'events'})).total).toBe(0);
     expect(db.list(new URLSearchParams({view:'users'})).total).toBe(1);
-  }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
+  }finally{clock.mockRestore();closeAndRemove(db,dir);}
 });
 
 it('reports total and recent active accounts without exposing personal data in summary',()=>{
   const dir=mkdtempSync(join(tmpdir(),'hafize-admin-overview-'));
   const now=Date.now(),clock=vi.spyOn(Date,'now').mockReturnValue(now-8*86400000);
+  let db:Directory|undefined;
   try{
-    const db=memberDirectory(dir);
+    db=memberDirectory(dir);
     db.login({email:'old@gmail.com',sub:'201',owner:false});
     clock.mockReturnValue(now-2*86400000);
     db.login({email:'week@gmail.com',sub:'202',owner:false});
     clock.mockReturnValue(now);
     db.login({email:'today@gmail.com',sub:'203',owner:true});
     expect(db.list(new URLSearchParams({view:'summary'}))).toMatchObject({view:'summary',storage:'sqlite',users:3,active24h:1,active7d:2,events24h:1,events30d:3});
-  }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
+  }finally{clock.mockRestore();closeAndRemove(db,dir);}
 });
 
 it('suspends, restores and revokes members without allowing owner changes',()=>{
   const dir=mkdtempSync(join(tmpdir(),'hafize-account-control-'));
   const now=Date.now(),clock=vi.spyOn(Date,'now').mockReturnValue(now);
+  let db:Directory|undefined;
   try{
-    const db=memberDirectory(dir);
+    db=memberDirectory(dir);
     const owner={sub:'100',email:'owner@gmail.com',owner:true},member={sub:'101',email:'member@gmail.com',owner:false};
     const o=db.login(owner),a=db.login(member),b=db.login(member);
     expect(db.control('100','suspend',owner.email)).toBe('OWNER_PROTECTED');
@@ -71,13 +77,14 @@ it('suspends, restores and revokes members without allowing owner changes',()=>{
     expect(db.current(fresh)).toBeUndefined();
     expect(db.policy('101').suspended).toBe(false);
     expect(db.list(new URLSearchParams('view=events&event=admin.suspend')).total).toBe(1);
-  }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
+  }finally{clock.mockRestore();closeAndRemove(db,dir);}
 });
 
 it('captures coarse geo/device, stores precise coordinates and exposes a map view',()=>{
   const dir=mkdtempSync(join(tmpdir(),'hafize-location-'));
+  let db:Directory|undefined;
   try{
-    const db=memberDirectory(dir);
+    db=memberDirectory(dir);
     db.login({email:'member@gmail.com',sub:'301',owner:false});
     db.touch('301',{ip:'88.255.0.1',country:'TR',countryName:'Türkiye',device:'iOS · Safari'});
     // A later touch without an IP must not wipe the previously captured coarse data.
@@ -91,14 +98,15 @@ it('captures coarse geo/device, stores precise coordinates and exposes a map vie
     const map=db.list(new URLSearchParams('view=map')) as {view:string;rows:Record<string,unknown>[]};
     expect(map.view).toBe('map');
     expect(map.rows[0]).toMatchObject({sub:'301',country:'TR',lat:41.0082,lng:28.9784,loc_src:'precise'});
-  }finally{rmSync(dir,{recursive:true,force:true});}
+  }finally{closeAndRemove(db,dir);}
 });
 
 it('enforces daily chat quota, resets at UTC midnight and protects deletion',()=>{
  const dir=mkdtempSync(join(tmpdir(),'hafize-quota-delete-'));
  const now=Date.UTC(2026,11,3,12),clock=vi.spyOn(Date,'now').mockReturnValue(now);
+ let db:Directory|undefined;
  try{
-  const db=memberDirectory(dir),owner={sub:'100',email:'owner@gmail.com',owner:true},member={sub:'101',email:'member@gmail.com',owner:false};
+  db=memberDirectory(dir);const owner={sub:'100',email:'owner@gmail.com',owner:true},member={sub:'101',email:'member@gmail.com',owner:false};
   db.login(owner);const session=db.login(member);
   expect(db.setQuota('101',2)).toBe('OK');
   expect(db.consumeQuota('101')).toBe(true);expect(db.consumeQuota('101')).toBe(true);expect(db.consumeQuota('101')).toBe(false);
@@ -114,5 +122,5 @@ it('enforces daily chat quota, resets at UTC midnight and protects deletion',()=
   const fresh=db.login(member);
   expect(db.current(fresh)?.sub).toBe('101');
   expect(db.list(new URLSearchParams('q=member@gmail.com')).rows).toMatchObject([{dailyLimit:100,dailyUsed:0,labels:[],city:''}]);
- }finally{clock.mockRestore();rmSync(dir,{recursive:true,force:true});}
+ }finally{clock.mockRestore();closeAndRemove(db,dir);}
 });

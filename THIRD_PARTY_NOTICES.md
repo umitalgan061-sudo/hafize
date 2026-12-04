@@ -46,6 +46,10 @@ only downloaded on the user's request and are labelled as community voices in Se
 
 Copyright (c) 2009 Kazuhiko Arase. MIT License. Used to draw the install QR code on the Settings page.
 
+## Natural Earth
+
+`public/world-countries-110m.geojson`, Natural Earth 5.1.2'nin 1:110m Admin 0 Countries veri setinden üretilmiştir. Natural Earth verileri kamu malıdır (public domain). Kaynak: [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2).
+
 
 ## Zerre Türkçe TTS (isteğe bağlı)
 

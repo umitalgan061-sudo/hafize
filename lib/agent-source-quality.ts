@@ -16,11 +16,11 @@ const TS_PARSER='import {readFileSync} from "node:fs"; import {stripTypeScriptTy
 // import or execute a proposed module. Ignore stylistic warnings; reject
 // definite undefined names/locals/exports, including the actual USB defects.
 const PYTHON_PARSER=[
- 'import sys',
+ 'import ast, builtins, sys',
  'try:',
  '    from pyflakes.api import check',
  'except ImportError:',
- '    sys.exit(2)',
+ '    check = None',
  'source = sys.stdin.buffer.read().decode("utf-8")',
  'class Reporter:',
  '    invalid = False',
@@ -32,9 +32,25 @@ const PYTHON_PARSER=[
  '    compile(source, "<candidate>", "exec", dont_inherit=True)',
  'except (SyntaxError, ValueError, OverflowError):',
  '    sys.exit(1)',
- 'reporter = Reporter()',
- 'check(source, "<candidate>", reporter)',
- 'sys.exit(1 if reporter.invalid else 0)'
+ 'if check is not None:',
+ '    reporter = Reporter()',
+ '    check(source, "<candidate>", reporter)',
+ '    sys.exit(1 if reporter.invalid else 0)',
+ '# Minimal stdlib-only fallback for Node deployments without Pyflakes.',
+ '# It catches concrete undefined identifiers without imports or execution.',
+ 'tree = ast.parse(source)',
+ 'defined = set(dir(builtins))',
+ 'for node in ast.walk(tree):',
+ '    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)): defined.add(node.name)',
+ '    elif isinstance(node, ast.arg): defined.add(node.arg)',
+ '    elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Param)): defined.add(node.id)',
+ '    elif isinstance(node, ast.Import):',
+ '        for alias in node.names: defined.add(alias.asname or alias.name.split(".")[0])',
+ '    elif isinstance(node, ast.ImportFrom):',
+ '        for alias in node.names:',
+ '            if alias.name != "*": defined.add(alias.asname or alias.name)',
+ 'invalid = any(isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in defined for node in ast.walk(tree))',
+ 'sys.exit(1 if invalid else 0)'
 ].join('\n');
 function checkNode(source:string,mode:'module'|'commonjs'|'typescript'|'python'):Promise<SourceQuality>{
  if(active>=MAX_ACTIVE)return Promise.resolve('unavailable');
@@ -44,7 +60,8 @@ function checkNode(source:string,mode:'module'|'commonjs'|'typescript'|'python')
   let done=false;
   const finish=(value:SourceQuality)=>{if(!done){done=true;active--;resolve(value);}};
   try{
-   child=spawn(mode==='python'?'/usr/bin/python3':process.execPath,mode==='python'?['-I','-B','-c',PYTHON_PARSER]:mode==='typescript'?['--input-type=module','--eval',TS_PARSER]:['--check','--input-type='+mode],{
+   const executable=mode==='python'?(process.env.HAFIZE_PYTHON_BINARY||(process.platform==='win32'?'python':'/usr/bin/python3')):process.execPath;
+   child=spawn(executable,mode==='python'?['-I','-B','-c',PYTHON_PARSER]:mode==='typescript'?['--input-type=module','--eval',TS_PARSER]:['--check','--input-type='+mode],{
     shell:false,env:{},stdio:['pipe','ignore','ignore'],windowsHide:true,
     timeout:3000,killSignal:'SIGKILL'
    });

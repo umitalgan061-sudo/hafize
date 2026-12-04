@@ -5,8 +5,11 @@ const date=n=>new Date(n).toLocaleString('tr-TR');
 const flagEmoji=cc=>typeof cc==='string'&&/^[A-Za-z]{2}$/.test(cc)?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1A5+c.charCodeAt(0))):'🏳️';
 const SVGNS='http://www.w3.org/2000/svg';
 const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,String(attrs[k]));return e;};
+const GEO_DATA_URL='/world-countries-110m.geojson';
+let geoDataPromise=null,geoRenderVersion=0;
 // Simplified local silhouettes keep the dashboard useful offline and avoid
-// leaking owner visits to a third-party tile provider.
+// leaking owner visits to a third-party tile provider. The detailed local
+// Natural Earth dataset replaces these only after it has been validated.
 const GEO_LAND=[
  [[-168,72],[-145,70],[-128,55],[-112,52],[-100,25],[-82,25],[-80,9],[-98,17],[-118,31],[-132,50],[-168,60]],
  [[-82,12],[-68,10],[-50,3],[-34,-8],[-45,-24],[-56,-38],[-70,-55],[-78,-34],[-76,-10]],
@@ -18,35 +21,76 @@ const GEO_LAND=[
  [[166,-34],[178,-38],[174,-47],[166,-45]]
 ];
 const projectGeo=([lng,lat])=>(lng+180)+','+(90-lat);
+const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+const loadWorldData=()=>geoDataPromise??=fetch(GEO_DATA_URL,{cache:'force-cache'}).then(async response=>{
+  if(!response.ok)throw Error('world map HTTP '+response.status);
+  const data=await response.json();
+  if(data?.type!=='FeatureCollection'||!Array.isArray(data.features)||data.features.length<170)throw Error('world map invalid');
+  return data;
+}).catch(error=>{geoDataPromise=null;throw error;});
+const geometryRings=geometry=>geometry?.type==='Polygon'?geometry.coordinates:geometry?.type==='MultiPolygon'?geometry.coordinates.flat():[];
+const geometryPath=geometry=>geometryRings(geometry).map(ring=>ring.map((coordinate,index)=>(index?'L':'M')+projectGeo(coordinate)).join('')+'Z').join('');
+function installGeoNavigation(host,svg,status){
+  const view={x:0,y:0,w:360,h:180};
+  const apply=()=>svg.setAttribute('viewBox',[view.x,view.y,view.w,view.h].join(' '));
+  const zoom=scale=>{const nextW=clamp(view.w*scale,45,360),nextH=nextW/2;view.x=clamp(view.x+(view.w-nextW)/2,0,360-nextW);view.y=clamp(view.y+(view.h-nextH)/2,0,180-nextH);view.w=nextW;view.h=nextH;apply();};
+  const reset=()=>{Object.assign(view,{x:0,y:0,w:360,h:180});apply();};
+  const controls=document.createElement('div');controls.className='geo-map-controls';controls.setAttribute('aria-label','Harita kontrolleri');
+  for(const [label,text,action] of [['Yakınlaştır','+',()=>zoom(.7)],['Uzaklaştır','−',()=>zoom(1.4)],['Dünya görünümüne dön','⌂',reset]]){
+    const button=document.createElement('button');button.type='button';button.setAttribute('aria-label',label);button.title=label;button.textContent=text;button.onclick=action;controls.append(button);
+  }
+  host.append(controls,status);
+  let drag=null;
+  svg.addEventListener('pointerdown',event=>{if(event.button!==0)return;drag={x:event.clientX,y:event.clientY,vx:view.x,vy:view.y};svg.setPointerCapture(event.pointerId);svg.classList.add('is-dragging');});
+  svg.addEventListener('pointermove',event=>{if(!drag)return;view.x=clamp(drag.vx-(event.clientX-drag.x)/svg.clientWidth*view.w,0,360-view.w);view.y=clamp(drag.vy-(event.clientY-drag.y)/svg.clientHeight*view.h,0,180-view.h);apply();});
+  const stopDrag=()=>{drag=null;svg.classList.remove('is-dragging');};
+  svg.addEventListener('pointerup',stopDrag);svg.addEventListener('pointercancel',stopDrag);
+  svg.addEventListener('wheel',event=>{event.preventDefault();zoom(event.deltaY<0?.82:1.22);},{passive:false});
+}
 // Dependency-free equirectangular projection: x=lng+180, y=90-lat on a 360×180 viewBox.
-function renderGeoSvg(points){
-  const host=el('geo-map');host.replaceChildren();
+function renderGeoSvg(points,countryCounts){
+  const host=el('geo-map'),ticket=++geoRenderVersion;host.replaceChildren();host.dataset.mapReady='fallback';
   const svg=svgEl('svg',{viewBox:'0 0 360 180',preserveAspectRatio:'xMidYMid meet'});
   const title=svgEl('title',{});title.textContent='Dünya haritası ve izinle paylaşılan kesin kullanıcı konumları';svg.append(title);
-  const land=svgEl('g',{class:'geo-landmasses'});
+  svg.append(svgEl('rect',{x:0,y:0,width:360,height:180,class:'geo-ocean'}));
+  const land=svgEl('g',{class:'geo-landmasses geo-fallback-land'});
   for(const polygon of GEO_LAND)land.append(svgEl('polygon',{points:polygon.map(projectGeo).join(' '),class:'geo-land'}));
+  for(const [name,lng,lat] of [['K. Amerika',-100,48],['G. Amerika',-60,-18],['Avrupa',16,54],['Afrika',20,3],['Asya',95,48],['Okyanusya',140,-27]]){
+    const t=svgEl('text',{x:lng+180,y:90-lat,class:'geo-region-label'});t.textContent=name;land.append(t);
+  }
   svg.append(land);
   const grid=svgEl('g',{class:'geo-graticule'});
   for(let lng=-150;lng<=150;lng+=30)grid.append(svgEl('line',{x1:lng+180,y1:0,x2:lng+180,y2:180}));
   for(let lat=-60;lat<=60;lat+=30)grid.append(svgEl('line',{x1:0,y1:90-lat,x2:360,y2:90-lat}));
   grid.append(svgEl('rect',{x:0.5,y:0.5,width:359,height:179,fill:'none'}));
   svg.append(grid);
-  for(const [name,lng,lat] of [['K. Amerika',-100,48],['G. Amerika',-60,-18],['Avrupa',16,54],['Afrika',20,3],['Asya',95,48],['Okyanusya',140,-27]]){
-    const t=svgEl('text',{x:lng+180,y:90-lat,class:'geo-region-label'});t.textContent=name;svg.append(t);
-  }
+  const markers=svgEl('g',{class:'geo-markers'});
   for(const r of points){
     const x=r.lng+180,y=90-r.lat;
-    if(Number.isFinite(r.loc_acc)&&r.loc_acc>0)svg.append(svgEl('circle',{cx:x,cy:y,r:Math.min(6,Math.max(1,r.loc_acc/50000)),class:'geo-dot-accuracy'}));
+    if(Number.isFinite(r.loc_acc)&&r.loc_acc>0)markers.append(svgEl('circle',{cx:x,cy:y,r:Math.min(6,Math.max(1,r.loc_acc/50000)),class:'geo-dot-accuracy'}));
     const dot=svgEl('circle',{cx:x,cy:y,r:1.6,class:'geo-dot'});
     const title=svgEl('title',{});title.textContent=(r.email||'')+' · '+(r.country_name||r.country||'');dot.append(title);
-    svg.append(dot);
+    markers.append(dot);
   }
-  host.append(svg);
+  svg.append(markers);host.append(svg);
+  const status=document.createElement('div');status.className='geo-map-status';status.setAttribute('role','status');status.textContent='Ayrıntılı dünya haritası yükleniyor…';
+  installGeoNavigation(host,svg,status);
+  void loadWorldData().then(data=>{
+    if(ticket!==geoRenderVersion||!host.isConnected)return;
+    const countries=svgEl('g',{class:'geo-countries-layer'});
+    for(const feature of data.features){
+      const code=String(feature.properties?.iso2||'').toUpperCase(),count=countryCounts.get(code)?.count||0;
+      const path=svgEl('path',{d:geometryPath(feature.geometry),class:'geo-country-shape'+(count?' geo-country-active':''),'data-country':code,'data-count':count});
+      const name=String(feature.properties?.name||code||'Ülke'),pathTitle=svgEl('title',{});pathTitle.textContent=count?name+' · '+count+' kullanıcı':name;path.append(pathTitle);countries.append(path);
+    }
+    land.replaceWith(countries);host.dataset.mapReady='detailed';host.dataset.countryShapes=String(data.features.length);
+    status.textContent='177 ülke sınırı · Natural Earth · Yakınlaştırmak için kaydır veya düğmeleri kullan';status.classList.add('is-ready');
+  }).catch(()=>{if(ticket===geoRenderVersion){host.dataset.mapReady='fallback';status.textContent='Ayrıntılı harita yüklenemedi; çevrimdışı dünya görünümü gösteriliyor.';status.classList.add('is-warning');}});
 }
 function renderMap(data){
   const rows=Array.isArray(data.rows)?data.rows:[];
   const byCountry=new Map();
-  for(const r of rows){const cc=r.country;if(!cc)continue;const e=byCountry.get(cc)||{cc,name:r.country_name||cc,count:0};e.count++;byCountry.set(cc,e);}
+  for(const r of rows){const cc=String(r.country||'').toUpperCase();if(!cc)continue;const e=byCountry.get(cc)||{cc,name:r.country_name||cc,count:0};e.count++;byCountry.set(cc,e);}
   const countries=[...byCountry.values()].sort((a,b)=>b.count-a.count),maxC=Math.max(1,...countries.map(c=>c.count));
   const cEl=el('geo-countries');cEl.replaceChildren();
   if(!countries.length)cEl.textContent='Henüz ülke verisi yok.';
@@ -75,7 +119,7 @@ function renderMap(data){
     }
     pEl.append(table);
   }
-  renderGeoSvg(pts);
+  renderGeoSvg(pts,byCountry);
 }
 function resetFilters(){el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
 function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];resetFilters();load();}
