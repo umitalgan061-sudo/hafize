@@ -470,8 +470,19 @@ export function formatGitHubRunEvidence(receipts:readonly GitHubReceipt[]):strin
  const distinct=[...new Map(receipts.map(row=>[row.kind+'|'+row.line,row])).values()];
  const writes=distinct.filter(row=>['file','pull','merge','dispatch'].includes(row.kind)&&row.resumed!==true);
  const restored=distinct.filter(row=>row.resumed===true);
- const lines=['**GitHub çalışma raporu — yalnızca araç kanıtları**'];
- if(!writes.length)lines.push('Bu turda doğrulanmış dosya değişikliği, PR, birleştirme veya yayın isteği yok.');
+ // Plain one-line summary for the owner, grounded only in verified write
+ // receipts. The technical detail stays below as integrity evidence.
+ const nums=(kind:string)=>[...new Set(writes.filter(r=>r.kind===kind).flatMap(r=>[...String(r.line).matchAll(/PR #(\d+)/g)].map(m=>m[1]!)))];
+ const fileCount=writes.filter(r=>r.kind==='file').length,merged=nums('merge'),opened=nums('pull'),deployed=writes.some(r=>r.kind==='dispatch');
+ const repoName=(writes.find(r=>r.repository)?.repository||'').split('/').pop()||'';
+ const parts:string[]=[];
+ if(fileCount)parts.push(fileCount+' dosya değiştirildi');
+ if(merged.length)parts.push('PR #'+merged.join(', #')+' birleştirildi');
+ else if(opened.length)parts.push('PR #'+opened.join(', #')+' açıldı');
+ if(deployed)parts.push('canlıya alma isteği gönderildi');
+ const lines:string[]=[];
+ if(parts.length)lines.push('✅ '+(repoName?repoName+': ':'')+parts.join(', ')+'.');
+ else if(!writes.length)lines.push('Bu turda doğrulanmış dosya değişikliği, PR, birleştirme veya yayın isteği yok.');
  if(restored.length)lines.push('Önceki görevden güncel blob ile yeniden doğrulanan dosyalar: '+restored.length+' (yeni commit değil).');
  // Preserve verified writes when many later reads would otherwise hide them.
  const important=distinct.filter(r=>['file','pull','merge','dispatch','checks'].includes(r.kind)).slice(-30);
@@ -479,7 +490,6 @@ export function formatGitHubRunEvidence(receipts:readonly GitHubReceipt[]):strin
  if(important.length>=30){selected.clear();for(const row of important)selected.add(row);}
  if(distinct.length)lines.push(...distinct.filter(row=>selected.has(row)).map(row=>'- '+row.line));
  if(!distinct.length)lines.push('Bu turda GitHub aracından doğrulanmış sonuç alınmadı.');
- lines.push('Rapor yalnız gözlenen işlemleri kapsar. İstenen tüm özelliklerin tamamlandığı, tüm testlerin geçtiği veya canlı sürümün güncellendiği ayrıca doğrulanmadan söylenemez.');
  return lines.join('\n\n');
 }
 
