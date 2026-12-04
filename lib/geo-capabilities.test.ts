@@ -50,4 +50,21 @@ describe('geo-capabilities', () => {
     await expect(createGeoCapabilities({ fetchImpl: html as typeof fetch }).capabilities({ url: 'https://x.tucbs.gov.tr/wms' }))
       .rejects.toMatchObject({ code: 'GEO_NOT_A_CAPABILITIES_DOCUMENT' });
   });
+
+  it('checks every service in a batch without inferring from a sample', async () => {
+    const calls: string[] = [];
+    const fetchImpl = async (input: URL | RequestInfo) => {
+      const url = String(input); calls.push(url);
+      if (url.includes('/broken/')) return new Response('bad', { status: 500 });
+      return new Response('<?xml version="1.0"?><WMS_Capabilities version="1.3.0"><Service><Title>OK</Title></Service><Capability><Request><GetMap><Format>image/png</Format></GetMap></Request></Capability></WMS_Capabilities>', { headers: { 'content-type': 'text/xml' } });
+    };
+    const result = await createGeoCapabilities({ fetchImpl: fetchImpl as typeof fetch }).batch({ services: [
+      { label: 'A', url: 'https://x.tucbs.gov.tr/a/wms', service: 'WMS' },
+      { label: 'B', url: 'https://x.tucbs.gov.tr/broken/wms', service: 'WMS' },
+      { label: 'C', url: 'https://x.tucbs.gov.tr/c/wms', service: 'WMS' },
+    ] });
+    expect(calls).toHaveLength(3);
+    expect(result).toMatchObject({ total: 3, working: 2, failed: 1, complete: true });
+    expect((result.results as Record<string, unknown>[]).map(item => item.ok)).toEqual([true, false, true]);
+  });
 });

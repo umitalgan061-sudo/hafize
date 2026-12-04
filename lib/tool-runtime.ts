@@ -32,6 +32,7 @@ export interface ToolServices {
   readonly diagramRender?: ToolService;
   readonly webRender?: ToolService;
   readonly geoCapabilities?: ToolService;
+  readonly geoCapabilitiesBatch?: ToolService;
   readonly actionUndo?: ToolService;
   readonly workspaceFiles?: ToolService;
   readonly workspaceSqlite?: ToolService;
@@ -537,6 +538,15 @@ const CATALOG = new Map<string, ToolEntry>([
     definition: strictDefinition('geo_capabilities', "Bir OGC coğrafi web servisinin (WMS, WFS, WMTS, WCS, CSW — TUCBS/ulusal jeoportal servisleri dahil) GetCapabilities belgesini çeker ve kompakt özet döndürür: servis türü/sürümü, başlık, işlemler, katman/öznitelik listesi (ad, başlık, CRS), çıktı biçimleri. Kullanıcı bir harita/coğrafi servis URL'si verip yeteneklerini, katmanlarını veya GetCapabilities'ini sorduğunda kullan. service verilmezse URL'den sezilir; sürüm isteğe bağlı.", {"url":{"type":"string","maxLength":4096},"service":{"type":"string","enum":["WMS","WFS","WMTS","WCS","CSW"]},"version":{"type":"string","maxLength":12}}, ["url"]),
     available: (context) => typeof context.services?.geoCapabilities === 'function',
     execute: async (args, context) => context.services!.geoCapabilities!(args, context)
+  }],
+  ['geo_capabilities_batch', {
+    permission: 'web.read',
+    kind: 'web',
+    timeoutMs: timeout(120000, 120000),
+    activity: { running: 'Coğrafi servisler tek tek kontrol ediliyor', success: 'Coğrafi servislerin tamamı kontrol edildi', failure: 'Coğrafi servis denetimi tamamlanamadı' },
+    definition: strictDefinition('geo_capabilities_batch', "En fazla 100 OGC coğrafi servis URL'sine eşzamanlı GetCapabilities isteği gönderir ve HER servis için ayrı başarı/hata sonucu döndürür. Kullanıcı bir listedeki servislerin her birini/tamamını kontrol etmeyi istediğinde örnekleme yapma; bütün listeyi tek çağrıda bu araçla denetle. Birkaç hatadan listenin tamamına ilişkin sonuç çıkarma.", {"services":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","maxLength":200},"url":{"type":"string","maxLength":4096},"service":{"type":"string","enum":["WMS","WFS","WMTS","WCS","CSW"]},"version":{"type":"string","maxLength":12}},"required":["url"]}}}, ["services"]),
+    available: (context) => typeof context.services?.geoCapabilitiesBatch === 'function',
+    execute: async (args, context) => context.services!.geoCapabilitiesBatch!(args, context)
   }],
   ['action_undo', {
     permission: 'action.undo',

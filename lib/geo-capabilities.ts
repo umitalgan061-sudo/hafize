@@ -184,5 +184,29 @@ export function createGeoCapabilities(options: { fetchImpl?: typeof fetch } = {}
       truncated: allLayers.length >= MAX_LAYERS,
     };
   }
-  return Object.freeze({ capabilities });
+  async function batch(input: { services?: unknown }): Promise<Record<string, unknown>> {
+    if (!Array.isArray(input.services) || input.services.length < 1 || input.services.length > 100) throw new GeoCapabilitiesError('GEO_INVALID_BATCH');
+    const items = input.services.map((item, index) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new GeoCapabilitiesError('GEO_INVALID_BATCH_ITEM');
+      const value = item as Record<string, unknown>;
+      return { index, label: typeof value.label === 'string' ? value.label.slice(0, 200) : '', url: value.url, service: value.service, version: value.version };
+    });
+    const results: Record<string, unknown>[] = new Array(items.length);
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < items.length) {
+        const item = items[cursor++]!;
+        try {
+          const result = await capabilities(item);
+          results[item.index] = { index: item.index, label: item.label, ok: true, ...result };
+        } catch (error) {
+          results[item.index] = { index: item.index, label: item.label, ok: false, code: error instanceof GeoCapabilitiesError ? error.code : 'GEO_SERVICE_UNREACHABLE', status: error instanceof GeoCapabilitiesError ? error.status : 504 };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(8, items.length) }, worker));
+    const working = results.filter((item) => item.ok === true).length;
+    return { total: results.length, working, failed: results.length - working, results, complete: true, note: 'Her girdi ayrı ayrı sınandı; sonuçları örneklemeye dayalı genelleme yapmadan satır satır raporla.' };
+  }
+  return Object.freeze({ capabilities, batch });
 }
