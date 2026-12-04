@@ -9,6 +9,8 @@ async function post(path,body){
 }
 async function init(){
   const state=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
+  // The owner belongs in the admin panel, not the member chat.
+  if(state.admin){location.replace('/admin.html');return;}
   csrf=state.csrf;el('workspace').hidden=!state.member;el('logout').hidden=!state.member;
   el('login').hidden=state.member||!state.googleEnabled;
   el('status').textContent=state.member?'Giriş ve kullanım etkinlikleri yönetici tarafından görülebilir.':state.googleEnabled?'Sohbet etmek için Gmail hesabınla giriş yap.':'Google girişi henüz yapılandırılmadı.';

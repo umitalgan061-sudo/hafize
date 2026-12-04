@@ -219,7 +219,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           return send(res,200,{ok:true});
         }catch{return send(res,400,{error:'LOCATION_FAILED'});}
       }
-      if(admin && path==='/member.html' && (req.method==='GET'||req.method==='HEAD'))return redirect(res,'/',[]);
+      if(admin && path==='/member.html' && (req.method==='GET'||req.method==='HEAD'))return redirect(res,'/admin.html',[]);
       if(member && !admin && (path==='/'||path==='/index.html'))return redirect(res,'/member.html',[]);
       if(member && !admin && path.startsWith('/api/') && path!=='/api/chat')return send(res,403,{error:'OWNER_ONLY'});
       if(member && path.startsWith('/api/') && protectedPath(path)){
@@ -349,7 +349,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       const user=await google.complete({cookie:typeof req.headers.cookie==='string'?req.headers.cookie:'',code:query.get('code')||'',state:query.get('state')||''});
       const cookies=[google.clearCookie(),user.owner?auth.sessionCookieHeader(auth.issueSession()):auth.clearCookieHeader()];
       if(google.members){const issuedAt=Date.now();await audit?.record(user.sub,'login',200,0,user.email);cookies.push(directory().login(user,issuedAt));}
-      redirect(res,user.owner?'/':'/member.html',cookies);
+      redirect(res,user.owner?'/admin.html':'/member.html',cookies);
     }catch(error){
       const denied=error instanceof Error&&['GOOGLE_ACCOUNT_DENIED','ACCOUNT_SUSPENDED'].includes(error.message);
       redirect(res,denied?'/?login_error=account':'/?login_error=google',[google.clearCookie()]);
