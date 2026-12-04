@@ -36,7 +36,7 @@ try{
   const member=await login('member'),owner=await login('owner');
   const ownerMemberPage=await req('/member.html',owner);
   assert.equal(ownerMemberPage.status,303);
-  assert.equal(ownerMemberPage.headers.get('location'),'/');
+  assert.equal(ownerMemberPage.headers.get('location'),'/admin.html');
   assert.equal((await req('/',member)).headers.get('location'),'/member.html');
   assert.equal((await req('/member.html',member)).status,200);
   assert.equal((await req('/member.html')).status,200);

@@ -97,6 +97,22 @@ it('only explicit rollback requests grant the scoped rollback branch action',()=
  expect(releaseAuthorizationForRequest('Borsa Günlüğü geri alma',true)).toBeUndefined();
  expect(releasePathAllowed(repo,'borsa-worker/wrangler.toml')).toBe(false);
 });
+it('generalizes release autonomy to every cataloged owner project, merge-only, source-scoped',()=>{
+ // Projects beyond the original four now authorize on their own repository.
+ expect(releaseAuthorizationForRequest('Westeros haritasını geliştir ve merge et',true)).toEqual({repositories:['umitalgan061-sudo/aapw'],actions:['open','merge']});
+ expect(releaseAuthorizationForRequest('Ankara 3D projesini geliştir ve merge et',true)).toEqual({repositories:['umitalgan061-sudo/hafize-anakara-3d'],actions:['open','merge']});
+ // Explicit "canlıya al" does not add publish for a generic project: its own
+ // push-to-main workflow deploys, so merge is the deploy (no Firebase/Render dispatch).
+ expect(releaseAuthorizationForRequest('Tavan arası projesini geliştir, merge et ve canlıya al',true)).toEqual({repositories:['umitalgan061-sudo/umit-tavan-arasi'],actions:['open','merge']});
+ // Generic source scope: a project's own code is in; CI, deps, deploy config and secrets are out.
+ const r='umitalgan061-sudo/aapw';
+ for(const p of ['index.html','styles.css','app.js','src/map/render.ts','assets/ui/panel.css','manifest.webmanifest'])expect(releasePathAllowed(r,p)).toBe(true);
+ for(const p of ['.github/workflows/ci.yml','package.json','package-lock.json','firebase.json','.firebaserc','vite.config.js','tsconfig.json','src/secret-token.ts','worker/.env','models/weights.bin'])expect(releasePathAllowed(r,p)).toBe(false);
+ // Ambiguous, read-only, or unauthorized requests are still refused.
+ expect(releaseAuthorizationForRequest('Westeros haritasını incele',true)).toBeUndefined();
+ expect(releaseAuthorizationForRequest('Westeros ve Ankara 3D merge et',true)).toBeUndefined();
+ expect(releaseAuthorizationForRequest('Westeros haritasını geliştir ve merge et',false)).toBeUndefined();
+});
 it('restores only allowed modified files to a separate branch, never merges or deploys',async()=>{
  const parent='d'.repeat(40),blob='e'.repeat(40),path='borsa-worker/src/market.js';
  const normalizeInput=vi.fn((_kind:string,payload:unknown)=>payload),createBranch=vi.fn(async()=>({branch:'new'})),commitFile=vi.fn(async()=>({commitSha:'f'.repeat(40)})),createPullRequest=vi.fn(async()=>({number:9}));
