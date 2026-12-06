@@ -50,11 +50,12 @@ describe('bounded GitHub release',()=>{
  });
 });
 
-it('lets the retake repo be developed and merged (not published) with source-only paths',()=>{
+it('lets the retake repo be developed and explicitly published with source-only paths',()=>{
  const retake='umitalgan061-sudo/retake';
  expect(releaseAuthorizationForRequest('Retake projesini geliştir ve merge et',true)).toEqual({repositories:[retake],actions:['open','merge']});
- // Deploy stays on the hafize-side workflow, so no publish action is granted.
- expect(releaseAuthorizationForRequest('Retake projesini geliştir, merge et ve canlıya al',true)?.actions).toEqual(['open','merge']);
+ // Publish is explicit and restricted to Retake's own CI-gated workflow.
+ expect(releaseAuthorizationForRequest('Retake projesini geliştir, merge et ve canlıya al',true)?.actions).toEqual(['open','merge','publish']);
+ expect(releaseAuthorizationForRequest('Retake projesini yalnızca incele',true)).toBeUndefined();
  for(const path of ['worker/index.js','app.js','index.html','styles.css','src/face/pipeline.ts','assets/ui/panel.css'])expect(releasePathAllowed(retake,path)).toBe(true);
  for(const path of ['functions/api.js','ios/App.swift','firebase.json','package.json','.github/workflows/web-quality.yml','worker/.env','src/token.ts','models/weights.bin'])expect(releasePathAllowed(retake,path)).toBe(false);
 });
@@ -302,4 +303,30 @@ it('merges from the PR head when given a short sha or none, and rejects a wrong 
  expect((b.fetchImpl as any).mock.calls.filter(([u]:[URL])=>new URL(String(u)).pathname.endsWith('/merge'))).toHaveLength(1);
  const c=fixture();
  await expect(c.release.execute({action:'merge',repository:repo,number:3,sha:'deadbee'},{ownerAuthorized:true,authorization:c.authorization})).rejects.toMatchObject({code:'RELEASE_EXACT_SHA_REQUIRED'});
+});
+
+it('dispatches Retake-only Firebase workflow at exact green main, never claims live success',async()=>{
+ const retake='umitalgan061-sudo/retake';
+ for(const mode of ['green','red','pr-only','moved','unauthorized','wrong-target']){
+  const writer={configured:()=>true} as unknown as ReturnType<typeof createGitHubWorkspaceWriter>;
+  let reads=0;
+  const fetchImpl=vi.fn(async(u:URL|string,init?:RequestInit)=>{
+   const p=new URL(String(u)).pathname;
+   expect(p.startsWith('/repos/'+retake+'/')).toBe(true);
+   if(p.endsWith('/heads/main'))return Response.json({object:{sha:mode==='moved'&&reads++>0?sha:base}});
+   if(p.endsWith('/actions/runs'))return Response.json({total_count:1,workflow_runs:[{id:42,head_sha:base,head_branch:'main',path:'.github/workflows/web-quality.yml',event:mode==='pr-only'?'pull_request':'push',status:'completed',conclusion:mode==='red'?'failure':'success'}]});
+   if(p.endsWith('/actions/workflows/retake-verified-hosting.yml/dispatches')){
+    expect(JSON.parse(String(init?.body))).toEqual({ref:'main',inputs:{expected_sha:base}});
+    return new Response(null,{status:204});
+   }
+   throw Error('unexpected '+p);
+  });
+  const release=createGitHubAgentRelease({writer,allowedRepositories:[retake],fetchImpl:fetchImpl as unknown as typeof fetch});
+  const result=release.execute({action:'publish',repository:retake,sha:base,target:mode==='wrong-target'?'render':'firebase'},{ownerAuthorized:mode!=='unauthorized',authorization:{repositories:[retake],actions:['publish']}});
+  if(mode==='green')await expect(result).resolves.toMatchObject({dispatchAccepted:true,published:false,workflow:'retake-verified-hosting.yml',requestedSha:base});
+  else {
+   await expect(result).rejects.toBeDefined();
+   expect(fetchImpl.mock.calls.some(([u])=>String(u).includes('/dispatches'))).toBe(false);
+  }
+ }
 });
