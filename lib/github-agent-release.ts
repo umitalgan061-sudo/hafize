@@ -112,8 +112,10 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
   if(!Array.isArray(data.workflow_runs)||data.total_count!==data.workflow_runs.length)fail('RELEASE_CI_EVIDENCE_INCOMPLETE',409);
   const expected=repo===HAFIZE?'.github/workflows/quality.yml':'.github/workflows/'+workflow;
   const matches=(data.workflow_runs as unknown[]).map(obj).filter(r=>r.head_sha===sha&&String(r.path).split('@')[0]===expected&&r.head_branch==='main');
-  if(repo===HAFIZE){
-   if(!matches.some(r=>r.status==='completed'&&r.conclusion==='success'))fail('RELEASE_MAIN_TESTS_NOT_GREEN',409);
+  if(repo===HAFIZE||repo===RETAKE_REPOSITORY){
+   const eligible=repo===RETAKE_REPOSITORY?matches.filter(r=>r.event==='push'):matches;
+   const latest=repo===RETAKE_REPOSITORY?eligible.sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,1):eligible;
+   if(!latest.some(r=>r.status==='completed'&&r.conclusion==='success'))fail('RELEASE_MAIN_TESTS_NOT_GREEN',409);
    return;
   }
   for(const run of matches){
@@ -266,6 +268,18 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
    if(response.status===200){try{const data=await response.json();if(typeof data?.deploy?.id==='string'&&/^dep-[a-z0-9]{8,80}$/.test(data.deploy.id))deployId=data.deploy.id;}catch{/* accepted, ID unavailable */}}else await response.body?.cancel().catch(()=>{});
    return {action:'publish',repository:repo,target:'render',requestedSha:sha,dispatchAccepted:true,published:false,...(deployId?{deployId}:{}),note:'Verify the exact Render release and live health after deployment. No automatic repeat.'};
   }
+  // Retake owns its Firebase credential. The agent may only dispatch the
+  // fixed workflow at an exact green main under the existing owner scope.
+  if(repo===RETAKE_REPOSITORY){
+   if(target!==undefined&&target!=='firebase')fail('RELEASE_TARGET_NOT_SUPPORTED');
+   if(await current(repo,ctx.signal)!==sha)fail('RELEASE_BASE_MOVED',409);
+   assertActive();
+   await verifiedMainTests(repo,sha,'web-quality.yml',ctx.signal);
+   if(await current(repo,ctx.signal)!==sha)fail('RELEASE_BASE_MOVED',409);
+   assertActive();
+   await api(repo,'/actions/workflows/retake-verified-hosting.yml/dispatches','POST',{ref:'main',inputs:{expected_sha:sha}},ctx.signal);
+   return {action:'publish',repository:repo,target:'firebase',requestedSha:sha,workflow:'retake-verified-hosting.yml',dispatchAccepted:true,published:false,note:'Retake workflow dispatched. Its repository secret stays isolated; verify exact run and live bytes before reporting deployment success.'};
+  }
   const workflow=repo===HAFIZE&&target==='firebase'?'firebase-hosting-live.yml':repo===SITES&&target==='cloudflare'?'borsa-worker-live.yml':repo===SITES&&target==='firebase'?'borsa-hosting-live.yml':'';
   if(!workflow)fail('RELEASE_TARGET_NOT_SUPPORTED');
   if(await current(repo,ctx.signal)!==sha)fail('RELEASE_BASE_MOVED',409);
@@ -308,10 +322,9 @@ export function releaseAuthorizationForRequest(request:unknown,optedIn:boolean):
  const matched=projects.length===1?projects[0]:projects.length===0&&/\bhafize\b/.test(s)?OWNER_PROJECTS.find(p=>p.id==='hafize'):undefined;
  const repository=matched?.repository??null;
  if(!repository)return;
- // Explicit publish (Firebase/Render dispatch) is only wired for the core app
- // and the hafize-siteler monorepo. Every other project deploys through its own
- // push-to-main workflow, so there merge is the deploy and publish is withheld.
- const publishWired=repository===HAFIZE||repository===SITES;
+ // Explicit publish is limited to the core app, hafize-siteler and Retake's
+ // fixed, CI-gated Hosting workflow. Other projects remain merge-only.
+ const publishWired=repository===HAFIZE||repository===SITES||repository===RETAKE_REPOSITORY;
  return Object.freeze({repositories:Object.freeze([repository]),actions:Object.freeze([...(publish&&publishWired?['open','merge','publish']:merge?['open','merge']:['open']),...(rollback?['rollback_pr']:[])]),...(repository===HAFIZE&&publish?{hafizePublishTarget:/\b(?:firebase (?:giris|yonlendirme)|firebase hosting|target\s*"\s*:\s*"firebase")\b/.test(s)?'firebase' as const:'render' as const}:{})});
 }
 
