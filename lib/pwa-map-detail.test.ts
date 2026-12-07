@@ -1,0 +1,31 @@
+import {readFileSync} from 'node:fs';
+import {describe,it,expect} from 'vitest';
+import {classifyRequest,SHELL_ASSETS} from '../public/sw-policy.ts';
+const read=(name:string)=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8');
+describe('local map and installed layouts',()=>{
+  it('uses actual public regional boundaries and city data',()=>{
+    const region=JSON.parse(read('map-region-50m.geojson'));
+    expect(region.features.length).toBeGreaterThanOrEqual(20);
+    expect(region.features.find((f:any)=>f.properties.iso2==='TR')?.geometry.coordinates.length).toBeGreaterThan(0);
+    const cities=JSON.parse(read('map-places-50m.json'));
+    expect(cities.length).toBeGreaterThan(1000);
+    expect(cities.find((p:any)=>p.name==='Ankara')).toMatchObject({capital:true});
+    expect(read('typed/admin-console.ts')).not.toContain("geo-country-active");
+    expect(read('account-console.css')).not.toContain(".geo-country-active");
+  });
+  it.each(['index.html','admin.html','member.html','privacy.html','terms.html','file-analysis.html','task-plan.html','studio.html'])('applies PWA layout to %s',name=>{
+    const html=read(name);
+    expect(html).toContain('viewport-fit=cover');
+    expect(html).toContain('/pwa-layout.css');
+    expect(html).toContain('/manifest.webmanifest');
+  });
+  it('only caches public map assets, not account and admin API responses',()=>{
+    const origin='https://hafize.example';
+    expect(SHELL_ASSETS).toContain('/pwa-layout.css');
+    expect(SHELL_ASSETS).toContain('/map-region-50m.geojson');
+    expect(SHELL_ASSETS).not.toContain('/admin.html');
+    for(const path of ['/api/admin/directory','/api/auth/session','/api/account/location-request']){
+      expect(classifyRequest({method:'GET',url:origin+path,mode:'cors',headers:new Headers()},origin)).toBe('network-only');
+    }
+  });
+});
