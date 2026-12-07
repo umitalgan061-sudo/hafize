@@ -1,4 +1,6 @@
 import {isIP} from 'node:net';
+import {normalizeNvidiaChatCompletion} from './model-response-contract.ts';
+import {markCompletionOrigin} from './model-response-origin.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 const MODELS=new Set(['hafize-gemma-e4b','hafize-gemma-26b','hafize-gemma-31b','hafize-qwen-80b','openai/gpt-oss-120b']);
 // Operator-configured public IPv4 only; never accept private or special-use destinations.
@@ -52,5 +54,103 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
       return new Response(stream,{status:200,headers:{'Content-Type':'text/event-stream'}});
     }catch(e){if(signal.aborted)throw e;failures++;retryAt=now()+30000;return null;}finally{clearTimeout(timer);if(!transferred)active--;}
   }
-  return Object.freeze({open,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy})});
+
+  // Agent proposals are buffered and validated before the existing tool runtime
+  // sees them. Share the two GPU slots with direct chat; one agent at most.
+  const agentEnabled=amd&&env.HAFIZE_DEDICATED_AGENT_ENABLED!=='false';
+  let agentActive=0,agentRetryAt=0,probeUntil=0,probePromise:Promise<boolean>|null=null;
+  let agentSuccess=0,agentFailure=0,agentSkipped=0,lastAgentAt=0,probeOK=false;
+  const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+  const sensitive=/gmail|canva|secret|credential|oauth|connector|memory/i;
+  const secret=/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gsk_|nvapi-|ghp_|github_pat_|sk-proj-)[A-Za-z0-9_-]{15,})/;
+  function agentShape(p:Record<string,unknown>):Record<string,unknown>|null{
+    if(!Array.isArray(p.messages)||!p.messages.length||p.messages.length>160||p.response_format!==undefined)return null;
+    const messages:Record<string,unknown>[]=[];
+    const knownCalls=new Map<string,string>();
+    for(const m of p.messages){
+      if(!record(m)||!['system','user','assistant','tool'].includes(String(m.role))||!(typeof m.content==='string'||(m.role==='assistant'&&m.content==null&&Array.isArray(m.tool_calls))))return null;
+      if(typeof m.content==='string'&&secret.test(m.content))return null;
+      const clean:Record<string,unknown>={role:m.role,content:m.content??null};
+      if(m.role==='tool'){
+        if(typeof m.tool_call_id!=='string'||!knownCalls.has(m.tool_call_id)||sensitive.test(String(m.name??knownCalls.get(m.tool_call_id))))return null;
+        clean.tool_call_id=m.tool_call_id;
+      }
+      if(m.role==='assistant'&&Array.isArray(m.tool_calls)){
+        const calls=[];
+        for(const c of m.tool_calls){
+          if(!record(c)||!record(c.function)||typeof c.id!=='string'||c.type!=='function'||typeof c.function.name!=='string'||typeof c.function.arguments!=='string'||sensitive.test(c.function.name)||secret.test(c.function.arguments)||knownCalls.has(c.id))return null;
+          knownCalls.set(c.id,c.function.name);calls.push({id:c.id,type:'function',function:{name:c.function.name,arguments:c.function.arguments}});
+        }
+        clean.tool_calls=calls;
+      }
+      messages.push(clean);
+    }
+    const tools=p.tools;
+    if(tools!==undefined&&(!Array.isArray(tools)||tools.length>100||tools.some(t=>!record(t)||t.type!=='function'||!record(t.function)||typeof t.function.name!=='string')))return null;
+    if(p.tool_choice!==undefined&&!['auto','none','required'].includes(String(p.tool_choice)))return null;
+    const n=Number(p.max_tokens);
+    const body:Record<string,unknown>={model:MODEL,messages,stream:false,reasoning_effort:'low',max_tokens:Math.min(6144,Math.max(256,Number.isFinite(n)?Math.floor(n):2048)),...(Array.isArray(tools)&&tools.length?{tools,tool_choice:p.tool_choice??'auto',parallel_tool_calls:false}:{}),...(typeof p.temperature==='number'?{temperature:p.temperature}:{})};
+    // Leave room for completion and tokenizer variance in the deployed 32K context.
+    if(new TextEncoder().encode(JSON.stringify(body)).length>64_000)return null;
+    return body;
+  }
+  async function agentRequest(body:Record<string,unknown>,signal:AbortSignal,probe=false):Promise<unknown|null>{
+    signal.throwIfAborted();
+    if(!agentEnabled||!available()||now()<agentRetryAt||agentActive>=1||active>=maxConcurrent){agentSkipped++;return null;}
+    active++;agentActive++;
+    const started=now(),deadline=AbortSignal.timeout(probe?12_000:35_000),combined=AbortSignal.any([signal,deadline]);
+    let success=false;
+    try{
+      const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});
+      if(!res.ok||!res.headers.get('content-type')?.includes('application/json')){await res.body?.cancel().catch(()=>{});throw Error('DEDICATED_AGENT_RESPONSE');}
+      const raw:unknown=await res.json();
+      combined.throwIfAborted();
+      const parsed=normalizeNvidiaChatCompletion(raw);
+      if(parsed.model!==MODEL)throw Error('DEDICATED_AGENT_MODEL_MISMATCH');
+      const names=new Set((Array.isArray(body.tools)?body.tools:[]).map(t=>t.function.name));
+      if(parsed.toolCalls.length){
+        if(parsed.finishReason!=='tool_calls'||body.tool_choice==='none')throw Error('DEDICATED_AGENT_FINISH');
+        for(const c of parsed.toolCalls)if(!names.has(c.name)||!record(JSON.parse(c.arguments)))throw Error('DEDICATED_AGENT_TOOL');
+      }else if(parsed.finishReason!=='stop'||!parsed.content.trim()||body.tool_choice==='required')throw Error('DEDICATED_AGENT_INCOMPLETE');
+      markCompletionOrigin(raw,MODEL);
+      success=true;if(!probe){agentSuccess++;lastAgentAt=now();}
+      return raw;
+    }catch{
+      signal.throwIfAborted();
+      if(!probe)agentFailure++;
+      agentRetryAt=now()+30_000;probeOK=false;probeUntil=0;return null;
+    }finally{
+      agentActive--;active--;
+      if(!signal.aborted)console.info('hafize.dedicated_agent '+JSON.stringify({model:MODEL,probe,success,ms:Math.max(0,now()-started)}));
+    }
+  }
+  async function probeAgent(signal:AbortSignal):Promise<boolean>{
+    if(!agentEnabled||!available()||now()<agentRetryAt)return false;
+    if(probeOK&&now()<probeUntil)return true;
+    if(probePromise)return false; // never hold user turns behind an in-flight probe
+    const tool={type:'function',function:{name:'hafize_probe',description:'Synthetic verification only; no external action.',parameters:{type:'object',properties:{value:{type:'integer'}},required:['value'],additionalProperties:false}}};
+    const messages=[{role:'user',content:'Call hafize_probe with integer value 42. After the tool returns, output only its verification word.'}];
+    const job=async()=>{
+      try{
+        const first=await agentRequest({model:MODEL,messages,tools:[tool],tool_choice:'auto',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:384},signal,true);
+        if(!first)return false;
+        const result=normalizeNvidiaChatCompletion(first),call=result.toolCalls[0];
+        if(result.toolCalls.length!==1||call?.name!=='hafize_probe'||JSON.parse(call.arguments).value!==42)return false;
+        const follow=await agentRequest({model:MODEL,messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:call.name,arguments:call.arguments}}]},{role:'tool',tool_call_id:call.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:384},signal,true);
+        return Boolean(follow&&normalizeNvidiaChatCompletion(follow).content.trim()==='KEHRIBAR-739');
+      }catch{signal.throwIfAborted();return false;}
+    };
+    probePromise=job();
+    try{probeOK=await probePromise;probeUntil=probeOK?now()+30*60_000:0;if(!probeOK)agentRetryAt=Math.max(agentRetryAt,now()+30_000);console.info('hafize.dedicated_agent_probe '+JSON.stringify({model:MODEL,success:probeOK}));return probeOK;}
+    finally{probePromise=null;}
+  }
+  async function openAgent(p:Record<string,unknown>,signal:AbortSignal):Promise<unknown|null>{
+    signal.throwIfAborted();
+    if(!agentEnabled||!available()||now()<agentRetryAt)return null;
+    const body=agentShape(p);
+    if(!body){agentSkipped++;return null;}
+    if(!await probeAgent(signal))return null;
+    return agentRequest(body,signal);
+  }
+  return Object.freeze({open,openAgent,refreshAgent:probeAgent,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt}})});
 }
