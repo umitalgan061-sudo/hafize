@@ -53,13 +53,14 @@ function openModal():AuthModal{
  return modal;
 }
 const openLogin=()=>{const value=openModal();if(!document.body.contains(value.backdrop))document.body.append(value.backdrop);(state.googleEnabled?value.form.querySelector('button'):value.input)?.focus();};
+function setAdminMenu(visible:boolean){const link=document.getElementById('accountAdminLink');if(link)link.hidden=!visible;}
 async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();const adminLink=document.getElementById('accountAdminLink');if(adminLink)adminLink.hidden=payload?.admin!==true;state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();setAdminMenu(payload?.authenticated===true&&payload?.admin===true);state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
  state.loading=pending;
- try{return await pending;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
+ try{return await pending;}catch(error){setAdminMenu(false);throw error;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }
 async function ensureAuth():Promise<void>{
   try{await refresh();}
@@ -73,7 +74,9 @@ async function ensureAuth():Promise<void>{
   openLogin();
   await waitForLogin();
 }
-async function hafizeFetch(input:RequestInfo|URL,init:RequestInit={}){if(!apiPath(input)||authPath(input))return rawFetch(input,init);await ensureAuth();const next:RequestInit={...init,credentials:'same-origin'};const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();if(!['GET','HEAD'].includes(method)){const headers=new Headers(next.headers||{});if(state.csrf)headers.set('X-Hafize-CSRF',state.csrf);next.headers=headers;}let response=await rawFetch(input,next);if(response.status!==401)return response;state.authenticated=false;state.csrf='';await ensureAuth();if(!['GET','HEAD'].includes(method)){const headers=new Headers(next.headers||{});if(state.csrf)headers.set('X-Hafize-CSRF',state.csrf);next.headers=headers;}return rawFetch(input,next);}
+async function hafizeFetch(input:RequestInfo|URL,init:RequestInit={}){if(!apiPath(input)||authPath(input))return rawFetch(input,init);await ensureAuth();const next:RequestInit={...init,credentials:'same-origin'};const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();if(!['GET','HEAD'].includes(method)){const headers=new Headers(next.headers||{});if(state.csrf)headers.set('X-Hafize-CSRF',state.csrf);next.headers=headers;}let response=await rawFetch(input,next);if(response.status!==401)return response;state.authenticated=false;state.csrf='';setAdminMenu(false);await ensureAuth();if(!['GET','HEAD'].includes(method)){const headers=new Headers(next.headers||{});if(state.csrf)headers.set('X-Hafize-CSRF',state.csrf);next.headers=headers;}return rawFetch(input,next);}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh().catch(()=>{});});
+window.addEventListener('pageshow',()=>{void refresh().catch(()=>{});});
 const api:AuthPublicApi=Object.freeze({ready:refresh().catch(()=>state),login:openLogin,ensureAuthenticated:ensureAuth,state:()=>Object.freeze({required:state.required,authenticated:state.authenticated}),fetch:hafizeFetch});
 (globalThis as typeof globalThis & {HafizeAuth?:AuthPublicApi}).HafizeAuth=api;
 export { api as HafizeAuth };
