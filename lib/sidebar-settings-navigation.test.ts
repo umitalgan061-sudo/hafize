@@ -19,3 +19,20 @@ describe('sidebar settings destinations',()=>{
     expect(auth).toContain("session.admin===false");
   });
 });
+
+describe('settings account recovery',()=>{
+  const auth=read('public/typed/auth.ts');
+  const settings=read('public/typed/legacy/settings-workspace.ts');
+  const guard=read('lib/production-guard.ts');
+  const navigation=read('public/typed/workspace-navigation.ts');
+  it('offers re-verification without treating a missing account session as admin authorization',()=>{
+    expect(guard).toContain('googleAccountVerificationRequired:Boolean(current?.ok&&google.configured&&google.members&&!member)');
+    expect(auth).toContain("recovery.hidden=adminMenuState!=='verification-required'");
+    expect(settings).toContain("reverifyAccount.href = '/api/auth/google/start'");
+    expect(settings).toContain('reverifyAccount.hidden = true');
+  });
+  it('restores the prior navigation workspace when leaving settings',()=>{
+    expect(navigation).toContain("const restoringFromSettings = main.getAttribute?.('data-workspace') === 'settings'");
+    expect(settings).toContain("index !== 3 && button.classList.contains('active')");
+  });
+});
