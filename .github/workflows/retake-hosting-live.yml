@@ -33,7 +33,7 @@ jobs:
       # Pinned release: deployed when this file changes on main or on a
       # "pinned" dispatch. The resolve step decides the commit actually
       # deployed (RELEASE_SHA); checkout, guard and marker all use it.
-      RETAKE_RELEASE_SHA: c828c244e73de4713403f4dedcdef3d22ac3f6ac
+      RETAKE_RELEASE_SHA: d44518ea63f22383efa3707b92549531da368436
       # "on": scheduled runs follow the newest Retake main whose CI passed
       # (test + windows-startup) when files the site serves changed, and an
       # unrelated edit of this file never rolls the site back to an older
@@ -81,7 +81,7 @@ jobs:
           const main = async () => {
           const pinned = process.env.RETAKE_RELEASE_SHA;
           if (!SHA.test(pinned)) throw new Error('RETAKE_RELEASE_SHA must be a full 40-character commit SHA.');
-          const follow = process.env.EVENT === 'schedule' || process.env.MODE === 'follow';
+          const follow = process.env.EVENT === 'schedule' || process.env.MODE === 'follow' || (process.env.EVENT === 'push' && process.env.RETAKE_AUTO_FOLLOW === 'on');
           const auto = process.env.RETAKE_AUTO_FOLLOW === 'on';
           const live = await liveCommit();
           if (!follow) {
