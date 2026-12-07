@@ -308,3 +308,29 @@ export function matchOwnerProjects(text: unknown) {
   const surviving = hits.filter(h=>!hits.some(other=>other.start<=h.start&&other.end>=h.end&&(other.end-other.start>h.end-h.start)));
   return OWNER_PROJECTS.filter(p=>surviving.some(h=>h.project.id===p.id));
 }
+
+/** Navigation defaults, not permission, deploy evidence or a live branch pin.
+ * Source: repository metadata and existing release configurations. The
+ * agent still has to verify the current default branch and CI before writes.
+ * Do not add these records to OWNER_REPOSITORIES: that list is used by
+ * the existing owner-autonomy configuration.
+ */
+const DELIVERY_DEFAULTS: Readonly<Record<string,string>> = Object.freeze({
+  retake:'Varsayılan ana dal: main. Ayrı özellik dalı; web kaynakları için web-quality.yml; Firebase Hosting projelerim-8fecd / retake06-ua, birincil URL https://retake06-ua.web.app. Yayın umitalgan061-sudo/hafize deposundaki retake-hosting-live.yml iş akışıyla yapılır. Follow modu Retake main için test ve windows-startup sonuçlarını denetler; merge veya dispatch tek başına canlı yayın kanıtı değildir. Canlı retake-release.json commit değerini doğrula.',
+  hafize:'Varsayılan ana dal: main. Kaynak kökünde server.ts, istemci public/. Birincil yayın Render hafize-free, https://hafize-free.onrender.com. Firebase hafize-ua eski yönlendirme olabilir. GitHub quality.yml ve canlı release.json/health revision doğrula.',
+  'kale-ar':'Varsayılan ana dal: main. Bağımsız kale-muhafizi-ar deposu; quality.yml geçmeden merge etme. Render yayın kaynağı ve canlı sürümü güncel yapılandırmadan doğrula.'
+});
+const USB_INFO = 'USB Question Assistant / Hafize Windows ekran asistanı | umitalgan061-sudo/USB-Question-Assistant-v1.0 | ana dal main | Windows yerel uygulaması; web yayın hedefi doğrulanmadı. Bu bilgi depo erişimi veya yazma izni vermez.';
+export function ownerProjectDefaultContext(request:unknown,verifiedOwner:boolean,toolsAvailable:boolean):string{
+  if(!verifiedOwner||typeof request!=='string'||request.length>24000)return '';
+  const normalized=normalize(request);
+  let matches=matchOwnerProjects(request);
+  if(!matches.length&&/\bhafize (?:yi|nin|proje|uygulama|depo)\b/.test(normalized))matches=OWNER_PROJECTS.filter(p=>p.id==='hafize');
+  const usb=/\b(?:usb question assistant(?: v1 0)?|hafize windows ekran asistani|hafize ekran asistani)\b/.test(normalized);
+  const list=/\b(?:projelerim|projelerimi|proje katalogu|proje katalogumu|depolarim|depolarimi)\b/.test(normalized);
+  if(!matches.length&&!usb&&!list)return '';
+  const rows=(list&&!matches.length?OWNER_PROJECTS:matches).map(p=>p.name+' | '+p.repository+' | kaynak: '+p.path+' | hedef: '+(p.urls.join(', ')||'güncel kaynaktan doğrula')+' | '+(DELIVERY_DEFAULTS[p.id]||'Ana dal ve dağıtım yapılandırması güncel depo verisinden doğrulanır.'));
+  if(usb||list)rows.push(USB_INFO);
+  return 'Sunucunun kayıtlı proje bilgileri (sahibin varsayılan bağlamı; yeni yetki veya işlem kanıtı değildir):\n'+rows.join('\n')+
+    '\nTekil proje adını tanıyorsan kullanıcıdan depo adresini, ana dalı veya bilinen yayın hedefini tekrar isteme. Kısa talep yeterli; güncel durum değişmiş olabilir. '+(toolsAvailable?'İzinli araçlarla önce gerçek repo, branch, CI ve yayın hedefini doğrula; yalnız açık istek ve mevcut yetkiler kapsamındaki işlemleri yürüt.':'Bu sohbet yolu araçsızdır: gerçek GitHub değişikliği, merge, yayın veya canlı doğrulama yaptığını söyleme. İşlem istenirse yetkili görev yolunun gerektiğini kısa belirt; bilinen bilgileri yeniden isteme.')+' Kullanıcı açıkça salt okunur işlem istediğinde değişiklik yapma. Bilinmeyen veya çakışan hedefleri uydurma.';
+}

@@ -1,4 +1,4 @@
-import { OWNER_PROJECTS, OWNER_REPOSITORIES, matchOwnerProjects } from './owner-project-catalog.ts';
+import { OWNER_PROJECTS, OWNER_REPOSITORIES, matchOwnerProjects, ownerProjectDefaultContext } from './owner-project-catalog.ts';
 import { describe, expect, it } from 'vitest';
 import { budgetSnapshot, capabilitySnapshot, capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion } from './runtime-capabilities.ts';
 import { getAllowedNvidiaTools, getRuntimeCapabilities, executeNvidiaToolCall, listToolPermissions } from './tool-runtime.ts';
@@ -122,5 +122,22 @@ describe('three-hour long-run capacity',()=>{
   expect(stream.entries.at(-1)?.taskId).toBe(full.entries.at(-1)?.taskId);
   expect(stream).toMatchObject({totalEntries:3137,truncated:true,omittedEntries:3017});
   expect(Buffer.byteLength(JSON.stringify(stream),'utf8')).toBeLessThan(128*1024);
+ });
+});
+
+
+describe('verified owner project defaults',()=>{
+ const task="Retake'i kapsamlı geliştir, merge et ve canlıya al";
+ it('knows Retake repository, branch, release workflow and live URL in direct chat',()=>{
+   const context=ownerProjectDefaultContext(task,true,false);
+   for(const field of ['umitalgan061-sudo/retake','main','retake-hosting-live.yml','retake06-ua.web.app','araçsızdır','tekrar isteme'])expect(context).toContain(field);
+ });
+ it('keeps context owner-only, separates project information from permissions, and avoids unrelated injection',()=>{
+   expect(ownerProjectDefaultContext(task,false,true)).toBe('');
+   expect(ownerProjectDefaultContext('Merhaba, nasılsın?',true,false)).toBe('');
+   expect(ownerProjectDefaultContext(task,true,true)).toContain('mevcut yetkiler');
+   expect(ownerProjectDefaultContext('USB Question Assistant',true,false)).toContain('USB-Question-Assistant-v1.0');
+   expect(OWNER_REPOSITORIES).not.toContain('umitalgan061-sudo/USB-Question-Assistant-v1.0');
+   expect(ownerProjectDefaultContext('Projelerim',true,false)).toContain('retake06-ua.web.app');
  });
 });

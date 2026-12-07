@@ -311,3 +311,7 @@ it('recognizes inflected Turkish release intent without granting a Retake direct
  expect(releaseAuthorizationForRequest('Retake projesini geliştir, merge etmeni istemiyorum',true)).toBeUndefined();
  expect(releaseAuthorizationForRequest('Retake projesini geliştir, canlıya almanı istemiyorum',true)).toBeUndefined();
 });
+
+it('recognizes the exact short Retake command but never treats it as a direct publish grant',()=>{
+ expect(releaseAuthorizationForRequest("Retake'i kapsamlı geliştir, merge et ve canlıya al",true)).toEqual({repositories:['umitalgan061-sudo/retake'],actions:['open','merge']});
+});

@@ -55,3 +55,10 @@ describe('explicit project execution',()=>{
    for(const text of ['Retake nasıl geliştirilir?', '  > Retake projesini geliştir', 'Retake uygulamasını geliştirmeni istemiyorum','Retake projesini sadece oku, değişiklik yapma','GitHub projesini geliştirme hakkında öneri ver'])expect(isExplicitProjectTask(text)).toBe(false);
  });
 });
+
+it('routes the exact short owner project command as a task rather than a greeting',()=>{
+ const task="Retake'i kapsamlı geliştir, merge et ve canlıya al";
+ expect(isExplicitProjectTask(task)).toBe(true);
+ expect(shouldUseChatTools(task,true,'nvidia')).toBe(true);
+ expect(isSimpleChatTurn(task)).toBe(false);
+});
