@@ -2814,7 +2814,7 @@ async function serveStatic(pathname, res, req) {
       ? 'no-cache'
       : 'public, max-age=31536000, immutable';
 
-    setSecurityHeaders(res, relative === 'member.html');
+    setSecurityHeaders(res, relative === 'member.html' || relative === 'admin.html');
     res.setHeader('ETag', etag);
     res.setHeader('Last-Modified', metadata.mtime.toUTCString());
     res.setHeader('Cache-Control', cacheControl);
