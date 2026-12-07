@@ -679,3 +679,21 @@ it('distinguishes merge-only project delivery from explicit supported publish',(
  expect(pullDeliveryInstruction({repositories:[repository],actions:['open','merge']},['github_release','github_develop'],repository)).toContain('action=publish yetkisi yoktur');
  expect(pullDeliveryInstruction({repositories:[repository],actions:['open','merge','publish']},['github_release','github_develop'],repository)).toContain('canlı kanıtı ayrıca doğrula');
 });
+
+it('starts a Retake broad task from real functional source modules and blocks premature release',async()=>{
+ const {retakePreflightPaths,prematureBroadReleaseGate,broadBranchTarget,verifiedBroadDevelopmentPlan}=await import('./github-run-evidence.ts');
+ const repository='umitalgan061-sudo/retake',branch='hafize/auto-preflight',sha='a'.repeat(40);
+ const request="Retake'i kapsamlı geliştir, merge et ve canlıya al\nGitHub deposu: "+repository;
+ const paths=retakePreflightPaths(request,true);
+ expect(paths).toEqual(['src/engine.js','src/depth.js','src/diagnostics.js']);
+ expect(retakePreflightPaths(request,false)).toEqual([]);
+ expect(retakePreflightPaths(request+'\nSadece oku.',true)).toEqual([]);
+ const reads=paths.flatMap(path=>githubReceipt('github_read_file',{ok:true,value:{repository,path,ref:'main',sha,size:4000,truncated:false}}));
+ expect(broadBranchTarget(request,reads,[])).toBe(repository);
+ const created=githubReceipt('github_develop',{ok:true,value:{action:'branch',repository,branch,fromSha:sha}});
+ expect(verifiedBroadDevelopmentPlan(request,[...reads,...created],[{name:'github_develop',operation:'branch',ok:true}])).toEqual({repository,branch,paths});
+ for(const action of ['open','merge','publish'])expect(prematureBroadReleaseGate(request,null,'github_release',{action,repository})).toBe('GITHUB_BROAD_PLAN_REQUIRED');
+ expect(prematureBroadReleaseGate(request,null,'github_develop',{operation:'file',repository})).toBe('GITHUB_BROAD_PLAN_REQUIRED');
+ expect(prematureBroadReleaseGate(request,null,'github_develop',{operation:'branch',repository})).toBeNull();
+ expect(prematureBroadReleaseGate('Retake PR #7 merge et',null,'github_release',{action:'merge',repository})).toBeNull();
+});
