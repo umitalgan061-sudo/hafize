@@ -3,7 +3,7 @@
  * enter this formatter. Model prose, prompt text and repository file contents
  * can never supply a receipt or turn a read into a write.
  */
-import {KALE_REPOSITORY,kaleSourcePathAllowed} from './owner-project-catalog.ts';
+import {KALE_REPOSITORY,kaleSourcePathAllowed,matchOwnerProjects} from './owner-project-catalog.ts';
 const REPO=/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SHA=/^[a-f0-9]{40}$/i;
 const PATH=/^[A-Za-z0-9_.\/-]{1,400}$/;
@@ -314,6 +314,22 @@ export function naturalBroadDevelopmentRepository(request:unknown):string|null{
  const s=broadWriteRequest(request);
  if(!s||!naturalBroadDevelopment(s)||requestedExistingFeatureBranch(request)||/\bhafize\/auto-/.test(s)||/\b(?:yeni|ayri) (?:bir )?(?:gelistirme )?dal(?:i)? (?:olusturma|acma|veya pr olusturma)\b/.test(s))return null;
  return explicitDevelopmentRepository(request);
+}
+/** Resolve only an unambiguous, current broad owner task from the existing catalog.
+ * The caller supplies the intersection of read and write scopes; never use model
+ * output or conversation text to extend that scope. All later checks stay intact. */
+export function resolveNamedBroadDevelopmentRequest(request:unknown,allowed:readonly string[]):unknown{
+ if(typeof request!=='string'||request.length>12000||explicitDevelopmentRepository(request)||/https?:\/\/|github\.com|\x60{3}|^\s*[>"“]/im.test(request))return request;
+ // Never reinterpret a request with a repository-like token, or a branch/file scope.
+ if(/\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\b/.test(request)||requestedExistingFeatureBranch(request)||requestedFileList(request).length)return request;
+ const projects=matchOwnerProjects(request);
+ if(projects.length!==1)return request;
+ const project=projects[0]!;
+ // Shared repositories contain several projects; a repo-wide plan would exceed the named subproject.
+ if(project.path!=='.'&&project.id!=='hafize')return request;
+ if(!allowed.some(r=>r.toLowerCase()===project.repository.toLowerCase()))return request;
+ const candidate=request+'\nGitHub deposu: '+project.repository;
+ return naturalBroadDevelopmentRepository(candidate)===project.repository?candidate:request;
 }
 function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
  return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&(repository.toLowerCase()===KALE_REPOSITORY?kaleSourcePathAllowed(r.path):broadSourcePath(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,repository.toLowerCase()===KALE_REPOSITORY?10:6);
