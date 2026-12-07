@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {describe,it,expect} from 'vitest';
+import {resolveAdminMenu} from '../public/typed/admin-menu-policy.ts';
 const read=(path:string)=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 describe('sidebar settings destinations',()=>{
   const index=read('public/index.html');
@@ -13,10 +14,11 @@ describe('sidebar settings destinations',()=>{
   it('keeps the admin entry hidden until server verification and preserves navigation indices',()=>{
     expect(sidebar).toMatch(/id="accountAdminLink"[^>]*href="\/admin\.html"[^>]*hidden/);
     expect(sidebar.match(/class="nav-item(?: active)?"/g)).toHaveLength(4);
-    expect(settings).toContain('admin.row.hidden = true');
+    expect(sidebar.indexOf('id="newChatBtn"')).toBeLessThan(sidebar.indexOf('id="accountAdminLink"'));
+    expect(sidebar.indexOf('id="accountAdminLink"')).toBeLessThan(sidebar.indexOf('<nav class="nav-list"'));
+    expect(settings).not.toContain('settingsAdminLink');
     expect(auth).toContain("adminMenuState==='authorized'");
-    expect(auth).toContain("session.admin===true");
-    expect(auth).toContain("session.admin===false");
+    expect(auth).toContain("resolveAdminMenu(payload)");
   });
 });
 
@@ -34,5 +36,13 @@ describe('settings account recovery',()=>{
   it('restores the prior navigation workspace when leaving settings',()=>{
     expect(navigation).toContain("const restoringFromSettings = main.getAttribute?.('data-workspace') === 'settings'");
     expect(settings).toContain("index !== 3 && button.classList.contains('active')");
+  });
+});
+
+describe('strict admin menu policy',()=>{
+  it('shows the link only for the verified Google administrator',()=>{
+    expect(resolveAdminMenu({authenticated:true,admin:true,googleEnabled:true})).toBe('authorized');
+    for(const payload of [null,{}, {authenticated:false,admin:true,googleEnabled:true},{authenticated:true,admin:false,googleEnabled:true},{authenticated:true,member:true,googleEnabled:true},{authenticated:true,admin:true,member:true,googleEnabled:true},{authenticated:true,admin:true,googleEnabled:false},{authenticated:true,googleEnabled:true},{authenticated:true,admin:'true',googleEnabled:true}])expect(resolveAdminMenu(payload)).not.toBe('authorized');
+    expect(resolveAdminMenu({authenticated:true,admin:false,googleEnabled:true,googleAccountVerificationRequired:true})).toBe('verification-required');
   });
 });
