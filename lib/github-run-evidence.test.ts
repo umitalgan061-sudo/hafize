@@ -697,3 +697,19 @@ it('starts a Retake broad task from real functional source modules and blocks pr
  expect(prematureBroadReleaseGate(request,null,'github_develop',{operation:'branch',repository})).toBeNull();
  expect(prematureBroadReleaseGate('Retake PR #7 merge et',null,'github_release',{action:'merge',repository})).toBeNull();
 });
+
+it('continues Retake delivery using the actual production writer pull result, not an invented branch property',async()=>{
+ const {retakeDeliveryNext}=await import('./github-run-evidence.ts');
+ const repository='umitalgan061-sudo/retake',branch='hafize/auto-1c5506137f5d47a1bdb69ff806fc028c',sha='f'.repeat(40),blob='b'.repeat(40);
+ const plan={repository,branch,paths:['src/engine.js','src/depth.js','src/diagnostics.js']},auth={repositories:[repository],actions:['open','merge']};
+ const files=plan.paths.flatMap(path=>githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path,verified:true,commitSha:sha,blobSha:blob}}));
+ const writerResult={action:'pull',repository,number:140,title:'Retake: source improvements',head:branch,base:'main',draft:false,headSha:sha};
+ const pull=githubReceipt('github_release',{ok:true,value:writerResult});
+ expect(pull[0]).toMatchObject({kind:'pull',branch,commitSha:sha,number:140});
+ expect(retakeDeliveryNext(plan,[...files,...pull],[],auth)).toMatchObject({tool:'github_inspect',args:{action:'wait_checks',sha}});
+ const green=githubReceipt('github_inspect',{ok:true,value:{repository,sha,totalCount:1,runs:[{id:1,headSha:sha,workflowPath:'.github/workflows/web-quality.yml',status:'completed',conclusion:'success'}],wait:{complete:true,observedSuccess:true,workflowPath:'.github/workflows/web-quality.yml'}}});
+ expect(retakeDeliveryNext(plan,[...files,...pull,...green],[],auth)).toMatchObject({tool:'github_release',args:{action:'merge',number:140,sha}});
+ for(const invalid of [{...writerResult,headSha:'e'.repeat(40)},{...writerResult,head:'hafize/auto-other'},{...writerResult,branch:'hafize/auto-other'},{...writerResult,base:'other'},{...writerResult,headSha:'bad'},{...writerResult,draft:true}]){
+  expect(retakeDeliveryNext(plan,[...files,...githubReceipt('github_release',{ok:true,value:invalid}),...green],[],auth)).toBeNull();
+ }
+});
