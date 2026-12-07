@@ -348,7 +348,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if(query.has('error')||query.getAll('code').length!==1||query.getAll('state').length!==1)throw Error('GOOGLE_STATE_INVALID');
       const user=await google.complete({cookie:typeof req.headers.cookie==='string'?req.headers.cookie:'',code:query.get('code')||'',state:query.get('state')||''});
       const cookies=[google.clearCookie(),user.owner?auth.sessionCookieHeader(auth.issueSession()):auth.clearCookieHeader()];
-      if(google.members){const issuedAt=Date.now();await audit?.record(user.sub,'login',200,0,user.email);cookies.push(directory().login(user,issuedAt));}
+      if(google.members){const issuedAt=Date.now(),device=requestGeo(req).device;await audit?.record(user.sub,'login',200,0,user.email,'',{device});cookies.push(directory().login(user,issuedAt,device));directory().touch(user.sub,{device});}
       redirect(res,user.owner?'/admin.html':'/member.html',cookies);
     }catch(error){
       const denied=error instanceof Error&&['GOOGLE_ACCOUNT_DENIED','ACCOUNT_SUSPENDED'].includes(error.message);
