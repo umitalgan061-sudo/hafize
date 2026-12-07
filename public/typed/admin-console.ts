@@ -9,7 +9,11 @@ const SVGNS='http://www.w3.org/2000/svg';
 const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,String(attrs[k]));return e;};
 const GEO_DATA_URL='/world-countries-110m.geojson';
 let geoDataPromise=null,geoRenderVersion=0;
-const geoViewport={x:0,y:0,w:360,h:180};
+const geoViewport=centeredGeoViewport(35,39,24);
+let localPlacePromise=null,regionalMapPromise=null;
+const loadLocalMapAsset=(url)=>fetch(url,{cache:'force-cache'}).then(r=>{if(!r.ok)throw Error('map HTTP '+r.status);return r.json();});
+const loadRegionalMap=()=>regionalMapPromise??=loadLocalMapAsset('/map-region-50m.geojson').then(data=>{if(data?.type!=='FeatureCollection'||!Array.isArray(data.features)||data.features.length<20)throw Error('regional map invalid');return data;}).catch(e=>{regionalMapPromise=null;throw e;});
+const loadMapPlaces=()=>localPlacePromise??=loadLocalMapAsset('/map-places-50m.json').then(data=>{if(!Array.isArray(data)||data.length<1000)throw Error('city layer invalid');return data;}).catch(e=>{localPlacePromise=null;throw e;});
 let focusSubject='',focusCountry='',geoScrollPending=false,geoFocusPending=false;
 let ownStreetPoint=null,ownStreetExpiry=null,displayExpiry=null;
 function scheduleDisplayExpiry(rows){
@@ -72,26 +76,29 @@ const geometryRings=geometry=>geometry?.type==='Polygon'?geometry.coordinates:ge
 const geometryPath=geometry=>geometryRings(geometry).map(ring=>ring.map((coordinate,index)=>(index?'L':'M')+projectGeo(coordinate)).join('')+'Z').join('');
 function installGeoNavigation(host,svg,status){
   const view=geoViewport;
-  const apply=()=>{svg.setAttribute('viewBox',[view.x,view.y,view.w,view.h].join(' '));for(const dot of svg.querySelectorAll('.geo-dot'))dot.setAttribute('r',String(view.w/240));};
+  const apply=()=>{svg.setAttribute('viewBox',[view.x,view.y,view.w,view.h].join(' '));for(const dot of svg.querySelectorAll('.geo-dot'))dot.setAttribute('r',String(view.w/160));
+    const layer=svg.querySelector('.geo-places');if(layer){const size=view.w/85,occupied=[];for(const item of layer.children){const x=Number(item.getAttribute('data-x')),y=Number(item.getAttribute('data-y')),rank=Number(item.getAttribute('data-rank'));const limit=view.w>70?0:view.w>35?1:view.w>15?2:view.w>6?4:10;const inside=x>=view.x&&x<=view.x+view.w&&y>=view.y&&y<=view.y+view.h;const visible=inside&&rank<=limit&&!occupied.some(q=>Math.abs(q[0]-x)<size*5&&Math.abs(q[1]-y)<size*1.5);item.setAttribute('display',visible?'inline':'none');if(visible){occupied.push([x,y]);const label=item.querySelector('text');label.setAttribute('font-size',String(size));label.setAttribute('dx',String(size*.65));label.setAttribute('dy',String(-size*.4));item.querySelector('circle').setAttribute('r',String(size*.2));}}}
+  };
   apply();
-  const zoom=scale=>{const nextW=clamp(view.w*scale,4,360),nextH=nextW/2;view.x=clamp(view.x+(view.w-nextW)/2,0,360-nextW);view.y=clamp(view.y+(view.h-nextH)/2,0,180-nextH);view.w=nextW;view.h=nextH;apply();};
+  const zoom=scale=>{const nextW=clamp(view.w*scale,.25,360),nextH=nextW/2;view.x=clamp(view.x+(view.w-nextW)/2,0,360-nextW);view.y=clamp(view.y+(view.h-nextH)/2,0,180-nextH);view.w=nextW;view.h=nextH;apply();};
   const reset=()=>{Object.assign(view,{x:0,y:0,w:360,h:180});apply();};
   const controls=document.createElement('div');controls.className='geo-map-controls';controls.setAttribute('aria-label','Harita kontrolleri');
-  for(const [label,text,action] of [['Yakınlaştır','+',()=>zoom(.7)],['Uzaklaştır','−',()=>zoom(1.4)],['Dünya görünümüne dön','⌂',reset]]){
+  for(const [label,text,action] of [['Yakınlaştır','+',()=>zoom(.7)],['Uzaklaştır','−',()=>zoom(1.4)],['Türkiye görünümüne dön','TR',()=>{Object.assign(view,centeredGeoViewport(35,39,24));apply();}],['Dünya görünümüne dön','⌂',reset]]){
     const button=document.createElement('button');button.type='button';button.setAttribute('aria-label',label);button.title=label;button.textContent=text;button.onclick=action;controls.append(button);
   }
-  host.append(controls,status);
+  host.append(controls,status);svg.addEventListener('hafize:map-layer-ready',apply);
   let drag=null;
   svg.addEventListener('pointerdown',event=>{if(event.button!==0)return;drag={x:event.clientX,y:event.clientY,vx:view.x,vy:view.y};svg.setPointerCapture(event.pointerId);svg.classList.add('is-dragging');});
   svg.addEventListener('pointermove',event=>{if(!drag)return;view.x=clamp(drag.vx-(event.clientX-drag.x)/svg.clientWidth*view.w,0,360-view.w);view.y=clamp(drag.vy-(event.clientY-drag.y)/svg.clientHeight*view.h,0,180-view.h);apply();});
   const stopDrag=()=>{drag=null;svg.classList.remove('is-dragging');};
   svg.addEventListener('pointerup',stopDrag);svg.addEventListener('pointercancel',stopDrag);
   svg.addEventListener('wheel',event=>{event.preventDefault();zoom(event.deltaY<0?.82:1.22);},{passive:false});
+  let pinch=0;svg.addEventListener('touchstart',e=>{if(e.touches.length===2){drag=null;pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}}, {passive:true});svg.addEventListener('touchmove',e=>{if(e.touches.length!==2||!pinch)return;e.preventDefault();const distance=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(distance>0){zoom(pinch/distance);pinch=distance;}},{passive:false});svg.addEventListener('touchend',()=>{pinch=0;});svg.addEventListener('touchcancel',()=>{pinch=0;});
 }
 // Dependency-free equirectangular projection: x=lng+180, y=90-lat on a 360×180 viewBox.
 function renderGeoSvg(points,countryCounts){
   const host=el('geo-map'),ticket=++geoRenderVersion;host.replaceChildren();host.dataset.mapReady='fallback';
-  const focused=points.find(r=>String(r.sub)===focusSubject),shouldFocus=geoFocusPending;geoFocusPending=false;if(focused&&shouldFocus)centerGeo(focused.lng,focused.lat,4);
+  const focused=points.find(r=>String(r.sub)===focusSubject),shouldFocus=geoFocusPending;geoFocusPending=false;if(focused&&shouldFocus)centerGeo(focused.lng,focused.lat,1);
   const svg=svgEl('svg',{viewBox:'0 0 360 180',preserveAspectRatio:'xMidYMid meet'});
   const title=svgEl('title',{});title.textContent='Dünya haritası ve izinle paylaşılan kesin kullanıcı konumları';svg.append(title);
   svg.append(svgEl('rect',{x:0,y:0,width:360,height:180,class:'geo-ocean'}));
@@ -116,17 +123,21 @@ function renderGeoSvg(points,countryCounts){
   svg.append(markers);host.append(svg);
   const status=document.createElement('div');status.className='geo-map-status';status.setAttribute('role','status');status.textContent='Ayrıntılı dünya haritası yükleniyor…';
   installGeoNavigation(host,svg,status);
-  void loadWorldData().then(data=>{
+  void Promise.all([loadWorldData(),loadRegionalMap().catch(()=>null),loadMapPlaces().catch(()=>null)]).then(([data,regional,places])=>{
     if(ticket!==geoRenderVersion||!host.isConnected)return;
     const countries=svgEl('g',{class:'geo-countries-layer'});
-    for(const feature of data.features){
+    const detailedCodes=new Set((regional?.features||[]).map(f=>String(f.properties?.iso2||'').toUpperCase()));
+    const features=[...data.features.filter(f=>!detailedCodes.has(String(f.properties?.iso2||'').toUpperCase())),...(regional?.features||[])];
+    for(const feature of features){
       const code=String(feature.properties?.iso2||'').toUpperCase(),count=countryCounts.get(code)?.count||0;
-      const path=svgEl('path',{d:geometryPath(feature.geometry),class:'geo-country-shape'+(count?' geo-country-active':''),'data-country':code,'data-count':count});
+      const path=svgEl('path',{d:geometryPath(feature.geometry),class:'geo-country-shape','data-country':code,'data-count':count});
       const name=String(feature.properties?.name||code||'Ülke'),pathTitle=svgEl('title',{});pathTitle.textContent=count?name+' · '+count+' kullanıcı':name;path.append(pathTitle);countries.append(path);
     }
-    land.replaceWith(countries);if(shouldFocus&&!focused&&focusCountry){const feature=data.features.find(f=>String(f.properties?.iso2||'').toUpperCase()===focusCountry);if(feature){const coords=geometryRings(feature.geometry).flat();if(coords.length){const xs=coords.map(c=>c[0]),ys=coords.map(c=>c[1]);const west=Math.min(...xs),east=Math.max(...xs),south=Math.min(...ys),north=Math.max(...ys);if(east-west<180){centerGeo((west+east)/2,(south+north)/2,Math.max(8,(east-west)*1.4,(north-south)*2.8));svg.setAttribute('viewBox',[geoViewport.x,geoViewport.y,geoViewport.w,geoViewport.h].join(' '));for(const dot of svg.querySelectorAll('.geo-dot'))dot.setAttribute('r',String(geoViewport.w/240));}}}}
-    host.dataset.mapReady='detailed';host.dataset.countryShapes=String(data.features.length);
-    status.textContent=data.features.length+' ülke sınırı · Natural Earth · Son 15 dakikada paylaşılmış noktalar: '+points.length+' · Yakınlaştırmak için kaydır veya düğmeleri kullan';status.classList.add('is-ready');
+    land.replaceWith(countries);if(shouldFocus&&!focused&&focusCountry){const feature=features.find(f=>String(f.properties?.iso2||'').toUpperCase()===focusCountry);if(feature){const coords=geometryRings(feature.geometry).flat();if(coords.length){const xs=coords.map(c=>c[0]),ys=coords.map(c=>c[1]);const west=Math.min(...xs),east=Math.max(...xs),south=Math.min(...ys),north=Math.max(...ys);if(east-west<180){centerGeo((west+east)/2,(south+north)/2,Math.max(8,(east-west)*1.4,(north-south)*2.8));svg.setAttribute('viewBox',[geoViewport.x,geoViewport.y,geoViewport.w,geoViewport.h].join(' '));for(const dot of svg.querySelectorAll('.geo-dot'))dot.setAttribute('r',String(geoViewport.w/240));}}}}
+    if(places){const layer=svgEl('g',{class:'geo-places','aria-hidden':'true'});for(const p of [...places].sort((a,b)=>a.rank-b.rank)){if(!Number.isFinite(p.lon)||!Number.isFinite(p.lat))continue;const x=p.lon+180,y=90-p.lat;const item=svgEl('g',{'data-x':x,'data-y':y,'data-rank':p.rank,display:'none'});const label=svgEl('text',{x,y,class:'geo-place-label'});label.textContent=p.name==='Istanbul'?'İstanbul':p.name==='Izmir'?'İzmir':p.name;item.append(svgEl('circle',{cx:x,cy:y,class:'geo-place-dot'}),label);layer.append(item);}svg.insertBefore(layer,markers);}
+    svg.dispatchEvent(new Event('hafize:map-layer-ready'));
+    host.dataset.mapReady='detailed';host.dataset.countryShapes=String(features.length);
+    status.textContent='Natural Earth · '+(regional?'Türkiye ve çevresi 1:50 milyon':'Dünya 1:110 milyon')+(places?' · Şehir adları':' · Şehir katmanı yüklenemedi')+' · İzinli noktalar: '+points.length+' · Sokak düzeyinde değildir';status.classList.add('is-ready');
   }).catch(()=>{if(ticket===geoRenderVersion){host.dataset.mapReady='fallback';status.textContent='Ayrıntılı harita yüklenemedi; yalnızca şematik görünüm. Yenile düğmesiyle tekrar dene.';status.classList.add('is-warning');}});
 }
 function renderMap(data){
@@ -414,7 +425,7 @@ async function ownLocationAction(clear){
     if(!response.ok)throw Error('Konum işlemi tamamlanamadı (HTTP '+response.status+').');
     status.textContent=clear?'Kendi konum paylaşımın kaldırıldı.':'Kendi konumun tek seferlik paylaşıldı.';
     setOwnStreetPoint(clear?null:{lat:body.lat,lng:body.lng,at:Date.now()});
-    if(!clear){centerGeo(body.lng,body.lat,4);focusSubject='';focusCountry='';}
+    if(!clear){centerGeo(body.lng,body.lat,1);focusSubject='';focusCountry='';}
     if(view==='map')await load();
   }catch(error){status.textContent=error?.code===1?'Konum izni verilmedi. Herhangi bir koordinat gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'Konum işlemi tamamlanamadı.';}
   finally{selfLocationBusy=false;share.disabled=false;remove.disabled=false;}
