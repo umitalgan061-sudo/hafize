@@ -3,7 +3,7 @@ const el=id=>document.getElementById(id);
 let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
 const date=n=>{const d=new Date(n);return Number.isFinite(d.getTime())?d.toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—';};
-const deviceLabel=value=>{const raw=String(value||'').trim();if(!raw)return 'Bilinmiyor';const v=raw.toLowerCase();const kind=/ipad|tablet/.test(v)?'Tablet':/mobile|telefon|iphone|android|phone/.test(v)?'Telefon':/desktop|bilgisayar|windows|macintosh|linux|macos|pc\b/.test(v)?'Bilgisayar':'Bilinmiyor';return raw.toLowerCase()===kind.toLowerCase()?kind:kind+' · '+raw;};
+const deviceLabel=value=>{const raw=String(value||'').trim();if(!raw)return 'Bilinmiyor';const v=raw.toLowerCase();const kind=/ipad|tablet/.test(v)?'Tablet':/mobile|telefon|iphone|android|phone/.test(v)?'Telefon':/desktop|bilgisayar|windows|macintosh|linux|macos|pc\b/.test(v)?'Bilgisayar':'Bilinmiyor';return raw.toLowerCase().split(' · ')[0]===kind.toLowerCase()?raw:kind+' · '+raw;};
 const flagEmoji=cc=>typeof cc==='string'&&/^[A-Za-z]{2}$/.test(cc)?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1A5+c.charCodeAt(0))):'🏳️';
 const SVGNS='http://www.w3.org/2000/svg';
 const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,String(attrs[k]));return e;};
@@ -11,7 +11,12 @@ const GEO_DATA_URL='/world-countries-110m.geojson';
 let geoDataPromise=null,geoRenderVersion=0;
 const geoViewport={x:0,y:0,w:360,h:180};
 let focusSubject='',focusCountry='',geoScrollPending=false,geoFocusPending=false;
-let ownStreetPoint=null,ownStreetExpiry=null;
+let ownStreetPoint=null,ownStreetExpiry=null,displayExpiry=null;
+function scheduleDisplayExpiry(rows){
+  if(displayExpiry!==null)clearTimeout(displayExpiry);displayExpiry=null;
+  const expiries=rows.filter(r=>isFreshSharedPoint(r)).map(r=>Number(r.loc_at)+15*60*1000);
+  if(expiries.length)displayExpiry=setTimeout(()=>{displayExpiry=null;el('geo-map').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('rows').replaceChildren();void load();},Math.max(1,Math.min(...expiries)-Date.now()+1));
+}
 function centerGeo(lng,lat,width){Object.assign(geoViewport,centeredGeoViewport(lng,lat,width));}
 function openSharedMap(row){focusSubject=isFreshSharedPoint(row)?String(row.sub):'';focusCountry=!focusSubject&&/^[A-Z]{2}$/.test(String(row.country||''))?String(row.country):'';geoScrollPending=true;geoFocusPending=true;change('map');}
 function locationButton(row){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent=shared?'Haritada göster':row.country?'Ülkeyi göster':'Konum bilgisi';b.title=shared?'İzinle paylaşılan son konumu aç':row.country?'Yalnızca ülke görünümünü aç; cihaz noktası bilinmiyor':'Konum paylaşılmadı';b.onclick=()=>openSharedMap(row);return b;}
@@ -343,6 +348,7 @@ el('delete-form').onsubmit=async e=>{
 el('delete-input').oninput=()=>el('delete-input').setCustomValidity('');
 async function load(){
   const ticket=++sequence;
+  if(displayExpiry!==null){clearTimeout(displayExpiry);displayExpiry=null;}
   const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user,days:el('days').value,event:el('event').value,status:el('http-status').value});
   try{
     const response=await fetch('/api/admin/directory?'+params,{cache:'no-store'});
@@ -359,6 +365,7 @@ async function load(){
       return;
     }
     const data=await response.json();if(ticket!==sequence)return;
+    if(view==='map'||view==='users')scheduleDisplayExpiry(Array.isArray(data.rows)?data.rows:[]);
     el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
     const isMap=view==='map';
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
@@ -428,7 +435,7 @@ el('geo-self-street').onclick=()=>{
 };
 el('geo-self-share').onclick=()=>void ownLocationAction(false);
 el('geo-self-clear').onclick=()=>void ownLocationAction(true);
-el('signout').onclick=signout;
+el('signout').onclick=()=>{setOwnStreetPoint(null);void signout();};
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
 el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';focusCountry='';geoFocusPending=false;change('map');};
