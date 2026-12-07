@@ -272,9 +272,8 @@
     accountActions.className = 'settings-actions';
     accountActions.append(refreshAccount);
     account.append(accountActions);
-    refreshAccount.addEventListener('click', () => rootRef?.dispatchEvent?.(new CustomEvent('hafize:refresh-admin-session')));
+    refreshAccount.addEventListener('click', () => { if (typeof rootRef?.CustomEvent === 'function') rootRef.dispatchEvent?.(new rootRef.CustomEvent('hafize:refresh-admin-session')); });
     section.append(appearance, account, tools, legal, memory, data, app);
-    rootRef?.dispatchEvent?.(new CustomEvent('hafize:settings-admin-ready'));
 
     function renderMemory() {
       const all = readMemory(storage);
@@ -436,6 +435,7 @@
     const storage = rootRef?.localStorage;
     const view = createView(documentRef, storage, rootRef);
     rail.prepend(view);
+    if (typeof rootRef?.CustomEvent === 'function') rootRef.dispatchEvent?.(new rootRef.CustomEvent('hafize:settings-admin-ready'));
     const navButtons = Array.from(documentRef.querySelectorAll('.nav-item'));
     const settingsButton = navButtons[3];
     settingsButton?.removeAttribute?.('disabled');
