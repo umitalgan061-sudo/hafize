@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {scopedDevelopmentRead,preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,nextRequestedFileRecovery,initialRequestedFileTarget,incompleteFileReleaseGate,explicitDevelopmentRepository,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation } from './github-run-evidence.ts';
+import {scopedDevelopmentRead,preWriteArgumentRepairTarget,requestedFileList,missingRequestedFiles,shouldRecoverMissingFiles,nextRequestedFileRecovery,initialRequestedFileTarget,incompleteFileReleaseGate,explicitDevelopmentRepository,pullDeliveryInstruction,namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, explicitPatchRecoveryTarget, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, verifiedCreatedFeatureBranch, bareDevelopmentContinuation, resolveNamedBroadDevelopmentRequest, naturalBroadDevelopmentRepository } from './github-run-evidence.ts';
 const repository='umitalgan061-sudo/retake', commit='a'.repeat(40), blob='b'.repeat(40);
 describe('GitHub run evidence',()=>{
  it('rejects imagined operations in arbitrary prose and failed tool results',()=>{
@@ -622,5 +622,18 @@ describe('kaleAutonomousRelease — standing test-gated kale autonomy',()=>{
   expect(kaleAutonomousRelease(plan,[...committed(),...githubReceipt('github_release',{ok:true,value:{repository:kaleRepo,action:'open',number:7,branch}}),...githubReceipt('github_release',{ok:true,value:{repository:kaleRepo,action:'merge',merged:true,number:7,mergeCommitSha:tip}})],[])).toBeNull();
   // A stray receipt for another repository stops it.
   expect(kaleAutonomousRelease(plan,[...committed(),...githubReceipt('github_read_file',{ok:true,value:{repository:'other/repo',path:'x.js',sha:blob}})],[])).toBeNull();
+ });
+});
+
+describe('known project scope',()=>{
+ const request='Retake uygulamasını ve projesini en kapsamlı şekilde geliştirmeni merge etmeni ve canlıya almanı istiyorum';
+ it('resolves a unique existing permitted project without requiring the URL',()=>{
+   const scoped=resolveNamedBroadDevelopmentRequest(request,[repository]);
+   expect(naturalBroadDevelopmentRepository(scoped)).toBe(repository);
+   expect(githubWorkRequested(scoped)).toBe(true);
+ });
+ it('leaves unpermitted, ambiguous, contradictory and file-scoped requests untouched',()=>{
+   expect(resolveNamedBroadDevelopmentRequest(request,[])).toBe(request);
+   for(const text of [request+' ve Kale Muhafızı AR',request+' https://github.com/other/retake','Retake projesini kapsamlı geliştirmeni istemiyorum','Retake projesini kapsamlı geliştir, sadece app.js','Retake projesini kapsamlı geliştir. Sadece incele.','Borsa Günlüğü projesini kapsamlı geliştir'])expect(resolveNamedBroadDevelopmentRequest(text,[repository,'umitalgan061-sudo/kale-muhafizi-ar','umitalgan061-sudo/hafize-siteler'])).toBe(text);
  });
 });
