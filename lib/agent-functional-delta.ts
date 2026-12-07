@@ -1,3 +1,4 @@
+import {parse} from 'acorn';
 /** Bounded lexical comparison, not a compiler, proof of correctness, or
  * size quota. Ignore whitespace/comments only for unambiguous JS tokens.
  * On regex/template/unsupported lexical ambiguity, defer to the reviewer.
@@ -57,9 +58,25 @@ function oneChangedLineComment(before:string,after:string):boolean{
  const suffix=(s:string)=>{let i=marker+2;while(i<s.length&&!/[\r\n\u2028\u2029]/u.test(s[i]!))i++;return s.slice(i);};
  return suffix(before)===suffix(after);
 }
+/** Compare parsed JS trees before using the conservative lexical fallback.
+ * Keep literal spellings, directives, regex pattern/flags and template raw
+ * values; ignore only parser source offsets. Parsing does not execute code. */
+function sameJavaScriptTree(path:string,before:string,after:string):boolean|null{
+ if(!/\.(?:js|mjs|cjs)$/i.test(path))return null;
+ const modes=path.endsWith('.mjs')?['module' as const]:path.endsWith('.cjs')?['script' as const]:['module' as const,'script' as const];
+ for(const sourceType of modes){
+  try{
+   const canonical=(source:string)=>JSON.stringify(parse(source,{ecmaVersion:'latest',sourceType}), (key,value)=>key==='start'||key==='end'?undefined:typeof value==='bigint'?String(value)+'n':value);
+   return canonical(before)===canonical(after);
+  }catch{/* Unsupported syntax or parser limits: retain conservative fallback. */}
+ }
+ return null;
+}
 export function commentOrFormattingOnly(path:string,before:string,after:string):boolean{
  if(!/\.(?:js|mjs|cjs|ts|mts|cts)$/i.test(path))return false;
  if(before.length>96*1024||after.length>96*1024)return false;
+ const sameTree=sameJavaScriptTree(path,before,after);
+ if(sameTree!==null)return sameTree;
  if(oneChangedLineComment(before,after))return true;
  const a=lexicalTokens(before),b=lexicalTokens(after);
  return a!==null&&b!==null&&a.length===b.length&&a.every((t,i)=>t===b[i]);
