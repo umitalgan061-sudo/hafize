@@ -3,6 +3,8 @@ import {normalizeNvidiaChatCompletion} from './model-response-contract.ts';
 import {markCompletionOrigin} from './model-response-origin.ts';
 import {portableAgentInput,portableAgentOutput} from './dedicated-agent-portable.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
+import {contractInstruction,normalizeCodeProposal} from './agent-code-contract.ts';
+import {prepareVerifiedFileProposal} from './agent-file-patch-proposal.ts';
 const MODELS=new Set(['hafize-gemma-e4b','hafize-gemma-26b','hafize-gemma-31b','hafize-qwen-80b','openai/gpt-oss-120b']);
 // Operator-configured public IPv4 only; never accept private or special-use destinations.
 function publicIPv4(host:string){
@@ -62,7 +64,7 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
   let agentActive=0,agentRetryAt=0,probeUntil=0,probePromise:Promise<boolean>|null=null;
   let agentSuccess=0,agentFailure=0,agentSkipped=0,lastAgentAt=0,probeOK=false;
   let lastAgentError='',codeActive=0,codeRetryAt=0,codeSuccess=0,codeFailure=0,lastCodeAt=0;
-  let portableActive=0,portableRetryAt=0,portableUntil=0,portableSuccess=0,portableFailure=0,portableLastError='',portableProbePromise:Promise<boolean>|null=null,codeProbeUntil=0,codeProbeOK=false;
+  let portableActive=0,portableRetryAt=0,portableUntil=0,portableSuccess=0,portableFailure=0,portableLastError='',portableProbePromise:Promise<boolean>|null=null,codeProbeUntil=0,codeProbeOK=false,anchorProbeOK=false,anchorProbeUntil=0;
   const portableEnabled=agentEnabled&&env.HAFIZE_DEDICATED_PORTABLE_ENABLED!=='false';
   const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const sensitive=/gmail|canva|secret|credential|oauth|connector|memory/i;
@@ -263,13 +265,31 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
 
   async function refreshCode(signal:AbortSignal){
     if(!amd||!available()||env.HAFIZE_DEDICATED_CODE_ENABLED==='false')return false;
-    if(now()<codeProbeUntil)return codeProbeOK;
+    if(now()<codeProbeUntil&&now()<anchorProbeUntil)return codeProbeOK;
     const result=await openCode({messages:[{role:'system',content:'Return exactly one JSON object with only a string field content. No markdown.'},{role:'user',content:'Change export const total = 2; to export const total = 42; and return the complete updated source in content.'}],max_tokens:1024},signal,true);
     let ok=false;
     if(result)try{const v=JSON.parse(result.text);ok=record(v)&&Object.keys(v).length===1&&typeof v.content==='string'&&v.content.trim()==='export const total = 42;';}catch{}
     codeProbeOK=ok;codeProbeUntil=now()+(ok?30*60_000:60_000);
     console.info('hafize.dedicated_code_probe '+JSON.stringify({model:MODEL,success:ok}));
+    // A second synthetic probe exercises the *same* anchor contract and
+    // source checker used by real large-file delivery. No repository data,
+    // secrets, generated-code execution, or GitHub mutation.
+    const source='export function duration(value) {\n  return Math.max(0, value);\n}\nexport const unit = "seconds";\n';
+    const expected=source.replace('  return Math.max(0, value);','  return Number.isFinite(value) ? Math.max(0, value) : 0;');
+    anchorProbeOK=false;
+    try{
+      const edit=await openCode({messages:[{role:'system',content:contractInstruction('anchor_json')},{role:'user',content:JSON.stringify({ownerRequest:'Replace exactly the return line in duration with: return Number.isFinite(value) ? Math.max(0, value) : 0; Preserve all other lines.',path:'src/probe.js',source})}],max_tokens:2048},signal,true);
+      if(edit){
+        const normalized=normalizeCodeProposal('anchor_json',edit.text,source);
+        if(normalized!==null){
+          const checked=await prepareVerifiedFileProposal({repository:'synthetic/probe',branch:'hafize/auto-probe',path:'src/probe.js'},{sha:'a'.repeat(40),content:source},normalized);
+          anchorProbeOK=checked.patch?.content===expected;
+        }
+      }
+    }catch{signal.throwIfAborted();}
+    anchorProbeUntil=now()+(anchorProbeOK?30*60_000:60_000);
+    console.info('hafize.dedicated_anchor_probe '+JSON.stringify({model:MODEL,success:anchorProbeOK}));
     return ok;
   }
-  return Object.freeze({open,openAgent,openCode,refreshAgent,refreshCode,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt,lastError:lastAgentError||null,portable:{configured:portableEnabled&&available(),verified:now()<portableUntil&&available(),successes:portableSuccess,failures:portableFailure,active:portableActive,lastError:portableLastError||null}},code:{configured:amd&&available()&&env.HAFIZE_DEDICATED_CODE_ENABLED!=='false',active:codeActive,verified:codeProbeOK&&now()<codeProbeUntil&&available(),successes:codeSuccess,failures:codeFailure,coolingDown:now()<codeRetryAt,lastSuccessAt:lastCodeAt?new Date(lastCodeAt).toISOString():null}})});
+  return Object.freeze({open,openAgent,openCode,refreshAgent,refreshCode,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt,lastError:lastAgentError||null,portable:{configured:portableEnabled&&available(),verified:now()<portableUntil&&available(),successes:portableSuccess,failures:portableFailure,active:portableActive,lastError:portableLastError||null}},code:{configured:amd&&available()&&env.HAFIZE_DEDICATED_CODE_ENABLED!=='false',active:codeActive,verified:codeProbeOK&&now()<codeProbeUntil&&available(),anchorVerified:anchorProbeOK&&now()<anchorProbeUntil&&available(),successes:codeSuccess,failures:codeFailure,coolingDown:now()<codeRetryAt,lastSuccessAt:lastCodeAt?new Date(lastCodeAt).toISOString():null}})});
 }

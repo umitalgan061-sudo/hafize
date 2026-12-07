@@ -24,6 +24,6 @@ export async function raceCandidates<T>(models:readonly string[],signal:AbortSig
   const winner=await Promise.any(tasks);
   return {winner,results:[...results],failures:[...failures]};
  }catch{
-  return {winner:results[0]??null,results:[...results],failures:[...failures]};
+  return {winner:null,results:[...results],failures:[...failures]};
  }finally{controller.abort();}
 }

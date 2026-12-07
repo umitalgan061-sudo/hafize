@@ -43,3 +43,31 @@ it('chooses complete bounded Python source for initial and malformed-edit retrie
  expect(codeContract(2,'invalid_shape',4000,'tests/test_core.py')).toBe('full_text');
  expect(codeContract(0,null,48000,'tests/test_core.py')).toBe('hunks_json');
 });
+
+it('uses the successful dedicated probe contract and diversifies independent candidates',async()=>{
+ const {deliveryCodeContract,retakeSourceGoal}=await import('./agent-code-contract.ts');
+ expect(deliveryCodeContract('openai/gpt-oss-120b',0,null,4500,'src/engine.js',true)).toBe('full_json');
+ expect(deliveryCodeContract('nvidia/lightning',0,null,4500,'src/engine.js',true)).toBe('hunks_json');
+ expect(deliveryCodeContract('openai/gpt-oss-120b',0,null,18000,'src/diagnostics.js',true)).toBe('anchor_json');
+ expect(deliveryCodeContract('other',1,'invalid_shape',18000,'src/diagnostics.js',false)).toBe('anchor_json');
+ const target={repository:'owner/repo',branch:'hafize/auto-test',path:'src/a.js'};
+ const raw=JSON.stringify({find:'export const x = 1;',replace:'export const x = 3;'});
+ expect(contractSource('anchor_json',source)).toBe(source);
+ const result=await prepareVerifiedFileProposal(target,{sha:'a'.repeat(40),content:source},normalizeCodeProposal('anchor_json',raw,source));
+ expect(result.patch?.content).toBe(source.replace('x = 1','x = 3'));
+ expect(normalizeCodeProposal('anchor_json',JSON.stringify({find:'x',replace:'y',path:'other.js'}),source)).toBeNull();
+ expect(normalizeCodeProposal('anchor_json',JSON.stringify({content:source}),source)).toBeNull();
+ expect(retakeSourceGoal('umitalgan061-sudo/retake','src/depth.js','export function normalizeDepth(value){}; return minutes;')).toContain('valid supported depth');
+ expect(retakeSourceGoal('other/repo','src/depth.js','export function normalizeDepth(value){}; return minutes;')).toBe('');
+ expect(retakeSourceGoal('umitalgan061-sudo/retake','src/depth.js','unrelated')).toBe('');
+});
+
+it('allows only one bounded alternate-contract retry after a responsive dedicated model',async()=>{
+ const {deliveryCodeContract,mayRetryDedicatedCode}=await import('./agent-code-contract.ts');
+ expect(mayRetryDedicatedCode('no_proposal','openai/gpt-oss-120b',true,true,false)).toBe(true);
+ for(const reason of ['generation_incomplete','review_unavailable','requirement_not_met',null])expect(mayRetryDedicatedCode(reason,'openai/gpt-oss-120b',true,true,false)).toBe(false);
+ expect(mayRetryDedicatedCode('invalid_shape','openai/gpt-oss-120b',true,true,true)).toBe(false);
+ expect(mayRetryDedicatedCode('invalid_shape','openai/gpt-oss-120b',true,false,false)).toBe(false);
+ expect(deliveryCodeContract('openai/gpt-oss-120b',1,'no_proposal',4500,'src/engine.js',true)).toBe('anchor_json');
+ expect(deliveryCodeContract('openai/gpt-oss-120b',1,'invalid_shape',18000,'src/diagnostics.js',true)).toBe('hunks_json');
+});
