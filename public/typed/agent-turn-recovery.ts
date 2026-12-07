@@ -78,3 +78,10 @@ export function busyAgentTurn(error:unknown):{activeTurnId:string|null;message:s
  const activeTurnId=typeof e.activeTurnId==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(e.activeTurnId)?e.activeTurnId:null;
  return {activeTurnId,message:'Yeni GitHub görevi kabul edilmedi (HTTP 409): aynı sohbette önceki bir görev çalışıyor. '+(activeTurnId?'Önceki görev kaydı takip edilecek; yeni istek otomatik olarak gönderilmeyecek.':'Önceki görevin durumunu kontrol edin. Yeni istek otomatik olarak gönderilmeyecek.')};
 }
+
+/** User-visible, trusted error codes; never expose upstream raw bodies or pretend a rejected mutation succeeded. */
+export function githubActivityExplanation(activity:ToolActivity):string|undefined{
+ if(activity.state!=='failure'||!activity.error||!activity.tool?.startsWith('github_'))return;
+ const labels:Record<string,string>={RELEASE_CI_NOT_GREEN:'GitHub: CI sonucu henüz başarılı değil',RELEASE_BRANCH_PROTECTION_OR_CONFLICT:'GitHub: dal koruması veya PR çakışması',RELEASE_NOT_AUTHORIZED_FOR_TASK:'GitHub: bu yayın eylemi görev kapsamında değil',RELEASE_WORKFLOW_DISPATCH_FORBIDDEN:'GitHub: Actions yayın izni eksik',RELEASE_BASE_MOVED:'GitHub: ana dal değişti, yeniden doğrulama gerekli',RELEASE_PR_NOT_READY:'GitHub: PR birleştirmeye hazır değil',RELEASE_PATH_NOT_ALLOWED:'GitHub: değişiklik izinli dosya kapsamı dışında',GITHUB_REPO_NOT_ALLOWED:'GitHub: depo için erişim izni eksik',GITHUB_NOT_CONFIGURED:'GitHub: bağlantı yapılandırması eksik',GITHUB_FILES_INCOMPLETE:'GitHub: eksik dosyalar tamamlanmalı',GITHUB_READ_FAILED:'GitHub: okuma isteği başarısız',GITHUB_ENDPOINT_FAILED:'GitHub: API isteği başarısız',GITHUB_APP_TOKEN_EXCHANGE_FAILED:'GitHub: App oturumu alınamadı',INVALID_GITHUB_ARGUMENTS:'GitHub: sorgu parametreleri geçersiz',INVALID_GITHUB_REF:'GitHub: dal veya commit bilgisi geçersiz',TOOL_TIMEOUT:'GitHub: işlem zaman aşımına uğradı',REPEATED_TOOL_CALL:'GitHub: aynı araç çağrısı tekrarlandı',RENDER_ACTIVE_TASKS:'Render: başka görevler nedeniyle yayın ertelendi'};
+ return labels[activity.error]??(activity.label+' · '+activity.error);
+}
