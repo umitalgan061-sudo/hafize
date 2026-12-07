@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {createCodeRouting,structuredCodePayload} from './agent-code-routing.ts';
+import {createCodeRouting,structuredCodePayload,boundedCodeCall,boundedReviewInput} from './agent-code-routing.ts';
 describe('structured coding model routing',()=>{
  const chain=[{model:'nvidia/ultra',ready:true},{model:'nvidia/lightning',ready:true},{model:'nvidia/bolt',ready:true},{model:'nvidia/vision',ready:true},{model:'nvidia/coder',ready:false}];
  it('starts with a ready fast model and learns from actual source proposal outcomes',()=>{
@@ -45,4 +45,25 @@ it('prefers the available 120B coding lane without using the same editor for rev
  expect(r.choose(chain,new Set(),'editor','complex')).toBe('openai/gpt-oss-120b');
  expect(r.choose(chain,new Set(['openai/gpt-oss-120b']),'reviewer')).toBe('nvidia/lightning');
  expect(r.choose(chain.map(row=>({...row,ready:row.model!=='openai/gpt-oss-120b'})),new Set(),'editor','normal')).toBe('nvidia/lightning');
+});
+
+it('avoids a timed-out model across subsequent files in the same task',()=>{
+ const r=createCodeRouting();
+ r.record('nvidia/slow','timeout');
+ expect(r.shouldAvoid('nvidia/slow')).toBe(true);
+ expect(createCodeRouting().shouldAvoid('nvidia/slow')).toBe(false);
+});
+it('returns on deadline even if the provider ignores cancellation',async()=>{
+ const controller=new AbortController();
+ const keepAlive=setInterval(()=>{},50);
+ try{await expect(boundedCodeCall(controller.signal,20,()=>new Promise(()=>{}))).rejects.toMatchObject({name:'TimeoutError'});}
+ finally{clearInterval(keepAlive);}
+ expect(controller.signal.aborted).toBe(false);
+});
+it('never removes the before or after source when limiting review context',()=>{
+ const input={before:'a'.repeat(500),after:'b'.repeat(500),moduleInterfaces:['x'],relatedSources:['y'.repeat(1000),'z'.repeat(1000)]};
+ const result=boundedReviewInput(input,1300);
+ expect(result.before).toBe(input.before);expect(result.after).toBe(input.after);
+ expect(result.moduleInterfaces).toEqual(input.moduleInterfaces);
+ expect(result.relatedSources).toEqual([]);expect(input.relatedSources.length).toBe(2);
 });
