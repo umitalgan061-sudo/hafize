@@ -16,3 +16,19 @@ export function canRetryDirectChat(endpoint: string, content: string, aborted: b
   return ['SSE_NETWORK_ERROR','SSE_READ_ERROR','SSE_STREAM_ERROR','SSE_BODY_MISSING','STREAM_INTERRUPTED'].includes(String(e.code || ''))
     || [502,503,504].includes(Number(e.status));
 }
+
+// Explicit off must survive persistence; legacy records without a flag retain tool access.
+export function normalizeChatTools(value:unknown):boolean { return value !== false; }
+
+/** Only unmistakably self-contained greetings and identity questions bypass the agent.
+ * Do not classify broad research, previous-task references or mixed instructions as casual chat.
+ */
+export function isSimpleChatTurn(value:unknown):boolean {
+  if(typeof value!=='string'||value.length>240)return false;
+  const t=value.toLocaleLowerCase('tr-TR').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[!?.,;:]+/g,' ').replace(/\s+/g,' ').trim();
+  return /^(?:(?:merhaba|selam|hey|gunaydin|iyi aksamlar|iyi geceler)(?: hafize)?|(?:nasilsin|sen kimsin|kimsin|adin ne|ismin ne)(?: hafize)?|(?:merhaba |selam )?kendini(?: turkce olarak)? tanit(?: ve hangi konularda bana yardimci olabilecegini acikla)?|(?:hangi konularda bana yardimci olabilirsin|neler yapabilirsin|ne yapabilirsin))$/.test(t);
+}
+
+export function shouldUseChatTools(value:unknown, enabled:boolean, provider:string):boolean {
+  return provider!=='local'&&enabled&&!isDirectQuizTurn(value)&&!isSimpleChatTurn(value);
+}
