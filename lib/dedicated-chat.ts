@@ -1,6 +1,7 @@
 import {isIP} from 'node:net';
 import {normalizeNvidiaChatCompletion} from './model-response-contract.ts';
 import {markCompletionOrigin} from './model-response-origin.ts';
+import {portableAgentInput,portableAgentOutput} from './dedicated-agent-portable.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 const MODELS=new Set(['hafize-gemma-e4b','hafize-gemma-26b','hafize-gemma-31b','hafize-qwen-80b','openai/gpt-oss-120b']);
 // Operator-configured public IPv4 only; never accept private or special-use destinations.
@@ -61,6 +62,8 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
   let agentActive=0,agentRetryAt=0,probeUntil=0,probePromise:Promise<boolean>|null=null;
   let agentSuccess=0,agentFailure=0,agentSkipped=0,lastAgentAt=0,probeOK=false;
   let lastAgentError='',codeActive=0,codeRetryAt=0,codeSuccess=0,codeFailure=0,lastCodeAt=0;
+  let portableActive=0,portableRetryAt=0,portableUntil=0,portableSuccess=0,portableFailure=0,portableLastError='',portableProbePromise:Promise<boolean>|null=null,codeProbeUntil=0,codeProbeOK=false;
+  const portableEnabled=agentEnabled&&env.HAFIZE_DEDICATED_PORTABLE_ENABLED!=='false';
   const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const sensitive=/gmail|canva|secret|credential|oauth|connector|memory/i;
   const secret=/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gsk_|nvapi-|ghp_|github_pat_|sk-proj-)[A-Za-z0-9_-]{15,})/;
@@ -108,17 +111,18 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
       const raw:unknown=await res.json();
       combined.throwIfAborted();
       const parsed=normalizeNvidiaChatCompletion(raw);
-      if(parsed.model!==MODEL)throw Error('DEDICATED_AGENT_MODEL_MISMATCH');
+      if(parsed.model!==MODEL){reason='model_mismatch';throw Error('DEDICATED_AGENT_MODEL_MISMATCH');}
       const names=new Set((Array.isArray(body.tools)?body.tools:[]).map(t=>t.function.name));
       if(parsed.toolCalls.length){
-        if(parsed.finishReason!=='tool_calls'||body.tool_choice==='none')throw Error('DEDICATED_AGENT_FINISH');
-        for(const c of parsed.toolCalls)if(!names.has(c.name)||!record(JSON.parse(c.arguments)))throw Error('DEDICATED_AGENT_TOOL');
-      }else if(parsed.finishReason!=='stop'||!parsed.content.trim()||body.tool_choice==='required')throw Error('DEDICATED_AGENT_INCOMPLETE');
+        if(parsed.finishReason!=='tool_calls'||body.tool_choice==='none'){reason='unexpected_tool_finish_'+parsed.finishReason;throw Error('DEDICATED_AGENT_FINISH');}
+        for(const c of parsed.toolCalls)if(!names.has(c.name)||!record(JSON.parse(c.arguments))){reason='invalid_tool';throw Error('DEDICATED_AGENT_TOOL');}
+      }else if(parsed.finishReason!=='stop'||!parsed.content.trim()||body.tool_choice==='required'){reason='missing_content_'+parsed.finishReason;throw Error('DEDICATED_AGENT_INCOMPLETE');}
       markCompletionOrigin(raw,MODEL);
       success=true;lastAgentError='';if(!probe){agentSuccess++;lastAgentAt=now();}
       return raw;
-    }catch{
+    }catch(error){
       signal.throwIfAborted();
+      if(reason==='protocol'&&error instanceof Error&&/^(?:INVALID_MODEL_[A-Z_]+|INCOMPLETE_MODEL_TOOL_CALLS|MODEL_CONTENT_TOO_LARGE)$/.test(error.message))reason=error.message.toLowerCase();
       if(!probe)agentFailure++;
       lastAgentError=deadline.aborted?'timeout':reason;
       agentRetryAt=now()+(reason==='http_400'?5*60_000:30_000);probeOK=false;probeUntil=0;return null;
@@ -135,11 +139,11 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     const messages=[{role:'user',content:'Call hafize_probe with integer value 42. After the tool returns, output only its verification word.'}];
     const job=async()=>{
       try{
-        const first=await agentRequest({model:MODEL,messages,tools:[tool],tool_choice:'auto',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:384},signal,true);
+        const first=await agentRequest({model:MODEL,messages,tools:[tool],tool_choice:'auto',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:1024},signal,true);
         if(!first)return false;
         const result=normalizeNvidiaChatCompletion(first),call=result.toolCalls[0];
         if(result.toolCalls.length!==1||call?.name!=='hafize_probe'||JSON.parse(call.arguments).value!==42)return false;
-        const follow=await agentRequest({model:MODEL,messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:call.name,arguments:call.arguments}}]},{role:'tool',tool_call_id:call.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:384},signal,true);
+        const follow=await agentRequest({model:MODEL,messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:call.name,arguments:call.arguments}}]},{role:'tool',tool_call_id:call.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:1024},signal,true);
         return Boolean(follow&&normalizeNvidiaChatCompletion(follow).content.trim()==='KEHRIBAR-739');
       }catch{signal.throwIfAborted();return false;}
     };
@@ -147,13 +151,75 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     try{probeOK=await probePromise;probeUntil=probeOK?now()+30*60_000:0;if(!probeOK)agentRetryAt=Math.max(agentRetryAt,now()+30_000);console.info('hafize.dedicated_agent_probe '+JSON.stringify({model:MODEL,success:probeOK}));return probeOK;}
     finally{probePromise=null;}
   }
-  async function openAgent(p:Record<string,unknown>,signal:AbortSignal):Promise<unknown|null>{
+
+  async function portableRequest(p:Record<string,unknown>,signal:AbortSignal,probe=false):Promise<unknown|null>{
     signal.throwIfAborted();
-    if(!agentEnabled||!available()||now()<agentRetryAt)return null;
-    const body=agentShape(p);
-    if(!body){agentSkipped++;return null;}
-    if(!await probeAgent(signal))return null;
-    return agentRequest(body,signal);
+    if(!portableEnabled||!available()||now()<portableRetryAt||portableActive||agentActive||active>=maxConcurrent)return null;
+    const input=portableAgentInput(p,probe);
+    if(!input)return null;
+    const started=now(),deadline=AbortSignal.timeout(probe?20_000:35_000),combined=AbortSignal.any([signal,deadline]);
+    active++;portableActive++;
+    let success=false,reason='transport';
+    try{
+      const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({...input,model:MODEL})});
+      if(!res.ok||!res.headers.get('content-type')?.includes('application/json')){reason=!res.ok?'http_'+res.status:'content_type';await res.body?.cancel().catch(()=>{});throw Error('PORTABLE_RESPONSE');}
+      reason='invalid_envelope';
+      const output=portableAgentOutput(await res.json(),p,MODEL,probe);
+      combined.throwIfAborted();
+      if(!output)throw Error('PORTABLE_INVALID');
+      normalizeNvidiaChatCompletion(output);
+      markCompletionOrigin(output,MODEL);
+      success=true;portableLastError='';if(!probe){portableSuccess++;lastAgentAt=now();}
+      return output;
+    }catch{
+      signal.throwIfAborted();if(!probe)portableFailure++;portableUntil=0;portableRetryAt=now()+60_000;portableLastError=deadline.aborted?'timeout':reason;return null;
+    }finally{
+      active--;portableActive--;
+      if(!signal.aborted)console.info('hafize.dedicated_portable '+JSON.stringify({model:MODEL,probe,success,...(!success?{reason:portableLastError}:{}),ms:Math.max(0,now()-started)}));
+    }
+  }
+  async function probePortable(signal:AbortSignal):Promise<boolean>{
+    if(!portableEnabled||!available()||now()<portableRetryAt)return false;
+    if(now()<portableUntil)return true;
+    if(portableProbePromise)return false;
+    const tool={type:'function',function:{name:'hafize_probe',description:'Synthetic call only; no external action.',parameters:{type:'object',properties:{value:{type:'integer'}},required:['value'],additionalProperties:false}}};
+    const messages=[{role:'user',content:'Propose hafize_probe with integer value 42. When its result arrives, answer only the verification word using the required JSON answer envelope.'}];
+    portableProbePromise=(async()=>{
+      try{
+        const first=await portableRequest({messages,tools:[tool],tool_choice:'required',max_tokens:1024},signal,true);
+        if(!first)return false;
+        const parsed=normalizeNvidiaChatCompletion(first),c=parsed.toolCalls[0];
+        if(parsed.toolCalls.length!==1||c?.name!=='hafize_probe'||JSON.parse(c.arguments).value!==42)return false;
+        const second=await portableRequest({messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:c.id,type:'function',function:{name:c.name,arguments:c.arguments}}]},{role:'tool',name:c.name,tool_call_id:c.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',max_tokens:1024},signal,true);
+        return !!second&&normalizeNvidiaChatCompletion(second).content.trim()==='KEHRIBAR-739';
+      }catch{signal.throwIfAborted();return false;}
+    })();
+    try{
+      const ok=await portableProbePromise;
+      portableUntil=ok?now()+30*60_000:0;
+      if(!ok){portableRetryAt=Math.max(portableRetryAt,now()+60_000);portableLastError=portableLastError||'probe_mismatch';}
+      console.info('hafize.dedicated_portable_probe '+JSON.stringify({model:MODEL,success:ok}));
+      return ok;
+    }finally{portableProbePromise=null;}
+  }
+  async function refreshAgent(signal:AbortSignal){
+    if(await probeAgent(signal))return true;
+    return probePortable(signal);
+  }
+
+  async function openAgent(p:Record<string,unknown>,signal:AbortSignal,allowPortable=false):Promise<unknown|null>{
+    signal.throwIfAborted();
+    if(!agentEnabled||!available())return null;
+    // A synthetic probe is performed at startup/periodically. A verified
+    // portable route is preferred over making the owner wait on a failed native probe.
+    if(allowPortable&&now()<portableUntil&&(!probeOK||now()>=probeUntil))return portableRequest(p,signal);
+    if(now()>=agentRetryAt){
+      const body=agentShape(p);
+      if(body&&await probeAgent(signal)){
+        const native=await agentRequest(body,signal);if(native)return native;
+      }else if(!body)agentSkipped++;
+    }
+    return allowPortable&&now()<portableUntil?portableRequest(p,signal):null;
   }
 
   /** Text-only code generation is independent of the auto-tool parser.
@@ -161,7 +227,7 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
    * committed here. Owner-only admission happens in the caller. A separate
    * lane shares the same GPU admission and credential/expiry restrictions.
    */
-  async function openCode(p:Record<string,unknown>,signal:AbortSignal):Promise<{text:string;model:string;finishReason:string}|null>{
+  async function openCode(p:Record<string,unknown>,signal:AbortSignal,probe=false):Promise<{text:string;model:string;finishReason:string}|null>{
     signal.throwIfAborted();
     if(!amd||!available()||env.HAFIZE_DEDICATED_CODE_ENABLED==='false'||now()<codeRetryAt||codeActive>=1||active>=maxConcurrent)return null;
     if(p.tools!==undefined||p.tool_choice!==undefined||!Array.isArray(p.messages)||!p.messages.length||p.messages.length>16)return null;
@@ -185,14 +251,25 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
       const parsed=normalizeNvidiaChatCompletion(await res.json());
       combined.throwIfAborted();
       if(parsed.model!==MODEL||parsed.finishReason!=='stop'||!parsed.content.trim()||parsed.toolCalls.length)throw Error('CODE_INVALID');
-      success=true;codeSuccess++;lastCodeAt=now();
+      success=true;if(!probe){codeSuccess++;lastCodeAt=now();}
       return {text:parsed.content,model:MODEL,finishReason:'stop'};
     }catch{
-      signal.throwIfAborted();codeFailure++;codeRetryAt=now()+(deadline.aborted?60_000:30_000);return null;
+      signal.throwIfAborted();if(!probe)codeFailure++;codeRetryAt=now()+(deadline.aborted?60_000:30_000);return null;
     }finally{
       active--;codeActive--;
-      if(!signal.aborted)console.info('hafize.dedicated_code '+JSON.stringify({model:MODEL,success,...(!success?{reason:deadline.aborted?'timeout':reason}:{}),ms:Math.max(0,now()-started)}));
+      if(!signal.aborted)console.info('hafize.dedicated_code '+JSON.stringify({model:MODEL,probe,success,...(!success?{reason:deadline.aborted?'timeout':reason}:{}),ms:Math.max(0,now()-started)}));
     }
   }
-  return Object.freeze({open,openAgent,openCode,refreshAgent:probeAgent,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt,lastError:lastAgentError||null},code:{configured:amd&&available()&&env.HAFIZE_DEDICATED_CODE_ENABLED!=='false',active:codeActive,successes:codeSuccess,failures:codeFailure,coolingDown:now()<codeRetryAt,lastSuccessAt:lastCodeAt?new Date(lastCodeAt).toISOString():null}})});
+
+  async function refreshCode(signal:AbortSignal){
+    if(!amd||!available()||env.HAFIZE_DEDICATED_CODE_ENABLED==='false')return false;
+    if(now()<codeProbeUntil)return codeProbeOK;
+    const result=await openCode({messages:[{role:'system',content:'Return exactly one JSON object with only a string field content. No markdown.'},{role:'user',content:'Change export const total = 2; to export const total = 42; and return the complete updated source in content.'}],max_tokens:1024},signal,true);
+    let ok=false;
+    if(result)try{const v=JSON.parse(result.text);ok=record(v)&&Object.keys(v).length===1&&typeof v.content==='string'&&v.content.trim()==='export const total = 42;';}catch{}
+    codeProbeOK=ok;codeProbeUntil=now()+(ok?30*60_000:60_000);
+    console.info('hafize.dedicated_code_probe '+JSON.stringify({model:MODEL,success:ok}));
+    return ok;
+  }
+  return Object.freeze({open,openAgent,openCode,refreshAgent,refreshCode,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt,lastError:lastAgentError||null,portable:{configured:portableEnabled&&available(),verified:now()<portableUntil&&available(),successes:portableSuccess,failures:portableFailure,active:portableActive,lastError:portableLastError||null}},code:{configured:amd&&available()&&env.HAFIZE_DEDICATED_CODE_ENABLED!=='false',active:codeActive,verified:codeProbeOK&&now()<codeProbeUntil&&available(),successes:codeSuccess,failures:codeFailure,coolingDown:now()<codeRetryAt,lastSuccessAt:lastCodeAt?new Date(lastCodeAt).toISOString():null}})});
 }
