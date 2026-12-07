@@ -58,7 +58,10 @@ let adminMenuState:AdminMenuState='checking';
 function paintAdminMenu(){
  const visible=adminMenuState==='authorized';
  const node=document.getElementById('accountAdminLink');if(node)node.hidden=!visible;
- const recovery=document.getElementById('settingsGoogleReverify');if(recovery)recovery.hidden=adminMenuState!=='verification-required';
+ const googleLink=document.getElementById('accountGoogleLink'),googleLabel=document.getElementById('accountGoogleLabel');
+ if(googleLink){googleLink.hidden=!state.googleEnabled||visible||state.authenticated&&adminMenuState!=='verification-required';}
+ if(googleLabel)googleLabel.textContent='Google ile giriş yap';
+ const recovery=document.getElementById('settingsGoogleReverify');if(recovery)recovery.hidden=!(adminMenuState==='verification-required'||(state.googleEnabled&&!state.authenticated));
  const status=document.getElementById('settingsAdminStatus');
  if(status)status.textContent=adminMenuState==='authorized'?'Yönetici hesabı doğrulandı.':adminMenuState==='not-authorized'?'Bu oturum için yönetim yetkisi bulunmuyor.':adminMenuState==='verification-required'?'Google hesabı doğrulaması yenilenmeli. Hesabınla yeniden giriş yap.':adminMenuState==='unavailable'?'Hesap yetkisi doğrulanamadı. Yenilemeyi deneyin.':'Hesap yetkisi doğrulanıyor…';
 }
@@ -68,7 +71,7 @@ async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();verifyAdminMenu(payload);state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';verifyAdminMenu(payload);if(payload?.member===true&&location.pathname!=='/member.html')location.replace('/member.html');return state;})();
  state.loading=pending;
  try{return await pending;}catch(error){setAdminMenu(false,true);throw error;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }
