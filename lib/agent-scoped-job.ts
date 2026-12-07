@@ -1,3 +1,4 @@
+import {normalizeTaskProgress} from '../public/typed/agent-task-progress.ts';
 import {developmentTaskDigest} from './agent-delivery-resume.ts';
 import {initialRequestedFileTarget,requestedFileList} from './github-run-evidence.ts';
 import {functionalReviewSourcePath} from './agent-functional-delta.ts';
@@ -8,7 +9,7 @@ export const SCOPED_JOB_MAX_MS=3*60*60_000;
 export const SCOPED_JOB_MAX_RESTARTS=8;
 export const SCOPED_JOB_POLL_MS=30_000;
 export type ScopedJob={request:string;model:string;sessionId:string;createdAt:number;deadline:number;restarts:number};
-type JobSnapshot={status:string;pending:readonly unknown[];taskDigest?:string;autoJob?:ScopedJob;receipts?:readonly {kind:string;repository?:string;branch?:string;path?:string;commitSha?:string;blobSha?:string}[];resumeFiles?:readonly {path:string;commitSha:string;blobSha:string}[]};
+type JobSnapshot={progress?:unknown;status:string;pending:readonly unknown[];taskDigest?:string;autoJob?:ScopedJob;receipts?:readonly {kind:string;repository?:string;branch?:string;path?:string;commitSha?:string;blobSha?:string}[];resumeFiles?:readonly {path:string;commitSha:string;blobSha:string}[]};
 export type ScopedWorkerMode='embedded'|'web'|'worker'|'off';
 export function scopedWorkerMode(value:unknown):ScopedWorkerMode{
  return value==='web'||value==='worker'||value==='off'?value:'embedded';
@@ -62,9 +63,10 @@ export function nextJobAttempt(snapshot:JobSnapshot,now=Date.now()):ScopedJob|nu
 }
 export function publicJobSnapshot<T extends JobSnapshot>(snapshot:T,queued:boolean){
  const {autoJob,...publicSnapshot}=snapshot;
+ const progress=normalizeTaskProgress(snapshot.progress);
  const target=autoJob?initialRequestedFileTarget(autoJob.request,new Set()):null;
  const paths=autoJob?requestedFileList(autoJob.request):[];
  const completed=new Set((snapshot.receipts??[]).filter(r=>r.kind==='file'&&r.repository===target?.repository&&r.branch===target?.branch&&r.path&&paths.includes(r.path)&&/^[a-f0-9]{40}$/.test(r.commitSha??'')&&/^[a-f0-9]{40}$/.test(r.blobSha??'')).map(r=>r.path));
  // Resume candidates are not counted until re-read in this turn.
- return {...publicSnapshot,...(queued?{status:'running' as const,queued:true,workerRestarts:autoJob?.restarts??0}:{}),...(autoJob?{automaticRecovery:true,startedAt:autoJob.createdAt,totalFiles:paths.length,completedFiles:completed.size}: {})};
+ return {...publicSnapshot,...(queued?{status:'running' as const,queued:true,workerRestarts:autoJob?.restarts??0}:{}),...(autoJob?{automaticRecovery:true,startedAt:autoJob.createdAt,totalFiles:paths.length,completedFiles:completed.size}: progress?.totalFiles!==undefined&&progress.completedFiles!==undefined?{totalFiles:progress.totalFiles,completedFiles:progress.completedFiles}:{})};
 }

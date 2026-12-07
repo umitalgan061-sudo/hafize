@@ -1,5 +1,5 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
-import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution} from './conversation-sync.ts';
+import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution,conflictContentFingerprint} from './conversation-sync.ts';
 const revision='a'.repeat(32),next='b'.repeat(32);
 const remote={id:'chat-1',revision,deleted:false},newRemote={...remote,revision:next};
 const known={revision,fingerprint:'old',deleted:false};
@@ -110,4 +110,27 @@ it('reconciles timestamp churn and exact message prefixes without losing diverge
  expect(appendOnlyResolution(base,{...longer,toolsEnabled:false})).toBe('conflict');
  expect(appendOnlyResolution(base,{...longer,messages:[{id:'m1',role:'user',content:'different'}]})).toBe('conflict');
  expect(appendOnlyResolution(base,{...longer,messages:[...base.messages,{id:'m2',agentCheckpoint:'running'}]})).toBe('conflict');
+});
+
+it('reconciles identical historical checkpoint messages without manufacturing copies',async()=>{
+ const chat={id:'chat-1',title:'Original',messages:[{id:'m1',content:'result',agentCheckpoint:'finished',agentCheckpointEvidence:{count:1}}],createdAt:'same',updatedAt:'old'};
+ const later={...chat,updatedAt:'new',messages:[...chat.messages,{id:'m2',content:'new question'}]};
+ expect(appendOnlyResolution(chat,later)).toBe('remote');
+ expect(appendOnlyResolution(chat,{...chat,messages:[{...chat.messages[0],content:'changed'}]})).toBe('conflict');
+ const copy=conflictConversation(chat,'a'.repeat(64));
+ expect(await conflictContentFingerprint(chat)).toBe(await conflictContentFingerprint(copy));
+ expect(await conflictContentFingerprint(copy)).not.toBe(await conflictContentFingerprint({...copy,messages:[{id:'other',content:'result'}]}));
+ expect(conflictConversation(copy,'b'.repeat(64)).title).toBe(copy.title);
+});
+it('does not contact cloud storage or upload incomplete streaming data while busy',async()=>{
+ vi.useFakeTimers();
+ const map=new Map<string,string>(),storage={getItem:(key:string)=>map.get(key)??null,setItem:(key:string,value:string)=>{map.set(key,value);}} as Storage;
+ const win=Object.assign(new EventTarget(),{setTimeout:globalThis.setTimeout,setInterval:globalThis.setInterval});
+ vi.stubGlobal('window',win);vi.stubGlobal('document',Object.assign(new EventTarget(),{hidden:false}));vi.stubGlobal('navigator',{onLine:true});
+ const request=vi.fn(async()=>Response.json({required:false}));let busy=true;
+ const sync=mountConversationSync({storage,isBusy:()=>busy,onChange:vi.fn(),onStatus:vi.fn(),fetchImpl:request as typeof fetch});
+ try{
+  await vi.advanceTimersByTimeAsync(250);expect(request).not.toHaveBeenCalled();
+  busy=false;sync.notify();await vi.advanceTimersByTimeAsync(800);expect(request).toHaveBeenCalledTimes(1);
+ }finally{sync.destroy();vi.useRealTimers();vi.unstubAllGlobals();}
 });

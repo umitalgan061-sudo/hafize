@@ -102,3 +102,9 @@ it('resumes only known transient interruptions and preserves all journal fences'
  expect(scopedInterruptionMayResume(snapshot,undefined,retry,job.deadline)).toBe(false);
  expect(scopedInterruptionMayResume(snapshot,undefined,'model_round: MODEL_LAB_BUDGET (HTTP 503)',start)).toBe(false);
 });
+
+it('exposes server-verified broad-plan counts for non-worker tasks',()=>{
+ const progress={stage:'reviewing',at:1000,totalFiles:3,completedFiles:1};
+ expect(publicJobSnapshot({status:'running',pending:[],progress},false)).toMatchObject({totalFiles:3,completedFiles:1});
+ expect(publicJobSnapshot({status:'running',pending:[],progress:{...progress,completedFiles:4}},false)).not.toHaveProperty('totalFiles');
+});
