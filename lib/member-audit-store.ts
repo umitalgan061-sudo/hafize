@@ -1,4 +1,4 @@
-// Redis stores account metadata and bounded audit events. Session credentials stay on the instance.
+// Redis stores account metadata, bounded audit events and hashed-key owner session recovery records.
 import {nextLocationRequest,locationRequestState,type LocationRequestAction} from './location-request.ts';
 import {randomUUID} from 'node:crypto';
 import {analyticsWindow, summarizeSample, eventFilter, SAMPLE_LIMIT, DAY} from './admin-analytics.ts';
@@ -39,6 +39,24 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     const data=await response.json();if(typeof data.error==='string'&&/\bACCOUNT_SUSPENDED\b/.test(data.error))throw Error('ACCOUNT_SUSPENDED');
     if(data.error||data.result==null)throw Error('ACCOUNT_STORE_UNAVAILABLE');
     return data.result;
+  }
+  // Owner recovery records are keyed by a hash of both authenticated browser credentials.
+  // No raw session cookie is persisted. The original seven-day lifetime is never extended.
+  async function saveOwnerSession(key:string,member:{sub:string;email:string;csrf:string;issuedAt:number}){
+    const seconds=Math.floor((member.issuedAt+7*DAY-Date.now())/1000);
+    if(!/^[a-f0-9]{64}$/.test(key)||seconds<=0||seconds>7*86400)throw Error('INVALID_OWNER_SESSION');
+    await cmd(['SET',base+'owner-session:'+key,JSON.stringify(member),'EX',seconds]);
+  }
+  async function readOwnerSession(key:string){
+    if(!/^[a-f0-9]{64}$/.test(key))return undefined;
+    const value=await cmd(['EVAL',"return redis.call('GET',KEYS[1]) or ''",1,base+'owner-session:'+key]);
+    if(typeof value!=='string'||!value)return undefined;
+    const row=JSON.parse(value);
+    if(typeof row.sub!=='string'||!/^[0-9]{1,64}$/.test(row.sub)||typeof row.email!=='string'||typeof row.csrf!=='string'||!/^[A-Za-z0-9_-]{32}$/.test(row.csrf)||!Number.isSafeInteger(row.issuedAt)||row.issuedAt>Date.now()||row.issuedAt+7*DAY<=Date.now())return undefined;
+    return {sub:row.sub as string,email:row.email as string,csrf:row.csrf as string,issuedAt:row.issuedAt as number};
+  }
+  async function deleteOwnerSession(key:string){
+    if(/^[a-f0-9]{64}$/.test(key))await cmd(['DEL',base+'owner-session:'+key]);
   }
   async function record(sub:string,event:string,status:number,ms=0,email='',city='',geo?:{ip?:string;country?:string;countryName?:string;device?:string}){
     const g=geo||{};
@@ -225,5 +243,5 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {record,touch,locate,clearLocation,locationRequest,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
+  return {saveOwnerSession,readOwnerSession,deleteOwnerSession,record,touch,locate,clearLocation,locationRequest,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
 }

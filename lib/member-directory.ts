@@ -79,6 +79,19 @@ export function memberDirectory(dir:string){
     const token=header?.split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1);
     return token && /^[a-f0-9]{64}$/.test(token)?digest(token):'';
   }
+  // Restore only a previously verified owner session from the durable store.
+  // The caller must verify both cookies and the configured Google owner identity.
+  function restoreOwnerSession(header:string|undefined,member:Member){
+    const hash=key(header),now=Date.now(),until=member.issuedAt+ttl*1000;
+    if(!hash||!Number.isSafeInteger(member.issuedAt)||member.issuedAt>now||until<=now)return undefined;
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      db.prepare('INSERT INTO accounts(sub,email,created,seen) VALUES(?,?,?,?) ON CONFLICT(sub) DO UPDATE SET email=excluded.email').run(member.sub,member.email,member.issuedAt,now);
+      db.prepare('INSERT OR IGNORE INTO sessions(key,sub,csrf,until) VALUES(?,?,?,?)').run(hash,member.sub,member.csrf,until);
+      db.exec('COMMIT');
+      return current(header);
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  }
   function current(header:string|undefined):Member|undefined{
     const hash=key(header);
     return hash?db.prepare('SELECT a.sub,a.email,s.csrf,s.until-604800000 AS issuedAt FROM sessions s JOIN accounts a ON a.sub=s.sub WHERE s.key=? AND s.until>?').get(hash,Date.now()) as Member|undefined:undefined;
@@ -188,5 +201,5 @@ export function memberDirectory(dir:string){
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms,e.device'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,touch,locate,clearLocation,locationRequest,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,restoreOwnerSession,list,record,touch,locate,clearLocation,locationRequest,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
