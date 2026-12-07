@@ -96,6 +96,7 @@ import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-res
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
 import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, retakeDeliveryNext, retakePreflightPaths, prematureBroadReleaseGate, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
+import {retakePublishedTargets,verifyRetakePublishedFiles} from './lib/retake-published-proof.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
 import type {TaskStage} from './public/typed/agent-task-progress.ts';
@@ -1633,10 +1634,11 @@ async function handleAgentRun(req, res, internalResume=null) {
       const retakeMerge=githubReceipts.findLast(r=>r.kind==='merge'&&r.repository==='umitalgan061-sudo/retake'&&r.commitSha);
       if(retakeMerge&&explicitReleaseScope?.repositories.includes('umitalgan061-sudo/retake')&&/\b(?:canliya al(?:mani|manizi)?|yayinla(?:mani|manizi)?|deploy et(?:meni|menizi)?)\b/.test(String(lastUserText).toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i'))&&!requestAbort.signal.aborted){
         showTaskProgress('checking');
-        let live=false;
-        try{const marker=await fetch('https://retake06-ua.web.app/retake-release.json',{redirect:'error',cache:'no-store',signal:AbortSignal.any([requestAbort.signal,AbortSignal.timeout(8000)])});if(marker.ok){const data=await marker.json();live=data?.commit===retakeMerge.commitSha;}else await marker.body?.cancel().catch(()=>{});}catch{}
-        content+='\n\nRetake canlı sürüm işareti: '+(live?'birleştirilen SHA ile eşleşiyor.':'birleştirilen SHA henüz doğrulanmadı; mevcut Firebase yayın akışı ayrıca kontrol edilmeli.');
-        if(!live)unresolved=true;
+        const targets=broadPlan?.repository==='umitalgan061-sudo/retake'?retakePublishedTargets(githubReceipts,broadPlan.branch):[];
+        const complete=Boolean(broadPlan&&targets.length===broadPlan.paths.length&&broadPlan.paths.every(path=>targets.some(t=>t.path===path)));
+        const live=complete?await verifyRetakePublishedFiles(targets,requestAbort.signal):{verified:false,expected:targets.length,matched:0};
+        content+='\n\nRetake Firebase canlı dosya doğrulaması: '+(complete?live.matched+'/'+live.expected+' değiştirilen dosyanın gerçek Git blob özeti eşleşti.':'Bu turda canlı dosya doğrulaması için tam kaynak kanıtı bulunamadı.')+(live.verified?' Planlanan web değişiklikleri canlıda doğrulandı; diğer dosyaların veya yerel motorun tamamı test edilmiş sayılmaz.':' Yayın henüz doğrulanmadı; mevcut Firebase yayın akışı ayrıca kontrol edilmeli.');
+        if(!live.verified)unresolved=true;
       }
       const reviewPending=missingFiles.filter(path=>functionalReviewIssues.has(path));
       if(reviewPending.length){content+='\n\nİşlevsel kod denetiminden geçemeyen dosyalar (commit doğrulanmadı):\n'+reviewPending.map(path=>'- '+path+' — '+functionalReviewIssues.get(path)).join('\n');unresolved=true;}
