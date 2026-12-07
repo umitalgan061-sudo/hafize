@@ -209,13 +209,13 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         res.once('finish',decision.release);res.once('close',decision.release);
         try{
           const body=await readBody(req,512);
-          if(body.clear===true){directory().clearLocation(member.sub);await audit?.clearLocation(member.sub).catch(()=>{});return send(res,200,{ok:true,cleared:true});}
+          if(body.clear===true){directory().clearLocation(member.sub);if(audit){try{const outcome=await audit.clearLocation(member.sub);if(outcome!=='OK'&&outcome!=='NOT_FOUND')return send(res,503,{error:'LOCATION_STORE_UNAVAILABLE'});}catch{return send(res,503,{error:'LOCATION_STORE_UNAVAILABLE'});}}return send(res,200,{ok:true,cleared:true});}
           const {lat,lng,accuracy}=body;
           if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return send(res,400,{error:'INVALID_LOCATION'});
           const acc=typeof accuracy==='number'&&Number.isFinite(accuracy)&&accuracy>=0?Math.min(accuracy,1_000_000):0;
           const outcome=directory().locate(member.sub,lat,lng,acc);
           if(outcome!=='OK')return send(res,404,{error:'NOT_FOUND'});
-          await audit?.locate(member.sub,lat,lng,acc).catch(()=>{});
+          if(audit){try{if(await audit.locate(member.sub,lat,lng,acc)!=='OK'){directory().clearLocation(member.sub);return send(res,503,{error:'LOCATION_STORE_UNAVAILABLE'});}}catch{directory().clearLocation(member.sub);return send(res,503,{error:'LOCATION_STORE_UNAVAILABLE'});}}
           return send(res,200,{ok:true});
         }catch{return send(res,400,{error:'LOCATION_FAILED'});}
       }
