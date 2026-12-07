@@ -75,3 +75,45 @@ describe('AMD GPT-OSS dedicated endpoint',()=>{
   expect(f).not.toHaveBeenCalled();
  });
 });
+
+describe('AMD agent protocol and safe fallback',()=>{
+ const model='openai/gpt-oss-120b';
+ const amd={...env,HAFIZE_DEDICATED_CHAT_MODEL:model,HAFIZE_DEDICATED_CHAT_AMD_IP:'8.8.8.8',HAFIZE_DEDICATED_CHAT_URL:'https://8.8.8.8/v1',HAFIZE_DEDICATED_CHAT_EXPIRES_AT:'2026-12-09T00:00:00Z'};
+ const now=()=>Date.parse('2026-12-07T00:00:00Z');
+ const json=(message:object,finish_reason='stop',name=model)=>new Response(JSON.stringify({model:name,choices:[{message:{role:'assistant',...message},finish_reason}]}),{headers:{'content-type':'application/json'}});
+ const call=(name='hafize_probe',args='{"value":42}')=>json({content:null,tool_calls:[{id:'c1',type:'function',function:{name,arguments:args}}]},'tool_calls');
+ const tool={type:'function',function:{name:'github_inspect',parameters:{type:'object',properties:{}}}};
+ const task={messages:[{role:'user',content:'Retake projesini incele'}],tools:[tool],tool_choice:'auto',max_tokens:2048};
+ it('requires verified tool call and follow-up before forwarding a real proposal',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(call()).mockResolvedValueOnce(json({content:'KEHRIBAR-739'})).mockResolvedValueOnce(call('github_inspect','{}'));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.openAgent(task,sig())).not.toBeNull();
+  expect(d.status().agent).toMatchObject({configured:true,verified:true,active:0,successes:1,failures:0});
+  expect(f).toHaveBeenCalledTimes(3);
+  const body=JSON.parse(String(f.mock.calls[2]?.[1]?.body));
+  expect(body).toMatchObject({model,stream:false,tools:[tool],parallel_tool_calls:false,reasoning_effort:'low'});
+  expect(f.mock.calls[2]?.[1]?.redirect).toBe('error');
+ });
+ it('never sends real tasks if protocol verification fails',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(call()).mockResolvedValueOnce(json({content:'wrong'}));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.openAgent(task,sig())).toBeNull();
+  expect(d.status().agent.verified).toBe(false);
+  expect(f).toHaveBeenCalledTimes(2);
+  expect(await d.openAgent(task,sig())).toBeNull();
+  expect(f).toHaveBeenCalledTimes(2);
+ });
+ it('rejects unauthorized model output before dispatch and leaves fallback available',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(call()).mockResolvedValueOnce(json({content:'KEHRIBAR-739'})).mockResolvedValueOnce(call('unknown_tool','{}'));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.openAgent(task,sig())).toBeNull();
+  expect(d.status().agent).toMatchObject({verified:false,failures:1,successes:0,active:0});
+ });
+ it('never forwards connector history, credentials, images, expired or disabled configurations',async()=>{
+  const f=vi.fn<typeof fetch>();
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  for(const messages of [[{role:'user',content:'ghp_'+ 'x'.repeat(30)}],[{role:'user',content:[{type:'image_url'}]}],[{role:'assistant',content:null,tool_calls:[{id:'c1',type:'function',function:{name:'gmail_read',arguments:'{}'}}]},{role:'tool',tool_call_id:'c1',content:'private'}]])expect(await d.openAgent({...task,messages},sig())).toBeNull();
+  for(const e of [{...amd,HAFIZE_DEDICATED_AGENT_ENABLED:'false'},env,{...amd,HAFIZE_DEDICATED_CHAT_EXPIRES_AT:'2026-12-06T00:00:00Z'}])expect(await createDedicatedChat({env:e,fetchImpl:f,now}).openAgent(task,sig())).toBeNull();
+  expect(f).not.toHaveBeenCalled();
+ });
+});
