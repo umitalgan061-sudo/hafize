@@ -2614,7 +2614,7 @@ async function handleChat(req, res) {
   let upstream;
   try {
     upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
-    if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');console.info('hafize.dedicated_chat first_text');}
+    if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');const servedModel=DEDICATED_CHAT.status().model;if(servedModel)res.setHeader('X-Hafize-Chat-Model',servedModel);console.info('hafize.dedicated_chat first_text');}
     if (!upstream && !voiceConversation) {
       upstream = await OPENROUTER_CHAT.open(payload, requestAbort.signal);
       if (upstream) {
