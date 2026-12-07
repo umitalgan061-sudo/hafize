@@ -97,3 +97,17 @@ describe('Hafize classic interface restoration', () => {
     expect(html.dataset.hafizeLayout).toBe('focused');
   });
 });
+
+describe('advanced workspace v2 source contract',()=>{
+  it('keeps persistent panel state and the final responsive stylesheet scoped to advanced mode',()=>{
+    const css=read('public/design-system.css');
+    expect(css).toContain('data-aw-size="comfortable"');
+    expect(css).toContain('data-hafize-layout="classic"');
+    expect(css).toContain('max-width:1179px');
+    expect(css).toContain('prefers-reduced-motion:reduce');
+    const workspace=read('public/typed/advanced-workspace.ts');
+    expect(workspace).toContain('hafize.advanced-workspace.v1');
+    expect(workspace).toContain('if(!card.hidden)');
+    expect(workspace).toContain('persist();syncLayout();notify()');
+  });
+});
