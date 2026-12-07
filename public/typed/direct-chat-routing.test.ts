@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDirectQuizTurn, canRetryDirectChat } from './direct-chat-routing.ts';
+import { isDirectQuizTurn, isSimpleChatTurn, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
 describe('self-contained quiz routing', () => {
   const quiz = 'Soruları cevapla;\nAşağıdakilerden hangisi pazarlama planlamasında yer almaz?\nSoru 3Lütfen birini seçin:\nA.\nStrateji\nB.\nKarma\nC.\nHedefler\nD.\nPazar analizi\nE.\nUygulama';
   it('routes the reported Turkish quiz directly', () => expect(isDirectQuizTurn(quiz)).toBe(true));
@@ -21,4 +21,26 @@ describe('bounded safe chat retry', () => {
     expect(canRetryDirectChat('/api/chat','',true,{status:503})).toBe(false);
     expect(canRetryDirectChat('/api/chat','',false,{status:401})).toBe(false);
   });
+});
+
+describe('advanced tool mode and automatic direct chat',()=>{
+ it('preserves explicit off through normalization and keeps legacy access',()=>{
+   expect(normalizeChatTools(false)).toBe(false);
+   expect(normalizeChatTools(normalizeChatTools(false))).toBe(false);
+   expect(normalizeChatTools(true)).toBe(true);
+   expect(normalizeChatTools(undefined)).toBe(true);
+ });
+ it('routes the reported greeting and introduction directly, even with tools available',()=>{
+   const prompt='Merhaba, kendini Türkçe olarak tanıt ve hangi konularda bana yardımcı olabileceğini açıkla.';
+   expect(isSimpleChatTurn(prompt)).toBe(true);
+   expect(isSimpleChatTurn('İyi akşamlar!')).toBe(true);
+   expect(shouldUseChatTools(prompt,true,'nvidia')).toBe(false);
+ });
+ it('retains agent tools for research, code, attachments and mixed requests',()=>{
+   for(const prompt of ['Merhaba, GitHub depomu geliştir','Bugün Ankara hava nasıl?','Kendini tanıt ve internette araştır','Bu dosyayı oku','Merhaba, https://example.com adresini kontrol et']){
+     expect(shouldUseChatTools(prompt,true,'nvidia')).toBe(true);
+   }
+   expect(shouldUseChatTools('GitHub depomu incele',false,'nvidia')).toBe(false);
+   expect(shouldUseChatTools('GitHub depomu incele',true,'local')).toBe(false);
+ });
 });

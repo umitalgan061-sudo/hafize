@@ -481,3 +481,38 @@ html[data-hafize-layout="classic"] .aw-top-toggle{gap:7px}
 @media (max-width:350px){
   html[data-hafize-layout="classic"] .main>.topbar .flower-logo{display:none}
 }
+
+/* Advanced composer: the tool-state pill is readable and cannot collapse into a square. */
+html[data-hafize-layout="classic"] .main .primary-column form#composer.composer .composer-tools #toolModeBtn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  flex:0 0 auto;width:auto;min-width:112px;max-width:none;height:38px;min-height:38px;
+  padding:0 11px;font-size:12px;line-height:1;white-space:nowrap;border-radius:10px;
+  color:var(--muted);background:var(--hz-subtle,var(--card));border:1px solid var(--line);
+}
+html[data-hafize-layout="classic"] .main .primary-column form#composer.composer .composer-tools #toolModeBtn::before{
+  content:"";display:inline-block;flex:0 0 7px;width:7px;height:7px;border-radius:50%;
+  background:currentColor;-webkit-mask:none;mask:none;
+}
+html[data-hafize-layout="classic"] .main .primary-column form#composer.composer .composer-tools #toolModeBtn[aria-pressed="true"]{
+  color:var(--premium-orange,var(--accent));background:color-mix(in srgb,var(--accent) 13%,var(--card));
+  border-color:color-mix(in srgb,var(--accent) 65%,var(--line));
+}
+html[data-hafize-layout="classic"] .main .primary-column form#composer.composer .composer-tools #toolModeBtn:disabled{opacity:.55;cursor:not-allowed}
+html[data-hafize-layout="classic"] #composer :is(.icon-btn,#toolModeBtn,#modelPreferencesButton):focus-visible{
+  outline:2px solid var(--accent-strong,var(--accent));outline-offset:2px;
+}
+@media(min-width:681px){
+  html[data-hafize-layout="classic"] #composer .composer-tools{display:flex;align-items:center;flex-wrap:wrap;min-width:0}
+  html[data-hafize-layout="classic"] #composer .composer-actions{display:flex;flex-wrap:wrap;min-width:0;align-items:end}
+  html[data-hafize-layout="classic"] #composer .composer-actions .model-wrap{flex:1 1 140px;min-width:0}
+  html[data-hafize-layout="classic"] #composer .composer-actions .composer-model{flex:2 1 200px}
+  html[data-hafize-layout="classic"] #composer .composer-tools .icon-btn:not(#toolModeBtn){flex:0 0 auto;min-width:36px}
+}
+@media(max-width:680px){
+  html[data-hafize-layout="classic"] .main .primary-column form#composer.composer .composer-tools #toolModeBtn{
+    min-width:104px;padding-inline:8px;font-size:11px;
+  }
+}
+@media(forced-colors:active){
+  html[data-hafize-layout="classic"] #composer #toolModeBtn[aria-pressed="true"]{outline:2px solid Highlight}
+}

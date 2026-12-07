@@ -27,7 +27,7 @@ import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
 import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 import {taskDisplay,taskDisplayLabel,type TaskDisplay} from './agent-task-progress.ts';
-import { isDirectQuizTurn, canRetryDirectChat } from './direct-chat-routing.ts';
+import { isDirectQuizTurn, isSimpleChatTurn, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -274,8 +274,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
       id: source.id.slice(0, 120),
       title: source.title.trim().slice(0, 80) || 'Yeni sohbet',
       agentId: typeof source.agentId === 'string' ? source.agentId.slice(0, 120) : '',
-      // The tools toggle is not shown; every conversation uses live tools.
-      toolsEnabled: true,
+      // Preserve the explicit off setting across save, sync and reload.
+      toolsEnabled: normalizeChatTools(source.toolsEnabled),
       createdAt: typeof source.createdAt === 'string' ? source.createdAt.slice(0, 40) : now,
       updatedAt: typeof source.updatedAt === 'string' ? source.updatedAt.slice(0, 40) : now,
       messages,
@@ -905,19 +905,15 @@ interface JsonPayload { readonly [key: string]: unknown; }
   }
 
   function syncToolMode() {
-    let enabled = Boolean(getActiveConversation()?.toolsEnabled);
-    ui.toolModeBtn.disabled = isStreaming || !getConversationAgentId() || ui.providerSelect.value === 'local';
-    if (ui.providerSelect.value === 'local' && enabled) {
-      const active = getActiveConversation();
-      if (active) active.toolsEnabled = false;
-      saveConversations();
-      enabled = false;
-    }
+    const local = ui.providerSelect.value === 'local';
+    const enabled = !local && normalizeChatTools(getActiveConversation()?.toolsEnabled);
+    ui.toolModeBtn.disabled = isStreaming || !getConversationAgentId() || local;
     ui.toolModeBtn.setAttribute('aria-pressed', String(enabled));
-    ui.toolModeBtn.textContent = ui.providerSelect.value === 'local' ? '⌘ Yerel · araçsız' : enabled ? '⌘ Araçlar açık' : '⌘ Araçlar';
-    ui.toolModeBtn.title = enabled
-      ? 'Araç çağrıları backend izin politikasıyla etkin'
-      : 'Bu sohbet için backend tool-calling modunu aç';
+    ui.toolModeBtn.textContent = local ? 'Yerel · araçsız' : enabled ? 'Araçlar açık' : 'Araçlar kapalı';
+    ui.toolModeBtn.title = local ? 'Yerel sağlayıcı araç çağrılarını desteklemiyor' : enabled
+      ? 'Araçlar açık: Gerektiğinde kullanılır. Kapatmak için tıkla.'
+      : 'Araçlar kapalı: Doğrudan sohbet. Açmak için tıkla.';
+    ui.toolModeBtn.setAttribute('aria-label', ui.toolModeBtn.title);
   }
 
   function render() {
@@ -1544,7 +1540,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
     try {
       const latestUser = conversation.messages.slice(0,index).findLast(row => row.role === 'user');
-      const useTools = ui.providerSelect.value !== 'local' && conversation.toolsEnabled !== false && !isDirectQuizTurn(latestUser?.content);
+      const useTools = shouldUseChatTools(instruction?.trim() || latestUser?.content, normalizeChatTools(conversation.toolsEnabled), ui.providerSelect.value);
       const endpoint = useTools ? '/api/agent/run' : '/api/chat';
       const recoveryToken=[...conversation.messages.slice(0,index)].reverse().map(m=>recoveryCapsule(m.agentRecoveryToken)).find(Boolean)||'';
       const stats = await consumeAssistantStream(
@@ -1646,6 +1642,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
         await streamAssistantReply(192, true);
+      } else if (isSimpleChatTurn(clean)) {
+        await streamAssistantReply(512);
       } else if (isDirectQuizTurn(clean)) {
         await streamAssistantReply(2048);
       } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
@@ -1751,13 +1749,15 @@ interface JsonPayload { readonly [key: string]: unknown; }
     syncToolMode();
   });
   ui.toolModeBtn.addEventListener('click', () => {
-    if (isStreaming || !getConversationAgentId()) return syncToolMode();
+    if (isStreaming || !getConversationAgentId() || ui.providerSelect.value === 'local') return syncToolMode();
     if (!getActiveConversation()) createConversation();
     const conversation = getActiveConversation();
-    conversation.toolsEnabled = !Boolean(conversation.toolsEnabled);
+    if (!conversation) return syncToolMode();
+    conversation.toolsEnabled = !normalizeChatTools(conversation.toolsEnabled);
+    conversation.updatedAt = new Date().toISOString();
     saveConversations();
     syncToolMode();
-    showToast(conversation.toolsEnabled
+    showToast(normalizeChatTools(getActiveConversation()?.toolsEnabled)
       ? 'Araçlar açık: Hafize gerektiğinde internetten güncel bilgi alır.'
       : 'Araçlar kapalı: Hafize internete bakmadan, yalnızca kendi bilgisiyle yanıt verir.');
   });
@@ -1765,7 +1765,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     try { localStorage.setItem('hafize.model-provider.v1', ui.providerSelect.value); } catch {}
     syncToolMode();
     void loadModels();
-    showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM) seçildi. Araç çağrıları yerel modelde kapalıdır.' : 'NVIDIA NIM sağlayıcısı seçildi.');
+    showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM) seçildi. Araç çağrıları yerel modelde kapalıdır.' : 'Bulut sağlayıcısı seçildi. Sohbet motoru uygun modeli otomatik yönlendirir.');
   });
   ui.messageInput.addEventListener('input', autoResizeComposer);
   ui.messageInput.addEventListener('keydown', (event) => {
@@ -2027,7 +2027,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     getCurrent: () => ({
       model: ui.modelSelect.value,
       agentId: getConversationAgentId(),
-      toolsEnabled: Boolean(getActiveConversation()?.toolsEnabled)
+      toolsEnabled: normalizeChatTools(getActiveConversation()?.toolsEnabled)
     }),
     getChoices: () => ({
       models: [...ui.modelSelect.options]
@@ -2046,6 +2046,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (conversation && availableAgents.some((agent) => agent.id === selection.agentId)) {
         conversation.agentId = selection.agentId;
         conversation.toolsEnabled = selection.toolsEnabled === true;
+        conversation.updatedAt = new Date().toISOString();
         saveConversations();
         syncAgentSelect();
         syncToolMode();
