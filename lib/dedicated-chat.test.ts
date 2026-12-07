@@ -172,9 +172,16 @@ describe('live-compatible portable fallback probes',()=>{
   expect(await d.openAgent(task,sig(),true)).toBeNull();expect(f).toHaveBeenCalledTimes(3);
  });
  it('verifies actual synthetic coding output separately from real user counters',async()=>{
-  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('{"content":"export const total = 42;"}'));
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('{"content":"export const total = 42;"}')).mockResolvedValueOnce(reply(JSON.stringify({find:'return Math.max(0, value);',replace:'return Number.isFinite(value) ? Math.max(0, value) : 0;'})));
   const d=createDedicatedChat({env:amd,fetchImpl:f,now});
   expect(await d.refreshCode(sig())).toBe(true);
-  expect(d.status().code).toMatchObject({verified:true,successes:0,failures:0});
+  expect(d.status().code).toMatchObject({verified:true,anchorVerified:true,successes:0,failures:0});
+  expect(await d.refreshCode(sig())).toBe(true);expect(f).toHaveBeenCalledTimes(2);
+ });
+ it('separates a valid full-source probe from an invalid or unrelated anchor edit',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('{"content":"export const total = 42;"}')).mockResolvedValueOnce(reply(JSON.stringify({find:'return Math.max(0, value);',replace:'return 99;'})));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.refreshCode(sig())).toBe(true);
+  expect(d.status().code).toMatchObject({verified:true,anchorVerified:false,successes:0,failures:0});
  });
 });
