@@ -33,7 +33,7 @@ jobs:
       # Pinned release: deployed when this file changes on main or on a
       # "pinned" dispatch. The resolve step decides the commit actually
       # deployed (RELEASE_SHA); checkout, guard and marker all use it.
-      RETAKE_RELEASE_SHA: 0e5f7cd6301caeed46e61d727dab00fd3965fbce
+      RETAKE_RELEASE_SHA: c828c244e73de4713403f4dedcdef3d22ac3f6ac
       # "on": scheduled runs follow the newest Retake main whose CI passed
       # (test + windows-startup) when files the site serves changed, and an
       # unrelated edit of this file never rolls the site back to an older
@@ -248,7 +248,7 @@ jobs:
           node --input-type=module <<'JS'
           import { createHash } from 'node:crypto';
           import { readFileSync } from 'node:fs';
-          const files = ['index.html', 'app.js', 'sw.js', 'src/quality.js', 'src/diagnostics.js'];
+          const files = ['index.html', 'app.js', 'sw.js', 'src/quality.js', 'src/diagnostics.js', 'src/engine.js', 'src/depth.js'];
           const digest = (data) => createHash('sha256').update(data).digest('hex');
           const pending = new Set(files);
           for (let attempt = 0; attempt < 8 && pending.size; attempt++) {
@@ -268,7 +268,7 @@ jobs:
             console.error('::error::Live files differ from release ' + process.env.RELEASE_SHA + ': ' + [...pending].join(', '));
             process.exitCode = 1;
           } else {
-            console.log('Live index.html, app.js, sw.js and src/quality.js match ' + process.env.RELEASE_SHA);
+            console.log('Live verified app source files match ' + process.env.RELEASE_SHA);
           }
           JS
 
