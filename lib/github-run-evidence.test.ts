@@ -674,3 +674,8 @@ it('drives complete Retake delivery through exact CI without fabricating a relea
  expect(retakeDeliveryNext(plan,[...files,...opened.map(r=>({...r,draft:true as const}))],[],auth)).toBeNull();
  expect(retakeDeliveryNext(plan,[...files,...opened,...checks.map(r=>({...r,commitSha:'c'.repeat(40)}))],[],auth)?.args.action).toBe('wait_checks');
 });
+
+it('distinguishes merge-only project delivery from explicit supported publish',()=>{
+ expect(pullDeliveryInstruction({repositories:[repository],actions:['open','merge']},['github_release','github_develop'],repository)).toContain('action=publish yetkisi yoktur');
+ expect(pullDeliveryInstruction({repositories:[repository],actions:['open','merge','publish']},['github_release','github_develop'],repository)).toContain('canlı kanıtı ayrıca doğrula');
+});
