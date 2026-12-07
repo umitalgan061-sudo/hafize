@@ -28,7 +28,7 @@ try{
   async function login(role){
     const start=await req('/api/auth/google/start'),state=new URL(start.headers.get('location')).searchParams.get('state');
     const res=await req('/api/auth/google/callback?state='+state+'&code='+role,start.headers.getSetCookie()[0].split(';')[0]);
-    assert.equal(res.status,303);return res.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
+    assert.equal(res.status,303);assert.equal(res.headers.get('location'),role==='owner'?'/':'/member.html');return res.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
   }
   assert.equal((await req('/api/admin/directory')).status,401);
   assert.equal((await req('/api/admin/directory?view=summary')).status,401);
@@ -36,7 +36,14 @@ try{
   const member=await login('member'),owner=await login('owner');
   const ownerMemberPage=await req('/member.html',owner);
   assert.equal(ownerMemberPage.status,303);
-  assert.equal(ownerMemberPage.headers.get('location'),'/admin.html');
+  assert.equal(ownerMemberPage.headers.get('location'),'/');
+  assert.equal((await req('/',owner)).status,200);
+  const ownerAccountCookie=owner.split('; ').find(s=>s.startsWith('__Host-hafize_account='));
+  assert.equal((await req('/',ownerAccountCookie)).status,200);
+  const firstNavigation=await(await req('/api/auth/session',ownerAccountCookie)).json();
+  assert.equal(firstNavigation.admin,false);assert.equal(firstNavigation.googleAccountVerificationRequired,true);
+  assert.equal((await req('/api/admin/system',ownerAccountCookie)).status,403);
+  assert.equal((await(await req('/api/auth/session',owner)).json()).admin,true);
   assert.equal((await req('/',member)).headers.get('location'),'/member.html');
   assert.equal((await req('/member.html',member)).status,200);
   assert.equal((await req('/member.html')).status,200);
