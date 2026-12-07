@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {compactToolActivities,recoverCloudWait,CLOUD_WAIT_TEXT,INTERRUPTED_TEXT,ORDINARY_STREAM_INTERRUPTED_TEXT,settleToolActivities,agentStreamFailure,missingCheckpointAnswer,checkpointEvidence,withCheckpointEvidence,recoveryCapsule,recoveredCheckpointAnswer} from './agent-turn-recovery.ts';
+import {compactToolActivities,githubActivityExplanation,recoverCloudWait,CLOUD_WAIT_TEXT,INTERRUPTED_TEXT,ORDINARY_STREAM_INTERRUPTED_TEXT,settleToolActivities,agentStreamFailure,missingCheckpointAnswer,checkpointEvidence,withCheckpointEvidence,recoveryCapsule,recoveredCheckpointAnswer} from './agent-turn-recovery.ts';
 describe('agent activity and interrupted turn regression',()=>{
  it('deduplicates separated legacy badges without counters or duplicated GitHub state',()=>{
   const a=compactToolActivities([
@@ -61,4 +61,11 @@ it('distinguishes a rejected duplicate from a missing admitted checkpoint',async
  expect(busyAgentTurn({status:409,code:'AGENT_TURN_ALREADY_RUNNING',activeTurnId:'../other'})).toMatchObject({activeTurnId:null});
  expect(busyAgentTurn({status:400,code:'AGENT_TURN_ALREADY_RUNNING',activeTurnId:'prior-turn'})).toBeNull();
  expect(busyAgentTurn({status:409,code:'AGENT_TURN_ALREADY_RECORDED'})).toBeNull();
+});
+
+it('shows exact actionable GitHub failure without turning it into success',()=>{
+ expect(githubActivityExplanation({tool:'github_release',state:'failure',label:'Yayın engellendi',error:'RELEASE_CI_NOT_GREEN'})).toContain('CI');
+ expect(githubActivityExplanation({tool:'github_inspect',state:'failure',label:'Okunamadı',error:'GITHUB_REPO_NOT_ALLOWED'})).toContain('erişim izni');
+ expect(githubActivityExplanation({tool:'github_inspect',state:'success',label:'Okundu'})).toBeUndefined();
+ expect(githubActivityExplanation({tool:'github_release',state:'failure',label:'Yayın engellendi',error:'NEW_CODE'})).toContain('NEW_CODE');
 });

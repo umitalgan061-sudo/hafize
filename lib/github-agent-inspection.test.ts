@@ -153,3 +153,13 @@ it('reads diagnostics only for the exact failed job, run, repository and SHA',as
  await expect(inspect({...args,repository:'other/repo'})).rejects.toMatchObject({code:'GITHUB_REPO_NOT_ALLOWED'});
  expect(fetchImpl).toHaveBeenCalledTimes(3);
 });
+
+it('retries a temporary GitHub read failure but not authorization denial',async()=>{
+ const {inspect,fetchImpl}=fixture();
+ vi.mocked(fetchImpl).mockResolvedValueOnce(new Response('{}',{status:503}));
+ await expect(inspect({action:'checks',repository,sha})).resolves.toMatchObject({sha});
+ expect(fetchImpl).toHaveBeenCalledTimes(2);
+ vi.mocked(fetchImpl).mockResolvedValueOnce(new Response('{}',{status:403}));
+ await expect(inspect({action:'checks',repository,sha})).rejects.toMatchObject({code:'GITHUB_READ_FAILED',status:403});
+ expect(fetchImpl).toHaveBeenCalledTimes(3);
+});

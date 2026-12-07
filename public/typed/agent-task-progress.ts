@@ -23,10 +23,14 @@ export function taskDisplay(v:unknown,seenAt:number,previous?:TaskDisplay):TaskD
  return {queued,seenAt,startedAt:timestamp(r.startedAt)?r.startedAt:previous?.startedAt,...(total!==undefined?{total}:{}),...(completed!==undefined?{completed}:{}),...(chosen?{progress:chosen}:{})};
 }
 const labels:Record<TaskStage,string>={reading:'Kaynak dosya okunuyor',generating:'Kod üretiliyor',reviewing:'Kod denetleniyor',committing:'Commit doğrulanıyor',checking:'Teslimat kontrol ediliyor'};
+export const TASK_POLL_INTERVAL=15_000;
+export const TASK_STALE_AFTER=75_000;
+export function taskStatusStale(view:TaskDisplay|undefined,online:boolean,now:number){return !online||!view||now-view.seenAt>TASK_STALE_AFTER;}
+export function taskPollDue(view:TaskDisplay|undefined,lastPollAt:number,now:number,force=false){return now-lastPollAt>=(force?3000:TASK_POLL_INTERVAL)&&(force||!view||now-view.seenAt>=TASK_POLL_INTERVAL);}
 export function taskDisplayLabel(view:TaskDisplay|undefined,confirmed:boolean,online:boolean,now:number){
  if(!confirmed)return 'Sunucu onayı bekleniyor';
- if(!online||!view||now-view.seenAt>45_000)return 'Son durum güncellenemedi · görev kaydı korunuyor';
+ if(taskStatusStale(view,online,now)||!view)return 'Son durum güncellenemedi · görev kaydı korunuyor';
  if(view.queued)return 'Kalıcı kuyrukta · yürütücü bekleniyor';
  if(view.progress&&now-view.progress.at>180_000)return 'Sunucuda kayıtlı · yeni işlem kanıtı bekleniyor';
- return view.progress?labels[view.progress.stage]:'Sunucuda devam ediyor · durum izleniyor';
+ return view.progress?labels[view.progress.stage]:'Sunucu kaydı doğrulandı · işlem kanıtı bekleniyor';
 }
