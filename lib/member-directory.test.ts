@@ -124,3 +124,19 @@ it('enforces daily chat quota, resets at UTC midnight and protects deletion',()=
   expect(db.list(new URLSearchParams('q=member@gmail.com')).rows).toMatchObject([{dailyLimit:100,dailyUsed:0,labels:[],city:''}]);
  }finally{clock.mockRestore();closeAndRemove(db,dir);}
 });
+
+
+it('keeps the device of each login separate from the latest profile',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-login-device-'));
+  let db:Directory|undefined;
+  const now=Date.now(),clock=vi.spyOn(Date,'now').mockReturnValue(now);
+  try{
+    db=memberDirectory(dir);
+    const member={email:'member@example.com',sub:'401',owner:false};
+    db.login(member,now,'Telefon · Android · Chrome');
+    clock.mockReturnValue(now+1000);
+    db.login(member,now+1000,'Bilgisayar · Windows · Edge');
+    db.touch(member.sub,{device:'Tablet · iOS · Safari'});
+    expect(db.list(new URLSearchParams({view:'events',event:'login',user:member.sub})).rows).toMatchObject([{event:'login',time:now+1000,device:'Bilgisayar · Windows · Edge'},{event:'login',time:now,device:'Telefon · Android · Chrome'}]);
+  }finally{clock.mockRestore();closeAndRemove(db,dir);}
+});
