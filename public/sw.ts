@@ -19,6 +19,8 @@ async function navigateWithOfflineFallback(request) {
     return await fetch(request, {cache:'no-store'});
   } catch {
     const cache = await caches.open(CURRENT_CACHE);
+    const path=new URL(request.url).pathname;
+    if(path!=='/'&&path!=='/index.html')return (await cache.match('/offline.html')) || Response.error();
     return (await cache.match('/index.html')) || (await cache.match('/offline.html')) || Response.error();
   }
 }
