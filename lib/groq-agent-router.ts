@@ -163,9 +163,27 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
     for(const s of eligible){const raw=await request(s,p,signal);if(raw)return raw;}
     skips.providerUnavailable++;return null;
   }
+  // Exact model-only fallback for scoped editing/review. Keep the existing
+  // free budget, model identity verification, credential filter and admission.
+  const codeReady=()=>configured&&now()>=authPauseUntil?states.filter(s=>s.probeOk&&now()-s.probeAt<2*PROBE_INTERVAL&&now()>=s.pauseUntil&&s.active<Math.ceil(maxActive/2)).map(s=>s.model):[];
+  async function openCode(payload:unknown,signal:AbortSignal,model:string){
+    signal.throwIfAborted();
+    if(!record(payload)||payload.tools!==undefined||payload.tool_choice!==undefined||!Array.isArray(payload.messages)||payload.messages.some(m=>!record(m)||!['system','user','assistant'].includes(String(m.role))||typeof m.content!=='string'||m.tool_calls!==undefined))return null;
+    const state=states.find(s=>s.model===model);
+    if(!state||!codeReady().includes(model))return null;
+    const p=shape(payload);if(!p)return null;
+    const inputCost=Math.ceil(new TextEncoder().encode(JSON.stringify(p)).length/3);
+    const available=Math.min(tpm,6000)-inputCost-100;
+    if(available<512){skips.budget++;return null;}
+    p.max_completion_tokens=Math.min(Number(p.max_completion_tokens),available);
+    const raw=await request(state,p,signal);
+    if(!raw)return null;
+    const result=normalizeNvidiaChatCompletion(raw);
+    return {text:result.content,model:result.model,finishReason:result.finishReason};
+  }
   async function refresh(signal:AbortSignal){if(configured)await Promise.all(states.map(s=>probe(s,signal)));}
   const status=()=>({configured,active,maxActive,skips:{...skips},models:states.map(s=>{prune(s);return {model:s.model,active:s.active,probeOk:s.probeOk,probeAt:s.probeAt||null,attempts:s.attempts,successes:s.successes,failures:s.failures,meanMs:Math.round(s.meanMs),retryInMs:Math.max(0,Math.max(authPauseUntil,s.pauseUntil)-now()),requestsLastMinute:s.requests.length,tokensLastMinute:s.tokens.reduce((a,x)=>a+x.count,0),requestsLastDay:s.dayRequests.length,tokensLastDay:s.dayTokens.reduce((a,x)=>a+x.count,0)};})});
-  return {open,refresh,status};
+  return {open,openCode,codeReady,refresh,status};
 }
 
 
