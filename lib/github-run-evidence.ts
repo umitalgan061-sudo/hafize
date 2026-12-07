@@ -45,7 +45,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|open|rollback|geri al|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text)
   || /\b(?:ac|acin|aciniz|acacak|acar|acti)\b/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true;readonly partialRead?:true};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -333,7 +333,7 @@ export function resolveNamedBroadDevelopmentRequest(request:unknown,allowed:read
  return naturalBroadDevelopmentRepository(candidate)===project.repository?candidate:request;
 }
 function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
- return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&(repository.toLowerCase()===KALE_REPOSITORY?kaleSourcePathAllowed(r.path):broadSourcePath(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,repository.toLowerCase()===KALE_REPOSITORY?10:6);
+ return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&r.partialRead!==true&&(repository.toLowerCase()===KALE_REPOSITORY?kaleSourcePathAllowed(r.path):broadSourcePath(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,repository.toLowerCase()===KALE_REPOSITORY?10:6);
 }
 /** Explicitly requested branch creation can be scheduled after actual
  * repository source reads, or a direct broad development imperative.
@@ -473,7 +473,7 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
   if(v.action==='publish'&&v.dispatchAccepted===true&&sha(v.requestedSha))return [item('dispatch',repo+' — '+sha(v.requestedSha)+(v.target==='render'?' için Render':' için')+' yayın isteği kabul edildi.'+(v.target==='render'&&typeof v.deployId==='string'&&/^dep-[a-z0-9]{8,80}$/.test(v.deployId)?' Dağıtım '+v.deployId+'.':'')+' Canlı yayın doğrulanmadı.')];
   return [item('error',repo+' — '+tool+' yanıtı tamamlanmış yazma kanıtı değil.')];
  }
- if(tool==='github_read_file'&&path&&sha(v.sha))return [{...item('read',repo+' — '+path+' blob '+sha(v.sha)+(v.truncated===true?' (kısmi okuma).':' okundu.'),{repository:repo,path}),...(token(v.ref,PATH)?{ref:token(v.ref,PATH)}:{})}];
+ if(tool==='github_read_file'&&path&&sha(v.sha))return [{...item('read',repo+' — '+path+' blob '+sha(v.sha)+(v.truncated===true?' (kısmi okuma).':' okundu.'),{repository:repo,path}),...(token(v.ref,PATH)?{ref:token(v.ref,PATH)}:{}),...(v.truncated===true||v.startLine!==undefined||v.endLine!==undefined||(typeof v.size==='number'&&v.size>48000)?{partialRead:true as const}:{})}];
  if(tool==='github_inspect'&&Array.isArray(v.runs)&&sha(v.sha)){
   const rows=v.runs.slice(0,12).flatMap(raw=>{const run=rec(raw);if(sha(run.headSha)!==sha(v.sha)||!positive(run.id))return [];
    const status=token(run.status,/^[a-z_]{1,40}$/)||'unknown';
