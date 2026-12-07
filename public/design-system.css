@@ -663,3 +663,10 @@ html[data-hafize-layout="classic"] :is(dialog,[role="dialog"],[role="alertdialog
 @media(prefers-reduced-motion:reduce){
   html[data-hafize-layout="classic"] :is(.aw-top-toggle,.aw-filter,.aw-resize,.aw-shortcut,.aw-close,#sidebar,#composer){transition:none}
 }
+
+/* Primary administrator destination, independent of the workspace tab list. */
+#sidebar > #accountAdminLink[hidden]{display:none!important}
+#sidebar > #accountAdminLink:not([hidden]){display:flex!important;flex:0 0 auto;align-items:center;justify-content:flex-start;gap:9px;box-sizing:border-box;width:100%;min-height:40px;padding:9px 11px;border-radius:var(--hz-radius,10px);border:1px solid var(--line);background:var(--hz-subtle,var(--card));color:var(--ink);text-decoration:none;font-size:13px;font-weight:650;line-height:1.4}
+#sidebar > #accountAdminLink:not([hidden]):hover{border-color:var(--accent);background:var(--hover,var(--card))}
+#sidebar > #accountAdminLink:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#sidebar > #accountAdminLink svg{flex:none;color:var(--accent-strong,var(--accent))}
