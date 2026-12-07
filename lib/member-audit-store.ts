@@ -1,4 +1,5 @@
 // Redis stores account metadata and bounded audit events. Session credentials stay on the instance.
+import {nextLocationRequest,locationRequestState,type LocationRequestAction} from './location-request.ts';
 import {randomUUID} from 'node:crypto';
 import {analyticsWindow, summarizeSample, eventFilter, SAMPLE_LIMIT, DAY} from './admin-analytics.ts';
 import type {AuditSample} from './admin-analytics.ts';
@@ -45,6 +46,17 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
   }
   async function touch(sub:string,geo:{ip?:string;country?:string;countryName?:string;device?:string}){
     await record(sub,'touch',200,0,'','',geo);
+  }
+  async function locationRequest(sub:string,action:LocationRequestAction,at=0){
+    for(let i=0;i<4;i++){
+      const raw=await cmd(['EVAL',"return redis.call('HGET',KEYS[1],ARGV[1]) or ''",1,profiles,sub]) as string;
+      if(!raw)return {code:'NOT_FOUND',request:null};
+      const p=JSON.parse(raw),result=nextLocationRequest(p,action,at);
+      if(action==='get'||result.code!=='OK')return result;
+      const script="local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw or raw~=ARGV[2] then return 0 end; local p=cjson.decode(raw); p.location_request_enabled=ARGV[3]=='1'; p.location_request_at=tonumber(ARGV[4]); p.location_request_state=ARGV[5]; redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p)); return 1";
+      if(await cmd(['EVAL',script,1,profiles,sub,raw,Number(result.request.enabled),result.request.at,result.request.state])===1)return result;
+    }
+    throw Error('LOCATION_REQUEST_CONFLICT');
   }
   async function locate(sub:string,lat:number,lng:number,accuracy:number){
     const script=`
@@ -204,7 +216,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       for(const raw of items){
         cursor++;
         const row=JSON.parse(raw);
-        if(view==='users'){row.dailyLimit=row.dailyLimit??100;row.dailyUsed=row.quotaDay===Math.floor(Date.now()/DAY)?(row.dailyUsed??0):0;delete row.quotaDay;}
+        if(view==='users'){row.locationRequest=locationRequestState(row);delete row.location_request_enabled;delete row.location_request_at;delete row.location_request_state;row.dailyLimit=row.dailyLimit??100;row.dailyUsed=row.quotaDay===Math.floor(Date.now()/DAY)?(row.dailyUsed??0):0;delete row.quotaDay;}
         if(view==='events'&&(row.time<cutoff||(filter.category&&Math.floor(row.status/100)!==filter.category)||(filter.type&&row.event!==filter.type)))continue;
         if((!sub||row.sub===sub)&&[row.email,row.city,row.country_name,row.event,...(view==='users'&&Array.isArray(row.labels)?row.labels:[])].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
         if(rows.length===50)break;
@@ -213,5 +225,5 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {record,touch,locate,clearLocation,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
+  return {record,touch,locate,clearLocation,locationRequest,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
 }
