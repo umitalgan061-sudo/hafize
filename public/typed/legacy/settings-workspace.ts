@@ -229,7 +229,51 @@
     shortcut.control.append(key);
     app.append(install.row, shortcut.row);
 
-    section.append(appearance, memory, data, app);
+    const tools = buildPanel(documentRef, 'Araçlar ve stüdyolar', 'Sohbet alanını sade tutmak için yardımcı çalışma araçlarına buradan ulaş.');
+    tools.id = 'settingsToolLinks';
+    const legal = buildPanel(documentRef, 'Gizlilik ve kullanım koşulları', 'Hafize’nin veri işleme açıklamalarını ve kullanım koşullarını incele.');
+    legal.id = 'settingsLegalLinks';
+    function addLink(panel, label, description, href, external = false) {
+      const item = buildRow(documentRef, label, description);
+      const link = documentRef.createElement('a');
+      link.className = 'soft-btn settings-destination-link';
+      link.href = href;
+      link.textContent = external ? 'Aç ↗' : 'Aç';
+      link.setAttribute('aria-label', label + (external ? ' (harici site)' : ' sayfasını aç'));
+      if (external) link.rel = 'noopener noreferrer';
+      item.control.append(link);
+      panel.append(item.row);
+    }
+    addLink(tools, 'CSV ve kod değişikliklerini incele', 'Dosyaları, tablo verilerini ve kod farklarını incele.', '/file-analysis.html');
+    addLink(tools, 'Görev planını denetle', 'Görev planını ve yürütme adımlarını kontrol et.', '/task-plan.html');
+    addLink(tools, 'Ağırlık laboratuvarı', 'Ağırlık ve model deneyleri çalışma alanı.', 'https://weight-space06.web.app/lab.html', true);
+    addLink(tools, 'Ses ve montaj stüdyosu', 'Ses ve montaj araçlarını aç.', '/studio.html');
+    addLink(legal, 'Gizlilik', 'Verilerin nasıl işlendiğini ve paylaşım tercihlerini öğren.', '/privacy.html');
+    addLink(legal, 'Koşullar', 'Hafize kullanım koşullarını incele.', '/terms.html');
+    const account = buildPanel(documentRef, 'Hesap ve yönetim', 'Yönetim merkezi yalnızca sunucunun yetkili olarak doğruladığı yönetici hesabına gösterilir.');
+    account.id = 'settingsAccountLinks';
+    const admin = buildRow(documentRef, 'Yönetim merkezi', 'Hafize yönetim panelini aç.');
+    admin.row.id = 'settingsAdminRow';
+    admin.row.hidden = true;
+    const adminLink = documentRef.createElement('a');
+    adminLink.id = 'settingsAdminLink';
+    adminLink.className = 'soft-btn settings-destination-link';
+    adminLink.href = '/admin.html';
+    adminLink.textContent = 'Yönetim merkezini aç';
+    admin.control.append(adminLink);
+    account.append(admin.row);
+    const accountState = documentRef.createElement('p');
+    accountState.id = 'settingsAdminStatus';
+    accountState.setAttribute('role', 'status');
+    accountState.textContent = 'Hesap yetkisi doğrulanıyor…';
+    account.append(accountState);
+    const refreshAccount = makeButton(documentRef, 'Hesap yetkisini yenile');
+    const accountActions = documentRef.createElement('div');
+    accountActions.className = 'settings-actions';
+    accountActions.append(refreshAccount);
+    account.append(accountActions);
+    refreshAccount.addEventListener('click', () => { if (typeof rootRef?.CustomEvent === 'function') rootRef.dispatchEvent?.(new rootRef.CustomEvent('hafize:refresh-admin-session')); });
+    section.append(appearance, account, tools, legal, memory, data, app);
 
     function renderMemory() {
       const all = readMemory(storage);
@@ -391,6 +435,7 @@
     const storage = rootRef?.localStorage;
     const view = createView(documentRef, storage, rootRef);
     rail.prepend(view);
+    if (typeof rootRef?.CustomEvent === 'function') rootRef.dispatchEvent?.(new rootRef.CustomEvent('hafize:settings-admin-ready'));
     const navButtons = Array.from(documentRef.querySelectorAll('.nav-item'));
     const settingsButton = navButtons[3];
     settingsButton?.removeAttribute?.('disabled');
