@@ -1540,7 +1540,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
     try {
       const latestUser = conversation.messages.slice(0,index).findLast(row => row.role === 'user');
-      const useTools = shouldUseChatTools(latestUser?.content, normalizeChatTools(conversation.toolsEnabled), ui.providerSelect.value);
+      const useTools = shouldUseChatTools(instruction?.trim() || latestUser?.content, normalizeChatTools(conversation.toolsEnabled), ui.providerSelect.value);
       const endpoint = useTools ? '/api/agent/run' : '/api/chat';
       const recoveryToken=[...conversation.messages.slice(0,index)].reverse().map(m=>recoveryCapsule(m.agentRecoveryToken)).find(Boolean)||'';
       const stats = await consumeAssistantStream(
@@ -1749,9 +1749,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
     syncToolMode();
   });
   ui.toolModeBtn.addEventListener('click', () => {
-    if (isStreaming || !getConversationAgentId()) return syncToolMode();
+    if (isStreaming || !getConversationAgentId() || ui.providerSelect.value === 'local') return syncToolMode();
     if (!getActiveConversation()) createConversation();
     const conversation = getActiveConversation();
+    if (!conversation) return syncToolMode();
     conversation.toolsEnabled = !normalizeChatTools(conversation.toolsEnabled);
     conversation.updatedAt = new Date().toISOString();
     saveConversations();
