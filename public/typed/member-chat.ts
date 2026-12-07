@@ -7,12 +7,66 @@ async function post(path,body){
   if(!res.ok)throw Error(res.status===401?'Oturum süresi doldu. Yeniden giriş yap.':'İstek tamamlanamadı ('+res.status+').');
   return res.json();
 }
+let requestState=null,requestBusy=false,requestPoll=null,requestSequence=0,memberReady=false;
+function renderLocationRequest(value){
+  requestState=value;
+  const opt=el('location-request-opt-in'),inbox=el('location-request-inbox');
+  opt.checked=Boolean(value?.enabled);opt.disabled=requestBusy||!memberReady;
+  const pending=value?.enabled===true&&value.state==='pending'&&Number.isFinite(value.at);
+  inbox.hidden=!pending;
+  el('location-request-accept').disabled=requestBusy||locationBusy||!pending;
+  el('location-request-decline').disabled=requestBusy||!pending;
+  el('location-request-time').textContent=pending?'İstek zamanı: '+new Date(value.at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})+' · 30 dakika geçerli':'';
+}
+async function refreshLocationRequest(){
+  if(!memberReady||requestBusy||document.hidden)return;
+  const ticket=++requestSequence;
+  try{
+    const response=await fetch('/api/account/location-request',{cache:'no-store',credentials:'same-origin'});
+    if(!response.ok)throw Error('Bildirim durumu alınamadı.');
+    const result=await response.json();
+    if(ticket===requestSequence&&!requestBusy){renderLocationRequest(result.request);el('location-request-feedback').textContent='';}
+  }catch{if(ticket===requestSequence){el('location-request-feedback').textContent='Bildirim durumu şu anda alınamadı.';}}
+}
+async function updateLocationRequest(action){
+  if(requestBusy||!memberReady||((action==='decline'||action==='shared')&&requestState?.state!=='pending'))return;
+  const at=requestState?.at||0;
+  requestBusy=true;requestSequence++;renderLocationRequest(requestState);
+  const status=el('location-request-feedback');
+  try{
+    if(action==='shared'){
+      if(locationBusy)throw Error('Başka bir konum işlemi devam ediyor.');
+      if(!window.isSecureContext||!navigator.geolocation)throw Error('Bu cihazda güvenli konum paylaşımı desteklenmiyor.');
+      locationBusy=true;locationAttempt++;precise=null;
+      status.textContent='Tarayıcının konum izni bekleniyor…';
+      const position=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+      const {latitude,longitude,accuracy}=position.coords;
+      // Revalidate the pending request before submitting the user's explicitly authorized location.
+      const latest=await fetch('/api/account/location-request',{cache:'no-store',credentials:'same-origin'});
+      if(!latest.ok)throw Error('İstek doğrulanamadı.');
+      const current=(await latest.json()).request;
+      if(current?.state!=='pending'||current?.at!==at||current?.enabled!==true)throw Error('İstek artık geçerli değil. Konum gönderilmedi.');
+      await post('/api/account/location',{lat:latitude,lng:longitude,accuracy});
+      status.textContent='Konumun bir kez paylaşıldı.';
+    }
+    const result=await post('/api/account/location-request',{action,at});
+    renderLocationRequest(result.request);
+    status.textContent=action==='shared'?'Konumun bir kez paylaşıldı.':action==='decline'?'İstek reddedildi.':action==='enable'?'Konum paylaşım bildirimleri etkin.':'Konum paylaşım bildirimleri kapalı.';
+  }catch(error){
+    status.textContent=error?.code===1?'Konum izni verilmedi. Konum gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'İşlem tamamlanamadı.';
+  }finally{if(action==='shared')locationBusy=false;requestBusy=false;renderLocationRequest(requestState);}
+}
+el('location-request-opt-in').onchange=e=>void updateLocationRequest(e.target.checked?'enable':'disable');
+el('location-request-accept').onclick=()=>void updateLocationRequest('shared');
+el('location-request-decline').onclick=()=>void updateLocationRequest('decline');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshLocationRequest();});
 async function init(){
   const state=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
   // The owner belongs in the admin panel, not the member chat.
   if(state.admin){location.replace('/admin.html');return;}
   csrf=state.csrf;el('workspace').hidden=!state.member;el('logout').hidden=!state.member;
   el('login').hidden=state.member||!state.googleEnabled;
+  memberReady=state.member===true;if(memberReady){await refreshLocationRequest();requestPoll=setInterval(refreshLocationRequest,30000);}
   el('status').textContent=state.member?'Giriş ve kullanım etkinlikleri yönetici tarafından görülebilir.':state.googleEnabled?'Sohbet etmek için Gmail hesabınla giriş yap.':'Google girişi henüz yapılandırılmadı.';
 }
 function show(role,content){const p=document.createElement('p');const label=document.createElement('strong');label.textContent=role+' · ';p.append(label,content);el('thread').append(p);}
@@ -50,5 +104,5 @@ el('profile').onsubmit=async e=>{e.preventDefault();if(locationBusy)return;locat
   el('location-feedback').textContent=point?'Tek seferlik kesin konumun paylaşıldı.':'Şehir bilgisi paylaşıldı.';precise=null;
 }catch(error){el('location-feedback').textContent=error.message;}finally{locationBusy=false;}};
 el('clear-location').onclick=async()=>{if(locationBusy)return;locationBusy=true;locationAttempt++;precise=null;try{await post('/api/account/city',{city:''});await post('/api/account/location',{clear:true});precise=null;el('city').value='';el('location-feedback').textContent='Paylaşılan konum kaldırıldı.';}catch(error){el('location-feedback').textContent=error.message;}finally{locationBusy=false;}};
-el('logout').onclick=async()=>{try{await post('/api/auth/logout',{});location.replace('/');}catch(error){el('status').textContent=error.message;}};
+el('logout').onclick=async()=>{try{await post('/api/auth/logout',{});memberReady=false;if(requestPoll!==null)clearInterval(requestPoll);location.replace('/');}catch(error){el('status').textContent=error.message;}};
 init().catch(()=>{el('status').textContent='Oturum doğrulanamadı.';});
