@@ -47,3 +47,22 @@ it('only allows a fresh continuation to reclaim the exact expired task without p
  expect(canResumeExpiredScopedTask(request,{...running,taskDigest:undefined},true)).toBe(false);
  expect(canResumeExpiredScopedTask(request,{...running,status:'cancelled'},true)).toBe(false);
 });
+
+it('reuses only terminal same-task Retake broad evidence, and rejects different heads or unverified blobs',async()=>{
+ const {retakeBroadResumeCandidate,verifiedBroadResumeReceipt}=await import('./agent-delivery-resume.ts');
+ const repository='umitalgan061-sudo/retake',branch='hafize/auto-retake',path='src/depth.js';
+ const request="Retake'i kapsamlı geliştir, merge et ve canlıya al.\nGitHub deposu: "+repository;
+ const rows=[...githubReceipt('github_read_file',{ok:true,value:{repository,path,ref:'main',sha:blobSha}}),...githubReceipt('github_develop',{ok:true,value:{action:'branch',repository,branch,fromSha:blobSha}}),...githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path,verified:true,blobSha,commitSha}})];
+ const saved={status:'incomplete',taskDigest:developmentTaskDigest(request),pending:[],receipts:rows};
+ const candidate=retakeBroadResumeCandidate(request,saved,true)!;
+ expect(candidate).toMatchObject({repository,branch,head:commitSha,paths:['src/engine.js','src/depth.js','src/diagnostics.js']});
+ expect(verifiedBroadResumeReceipt(candidate,candidate.files[0]!,{sha:blobSha})?.resumed).toBe(true);
+ expect(verifiedBroadResumeReceipt(candidate,candidate.files[0]!,{sha:'c'.repeat(40)})).toBeNull();
+ expect(retakeBroadResumeCandidate(request,saved,false)).toBeNull();
+ expect(retakeBroadResumeCandidate(request+'\nFarklı görev.',saved,true)).toBeNull();
+ expect(retakeBroadResumeCandidate(request,{...saved,pending:[{}]},true)).toBeNull();
+ expect(retakeBroadResumeCandidate(request,{...saved,status:'running'},true)).toBeNull();
+ expect(canResumeExpiredScopedTask(request,{...saved,status:'running'},true)).toBe(false);
+ expect(retakeBroadResumeCandidate(request,{...saved,receipts:[...rows,{tool:'github_release',kind:'pull',line:'PR'}]},true)).toBeNull();
+ expect(retakeBroadResumeCandidate(request,{...saved,receipts:rows.map(r=>r.kind==='file'?{...r,branch:'main'}:r)},true)).toBeNull();
+});
