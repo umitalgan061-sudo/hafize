@@ -563,12 +563,6 @@ html[data-theme][data-hafize-layout="classic"]{
     font:650 10px/1.4 Inter,system-ui,sans-serif;letter-spacing:.055em;color:var(--aw-mode-text);
     border:1px solid color-mix(in srgb,var(--aw-mode) 55%,var(--line));border-radius:5px;padding:3px 6px;
   }
-  html[data-theme][data-hafize-layout="classic"] #sidebar #layoutToggle{
-    background:#187348;border-color:#125b38;color:white;
-  }
-  html[data-theme][data-hafize-layout="focused"] #sidebar #layoutToggle{
-    background:#a52231;border-color:#8f1d29;color:white;
-  }
 }
 html[data-hafize-layout="classic"][data-aw-ready="true"] .main:is(:not([data-workspace]),[data-workspace="chat"]){
   --aw-width:clamp(288px,22vw,320px);--aw-gap:22px;
