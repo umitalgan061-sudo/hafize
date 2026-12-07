@@ -637,3 +637,9 @@ describe('known project scope',()=>{
    for(const text of [request+' ve Kale Muhafızı AR',request+' https://github.com/other/retake','Retake projesini kapsamlı geliştirmeni istemiyorum','Retake projesini kapsamlı geliştir, sadece app.js','Retake projesini kapsamlı geliştir. Sadece incele.','Borsa Günlüğü projesini kapsamlı geliştir'])expect(resolveNamedBroadDevelopmentRequest(text,[repository,'umitalgan061-sudo/kale-muhafizi-ar','umitalgan061-sudo/hafize-siteler'])).toBe(text);
  });
 });
+
+it('resolves the owner’s exact short Retake command with no extra repository or branch input',()=>{
+ const task="Retake'i kapsamlı geliştir, merge et ve canlıya al";
+ expect(naturalBroadDevelopmentRepository(resolveNamedBroadDevelopmentRequest(task,[repository]))).toBe(repository);
+ expect(resolveNamedBroadDevelopmentRequest(task,[])).toBe(task);
+});
