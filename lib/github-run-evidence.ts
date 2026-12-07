@@ -469,7 +469,6 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
    RELEASE_NOT_AUTHORIZED_FOR_TASK:'Bu görevde seçilen yayın eylemi yetkili değil. İzinli open/merge adımlarını ve projenin main yayın iş akışını kontrol et.',
    RELEASE_CI_NOT_GREEN:'Kesin PR head SHA için CI henüz başarılı değil. wait_checks ile bekleyen sonuçları oku, başarısızsa job_failure ile teşhis et; korumayı atlama.',
    RELEASE_BRANCH_PROTECTION_OR_CONFLICT:'PR dal koruması veya çakışma nedeniyle hazır değil. PR durumunu ve güncel main ile farkını kontrol et.',
-   GITHUB_READ_FAILED:'GitHub okuma isteği başarısız. HTTP kodunu kontrol et; geçici ağ/servis hatasını yeniden dene, yetki hatasını tekrar gönderme.',
    RELEASE_BRANCH_MISMATCH:'PR, kullanıcının belirttiği geliştirme dalına ait değil; birleştirme yapılmadı.',
    RELEASE_PR_NOT_READY:'PR durumunu doğrula; taslak PR birleştirilemez. Yeni bir kopya açma.',
    RELEASE_BASE_MOVED:'Güncel main SHA değerini yeniden doğrula.',
@@ -480,7 +479,8 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
    RELEASE_TARGET_NOT_AUTHORIZED:'Firebase yönlendirme yayını açıkça istenmedikçe Render hedefini kullan.'
   };
   const code=token(outer.error,CODE)||'TOOL_FAILED';
-  const hint=tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'?hints[token(outer.reason,CODE)]:errors[code];
+  // Read receipts are machine-consumed; keep their canonical code/status stable.
+  const hint=tool==='github_read_file'||tool==='github_inspect'?undefined:tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'?hints[token(outer.reason,CODE)]:errors[code];
   const detailHints:Record<string,string>={MISSING_REQUIRED:'Zorunlu depo/dal/yol/commit mesajı alanlarını kontrol et.',UNKNOWN_FIELD:'Yalnız seçilen işlemin alanlarını gönder.',AMBIGUOUS_WRITE_MODE:'content ile find/replace aynı anda kullanılamaz.',INVALID_CONTENT:'Tam, boş olmayan dosya içeriği gönder; boyut sınırını aşma.',INVALID_PATCH:'Tam eski blok, yeni blok ve gerçek 40 hex blob SHA gerekli.',INVALID_OPERATION:'Geçerli işlem seç.'};
   const detail=tool==='github_develop'&&code==='INVALID_GITHUB_ARGUMENTS'&&outer.reason==='GITHUB_ARGS_FILE_PRE_WRITE'?detailHints[token(outer.detailCode,CODE)]:undefined;
   const errorReceipt=item('error',tool+': '+code+(typeof outer.status==='number'?' (HTTP '+outer.status+')':'')+(hint?' — '+hint:'')+(detail?' '+detail:''));
