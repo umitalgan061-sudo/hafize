@@ -15,6 +15,32 @@ function centerGeo(lng,lat,width){Object.assign(geoViewport,centeredGeoViewport(
 function openSharedMap(row){focusSubject=isFreshSharedPoint(row)?String(row.sub):'';focusCountry=!focusSubject&&/^[A-Z]{2}$/.test(String(row.country||''))?String(row.country):'';geoScrollPending=true;change('map');}
 function locationButton(row){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent=shared?'Haritada göster':row.country?'Ülkeyi göster':'Konum bilgisi';b.title=shared?'İzinle paylaşılan son konumu aç':row.country?'Yalnızca ülke görünümünü aç; cihaz noktası bilinmiyor':'Konum paylaşılmadı';b.onclick=()=>openSharedMap(row);return b;}
 
+const requestStatusLabels={idle:'İstek alabilir',pending:'Yanıt bekleniyor',declined:'Reddedildi',shared:'Paylaşıldı',expired:'Süresi doldu',disabled:'Bildirim izni kapalı'};
+function locationRequestControls(row){
+  const group=document.createElement('div');group.className='location-request-admin';
+  if(row.owner||row.suspended)return group;
+  const request=row.locationRequest;
+  const label=document.createElement('span');label.className='location-request-state';label.textContent=requestStatusLabels[request?.state]||'Bildirim izni kapalı';group.append(label);
+  if(request?.enabled!==true||request.state==='pending'||isFreshSharedPoint(row))return group;
+  const cooldown=Number(request.at||0)>0&&Date.now()-Number(request.at)<86400000;
+  const button=document.createElement('button');button.type='button';button.className='location-request-button';button.textContent='Konum paylaşımı iste';button.disabled=cooldown;
+  if(cooldown)button.title='Aynı hesaba 24 saatte en fazla bir istek gönderilebilir.';
+  button.onclick=async()=>{
+    button.disabled=true;
+    try{
+      const sessionResponse=await fetch('/api/auth/session',{cache:'no-store'});
+      if(!sessionResponse.ok)throw Error('Oturum doğrulanamadı.');
+      const session=await sessionResponse.json();
+      if(session.admin!==true||!session.csrf)throw Error('Yönetici yetkisi doğrulanamadı.');
+      const response=await fetch('/api/admin/location-request',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify({sub:row.sub})});
+      const result=await response.json();
+      if(!response.ok)throw Error({REQUESTS_DISABLED:'Kullanıcı istek almayı kapattı.',ALREADY_PENDING:'Zaten bekleyen bir istek var.',REQUEST_COOLDOWN:'24 saatlik istek sınırı dolmadı.',LOCATION_ALREADY_SHARED:'Kullanıcının güncel paylaşımı var.'}[result.code]||'İstek gönderilemedi.');
+      label.textContent='Yanıt bekleniyor';button.remove();
+      el('control-status').textContent='İstek kaydedildi. Kullanıcı Hafize açıkken bildirimi görebilir.';
+    }catch(error){el('control-status').textContent=error instanceof Error?error.message:'İstek gönderilemedi.';button.disabled=false;}
+  };
+  group.append(button);return group;
+}
 // Simplified local silhouettes keep the dashboard useful offline and avoid
 // leaking owner visits to a third-party tile provider. The detailed local
 // Natural Earth dataset replaces these only after it has been validated.
@@ -348,7 +374,7 @@ async function load(){
     el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?10:6;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
     for(const r of data.rows){const row=el('rows').insertRow();row.dataset.deviceKind=deviceLabel(r.device).split(' · ')[0];
       const precise=isFreshSharedPoint(r);
-      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.country?(flagEmoji(r.country)+' '+(r.country_name||r.country)):'—',r.ip||'—',deviceLabel(r.device),null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,deviceLabel(r.device),r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===6&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(3)+', '+r.lng.toFixed(3)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else if(r.city){cell.append(document.createTextNode(r.city+' '));const b=document.createElement('span');b.className='loc-badge ip';b.textContent='Beyan edilen şehir';cell.append(b);}else cell.textContent='Konum paylaşılmadı';cell.append(locationButton(r));}else cell.textContent=String(v);});
+      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.country?(flagEmoji(r.country)+' '+(r.country_name||r.country)):'—',r.ip||'—',deviceLabel(r.device),null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,deviceLabel(r.device),r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===6&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(3)+', '+r.lng.toFixed(3)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else if(r.city){cell.append(document.createTextNode(r.city+' '));const b=document.createElement('span');b.className='loc-badge ip';b.textContent='Beyan edilen şehir';cell.append(b);}else cell.textContent='Konum paylaşılmadı';cell.append(locationButton(r),locationRequestControls(r));}else cell.textContent=String(v);});
       if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);const labelButton=document.createElement('button');labelButton.type='button';labelButton.textContent='Etiketle';labelButton.onclick=()=>showLabels(r);cell.append(labelButton);if(!r.owner){const quotaButton=document.createElement('button');quotaButton.type='button';quotaButton.textContent='Kota';quotaButton.onclick=()=>showQuota(r);cell.append(quotaButton);const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='danger';deleteButton.textContent='Kaydı sil';deleteButton.onclick=()=>showDelete(r);cell.append(deleteButton);for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
     }
     filterCurrentDevicePage();

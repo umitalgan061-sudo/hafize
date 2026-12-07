@@ -140,3 +140,24 @@ it('keeps the device of each login separate from the latest profile',()=>{
     expect(db.list(new URLSearchParams({view:'events',event:'login',user:member.sub})).rows).toMatchObject([{event:'login',time:now+1000,device:'Bilgisayar · Windows · Edge'},{event:'login',time:now,device:'Telefon · Android · Chrome'}]);
   }finally{clock.mockRestore();closeAndRemove(db,dir);}
 });
+
+it('persists optional location request decisions and removes them with the account',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-location-request-'));
+  let db:Directory|undefined;
+  const now=Date.now(),clock=vi.spyOn(Date,'now').mockReturnValue(now);
+  try{
+    db=memberDirectory(dir);
+    const member={email:'member@example.com',sub:'501',owner:false};
+    db.login(member);
+    expect(db.locationRequest(member.sub,'request').code).toBe('REQUESTS_DISABLED');
+    expect(db.locationRequest(member.sub,'enable').request?.enabled).toBe(true);
+    expect(db.locationRequest(member.sub,'request').request?.state).toBe('pending');
+    expect(db.locationRequest(member.sub,'request').code).toBe('ALREADY_PENDING');
+    expect(db.locationRequest(member.sub,'decline',now).request?.state).toBe('declined');
+    db.close();db=memberDirectory(dir);
+    expect(db.locationRequest(member.sub,'get').request?.state).toBe('declined');
+    expect(db.locationRequest(member.sub,'request').code).toBe('REQUEST_COOLDOWN');
+    expect(db.deleteAccount(member.sub,'owner@example.com',member.email)).toBe('OK');
+    expect(db.locationRequest(member.sub,'get').code).toBe('NOT_FOUND');
+  }finally{clock.mockRestore();closeAndRemove(db,dir);}
+});

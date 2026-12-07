@@ -186,6 +186,27 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,result.view==='users'&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>({...row,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()}))}:result);}
         catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
       }
+      if(path==='/api/admin/location-request'||path==='/api/account/location-request'){
+        if(!member)return deny(res);
+        const ownerRoute=path==='/api/admin/location-request';
+        const ownerSession=auth?.authenticate(req.headers);
+        if(ownerRoute&&(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf)))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
+        if(!ownerRoute&&(admin||(!['GET','POST'].includes(req.method||''))||(req.method==='POST'&&!checkCsrf(req,member.csrf))))return send(res,403,{error:'MEMBER_CSRF_REQUIRED'});
+        const allowance=apiLimit.check('location-request:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        try{
+          const body=req.method==='POST'?await readBody(req,512):{};
+          const sub=ownerRoute?body.sub:member.sub;
+          const action=ownerRoute?'request':req.method==='GET'?'get':body.action;
+          const at=body.at??0;
+          if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||(ownerRoute&&sub===member.sub)||typeof at!=='number'||!Number.isSafeInteger(at)||at<0)return send(res,400,{error:'INVALID_LOCATION_REQUEST'});
+          if(action!=='request'&&action!=='get'&&action!=='enable'&&action!=='disable'&&action!=='decline'&&action!=='shared')return send(res,400,{error:'INVALID_LOCATION_REQUEST'});
+          if(!ownerRoute&&action==='request')return send(res,403,{error:'ADMIN_REQUIRED'});
+          const result=await (audit?audit.locationRequest(sub,action,at):directory().locationRequest(sub,action,at));
+          return send(res,result.code==='OK'?200:result.code==='NOT_FOUND'?404:409,result);
+        }catch{return send(res,503,{error:'LOCATION_REQUEST_UNAVAILABLE'});}
+      }
       if(path==='/api/account/city'){
         if(!member)return deny(res);
         if(req.method!=='POST'||!checkCsrf(req,member.csrf))return send(res,403,{error:'CSRF_REQUIRED'});
@@ -203,7 +224,8 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         // Precise coordinates arrive only from the member's own device, after the
         // browser location prompt is granted. CSRF-protected and rate-limited.
         if(!member)return deny(res);
-        if(req.method!=='POST'||!checkCsrf(req,member.csrf))return send(res,403,{error:'CSRF_REQUIRED'});
+        const ownerSession=auth?.authenticate(req.headers);
+        if(req.method!=='POST'||!(checkCsrf(req,member.csrf)||(admin&&ownerSession?.ok&&checkCsrf(req,ownerSession.csrf))))return send(res,403,{error:'CSRF_REQUIRED'});
         const decision=apiLimit.check('location:'+member.sub);
         if(!decision.ok)return rate(res,decision.retryAfterSeconds);
         res.once('finish',decision.release);res.once('close',decision.release);
