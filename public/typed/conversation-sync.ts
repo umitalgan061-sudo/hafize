@@ -41,13 +41,23 @@ export function appendOnlyResolution(local:Chat,remote:Chat):'local'|'remote'|'c
  const {messages:left,updatedAt:_l,...leftMeta}=local;
  const {messages:right,updatedAt:_r,...rightMeta}=remote;
  if(stable(leftMeta)!==stable(rightMeta))return 'conflict';
- if([...left,...right].some(m=>m&&typeof m==='object'&&('agentCheckpoint' in m||'agentRecoveryToken' in m)))return 'conflict';
  const n=Math.min(left.length,right.length);
  for(let i=0;i<n;i++)if(stable(left[i])!==stable(right[i]))return 'conflict';
+ // Exact historical checkpoint records are safe to preserve. An unmatched
+ // new checkpoint may still be running, so defer that merge conservatively.
+ if([...left.slice(n),...right.slice(n)].some(m=>m&&typeof m==='object'&&('agentCheckpoint' in m||'agentRecoveryToken' in m)))return 'conflict';
  return left.length>right.length?'local':'remote';
 }
 export function conflictConversation(chat:Chat,fingerprint:string):Chat{
- return {...chat,id:'conflict-'+fingerprint.slice(0,40),title:(chat.title.slice(0,55)+' · Çakışma kopyası').slice(0,80)};
+ const title=chat.title.replace(/(?:\s*·\s*(?:Çakı(?:şma kopyası)?))+$/u,'').slice(0,55);
+ return {...chat,id:'conflict-'+fingerprint.slice(0,40),title:(title+' · Çakışma kopyası').slice(0,80)};
+}
+/** Exact content, metadata and message IDs only; timestamps and the generated
+ * conflict ID/title suffix are the only ignored fields. Never conflate two
+ * independent conversations merely because the title is the same. */
+export async function conflictContentFingerprint(chat:Chat):Promise<string>{
+ const {id:_id,updatedAt:_at,title,...rest}=chat;
+ return conversationFingerprint({...rest,title:title.replace(/(?:\s*·\s*(?:Çakı(?:şma kopyası)?))+$/u,'')});
 }
 function readHistory(storage:Storage):{raw:string|null;rows:Chat[]}{
  const raw=storage.getItem(HISTORY);
@@ -89,6 +99,9 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   return {response,data};
  }
  async function tick(){
+  // Streaming answers are mutable. Do not upload transient assistant text,
+  // elapsed timers or incomplete recovery capsules as a cloud revision.
+  if(options.isBusy()){status('pending');schedule(15000);return;}
   if(navigator.onLine===false){status('offline');return;}
   // Do not open a login dialog from a background synchronization request.
   const session=await json('/api/auth/session');
@@ -140,7 +153,13 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
    if(actual!==expected||options.isBusy()||storage.getItem(HISTORY)!==current.raw){pending=true;return false;}
    const rows=current.rows.filter(c=>c.id!==id);
    if(next)rows.push(next);
-   if(copy&&!rows.some(c=>c.id===copy.id))rows.push(copy);
+   if(copy&&!rows.some(c=>c.id===copy.id)){
+    const contentKey=await conflictContentFingerprint(copy);
+    const equivalent=(await Promise.all(rows.filter(c=>c.id.startsWith('conflict-')||c.id===id).map(async c=>await conflictContentFingerprint(c)===contentKey))).some(Boolean);
+    assertCurrentScope();
+    if(options.isBusy()||storage.getItem(HISTORY)!==current.raw){pending=true;return false;}
+    if(!equivalent)rows.push(copy);
+   }
    rows.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
    storage.setItem(HISTORY,JSON.stringify(rows));
    changed=true;options.onChange();return true;
@@ -164,8 +183,9 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     processed++;lastAttempt=id;
     try {
     if(action==='push'&&chat){
+     if(options.isBusy()){pending=true;continue;}
      const latest=readHistory(storage).rows.find(c=>c.id===id);
-     if(!latest||await conversationFingerprint(latest)!==fingerprint){pending=true;continue;}
+     if(!latest||await conversationFingerprint(latest)!==fingerprint||options.isBusy()){pending=true;continue;}
      const saved=await put(id,entry?.revision??null,chat);
      if(saved)remember(saved,fingerprint!);
     }else if(action==='delete'){
