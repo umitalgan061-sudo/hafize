@@ -100,3 +100,11 @@ html[data-theme] .admin-v2 .geo-country{border-color:var(--line)}
 html[data-theme] .admin-v2 .loc-badge{color:var(--accent-strong)}
 .admin-v2 .loc-badge.ip{color:var(--muted)}
 @media(max-width:850px){.admin-v2 .geo-grid{grid-template-columns:1fr}.admin-v2 .geo-map{min-height:220px}.admin-v2 .geo-map-controls button{width:32px;height:32px}}
+
+/* Directory-to-map navigation: follows the existing light/dark design tokens. */
+.admin-v2 .geo-open-button{display:block;margin-top:6px;white-space:normal;line-height:1.35;border-color:var(--accent);text-align:left}
+.admin-v2 .geo-open-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.admin-v2 .geo-selection{margin:0;padding:9px 12px;border:1px solid var(--line,var(--stroke));border-radius:8px;color:var(--text);font-size:13px}
+.admin-v2 .geo-dot-selected{stroke:#fff;stroke-width:2.2;fill:var(--accent,#d98c4a);filter:drop-shadow(0 0 3px #000)}
+.admin-v2 #geo-panel{scroll-margin-top:18px}
+.admin-v2 #geo-panel[hidden]{display:none}
