@@ -8,7 +8,7 @@ it('selects the first valid distinct proposal and aborts the slower generation',
 });
 it('retains invalid output for bounded repair and distinguishes model failures',async()=>{
  const result=await raceCandidates(['a','b'],new AbortController().signal,async model=>{if(model==='b')throw Error('failed');return {valid:false};},x=>x.valid);
- expect(result.winner?.model).toBe('a');expect(result.failures).toEqual(['b']);expect(result.winner?.result.valid).toBe(false);
+ expect(result.winner).toBeNull();expect(result.failures).toEqual(['b']);expect(result.results[0]).toEqual({model:'a',result:{valid:false}});
 });
 it('does not select a valid-looking output after cancellation',async()=>{
  const controller=new AbortController();
@@ -20,4 +20,9 @@ it('reports a timed-out provider even when its shared deadline expires',async()=
  const controller=new AbortController();
  const result=await raceCandidates(['slow'],controller.signal,async(_model,signal)=>{controller.abort();signal.throwIfAborted();return {valid:true};},x=>x.valid);
  expect(result.winner).toBeNull();expect(result.failures).toEqual(['slow']);
+});
+
+it('keeps all rejected candidates as repair data without promoting either to a winner',async()=>{
+ const result=await raceCandidates(['a','b'],new AbortController().signal,async model=>({valid:false,model}),x=>x.valid);
+ expect(result.winner).toBeNull();expect(result.results.map(x=>x.model).sort()).toEqual(['a','b']);
 });
