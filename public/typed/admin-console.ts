@@ -10,9 +10,10 @@ const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(cons
 const GEO_DATA_URL='/world-countries-110m.geojson';
 let geoDataPromise=null,geoRenderVersion=0;
 const geoViewport={x:0,y:0,w:360,h:180};
-let focusSubject='',focusCountry='',geoScrollPending=false;
+let focusSubject='',focusCountry='',geoScrollPending=false,geoFocusPending=false;
+let ownStreetPoint=null,ownStreetExpiry=null;
 function centerGeo(lng,lat,width){Object.assign(geoViewport,centeredGeoViewport(lng,lat,width));}
-function openSharedMap(row){focusSubject=isFreshSharedPoint(row)?String(row.sub):'';focusCountry=!focusSubject&&/^[A-Z]{2}$/.test(String(row.country||''))?String(row.country):'';geoScrollPending=true;change('map');}
+function openSharedMap(row){focusSubject=isFreshSharedPoint(row)?String(row.sub):'';focusCountry=!focusSubject&&/^[A-Z]{2}$/.test(String(row.country||''))?String(row.country):'';geoScrollPending=true;geoFocusPending=true;change('map');}
 function locationButton(row){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent=shared?'Haritada göster':row.country?'Ülkeyi göster':'Konum bilgisi';b.title=shared?'İzinle paylaşılan son konumu aç':row.country?'Yalnızca ülke görünümünü aç; cihaz noktası bilinmiyor':'Konum paylaşılmadı';b.onclick=()=>openSharedMap(row);return b;}
 
 const requestStatusLabels={idle:'İstek alabilir',pending:'Yanıt bekleniyor',declined:'Reddedildi',shared:'Paylaşıldı',expired:'Süresi doldu',disabled:'Bildirim izni kapalı'};
@@ -85,7 +86,7 @@ function installGeoNavigation(host,svg,status){
 // Dependency-free equirectangular projection: x=lng+180, y=90-lat on a 360×180 viewBox.
 function renderGeoSvg(points,countryCounts){
   const host=el('geo-map'),ticket=++geoRenderVersion;host.replaceChildren();host.dataset.mapReady='fallback';
-  const focused=points.find(r=>String(r.sub)===focusSubject);if(focused)centerGeo(focused.lng,focused.lat,4);
+  const focused=points.find(r=>String(r.sub)===focusSubject),shouldFocus=geoFocusPending;geoFocusPending=false;if(focused&&shouldFocus)centerGeo(focused.lng,focused.lat,4);
   const svg=svgEl('svg',{viewBox:'0 0 360 180',preserveAspectRatio:'xMidYMid meet'});
   const title=svgEl('title',{});title.textContent='Dünya haritası ve izinle paylaşılan kesin kullanıcı konumları';svg.append(title);
   svg.append(svgEl('rect',{x:0,y:0,width:360,height:180,class:'geo-ocean'}));
@@ -118,7 +119,7 @@ function renderGeoSvg(points,countryCounts){
       const path=svgEl('path',{d:geometryPath(feature.geometry),class:'geo-country-shape'+(count?' geo-country-active':''),'data-country':code,'data-count':count});
       const name=String(feature.properties?.name||code||'Ülke'),pathTitle=svgEl('title',{});pathTitle.textContent=count?name+' · '+count+' kullanıcı':name;path.append(pathTitle);countries.append(path);
     }
-    land.replaceWith(countries);if(!focused&&focusCountry){const feature=data.features.find(f=>String(f.properties?.iso2||'').toUpperCase()===focusCountry);if(feature){const coords=geometryRings(feature.geometry).flat();if(coords.length){const xs=coords.map(c=>c[0]),ys=coords.map(c=>c[1]);const west=Math.min(...xs),east=Math.max(...xs),south=Math.min(...ys),north=Math.max(...ys);if(east-west<180){centerGeo((west+east)/2,(south+north)/2,Math.max(8,(east-west)*1.4,(north-south)*2.8));svg.setAttribute('viewBox',[geoViewport.x,geoViewport.y,geoViewport.w,geoViewport.h].join(' '));for(const dot of svg.querySelectorAll('.geo-dot'))dot.setAttribute('r',String(geoViewport.w/240));}}}}
+    land.replaceWith(countries);if(shouldFocus&&!focused&&focusCountry){const feature=data.features.find(f=>String(f.properties?.iso2||'').toUpperCase()===focusCountry);if(feature){const coords=geometryRings(feature.geometry).flat();if(coords.length){const xs=coords.map(c=>c[0]),ys=coords.map(c=>c[1]);const west=Math.min(...xs),east=Math.max(...xs),south=Math.min(...ys),north=Math.max(...ys);if(east-west<180){centerGeo((west+east)/2,(south+north)/2,Math.max(8,(east-west)*1.4,(north-south)*2.8));svg.setAttribute('viewBox',[geoViewport.x,geoViewport.y,geoViewport.w,geoViewport.h].join(' '));for(const dot of svg.querySelectorAll('.geo-dot'))dot.setAttribute('r',String(geoViewport.w/240));}}}}
     host.dataset.mapReady='detailed';host.dataset.countryShapes=String(data.features.length);
     status.textContent=data.features.length+' ülke sınırı · Natural Earth · Son 15 dakikada paylaşılmış noktalar: '+points.length+' · Yakınlaştırmak için kaydır veya düğmeleri kullan';status.classList.add('is-ready');
   }).catch(()=>{if(ticket===geoRenderVersion){host.dataset.mapReady='fallback';status.textContent='Ayrıntılı harita yüklenemedi; yalnızca şematik görünüm. Yenile düğmesiyle tekrar dene.';status.classList.add('is-warning');}});
@@ -405,17 +406,32 @@ async function ownLocationAction(clear){
     const response=await fetch('/api/account/location',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify(body)});
     if(!response.ok)throw Error('Konum işlemi tamamlanamadı (HTTP '+response.status+').');
     status.textContent=clear?'Kendi konum paylaşımın kaldırıldı.':'Kendi konumun tek seferlik paylaşıldı.';
+    setOwnStreetPoint(clear?null:{lat:body.lat,lng:body.lng,at:Date.now()});
     if(!clear){centerGeo(body.lng,body.lat,4);focusSubject='';focusCountry='';}
     if(view==='map')await load();
   }catch(error){status.textContent=error?.code===1?'Konum izni verilmedi. Herhangi bir koordinat gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'Konum işlemi tamamlanamadı.';}
   finally{selfLocationBusy=false;share.disabled=false;remove.disabled=false;}
 }
+function setOwnStreetPoint(point){
+  ownStreetPoint=point;
+  if(ownStreetExpiry!==null)clearTimeout(ownStreetExpiry);
+  el('geo-self-street').hidden=!point;
+  if(point)ownStreetExpiry=setTimeout(()=>setOwnStreetPoint(null),15*60*1000);
+}
+el('geo-self-street').onclick=()=>{
+  const point=ownStreetPoint;
+  if(!point||Date.now()-point.at>15*60*1000){setOwnStreetPoint(null);return;}
+  const url=new URL('https://www.openstreetmap.org/');
+  url.searchParams.set('mlat',String(point.lat));url.searchParams.set('mlon',String(point.lng));
+  url.hash='map=17/'+point.lat+'/'+point.lng;
+  window.open(url.toString(),'_blank','noopener,noreferrer');
+};
 el('geo-self-share').onclick=()=>void ownLocationAction(false);
 el('geo-self-clear').onclick=()=>void ownLocationAction(true);
 el('signout').onclick=signout;
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
-el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';focusCountry='';change('map');};
+el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';focusCountry='';geoFocusPending=false;change('map');};
 el('device-filter').onchange=filterCurrentDevicePage;
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
