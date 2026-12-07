@@ -331,5 +331,7 @@ html[data-theme="dark"] .dialog-actions button:hover {
 
 /* Admin entry uses the sidebar theme, but never overrides hidden state. */
 #accountAdminLink[hidden]{display:none!important}
-#accountAdminLink:not([hidden]){display:flex;align-items:center;gap:.6rem;text-decoration:none;justify-content:flex-start;text-align:left}
+#accountAdminLink:not([hidden]){display:flex;align-items:center;gap:.6rem;text-decoration:none;justify-content:flex-start;text-align:left;min-height:38px;padding:8px 10px;color:var(--ink);background:var(--hz-subtle,var(--soft));border:1px solid var(--line);font-size:13px;line-height:1.4}
+#accountAdminLink:not([hidden]):hover{border-color:var(--accent);background:var(--hover,var(--soft))}
+#accountAdminLink svg{flex:none;color:var(--accent-strong,var(--accent))}
 #accountAdminLink:focus-visible{outline:2px solid var(--accent,#b85d3a);outline-offset:2px}
