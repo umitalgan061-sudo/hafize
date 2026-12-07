@@ -150,3 +150,9 @@ assert.match(thinkingSource,/classList\.remove\('hafize-working'\)/);
 const generationSource=readFileSync(new URL('../public/typed/app-shell.ts',import.meta.url),'utf8');
 assert.match(generationSource,/document\.documentElement\.dataset\.hafizeGenerating = String\(disabled\)/);
 console.log('Historical screen frame restored: original Claude animation, original idle beams, preserved composer');
+
+assert.deepEqual(advanced.readAdvancedPreferences(null),{open:true,size:'compact'});
+assert.deepEqual(advanced.readAdvancedPreferences({open:false,size:'comfortable'}),{open:false,size:'comfortable'});
+assert.deepEqual(advanced.readAdvancedPreferences({open:0,size:'invalid'}),{open:true,size:'compact'});
+assert.equal(advanced.advancedCardMatches('all','kutuphane istem','chat','İstem Kütüphanesi'),true);
+assert.equal(advanced.advancedCardMatches('tasks','kutuphane istem','chat','İstem Kütüphanesi'),false);
