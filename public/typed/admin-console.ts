@@ -128,7 +128,8 @@ function renderMap(data){
   }
   renderGeoSvg(pts,byCountry);
 }
-function resetFilters(){el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
+function filterCurrentDevicePage(){const selected=el('device-filter').value;const rows=[...el('rows').querySelectorAll('tr[data-device-kind]')];let visible=0;for(const row of rows){row.hidden=!!selected&&row.dataset.deviceKind!==selected;if(!row.hidden)visible++;}el('device-filter-count').textContent=rows.length?'Bu sayfada '+visible+' / '+rows.length+' kayıt':'Bu sayfada kayıt yok';}
+function resetFilters(){el('device-filter').value='';el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
 function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];resetFilters();load();}
 async function overview(ticket){
   try{
@@ -340,11 +341,12 @@ async function load(){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
     el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?10:6;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
-    for(const r of data.rows){const row=el('rows').insertRow();
+    for(const r of data.rows){const row=el('rows').insertRow();row.dataset.deviceKind=deviceLabel(r.device).split(' · ')[0];
       const precise=isFreshSharedPoint(r);
       const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.country?(flagEmoji(r.country)+' '+(r.country_name||r.country)):'—',r.ip||'—',deviceLabel(r.device),null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,deviceLabel(r.device),r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===6&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(3)+', '+r.lng.toFixed(3)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else if(r.city){cell.append(document.createTextNode(r.city+' '));const b=document.createElement('span');b.className='loc-badge ip';b.textContent='Şehir';cell.append(b);}else cell.textContent='—';}else cell.textContent=String(v);});
       if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);const labelButton=document.createElement('button');labelButton.type='button';labelButton.textContent='Etiketle';labelButton.onclick=()=>showLabels(r);cell.append(labelButton);if(!r.owner){const quotaButton=document.createElement('button');quotaButton.type='button';quotaButton.textContent='Kota';quotaButton.onclick=()=>showQuota(r);cell.append(quotaButton);const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='danger';deleteButton.textContent='Kaydı sil';deleteButton.onclick=()=>showDelete(r);cell.append(deleteButton);for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
     }
+    filterCurrentDevicePage();
     nextOffset=Object.hasOwn(data,'nextOffset')?data.nextOffset:(offset+50<data.total?offset+50:null);
     el('page').textContent=data.storage==='redis'?('Sayfa '+(pages.length+1)+' · '+data.rows.length+' sonuç · '+data.total+' toplam kayıt'):data.total?(offset+1)+'–'+(offset+data.rows.length)+' / '+data.total:'Kayıt bulunamadı';
     el('prev').disabled=offset===0;el('next').disabled=nextOffset===null;
@@ -354,6 +356,7 @@ el('signout').onclick=signout;
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
 el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>change('map');
+el('device-filter').onchange=filterCurrentDevicePage;
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
 load();
