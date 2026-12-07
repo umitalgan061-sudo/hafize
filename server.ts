@@ -107,7 +107,7 @@ import {isPackageManifest,packageVersionRepairRequested,repairPackageVersions} f
 import {verificationCommit,verifyIsolatedProject,projectVerificationText,awaitPracticePythonCI} from './lib/agent-project-verification.ts';
 import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume,scopedInterruptionMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
-import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask} from './lib/agent-delivery-resume.ts';
+import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask,retakeBroadResumeCandidate,verifiedBroadResumeReceipt} from './lib/agent-delivery-resume.ts';
 import {codeContract,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
 import {relatedModuleInterfaces,editDelta,redundantAwaitOnly,newPlaceholderMarkers,numericTuningOnly,prohibitsParameterOnly} from './lib/agent-edit-context.ts';
 import {commentOrFormattingOnly,functionalChangeRequired,parseReviewContract,reviewContractInstruction,reviewRepairHints,requiresScopedReview,functionalReviewSourcePath} from './lib/agent-functional-delta.ts';
@@ -1856,6 +1856,45 @@ async function handleAgentRun(req, res, internalResume=null) {
       writeAnswerDelta('Tamam, geliştirmeye başlıyorum.');
       streamedAnswer=true;
     }
+  }
+  // Reuse an incomplete broad Retake task only from the authenticated,
+  // server-held journal with the exact task digest. A live branch head and
+  // every previously committed blob must still match before any new write.
+  const broadResume=naturalAdmission?retakeBroadResumeCandidate(developmentRequest,serverPrior,Boolean(continuing)):null;
+  if(broadResume){
+    showTaskProgress('checking');
+    const readHead=async()=>{
+      const result=await executeNvidiaToolCall(agent,{id:'broad-resume-head-'+randomUUID(),function:{name:'github_inspect',arguments:JSON.stringify({action:'commits',repository:broadResume.repository,ref:broadResume.branch,limit:1})}},toolContext);
+      completedCalls++;
+      return result.ok&&result.value?.repository===broadResume.repository&&result.value?.ref===broadResume.branch&&Array.isArray(result.value?.commits)?result.value.commits[0]?.sha:null;
+    };
+    const verified:GitHubReceipt[]=[];
+    let matched=await readHead()===broadResume.head;
+    if(matched)for(const path of broadResume.paths){
+      if(requestAbort.signal.aborted){matched=false;break;}
+      const target={repository:broadResume.repository,branch:broadResume.branch,path};
+      const result=await executeNvidiaToolCall(agent,{id:'broad-resume-read-'+randomUUID(),function:{name:'github_read_file',arguments:JSON.stringify({repository:target.repository,path,ref:target.branch})}},toolContext);
+      completedCalls++;
+      const snapshot=result.ok?exactFileSnapshot(target,result.value):null;
+      const priorFile=broadResume.files.find(row=>row.path===path);
+      const resumed=priorFile?verifiedBroadResumeReceipt(broadResume,priorFile,snapshot):null;
+      if(!snapshot||(priorFile&&!resumed)){matched=false;break;}
+      proposalContext.observeRead(result.value);
+      verified.push(...githubReceipt('github_read_file',result),...(resumed?[resumed]:[]));
+    }
+    matched=matched&&!requestAbort.signal.aborted&&await readHead()===broadResume.head;
+    console.info(JSON.stringify({event:'hafize.github.broad_resume',verified:matched,files:broadResume.files.length}));
+    if(!matched){
+      githubReceipts.push(...githubReceipt('github_develop',{ok:false,error:'GITHUB_RESUME_BRANCH_CHANGED'}));
+      await finishWithAnswer('',false,true);return;
+    }
+    const evidence=[broadResume.branchReceipt,...verified];
+    githubReceipts.push(...evidence);
+    PLATFORM.agentTurns.checkpoint(ownerId,durableId,evidence,[]);await persistAgentTurn();emitCheckpointProgress();
+    broadPlan={repository:broadResume.repository,branch:broadResume.branch,paths:broadResume.paths};
+    recoveryBranch={repository:broadResume.repository,branch:broadResume.branch};
+    fixedPreflightSent=true;broadBranchAttempted=true;
+    for(const path of broadResume.paths)functionalReviewPaths.add(path);
   }
   // Previous commits are historical evidence until a fresh authorized exact
   // branch/blob read succeeds. Revalidate before counting a file as delivered.
