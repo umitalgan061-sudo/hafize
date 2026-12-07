@@ -38,7 +38,7 @@ export function shouldUseChatTools(value:unknown, enabled:boolean, provider:stri
 export function isExplicitProjectTask(value:unknown):boolean{
   if(typeof value!=='string'||value.length>16000||/^\s*[>"“`]|[`]{3}/.test(value))return false;
   const t=value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
-  if(/\b(?:nasil|nedir|ne demek|ornek olarak|tavsiye|oneri|sadece oku|yalnizca oku|salt okunur|degisiklik yapma|merge etme|canliya alma)\b/.test(t)||/\?\s*$/.test(t))return false;
+  if(/\b(?:nasil|nedir|ne demek|ornek olarak|tavsiye|oneri|sadece oku|yalnizca oku|salt okunur|degisiklik yapma|merge etme|canliya alma)\b/.test(t)||/\b(?:istemiyorum|istemiyoruz|yapma|gelistirme|guncelleme|duzeltme)\b/.test(t)||/\?\s*$/.test(t))return false;
   return /\b(?:retake|hafize|github|repo\w*|depo\w*|proje\w*|uygulama\w*|kale muhafizi|usb question assistant|borsa gunlugu|firebase)\b/.test(t)
     && /\b(?:gelistir|guncelle|duzelt|iyilestir|merge et|canliya al|deploy et|commit et|pr ac|pr olustur|kodla)\w*/.test(t);
 }
