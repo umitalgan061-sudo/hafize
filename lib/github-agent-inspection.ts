@@ -53,7 +53,17 @@ function string(value: unknown, max = 200) {
 export function createGitHubAgentInspection(options: Options) {
   const allowed = new Set(options.allowedRepositories.map(repo => repo.toLowerCase()));
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  return async (raw: unknown,signal?:AbortSignal) => {
+  async function readWithRetry<T>(fn:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
+    for(let attempt=0;;attempt++){
+      signal?.throwIfAborted();
+      try{return await fn();}catch(error){
+        const e=error as {status?:unknown;code?:unknown};
+        if(attempt>=1||signal?.aborted||typeof e?.status!=='number'||![408,429,500,502,503,504].includes(e.status)||!['GITHUB_READ_FAILED','GITHUB_ENDPOINT_FAILED','GITHUB_APP_TOKEN_EXCHANGE_FAILED'].includes(String(e.code)))throw error;
+        await delay(750,undefined,{signal});
+      }
+    }
+  }
+  const inspect=async (raw: unknown,signal?:AbortSignal) => {
     signal?.throwIfAborted();
     const {args,action}=inspectionArgs(raw);
     const repository = typeof args.repository === 'string' ? args.repository.trim() : '';
@@ -80,7 +90,7 @@ export function createGitHubAgentInspection(options: Options) {
       // One bounded discovery call gives the model enough evidence to proceed
       // instead of repeatedly guessing root folders, branches and pull state.
       const capture = async (fn: () => Promise<unknown>) => {
-        try { return { ok: true as const, value: await fn() }; }
+        try { return { ok: true as const, value: await readWithRetry(fn,signal) }; }
         catch (error) {
           const e = error as { code?: unknown; status?: unknown };
           return { ok: false as const, error: typeof e?.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(e.code) ? e.code : 'GITHUB_PROJECT_READ_FAILED', status: typeof e?.status === 'number' ? e.status : null };
@@ -178,7 +188,7 @@ export function createGitHubAgentInspection(options: Options) {
     let attempts=0;
     for(;;){
       signal?.throwIfAborted();attempts++;
-      const evidence=await readChecks();const matching=evidence.runs.filter(r=>!workflow||r.workflowPath===workflow);
+      const evidence=await readWithRetry(readChecks,signal);const matching=evidence.runs.filter(r=>!workflow||r.workflowPath===workflow);
       const complete=evidence.totalCount===evidence.observedRunCount&&matching.length>0&&matching.every(r=>r.status==='completed');
       const passed=complete&&matching.every(r=>r.conclusion==='success');
       const expired=Date.now()>=until;
@@ -186,4 +196,5 @@ export function createGitHubAgentInspection(options: Options) {
       await delay(Math.min(10000,Math.max(0,until-Date.now())),undefined,{signal});
     }
   };
+  return (raw:unknown,signal?:AbortSignal)=>record(raw).action==='wait_checks'?inspect(raw,signal):readWithRetry(()=>inspect(raw,signal),signal);
 }
