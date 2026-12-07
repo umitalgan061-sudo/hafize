@@ -643,3 +643,16 @@ it('resolves the owner’s exact short Retake command with no extra repository o
  expect(naturalBroadDevelopmentRepository(resolveNamedBroadDevelopmentRequest(task,[repository]))).toBe(repository);
  expect(resolveNamedBroadDevelopmentRequest(task,[])).toBe(task);
 });
+
+it('does not count truncated or oversized reads as editable broad-plan files',async()=>{
+ const {broadBranchTarget}=await import('./github-run-evidence.ts');
+ const request="Retake'i kapsamlı geliştir, merge et ve canlıya al\nGitHub deposu: "+repository;
+ const full=githubReceipt('github_read_file',{ok:true,value:{repository,path:'index.html',ref:'main',sha:blob,truncated:false,size:10000}});
+ const partial=githubReceipt('github_read_file',{ok:true,value:{repository,path:'app.js',ref:'main',sha:blob,truncated:true,size:240000}});
+ const oversized=githubReceipt('github_read_file',{ok:true,value:{repository,path:'large.js',ref:'main',sha:blob,truncated:false,size:49000}});
+ const ranged=githubReceipt('github_read_file',{ok:true,value:{repository,path:'range.js',ref:'main',sha:blob,truncated:false,startLine:1,endLine:20}});
+ expect(partial[0]?.partialRead).toBe(true);
+ expect(broadBranchTarget(request,[...full,...partial,...oversized,...ranged],[])).toBeNull();
+ const other=githubReceipt('github_read_file',{ok:true,value:{repository,path:'src/face.js',ref:'main',sha:blob,truncated:false,size:1200}});
+ expect(broadBranchTarget(request,[...full,...partial,...other],[])).toBe(repository);
+});
