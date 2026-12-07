@@ -119,3 +119,22 @@ export function reviewRepairHints(findings:readonly ReviewFinding[]):string{
  };
  return findings.map(f=>messages[f]).join(' ');
 }
+
+/** Exact, low-token alternate review grammar for providers which cannot
+ * reliably serialize the four-key JSON contract. It carries the same
+ * three independent decisions and closed finding vocabulary. */
+export function reviewContractInstruction(compact:boolean):string{
+ return compact
+ ? 'Return exactly one line: REVIEW YES YES YES NONE, or REVIEW followed by three YES/NO values (addresses requirement, substantive, preserves behavior), then one or more comma-separated finding codes. Allowed codes: '+reviewFindings.join(', ')+'. Any NO requires at least one finding; three YES requires NONE. No prose or Markdown.'
+ : 'Return exactly JSON with boolean keys addressesRequirement, substantive, preservesExistingBehavior, and findings array. If all true findings must be empty; otherwise choose at least one of '+reviewFindings.join(', ')+'. No prose, no other keys.';
+}
+export function parseReviewContract(answer:unknown,compact:boolean):ReturnType<typeof parseDetailedFunctionalReview>{
+ if(!compact)return parseDetailedFunctionalReview(answer);
+ const invalid={verdict:'invalid' as const,findings:[]};
+ if(typeof answer!=='string'||answer.length>1000)return invalid;
+ const line=answer.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'');
+ const m=line.match(/^REVIEW (YES|NO) (YES|NO) (YES|NO) (NONE|[a-z_]+(?:,[a-z_]+){0,7})$/);
+ if(!m)return invalid;
+ const findings=m[4]==='NONE'?[]:m[4]!.split(',');
+ return parseDetailedFunctionalReview(JSON.stringify({addressesRequirement:m[1]==='YES',substantive:m[2]==='YES',preservesExistingBehavior:m[3]==='YES',findings}));
+}
