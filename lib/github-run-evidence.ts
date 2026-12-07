@@ -333,11 +333,28 @@ export function resolveNamedBroadDevelopmentRequest(request:unknown,allowed:read
  return naturalBroadDevelopmentRepository(candidate)===project.repository?candidate:request;
 }
 function broadReads(repository:string,receipts:readonly GitHubReceipt[],branch?:string):string[]{
- return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&r.partialRead!==true&&(repository.toLowerCase()===KALE_REPOSITORY?kaleSourcePathAllowed(r.path):broadSourcePath(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,repository.toLowerCase()===KALE_REPOSITORY?10:6);
+ return [...new Set(receipts.filter(r=>r.kind==='read'&&r.tool==='github_read_file'&&r.repository===repository&&r.path&&r.partialRead!==true&&(repository.toLowerCase()===KALE_REPOSITORY?kaleSourcePathAllowed(r.path):repository.toLowerCase()===RETAKE_REPOSITORY?retakeSourcePathAllowed(r.path)&&broadSourcePath(r.path):broadSourcePath(r.path))&&(!r.ref||r.ref==='main'||r.ref===branch)).map(r=>r.path!))].slice(0,repository.toLowerCase()===KALE_REPOSITORY?10:6);
 }
 /** Explicitly requested branch creation can be scheduled after actual
  * repository source reads, or a direct broad development imperative.
  * The usual mutation intent and writer still run. */
+
+/** Verified small application modules, not deployment configuration or the
+ * oversized app.js. Only a current broad owner request can start this
+ * read-only preflight. The normal writer still binds a branch and snapshot. */
+export function retakePreflightPaths(request:unknown,admitted:boolean):readonly string[]{
+ return admitted&&naturalBroadDevelopmentRepository(request)?.toLowerCase()===RETAKE_REPOSITORY?['src/engine.js','src/depth.js','src/diagnostics.js']:[];
+}
+/** A release request accompanying development is NOT authorization to skip
+ * development. Standalone release commands remain on their existing path. */
+export function prematureBroadReleaseGate(request:unknown,plan:BroadDevelopmentPlan|null,tool:string,args:unknown):string|null{
+ if(plan||!naturalBroadDevelopmentRepository(request))return null;
+ let a:Record<string,unknown>;try{a=rec(typeof args==='string'?JSON.parse(args):args);}catch{return null;}
+ if(tool==='github_release'||tool==='github_develop'&&a.operation==='pull')return 'GITHUB_BROAD_PLAN_REQUIRED';
+ if(tool==='github_develop'&&a.operation==='file')return 'GITHUB_BROAD_PLAN_REQUIRED';
+ return null;
+}
+
 export function broadBranchTarget(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):string|null{
  const s=broadWriteRequest(request),repository=explicitDevelopmentRepository(request);
  if(!s||!repository||requestedExistingFeatureBranch(request)||/\bhafize\/auto-/.test(s))return null;

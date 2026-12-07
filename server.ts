@@ -94,7 +94,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, retakeDeliveryNext, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, retakeDeliveryNext, retakePreflightPaths, prematureBroadReleaseGate, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
@@ -1846,6 +1846,9 @@ async function handleAgentRun(req, res, internalResume=null) {
   const naturalRepo=naturalBroadDevelopmentRepository(developmentRequest);
   const naturalAdmission=Boolean(naturalRepo&&durableId&&safeGitHubAutonomy&&!recoveryReadOnly&&!explicitMerge&&!autoJob&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&GITHUB_AGENT_REPOS.some(r=>r.toLowerCase()===naturalRepo.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(r=>r.toLowerCase()===naturalRepo.toLowerCase())&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file'));
   let naturalReadRepairRounds=0;
+  const fixedPreflightPaths=retakePreflightPaths(developmentRequest,naturalAdmission);
+  let fixedPreflightSent=false;
+  if(naturalRepo?.toLowerCase()==='umitalgan061-sudo/retake')console.info(JSON.stringify({event:'hafize.github.retake_admission',admitted:naturalAdmission,durable:Boolean(durableId),safeOwner:safeGitHubAutonomy,readOnly:recoveryReadOnly,readTool:tools.some(t=>t.function.name==='github_read_file'),writeTool:tools.some(t=>t.function.name==='github_develop')}));
   if(naturalAdmission){
     workingMessages.push({role:'system',content:'Kullanıcı doğrudan kapsamlı kod geliştirmesi istedi. İzinli hedef depo: '+naturalRepo+'. Bu istek salt okunur analiz değildir. Tek bir github_inspect ile turu BİTİRME: inceleme yalnız başlangıçtır. Ardından en az iki ilgili ve yazılabilir, tamamı okunabilen kaynak dosyasını github_read_file ile oku, sonra github_develop ile gerçek değişiklik yaz. Kısmi okunan veya 48 KB üstü dosyaları bu kapsamlı otomatik tam-dosya planına alma; dizin yapısından ilgili küçük gerçek işlev modüllerini seç. Kullanıcının açıkça adlandırdığı dosyayı sessizce başka dosyayla değiştirme. Sadece meta açıklaması veya kozmetik değişikliği kapsamlı geliştirme sayma; mevcut çalışma zamanı bağlantılarını koru; her tur en fazla '+MAX_ROOT_CALLS_PER_ROUND+' araç çağrısı gönder. Başarılı okuma sonucunu yeniden kullan; aynı dosya ve ref için gereksiz tekrar yapma. Sunucu doğrulanmış kaynaklardan ayrı geliştirme dalı ve sınırlı düzenleme planı oluşturacaktır. '+(naturalRepo?.toLowerCase()==='umitalgan061-sudo/kale-muhafizi-ar'?'Bu oyun için yalnız izinli index.html ve src altındaki oyun kaynak dosyaları düzenlenebilir; paket manifestleri, yapılandırma, CI, altyapı ve scripts dosyaları yalnız bağlam olarak okunabilir. ':'')+'Yetki engellerini aşma. '+(standingKaleReleaseScope?'Kaynak dosyalarını yazdıktan sonra DUR; Kale için sunucu PR ve merge adımlarını ayrı denetimler ile yürütür.':explicitReleaseScope?.actions.includes('merge')?'Tüm plan dosyaları doğrulandıktan sonra DURMA: github_release ile PR aç, github_inspect ile tam PR head SHA ve gerekli CI sonuçlarını doğrula, sadece başarılı CI ve mevcut izinlerle merge et. Yayın yetkisi varsa doğrulanmış merge SHA ile desteklenen dağıtım yolunu kullan. Retake gibi ayrı yayın iş akışı olan projelerde merge sonucunu canlı yayın kanıtı sayma; project_health ile gerçek durumu kontrol et, gerekiyorsa beklenen dağıtımı açıkça bildir.':'Kullanıcı açıkça istemedikçe PR, merge veya yayın yapma.')});
     if(streamResponse&&!res.destroyed&&!res.writableEnded&&res.writable){
@@ -1960,7 +1963,13 @@ async function handleAgentRun(req, res, internalResume=null) {
     bufferedRepairNext=false;
     let completion;
     try {
-      if(plannedBranch){
+      if(fixedPreflightPaths.length&&!fixedPreflightSent&&!broadPlan&&!plannedBranch){
+        fixedPreflightSent=true;
+        showTaskProgress('checking');
+        completion={toolCalls:fixedPreflightPaths.slice(0,MAX_ROOT_CALLS_PER_ROUND).map(path=>({id:'retake-preflight-'+randomUUID(),name:'github_read_file',arguments:JSON.stringify({repository:naturalRepo,ref:'main',path})})),content:'',wrote:false};
+      }else if(fixedPreflightPaths.length&&fixedPreflightSent&&!broadPlan&&!plannedBranch&&!verifiedCreatedFeatureBranch(githubReceipts)){
+        await finishWithAnswer('',false,true);return;
+      }else if(plannedBranch){
         completion={toolCalls:[{id:'planned-branch-'+randomUUID(),name:'github_develop',arguments:JSON.stringify({operation:'branch',repository:plannedBranch})}],content:'',wrote:false};
       }else if(explicitPatchNext){
         const target=explicitPatchNext;explicitPatchNext=null;
@@ -2318,7 +2327,7 @@ async function handleAgentRun(req, res, internalResume=null) {
       if (!toolContext.advertisedToolNames.includes(call.function.name)) return { ok: false, tool: call.function.name, error: 'TOOL_NOT_ADVERTISED', durationMs: 0 };
       const toolTask = runLedger.recordToolStart(call.function.name);
       if (streamResponse) writeSseEvent(res, 'hafize-tool-activity', getPublicToolRunningActivity(call.function.name));
-      const broadGate=broadPlanMutationGate(broadPlan,githubReceipts,call.function.name,call.function.arguments);
+      const broadGate=prematureBroadReleaseGate(developmentRequest,broadPlan,call.function.name,call.function.arguments)||broadPlanMutationGate(broadPlan,githubReceipts,call.function.name,call.function.arguments);
       if(broadGate||incompleteFileReleaseGate(developmentRequest,githubReceipts,call.function.name,call.function.arguments)){
         const result={ok:false,tool:call.function.name,error:broadGate||'GITHUB_FILES_INCOMPLETE',durationMs:0};
         runLedger.recordToolFinish(toolTask.taskId,result);
