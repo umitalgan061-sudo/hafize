@@ -27,7 +27,7 @@ import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
 import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 import {taskDisplay,taskDisplayLabel,type TaskDisplay} from './agent-task-progress.ts';
-import { isDirectQuizTurn, isSimpleChatTurn, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
+import { isDirectQuizTurn, isSimpleChatTurn, isExplicitProjectTask, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -912,7 +912,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     ui.toolModeBtn.textContent = local ? 'Yerel · araçsız' : enabled ? 'Araçlar açık' : 'Araçlar kapalı';
     ui.toolModeBtn.title = local ? 'Yerel sağlayıcı araç çağrılarını desteklemiyor' : enabled
       ? 'Araçlar açık: Gerektiğinde kullanılır. Kapatmak için tıkla.'
-      : 'Araçlar kapalı: Doğrudan sohbet. Açmak için tıkla.';
+      : 'Araçlar kapalı: Doğrudan sohbet. Açıkça istenen proje işlemleri için tek seferlik izin sorulur.';
     ui.toolModeBtn.setAttribute('aria-label', ui.toolModeBtn.title);
   }
 
@@ -1637,6 +1637,19 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const turn = currentTurn;
     try {
       if (clean) await globalThis.HafizeLiveScreen?.beforeSend?.(clean);
+      const taskText = clean || turnChat?.messages.findLast(m=>m.role==='user')?.content || '';
+      if(isExplicitProjectTask(taskText) && (turnChat?.toolsEnabled===false || ui.providerSelect.value==='local')){
+        if(ui.providerSelect.value==='local'){
+          addMessage('assistant','Bu proje işlemi bulut araçlarını gerektiriyor. Yerel modelde işlem yapılmadı; Bulut · otomatik sağlayıcısını seçerek yeniden gönder.');
+          return;
+        }
+        const consent=await askConfirm('Bu görev GitHub araçlarını gerektiriyor. Yalnız bu istek için araçlara izin verilsin mi? Sohbet ayarın kapalı kalacak; sunucu yetkileri ve yazma onayları aynen geçerli.',{title:'Proje görevini başlat',ok:'Bu görev için kullan'});
+        if(!consent||getActiveConversation()?.id!==turnChat?.id){
+          if(getActiveConversation()?.id===turnChat?.id)addMessage('assistant','Araçlar kapalı ve bu görev için izin verilmedi. GitHub üzerinde herhangi bir işlem yapılmadı.');
+          return;
+        }
+        await runAssistantWithTools();
+      } else
       // A greeting never needs the multi-tool agent loop. Keep the full conversation
       // history and agent persona, but stream a short reply directly for voice small talk.
       if (clean && document.documentElement.dataset.voiceMode === 'true'
