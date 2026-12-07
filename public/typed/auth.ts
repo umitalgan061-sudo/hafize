@@ -36,7 +36,7 @@ function openModal():AuthModal{
  google.addEventListener('click',()=>location.assign('/api/auth/google/start'));
  const keyPanel=document.createElement('div');keyPanel.append(label,input,submit);
  if(state.googleEnabled){
-  copy.textContent='Google hesabınla giriş yap. Gmail adresin, giriş ve kullanım etkinliklerin Hafize yöneticisine görünür.';
+  copy.textContent='Google hesabınla giriş yap. Gmail adresin, giriş ve kullanım etkinliklerin ile son 30 gündeki tarayıcı giriş özetin Hafize yöneticisine görünür.';
   if(state.keyEnabled){const fallback=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Alternatif giriş';fallback.append(summary,keyPanel);form.append(heading,copy,google,error,fallback);}
   else{input.required=false;form.append(heading,copy,google,error);}
  }else form.append(heading,copy,keyPanel,error);
