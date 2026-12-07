@@ -303,3 +303,11 @@ it('merges from the PR head when given a short sha or none, and rejects a wrong 
  const c=fixture();
  await expect(c.release.execute({action:'merge',repository:repo,number:3,sha:'deadbee'},{ownerAuthorized:true,authorization:c.authorization})).rejects.toMatchObject({code:'RELEASE_EXACT_SHA_REQUIRED'});
 });
+
+it('recognizes inflected Turkish release intent without granting a Retake direct publish or overriding negation',()=>{
+ const task='Retake uygulamasını ve projesini en kapsamlı şekilde geliştirmeni merge etmeni ve canlıya almanı istiyorum';
+ expect(releaseAuthorizationForRequest(task,true)).toEqual({repositories:['umitalgan061-sudo/retake'],actions:['open','merge']});
+ expect(releaseAuthorizationForRequest(task,false)).toBeUndefined();
+ expect(releaseAuthorizationForRequest('Retake projesini geliştir, merge etmeni istemiyorum',true)).toBeUndefined();
+ expect(releaseAuthorizationForRequest('Retake projesini geliştir, canlıya almanı istemiyorum',true)).toBeUndefined();
+});
