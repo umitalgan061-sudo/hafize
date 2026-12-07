@@ -1525,6 +1525,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
     // Regenerating a GitHub task is not a harmless text alternative. Keep
     // its recovery token/evidence and require a fresh explicit user request.
     if(message.agentCheckpoint||recoveryCapsule(message.agentRecoveryToken))return showToast('GitHub görevini yeniden üretmek yerine yeni bir devam mesajı gönder; önceki görev kaydı korunuyor.');
+    const sourceUser=conversation.messages.slice(0,index).findLast(row=>row.role==='user');
+    if(isExplicitProjectTask(sourceUser?.content)||isExplicitProjectTask(instruction))return showToast('Proje işlemlerini yeniden üretmek yerine yeni bir görev mesajı gönder.');
     const previousContent = message.content;
     const requestMessages = buildRegenerationMessages(
       conversation.messages.slice(0, index),
@@ -1648,6 +1650,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
           if(getActiveConversation()?.id===turnChat?.id)addMessage('assistant','Araçlar kapalı ve bu görev için izin verilmedi. GitHub üzerinde herhangi bir işlem yapılmadı.');
           return;
         }
+        await runAssistantWithTools();
+      } else if(isExplicitProjectTask(taskText)){
         await runAssistantWithTools();
       } else
       // A greeting never needs the multi-tool agent loop. Keep the full conversation
