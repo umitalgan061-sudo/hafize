@@ -33,6 +33,7 @@ assert.equal((await dispatch('/hero-donus.bin')).source,'network');
 assert.deepEqual(stored,[['/hero-donus.bin','network']]);
 network=async()=>{throw Error('offline')};
 assert.equal((await dispatch('/chat',{mode:'navigate'})).source,'cached:/index.html');
+for(const path of ['/admin.html','/member.html','/privacy.html','/terms.html','/file-analysis.html','/task-plan.html','/studio.html'])assert.equal((await dispatch(path,{mode:'navigate'})).source,'cached:/offline.html');
 assert.equal((await dispatch('/hero-donus.bin?release=new')).source,'cached:/hero-donus.bin');
 const before=calls;
 assert.equal(dispatch('/api/models'),null);
