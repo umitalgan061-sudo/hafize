@@ -31,13 +31,13 @@ async function refreshLocationRequest(){
 async function updateLocationRequest(action){
   if(requestBusy||!memberReady||((action==='decline'||action==='shared')&&requestState?.state!=='pending'))return;
   const at=requestState?.at||0;
-  requestBusy=true;requestSequence++;renderLocationRequest(requestState);
+  requestBusy=true;requestSequence++;let savedLocation=false,ownsLocationLock=false;renderLocationRequest(requestState);
   const status=el('location-request-feedback');
   try{
     if(action==='shared'){
       if(locationBusy)throw Error('Başka bir konum işlemi devam ediyor.');
       if(!window.isSecureContext||!navigator.geolocation)throw Error('Bu cihazda güvenli konum paylaşımı desteklenmiyor.');
-      locationBusy=true;locationAttempt++;precise=null;
+      locationBusy=true;ownsLocationLock=true;locationAttempt++;precise=null;
       status.textContent='Tarayıcının konum izni bekleniyor…';
       const position=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
       const {latitude,longitude,accuracy}=position.coords;
@@ -47,14 +47,15 @@ async function updateLocationRequest(action){
       const current=(await latest.json()).request;
       if(current?.state!=='pending'||current?.at!==at||current?.enabled!==true)throw Error('İstek artık geçerli değil. Konum gönderilmedi.');
       await post('/api/account/location',{lat:latitude,lng:longitude,accuracy});
+      savedLocation=true;
       status.textContent='Konumun bir kez paylaşıldı.';
     }
     const result=await post('/api/account/location-request',{action,at});
     renderLocationRequest(result.request);
     status.textContent=action==='shared'?'Konumun bir kez paylaşıldı.':action==='decline'?'İstek reddedildi.':action==='enable'?'Konum paylaşım bildirimleri etkin.':'Konum paylaşım bildirimleri kapalı.';
   }catch(error){
-    status.textContent=error?.code===1?'Konum izni verilmedi. Konum gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'İşlem tamamlanamadı.';
-  }finally{if(action==='shared')locationBusy=false;requestBusy=false;renderLocationRequest(requestState);}
+    status.textContent=savedLocation?'Konum paylaşıldı ancak bildirim durumu güncellenemedi. Paylaşımı konum ayarlarından kaldırabilirsin.':error?.code===1?'Konum izni verilmedi. Konum gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'İşlem tamamlanamadı.';
+  }finally{if(ownsLocationLock)locationBusy=false;requestBusy=false;renderLocationRequest(requestState);}
 }
 el('location-request-opt-in').onchange=e=>void updateLocationRequest(e.target.checked?'enable':'disable');
 el('location-request-accept').onclick=()=>void updateLocationRequest('shared');
