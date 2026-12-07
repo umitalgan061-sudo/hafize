@@ -441,7 +441,7 @@ export function retakeDeliveryNext(plan:BroadDevelopmentPlan|null,receipts:reado
  }
  if(pull.draft)return null;
  const commit=[...receipts].reverse().find(r=>r.kind==='file'&&r.repository===plan.repository&&r.branch===plan.branch&&token(r.commitSha,SHA));
- if(!commit?.commitSha)return null;
+ if(!commit?.commitSha||pull.commitSha&&pull.commitSha!==commit.commitSha)return null;
  if(!receipts.some(r=>r.kind==='checks'&&r.repository===plan.repository&&r.commitSha===commit.commitSha&&r.checksGreen===true)){
   // A completed but non-green wait is not a reason to loop. The ordinary
   // release preflight remains authoritative even after green observation.
@@ -513,7 +513,14 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  if(tool==='github_develop'||tool==='github_release'){
   if(v.action==='branch'&&branch&&sha(v.fromSha))return [item('branch',repo+' — '+link(branch,root+'/tree/'+encodeURIComponent(branch))+' oluşturuldu; kaynak '+sha(v.fromSha)+'. Dal açmak kod değişikliği değildir.',{repository:repo,branch})];
   if(v.action==='file'&&v.verified===true&&branch&&path&&sha(v.commitSha)&&sha(v.blobSha))return [{...item('file',repo+' — '+path+'; '+link('commit '+sha(v.commitSha),root+'/commit/'+sha(v.commitSha))+'; blob '+sha(v.blobSha)+' (GitHub üzerinden tekrar okundu).',{repository:repo,branch,path}),blobSha:sha(v.blobSha),commitSha:sha(v.commitSha)}];
-  if((v.action==='pull'||v.action==='open')&&positive(v.number))return [{...item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'),branch?{repository:repo,branch}:{repository:repo}),number:v.number,...(v.draft===true?{draft:true as const}:{})}];
+  if((v.action==='pull'||v.action==='open')&&positive(v.number)){
+   // The production writer returns head, not branch. Preserve its verified
+   // exact head SHA; mismatching branch aliases are never delivery evidence.
+   const head=token(v.head,PATH),headSha=sha(v.headSha);
+   if((v.head!==undefined&&!head)||(branch&&head&&branch!==head)||(v.headSha!==undefined&&!headSha)||(v.base!==undefined&&v.base!=='main'))return [item('error',repo+' — PR kaynak dalı veya SHA doğrulanamadı.')];
+   const sourceBranch=head||branch;
+   return [{...item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'),sourceBranch?{repository:repo,branch:sourceBranch}:{repository:repo}),number:v.number,...(headSha?{commitSha:headSha}:{}),...(v.draft===true?{draft:true as const}:{})}];
+  }
   if(v.action==='merge'&&v.merged===true&&positive(v.number)&&sha(v.mergeCommitSha))return [{...item('merge',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.existing===true?' daha önce birleştirilmiş; GitHub üzerinden doğrulandı; ':' birleştirildi; ')+link(sha(v.mergeCommitSha),root+'/commit/'+sha(v.mergeCommitSha))+'.'),repository:repo,number:v.number,commitSha:sha(v.mergeCommitSha)}];
   if(v.action==='publish'&&v.target==='render'&&v.published===true&&v.existing===true&&sha(v.requestedSha))return [item('read',repo+' — Render uygulaması zaten bu SHA ile canlı: '+sha(v.requestedSha)+'. Yeni yayın isteği gönderilmedi.')];
   if(v.action==='publish'&&v.dispatchAccepted===true&&sha(v.requestedSha))return [item('dispatch',repo+' — '+sha(v.requestedSha)+(v.target==='render'?' için Render':' için')+' yayın isteği kabul edildi.'+(v.target==='render'&&typeof v.deployId==='string'&&/^dep-[a-z0-9]{8,80}$/.test(v.deployId)?' Dağıtım '+v.deployId+'.':'')+' Canlı yayın doğrulanmadı.')];
