@@ -297,7 +297,7 @@ const broadSourcePath=(path:string)=>path.length<=400&&/^[A-Za-z0-9_-]+(?:\/[A-Z
 /** A direct, broad imperative on an explicitly named repository authorizes
  * development on an isolated feature branch, not PR merge or deployment. */
 function naturalBroadDevelopment(s:string):boolean{
- return /(?:^|[.!?;\n]\s*)[^\n.!?;]{0,180}\b(?:kapsamli|butun|tum|tam kapsamli)\b[^\n.!?;]{0,100}\b(?:gelistir|iyilestir|duzelt|guncelle)(?:meni|menizi)?\b/.test(s)&&!/\b(?:nasil|nedir|ne demek|orne[kğ]|taslak|oner|tavsiye|yapabilir misin)\b|\?/.test(s);
+ return /(?:^|[.!?;\n]\s*)[^\n.!?;]{0,180}\b(?:kapsamli|butun|tum|tam kapsamli)\b[^\n.!?;]{0,100}\b(?:gelistir|iyilestir|duzelt|guncelle)(?:meni|menizi)?\b/.test(s)&&!/\b(?:nasil|nedir|ne demek|orne[kğ]|taslak|oner|tavsiye|yapabilir misin|istemiyorum|istemiyoruz|yapma|gelistirme|iyilestirme|duzeltme|guncelleme)\b|\?/.test(s);
 }
 function broadWriteRequest(request:unknown):string|null{
  if(typeof request!=='string'||request.length>16000||requestedFileList(request).length||!explicitDevelopmentRepository(request)||!githubWorkRequested(request))return null;
