@@ -237,8 +237,10 @@
       if (destroyed) return false;
       const next = normalizeWorkspace(value);
       if (next === current) {
+        const restoringFromSettings = main.getAttribute?.('data-workspace') === 'settings';
         renderHost({ focus });
-        return false;
+        if (restoringFromSettings && emit) dispatchWorkspaceEvent(rootRef, current);
+        return restoringFromSettings;
       }
       current = next;
       renderHost({ focus });
