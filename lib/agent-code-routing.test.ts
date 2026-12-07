@@ -38,3 +38,11 @@ it('prioritizes capable models for complex files and recognizes repeated timeout
  expect(router.shouldAvoid(chain[1]!.model)).toBe(false);
  expect(createCodeRouting().shouldAvoid(chain[1]!.model)).toBe(false);
 });
+
+it('prefers the available 120B coding lane without using the same editor for review',()=>{
+ const chain=[{model:'nvidia/lightning',ready:true},{model:'openai/gpt-oss-120b',ready:true},{model:'nvidia/ultra',ready:true}];
+ const r=createCodeRouting();
+ expect(r.choose(chain,new Set(),'editor','complex')).toBe('openai/gpt-oss-120b');
+ expect(r.choose(chain,new Set(['openai/gpt-oss-120b']),'reviewer')).toBe('nvidia/lightning');
+ expect(r.choose(chain.map(row=>({...row,ready:row.model!=='openai/gpt-oss-120b'})),new Set(),'editor','normal')).toBe('nvidia/lightning');
+});
