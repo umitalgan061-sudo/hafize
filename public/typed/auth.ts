@@ -1,3 +1,4 @@
+import {resolveAdminMenu,type AdminMenuState} from './admin-menu-policy.ts';
 interface AuthState { required:boolean; authenticated:boolean; googleEnabled:boolean; keyEnabled:boolean; csrf:string; loading:Promise<AuthState>|null; modal:AuthModal|null; }
 interface AuthModal { backdrop:HTMLDivElement; form:HTMLFormElement; input:HTMLInputElement; error:HTMLElement; }
 type AuthFetch=(input:RequestInfo|URL,init?:RequestInit)=>Promise<Response>;
@@ -53,35 +54,21 @@ function openModal():AuthModal{
  return modal;
 }
 const openLogin=()=>{const value=openModal();if(!document.body.contains(value.backdrop))document.body.append(value.backdrop);(state.googleEnabled?value.form.querySelector('button'):value.input)?.focus();};
-type AdminMenuState='checking'|'authorized'|'not-authorized'|'verification-required'|'unavailable';
 let adminMenuState:AdminMenuState='checking';
 function paintAdminMenu(){
  const visible=adminMenuState==='authorized';
- for(const id of ['accountAdminLink','settingsAdminRow']){const node=document.getElementById(id);if(node)node.hidden=!visible;}
+ const node=document.getElementById('accountAdminLink');if(node)node.hidden=!visible;
  const recovery=document.getElementById('settingsGoogleReverify');if(recovery)recovery.hidden=adminMenuState!=='verification-required';
  const status=document.getElementById('settingsAdminStatus');
  if(status)status.textContent=adminMenuState==='authorized'?'Yönetici hesabı doğrulandı.':adminMenuState==='not-authorized'?'Bu oturum için yönetim yetkisi bulunmuyor.':adminMenuState==='verification-required'?'Google hesabı doğrulaması yenilenmeli. Hesabınla yeniden giriş yap.':adminMenuState==='unavailable'?'Hesap yetkisi doğrulanamadı. Yenilemeyi deneyin.':'Hesap yetkisi doğrulanıyor…';
 }
 function setAdminMenu(visible:boolean,unavailable=false){adminMenuState=visible?'authorized':unavailable?'unavailable':'not-authorized';paintAdminMenu();}
-async function verifyAdminMenu(payload:unknown,signal:AbortSignal){
- const session=payload as {authenticated?:unknown;admin?:unknown;googleEnabled?:unknown;googleAccountVerificationRequired?:unknown};
- if(session?.authenticated!==true){setAdminMenu(false);return;}
- if(session.admin===true){setAdminMenu(true);return;}
- if(session.googleEnabled===true&&session.googleAccountVerificationRequired===true){adminMenuState='verification-required';paintAdminMenu();return;}
- // Do not infer the owner from local storage or an email string. If the session
- // omitted its role, only a successful independently protected server endpoint
- // may confirm the menu; a forbidden or failed response never grants access.
- if(session.admin===false||session.googleEnabled!==true){setAdminMenu(false);return;}
- try{
-  const response=await rawFetch('/api/admin/system',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal});
-  setAdminMenu(response.status===200,response.status!==200&&response.status!==401&&response.status!==403);
- }catch{setAdminMenu(false,true);}
-}
+function verifyAdminMenu(payload:unknown){adminMenuState=resolveAdminMenu(payload);paintAdminMenu();}
 async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();await verifyAdminMenu(payload,controller.signal);state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();verifyAdminMenu(payload);state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';return state;})();
  state.loading=pending;
  try{return await pending;}catch(error){setAdminMenu(false,true);throw error;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }
@@ -102,9 +89,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refre
 window.addEventListener('pageshow',()=>{void refresh().catch(()=>{});});
 window.addEventListener('hafize:settings-admin-ready',()=>paintAdminMenu());
 window.addEventListener('hafize:refresh-admin-session',()=>{adminMenuState='checking';paintAdminMenu();void refresh().catch(()=>{});});
-document.getElementById('sidebarToggle')?.addEventListener('click',()=>{void refresh().catch(()=>{});});
+document.getElementById('sidebarToggle')?.addEventListener('click',()=>{void refresh().catch(()=>{});},true);
 const sidebar=document.getElementById('sidebar');
-if(sidebar&&typeof MutationObserver==='function')new MutationObserver(()=>{if(sidebar.classList.contains('open'))void refresh().catch(()=>{});}).observe(sidebar,{attributes:true,attributeFilter:['class']});
+if(sidebar&&typeof MutationObserver==='function')new MutationObserver(()=>{paintAdminMenu();if(sidebar.classList.contains('open'))void refresh().catch(()=>{});}).observe(sidebar,{attributes:true,attributeFilter:['class']});
+window.addEventListener('focus',()=>{void refresh().catch(()=>{});});
 const api:AuthPublicApi=Object.freeze({ready:refresh().catch(()=>state),login:openLogin,ensureAuthenticated:ensureAuth,state:()=>Object.freeze({required:state.required,authenticated:state.authenticated}),fetch:hafizeFetch});
 (globalThis as typeof globalThis & {HafizeAuth?:AuthPublicApi}).HafizeAuth=api;
 export { api as HafizeAuth };
