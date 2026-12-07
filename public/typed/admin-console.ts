@@ -1,7 +1,8 @@
 const el=id=>document.getElementById(id);
 let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
-const date=n=>new Date(n).toLocaleString('tr-TR');
+const date=n=>{const d=new Date(n);return Number.isFinite(d.getTime())?d.toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—';};
+const deviceLabel=value=>{const raw=String(value||'').trim();if(!raw)return 'Bilinmiyor';const v=raw.toLowerCase();const kind=/ipad|tablet/.test(v)?'Tablet':/mobile|telefon|iphone|android|phone/.test(v)?'Telefon':/desktop|bilgisayar|windows|macintosh|linux|macos|pc\b/.test(v)?'Bilgisayar':'Bilinmiyor';return raw.toLowerCase()===kind.toLowerCase()?kind:kind+' · '+raw;};
 const flagEmoji=cc=>typeof cc==='string'&&/^[A-Za-z]{2}$/.test(cc)?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1A5+c.charCodeAt(0))):'🏳️';
 const SVGNS='http://www.w3.org/2000/svg';
 const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,String(attrs[k]));return e;};
@@ -120,7 +121,7 @@ function renderMap(data){
       const coord=tr.insertCell();coord.textContent=r.lat.toFixed(4)+', '+r.lng.toFixed(4);
       tr.insertCell().textContent=Number.isFinite(r.loc_acc)&&r.loc_acc>0?'± '+Math.round(r.loc_acc)+' m':'—';
       tr.insertCell().textContent=(flagEmoji(r.country)+' '+(r.country_name||r.country||'')).trim();
-      tr.insertCell().textContent=r.device||'—';
+      tr.insertCell().textContent=deviceLabel(r.device);
       tr.insertCell().textContent=r.loc_at?date(r.loc_at):date(r.seen);
     }
     pEl.append(table);
@@ -329,18 +330,19 @@ async function load(){
     const isMap=view==='map';
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
     el('users').setAttribute('aria-pressed',String(view==='users'));el('events').setAttribute('aria-pressed',String(view==='events'));el('locations').setAttribute('aria-pressed',String(isMap));
+    el('login-events').setAttribute('aria-pressed',String(view==='events'&&el('event').value==='login'));
     if(isMap){el('title').textContent='Canlı konum';el('status').textContent='Ülke kaba konumdur (IP tabanlı). Harita noktaları son 15 dakika içinde cihazından rıza ile konum paylaşan kullanıcılardır; bu sürekli canlı takip değildir.';renderMap(data);return;}
     const users=view==='users';el('event-filters').hidden=users;
-    el('title').textContent=users?'Kullanıcılar':selected||'Etkinlik günlüğü';
+    el('title').textContent=users?'Kullanıcılar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
     el('status').textContent=users?"Ülke IP'den belirlenir; kesin konum yalnızca kullanıcı cihazından rıza ile paylaşılır.":'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
-    for(const h of users?['Gmail','Rol / durum','Etiketler','Ülke','IP','Cihaz','Konum','Günlük kota','Son etkinlik','İşlemler']:['Gmail','Zaman','Olay','HTTP','Süre']){
+    for(const h of users?['Gmail','Rol / durum','Etiketler','Ülke','IP','Cihaz','Konum','Günlük kota','Son etkinlik (TSİ)','İşlemler']:['Gmail','Zaman (TSİ, saniye)','Olay','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
     el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?10:5;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
     for(const r of data.rows){const row=el('rows').insertRow();
       const precise=isFreshSharedPoint(r);
-      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.country?(flagEmoji(r.country)+' '+(r.country_name||r.country)):'—',r.ip||'—',r.device||'—',null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===6&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(3)+', '+r.lng.toFixed(3)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else if(r.city){cell.append(document.createTextNode(r.city+' '));const b=document.createElement('span');b.className='loc-badge ip';b.textContent='Şehir';cell.append(b);}else cell.textContent='—';}else cell.textContent=String(v);});
+      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.country?(flagEmoji(r.country)+' '+(r.country_name||r.country)):'—',r.ip||'—',deviceLabel(r.device),null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===6&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(3)+', '+r.lng.toFixed(3)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else if(r.city){cell.append(document.createTextNode(r.city+' '));const b=document.createElement('span');b.className='loc-badge ip';b.textContent='Şehir';cell.append(b);}else cell.textContent='—';}else cell.textContent=String(v);});
       if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);const labelButton=document.createElement('button');labelButton.type='button';labelButton.textContent='Etiketle';labelButton.onclick=()=>showLabels(r);cell.append(labelButton);if(!r.owner){const quotaButton=document.createElement('button');quotaButton.type='button';quotaButton.textContent='Kota';quotaButton.onclick=()=>showQuota(r);cell.append(quotaButton);const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='danger';deleteButton.textContent='Kaydı sil';deleteButton.onclick=()=>showDelete(r);cell.append(deleteButton);for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
     }
     nextOffset=Object.hasOwn(data,'nextOffset')?data.nextOffset:(offset+50<data.total?offset+50:null);
@@ -351,7 +353,7 @@ async function load(){
 el('signout').onclick=signout;
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
-el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('locations').onclick=()=>change('map');
+el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>change('map');
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
 load();
