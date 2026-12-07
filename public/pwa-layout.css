@@ -1,0 +1,46 @@
+/* Shared PWA surface; keep existing chat keyboard geometry and viewport controller intact. */
+html { -webkit-text-size-adjust:100%; }
+body { min-inline-size:0; }
+html[data-theme] { background:var(--bg,#202122); }
+@media (display-mode:standalone), (display-mode:fullscreen), (display-mode:window-controls-overlay) {
+  html,body { overscroll-behavior-y:none; }
+  #installBtn { display:none!important; }
+  .app-shell,.app-shell .main,.primary-column,.utility-rail,.settings-workspace { min-inline-size:0; }
+  .settings-workspace :is(.settings-panel,.settings-row,.settings-copy,.settings-control) { min-inline-size:0; max-inline-size:100%; }
+  .settings-workspace .settings-control :is(button,a,select) { white-space:normal; overflow-wrap:anywhere; }
+  .app-shell .settings-workspace,.app-shell .main[data-workspace="tasks"] .utility-rail,.app-shell .main[data-workspace="connections"] .utility-rail { padding-block-end:max(16px,env(safe-area-inset-bottom,0px)); }
+  .app-shell #sidebar { max-inline-size:calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px) - 12px); padding-block-end:max(12px,env(safe-area-inset-bottom,0px)); }
+  body.admin-v2,body.member-v2,body.hafize-tool-page { min-block-size:100dvh; }
+  body.admin-v2 > header,body.member-v2 > header { padding-block-start:max(16px,env(safe-area-inset-top,0px)); }
+  body.admin-v2 > :is(header,main),body.member-v2 > :is(header,main),body.hafize-tool-page > main { padding-inline-start:max(14px,env(safe-area-inset-left,0px));padding-inline-end:max(14px,env(safe-area-inset-right,0px)); }
+  body.admin-v2 > main,body.member-v2 > main,body.hafize-tool-page > main { padding-block-end:max(24px,env(safe-area-inset-bottom,0px)); }
+  body.hafize-tool-page > main { padding-block-start:max(20px,env(safe-area-inset-top,0px)); }
+}
+@media (max-width:760px) {
+  body.admin-v2 > header,body.member-v2 > header { flex-wrap:wrap;gap:10px; }
+  body.admin-v2 :is(.directory,.module,.metrics article,.geo-grid),body.member-v2 :is(main,section,form),body.hafize-tool-page :is(main,fieldset,#output) { min-inline-size:0;max-inline-size:100%; }
+  body.admin-v2 :is(.actions,.admin-toolbar,.intro,nav,#filters),body.member-v2 form { flex-wrap:wrap;gap:8px; }
+  body.admin-v2 #query { min-inline-size:0;inline-size:100%; }
+  body.admin-v2 :is(.scroll,#geo-points),body.hafize-tool-page #output { max-inline-size:100%;overflow-x:auto;overscroll-behavior-inline:contain; }
+  body.admin-v2 dialog { max-inline-size:calc(100vw - 24px);max-block-size:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto; }
+  body.admin-v2 :is(button,select,input:not([type=checkbox])),body.member-v2 :is(button,textarea,input:not([type=checkbox])),body.hafize-tool-page :is(button,select,input,textarea) { min-block-size:44px;max-inline-size:100%; }
+  body.admin-v2 .geo-map-controls button { min-inline-size:44px; }
+  body.admin-v2 .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body.admin-v2 .metrics strong { overflow-wrap:anywhere; }
+  body.member-v2 #chat > :is(label,textarea),body.member-v2 #profile > :is(label,input) { inline-size:100%; }
+  body.member-v2 #chat > button { inline-size:100%; }
+  .app-shell .settings-workspace :is(.settings-panel,.settings-row) { overflow-wrap:anywhere; }
+  .app-shell .settings-workspace .settings-control :is(a,button) { min-block-size:44px; }
+}
+@media (max-width:420px) {
+  body.admin-v2 .metrics { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+  body.admin-v2 .metrics article { padding:10px; }
+  body.admin-v2 .metrics strong { font-size:clamp(17px,5vw,24px); }
+  body.admin-v2 .directory { padding:10px; }
+  body.admin-v2 .geo-grid { grid-template-columns:minmax(0,1fr); }
+  body.admin-v2 .geo-map { min-block-size:240px; }
+}
+@media (max-width:760px) and (pointer:coarse) {
+  body.admin-v2 :is(input:not([type=checkbox]),select,textarea),body.member-v2 :is(input:not([type=checkbox]),select,textarea),body.hafize-tool-page :is(input,select,textarea) { font-size:16px; }
+}
+@media (prefers-reduced-motion:reduce) { body.admin-v2 .geo-country-shape { transition:none; } }
