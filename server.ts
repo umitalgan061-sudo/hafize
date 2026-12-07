@@ -108,7 +108,7 @@ import {verificationCommit,verifyIsolatedProject,projectVerificationText,awaitPr
 import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume,scopedInterruptionMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
 import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask,retakeBroadResumeCandidate,verifiedBroadResumeReceipt} from './lib/agent-delivery-resume.ts';
-import {deliveryCodeContract,retakeSourceGoal,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
+import {deliveryCodeContract,retakeSourceGoal,mayRetryDedicatedCode,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
 import {relatedModuleInterfaces,editDelta,redundantAwaitOnly,newPlaceholderMarkers,numericTuningOnly,prohibitsParameterOnly} from './lib/agent-edit-context.ts';
 import {commentOrFormattingOnly,functionalChangeRequired,parseReviewContract,reviewContractInstruction,reviewRepairHints,requiresScopedReview,functionalReviewSourcePath} from './lib/agent-functional-delta.ts';
 import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,prepareVerifiedFileProposal,createFileProposalContext,patchRepairInstruction,type PatchRejection} from './lib/agent-file-patch-proposal.ts';
@@ -2101,6 +2101,7 @@ async function handleAgentRun(req, res, internalResume=null) {
           console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'quality_policy',functionalReviewRequired,queued:attemptedQueuedFiles.has(target.path)}));
           const proposalModels=new Set<string>();
           let alternate:string|null=null;
+          let dedicatedRetried=false;
           let rejection:PatchRejection|null=null;
           let reviewFeedback='';
           let repairDraft:{content:string;model:string}|null=null;
@@ -2115,18 +2116,27 @@ async function handleAgentRun(req, res, internalResume=null) {
             const routeStatus=MODEL_ROUTER.status();
             const verifiedExtras=gateway?[]:MODEL_LAB?.preferred('coding',routeStatus.extraCandidates.map(row=>row.model))??[];
             const dedicatedCode=providerTestOwner&&DEDICATED_CHAT.status().code.configured&&!DEDICATED_CHAT.status().code.coolingDown;
-            const readyModels=[...(dedicatedCode?[{model:'openai/gpt-oss-120b',ready:true}]:[]),...routeStatus.chain.filter(row=>row.model!=='openai/gpt-oss-120b'||!dedicatedCode),...routeStatus.extraCandidates.filter(row=>verifiedExtras.includes(row.model)&&(!dedicatedCode||row.model!=='openai/gpt-oss-120b'))];
+            const groqCode=providerTestOwner?GROQ_AGENT.codeReady().filter(model=>!dedicatedCode||model!=='openai/gpt-oss-120b'):[];
+            const readyModels=[...(dedicatedCode?[{model:'openai/gpt-oss-120b',ready:true}]:[]),...groqCode.map(model=>({model,ready:true})),...routeStatus.chain.filter(row=>(row.model!=='openai/gpt-oss-120b'||!dedicatedCode)&&!groqCode.includes(row.model)),...routeStatus.extraCandidates.filter(row=>verifiedExtras.includes(row.model)&&(!dedicatedCode||row.model!=='openai/gpt-oss-120b')&&!groqCode.includes(row.model))];
             const codeComplete=async(payload,signal,model)=>{
               if(dedicatedCode&&model==='openai/gpt-oss-120b'){
                 const result=await DEDICATED_CHAT.openCode(payload,signal);
                 if(result)return result;
                 signal.throwIfAborted();throw Error('DEDICATED_CODE_UNAVAILABLE');
               }
+              if(groqCode.includes(model)){
+                const result=await GROQ_AGENT.openCode(payload,signal,model);
+                if(result)return result;
+                signal.throwIfAborted();
+                if(![...routeStatus.chain,...routeStatus.extraCandidates].some(row=>row.model===model&&row.ready))throw Error('GROQ_CODE_UNAVAILABLE');
+              }
               return nvidiaStreamText(payload,signal,undefined,undefined,true);
             };
             const healthy=readyModels.filter(row=>!codeRouting.shouldAvoid(row.model));
             const pool=healthy;
-            alternate=codeRouting.choose(pool,proposalModels,'editor',complexity);
+            if(mayRetryDedicatedCode(rejection,alternate,dedicatedCode,Boolean(broadPlan),dedicatedRetried)&&!codeRouting.shouldAvoid('openai/gpt-oss-120b')){
+              dedicatedRetried=true;alternate='openai/gpt-oss-120b';
+            }else alternate=codeRouting.choose(pool,proposalModels,'editor',complexity);
             if(!alternate)break;
             proposalModels.add(alternate);
             try{
@@ -2151,7 +2161,7 @@ async function handleAgentRun(req, res, internalResume=null) {
                 proposalModels.add(second);
                 const race=await raceCandidates([alternate,second],signal,generate,result=>Boolean(result.inspection.patch));
                 for(const failure of race.failures)if(!requestAbort.signal.aborted)codeRouting.record(failure,'timeout');
-                for(const row of race.results)if(row.model!==race.winner?.model&&!row.result.inspection.patch)codeRouting.record(row.model,row.result.inspection.reason==='generation_incomplete'?'truncated':'invalid');
+                for(const row of race.results)if(row.model!==race.winner?.model&&!row.result.inspection.patch&&race.winner)codeRouting.record(row.model,row.result.inspection.reason==='generation_incomplete'?'truncated':'invalid');
                 console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'parallel_candidates',models:2,validated:Boolean(race.winner?.result.inspection.patch),failures:race.failures.length}));
                 if(!race.winner){
                   const recoverable=race.results.find(row=>'invalidCandidate' in row.result.inspection&&typeof row.result.inspection.invalidCandidate==='string')??race.results.find(row=>row.result.inspection.reason!=='no_proposal')??race.results[0];
