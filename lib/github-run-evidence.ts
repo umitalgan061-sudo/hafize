@@ -466,6 +466,10 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
    GITHUB_FILE_SHA_REQUIRED:'Hedef dosya mevcut. Aynı dal ve dosyadan güncel blob SHA oku; existingSha ile mevcut dosyayı güncelle. Yeni dosya olarak tekrar gönderme.',
    GITHUB_PATCH_ANCHOR_NOT_UNIQUE:'Eski blok bulunamadı veya birden fazla eşleşti. Aynı dal ve dosyayı yeniden oku; tam benzersiz blok ya da güncel SHA ile tam dosya içeriği kullan.',
    GITHUB_WRITE_FAILED:'Yazma doğrulanmadı. HTTP 422 durumunda hedef dal/dosya ve blob SHA değerini yeniden kontrol et. Aynı isteği aynen tekrarlama.',
+   RELEASE_NOT_AUTHORIZED_FOR_TASK:'Bu görevde seçilen yayın eylemi yetkili değil. İzinli open/merge adımlarını ve projenin main yayın iş akışını kontrol et.',
+   RELEASE_CI_NOT_GREEN:'Kesin PR head SHA için CI henüz başarılı değil. wait_checks ile bekleyen sonuçları oku, başarısızsa job_failure ile teşhis et; korumayı atlama.',
+   RELEASE_BRANCH_PROTECTION_OR_CONFLICT:'PR dal koruması veya çakışma nedeniyle hazır değil. PR durumunu ve güncel main ile farkını kontrol et.',
+   GITHUB_READ_FAILED:'GitHub okuma isteği başarısız. HTTP kodunu kontrol et; geçici ağ/servis hatasını yeniden dene, yetki hatasını tekrar gönderme.',
    RELEASE_BRANCH_MISMATCH:'PR, kullanıcının belirttiği geliştirme dalına ait değil; birleştirme yapılmadı.',
    RELEASE_PR_NOT_READY:'PR durumunu doğrula; taslak PR birleştirilemez. Yeni bir kopya açma.',
    RELEASE_BASE_MOVED:'Güncel main SHA değerini yeniden doğrula.',
@@ -542,7 +546,7 @@ export function formatGitHubRunEvidence(receipts:readonly GitHubReceipt[]):strin
  * Preserve draft-only behavior if release/open/merge is not authorized. */
 export function pullDeliveryInstruction(authorization:{repositories:readonly string[];actions:readonly string[]}|undefined,advertisedTools:readonly string[],repository?:string):string{
  const ready=advertisedTools.includes('github_release')&&authorization?.actions.includes('open')&&authorization.actions.includes('merge')&&authorization.repositories.length===1&&(!repository||authorization.repositories[0]===repository.toLowerCase());
- if(ready)return 'Birleştirme açıkça yetkili: gerekli tüm kod değişiklikleri ve testler tamamlandıktan sonra github_release action=open ile aynı dalda incelemeye hazır PR aç veya mevcut PR durumunu doğrula. github_develop operation=pull yalnız taslak oluşturur ve merge edilemez. Mevcut taslak PR varsa tekrar PR açma; incelemeye hazır duruma geçmesi gerektiğini açıkça bildir. Kesin PR head SHA ve gerçek CI ile ilerle.';
+ if(ready)return 'Birleştirme açıkça yetkili: gerekli tüm kod değişiklikleri ve testler tamamlandıktan sonra github_release action=open ile aynı dalda incelemeye hazır PR aç veya mevcut PR durumunu doğrula. github_develop operation=pull yalnız taslak oluşturur ve merge edilemez. Mevcut taslak PR varsa tekrar PR açma; incelemeye hazır duruma geçmesi gerektiğini açıkça bildir. Kesin PR head SHA ve gerçek CI ile ilerle.'+(authorization?.actions.includes('publish')?' Yayın için sadece yetkili hedefi ve güncel main SHA kullan; canlı kanıtı ayrıca doğrula.':' Bu projede ayrı github_release action=publish yetkisi yoktur; çağırma. Merge sonrasında projenin kendi main CI/yayın iş akışını ve canlı sürümü salt okunur olarak doğrula; merge tek başına canlı yayın kanıtı değildir.');
  return 'Yalnız izinli PR işlemini kullan. github_develop operation=pull taslak PR oluşturur; merge/yayın yetkisi yoksa bunları başlatma. Mevcut PR varsa tekrar oluşturma.';
 }
 
