@@ -1,3 +1,4 @@
+import {projectSharedLocation} from './shared-location-view.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
 import { memberDirectory } from './member-directory.ts';
@@ -183,7 +184,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         const allowance=apiLimit.check('directory:'+member.sub);
         if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
         res.once('finish',allowance.release);res.once('close',allowance.release);
-        try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,result.view==='users'&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>({...row,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()}))}:result);}
+        try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,(result.view==='users'||result.view==='map')&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>{const clean=projectSharedLocation({...row,loc_src:row['loc_src'],loc_at:row['loc_at'],lat:row['lat'],lng:row['lng'],loc_acc:row['loc_acc']});return {...clean,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()};})}:result);}
         catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
       }
       if(path==='/api/admin/location-request'||path==='/api/account/location-request'){
