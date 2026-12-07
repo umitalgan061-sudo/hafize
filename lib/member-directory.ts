@@ -30,6 +30,7 @@ export function memberDirectory(dir:string){
   for(const col of ["ip TEXT NOT NULL DEFAULT ''","country TEXT NOT NULL DEFAULT ''","country_name TEXT NOT NULL DEFAULT ''","device TEXT NOT NULL DEFAULT ''","lat REAL","lng REAL","loc_acc REAL","loc_at INTEGER NOT NULL DEFAULT 0","loc_src TEXT NOT NULL DEFAULT ''"]){
     try{db.exec('ALTER TABLE accounts ADD COLUMN '+col);}catch{/* column already present */}
   }
+  try{db.exec("ALTER TABLE activity ADD COLUMN device TEXT NOT NULL DEFAULT ''");}catch{/* column already present */}
   function touch(sub:string,geo:{ip?:string;country?:string;countryName?:string;device?:string}){
     if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return;
     db.prepare("UPDATE accounts SET ip=COALESCE(NULLIF(?,''),ip),country=COALESCE(NULLIF(?,''),country),country_name=COALESCE(NULLIF(?,''),country_name),device=COALESCE(NULLIF(?,''),device) WHERE sub=?")
@@ -46,19 +47,19 @@ export function memberDirectory(dir:string){
     db.prepare('UPDATE accounts SET lat=NULL,lng=NULL,loc_acc=NULL,loc_at=0,loc_src=\'\' WHERE sub=?').run(sub);
     return 'OK';
   }
-  function record(sub:string,event:string,status:number,ms=0){
+  function record(sub:string,event:string,status:number,ms=0,device=''){
     if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return;
-    db.prepare('INSERT INTO activity(sub,time,event,status,ms) VALUES(?,?,?,?,?)').run(sub,Date.now(),event,status,ms);
+    db.prepare('INSERT INTO activity(sub,time,event,status,ms,device) VALUES(?,?,?,?,?,?)').run(sub,Date.now(),event,status,ms,device.slice(0,80));
     db.prepare('UPDATE accounts SET seen=? WHERE sub=?').run(Date.now(),sub);
     db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(Date.now()-30*86400000);
   }
-  function login(user:Identity,issuedAt=Date.now()){
+  function login(user:Identity,issuedAt=Date.now(),device=''){
     if(!user.owner&&policy(user.sub).suspended)throw Error('ACCOUNT_SUSPENDED');
     const token=randomBytes(32).toString('hex'), csrf=randomBytes(24).toString('base64url'), now=Date.now();
     db.prepare('INSERT INTO accounts(sub,email,created,seen) VALUES(?,?,?,?) ON CONFLICT(sub) DO UPDATE SET email=excluded.email,seen=excluded.seen').run(user.sub,user.email,now,now);
     db.prepare('DELETE FROM sessions WHERE until<=?').run(now);
     db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(digest(token),user.sub,csrf,issuedAt+ttl*1000);
-    record(user.sub,'login',200);
+    record(user.sub,'login',200,0,device);
     return cookie(token,ttl);
   }
   function key(header:string|undefined){
@@ -172,7 +173,7 @@ export function memberDirectory(dir:string){
     const filter=eventFilter(query);
     const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!') AND e.time>=? AND (?=0 OR (e.status>=? AND e.status<?)) AND (?='' OR e.event=?)";
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
-    return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
+    return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms,e.device'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
   return {login,current,list,record,touch,locate,clearLocation,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
