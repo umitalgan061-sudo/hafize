@@ -1,3 +1,4 @@
+import {isFreshSharedPoint,centeredGeoViewport} from './admin-map-selection.ts';
 const el=id=>document.getElementById(id);
 let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
@@ -9,15 +10,11 @@ const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(cons
 const GEO_DATA_URL='/world-countries-110m.geojson';
 let geoDataPromise=null,geoRenderVersion=0;
 const geoViewport={x:0,y:0,w:360,h:180};
-const GEO_FRESH_MS=15*60*1000;
 let focusSubject='',focusCountry='',geoScrollPending=false;
-function centerGeo(lng,lat,width){const w=clamp(width,4,360),h=w/2;Object.assign(geoViewport,{x:clamp(lng+180-w/2,0,360-w),y:clamp(90-lat-h/2,0,180-h),w,h});}
+function centerGeo(lng,lat,width){Object.assign(geoViewport,centeredGeoViewport(lng,lat,width));}
 function openSharedMap(row){focusSubject=isFreshSharedPoint(row)?String(row.sub):'';focusCountry=!focusSubject&&/^[A-Z]{2}$/.test(String(row.country||''))?String(row.country):'';geoScrollPending=true;change('map');}
 function locationButton(row){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent=shared?'Haritada göster':row.country?'Ülkeyi göster':'Konum bilgisi';b.title=shared?'İzinle paylaşılan son konumu aç':row.country?'Yalnızca ülke görünümünü aç; cihaz noktası bilinmiyor':'Konum paylaşılmadı';b.onclick=()=>openSharedMap(row);return b;}
-function isFreshSharedPoint(row,now=Date.now()){
-  const t=typeof row.loc_at==='number'?row.loc_at:Date.parse(row.loc_at||'');
-  return row.loc_src==='precise'&&Number.isFinite(row.lat)&&Math.abs(row.lat)<=90&&Number.isFinite(row.lng)&&Math.abs(row.lng)<=180&&Number.isFinite(t)&&t<=now&&now-t<=GEO_FRESH_MS;
-}
+
 // Simplified local silhouettes keep the dashboard useful offline and avoid
 // leaking owner visits to a third-party tile provider. The detailed local
 // Natural Earth dataset replaces these only after it has been validated.
@@ -372,10 +369,10 @@ async function ownLocationAction(clear){
     if(!sessionResponse.ok)throw Error('Oturum doğrulanamadı.');
     const session=await sessionResponse.json();
     if(session.admin!==true||!session.csrf)throw Error('Yönetici oturumu doğrulanamadı.');
-    let body={clear:true};
+    let body:{clear?:boolean;lat?:number;lng?:number;accuracy?:number}={clear:true};
     if(!clear){
       status.textContent='Tarayıcıdan konum izni bekleniyor…';
-      const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+      const position=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
       const {latitude,longitude,accuracy}=position.coords;
       body={lat:latitude,lng:longitude,accuracy};
     }
