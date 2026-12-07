@@ -117,3 +117,30 @@ describe('AMD agent protocol and safe fallback',()=>{
   expect(f).not.toHaveBeenCalled();
  });
 });
+
+describe('independent dedicated coding lane',()=>{
+ const model='openai/gpt-oss-120b',now=()=>Date.parse('2026-12-07T00:00:00Z');
+ const amd={...env,HAFIZE_DEDICATED_CHAT_MODEL:model,HAFIZE_DEDICATED_CHAT_AMD_IP:'8.8.8.8',HAFIZE_DEDICATED_CHAT_URL:'https://8.8.8.8/v1',HAFIZE_DEDICATED_CHAT_EXPIRES_AT:'2026-12-09T00:00:00Z'};
+ const task={messages:[{role:'user',content:'Produce a source edit'}],max_tokens:4096};
+ const reply=(name=model,finish_reason='stop')=>Response.json({model:name,choices:[{message:{role:'assistant',content:'{"edits":[]}'},finish_reason}]});
+ it('uses the coding lane independently of the failed auto-tool probe',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('Bad request',{status:400})).mockResolvedValueOnce(reply());
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.refreshAgent(sig())).toBe(false);
+  expect(d.status().agent.lastError).toBe('http_400');
+  expect(await d.openCode(task,sig())).toMatchObject({model,finishReason:'stop'});
+  expect(d.status().code).toMatchObject({successes:1,active:0});
+  expect(JSON.parse(String(f.mock.calls[1]?.[1]?.body))).toEqual({...task,model,stream:false,reasoning_effort:'medium'});
+ });
+ it('rejects malformed or incomplete results, untrusted data and expired configurations',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply(model,'length'));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  for(const p of [{...task,tools:[]},{...task,messages:[{role:'user',content:'ghp_'+'x'.repeat(30)}]},{...task,messages:[{role:'user',content:'x'.repeat(61000)}]}])expect(await d.openCode(p,sig())).toBeNull();
+  expect(f).not.toHaveBeenCalled();
+  expect(await d.openCode(task,sig())).toBeNull();
+  expect(d.status().code).toMatchObject({failures:1,coolingDown:true,active:0});
+  expect(await d.openCode(task,sig())).toBeNull();
+  expect(await createDedicatedChat({env:{...amd,HAFIZE_DEDICATED_CODE_ENABLED:'false'},fetchImpl:f,now}).openCode(task,sig())).toBeNull();
+  expect(f).toHaveBeenCalledTimes(1);
+ });
+});
