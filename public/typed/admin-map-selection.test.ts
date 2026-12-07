@@ -17,6 +17,8 @@ describe('admin map shared location',()=>{
     expect(v.x+v.w/2).toBeCloseTo(212.8);
     expect(v.y+v.h/2).toBeCloseTo(50.1);
     expect(centeredGeoViewport(180,90,4)).toEqual({x:356,y:0,w:4,h:2});
+    expect(centeredGeoViewport(32.8,39.9,.01).w).toBe(.25);
+    expect(centeredGeoViewport(180,90,.25)).toEqual({x:359.75,y:0,w:.25,h:.125});
     expect(centeredGeoViewport(0,0,999)).toEqual({x:0,y:0,w:360,h:180});
   });
 });

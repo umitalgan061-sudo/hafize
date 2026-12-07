@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'hafize-shell-';
-export const CURRENT_CACHE = `${CACHE_PREFIX}v258`;
+export const CURRENT_CACHE = `${CACHE_PREFIX}v259`;
 export const SHELL_ASSETS = Object.freeze([
   "/",
   "/index.html",
@@ -104,6 +104,12 @@ export const SHELL_ASSETS = Object.freeze([
   "/clean-ui.css",
   "/chat-markdown.css",
   "/polish.css",
+  "/pwa-layout.css",
+  "/account-console.css",
+  "/studio.css",
+  "/world-countries-110m.geojson",
+  "/map-region-50m.geojson",
+  "/map-places-50m.json",
   "/voice-mode.css",
   "/voice-settings.css",
   "/task-notifications.css",

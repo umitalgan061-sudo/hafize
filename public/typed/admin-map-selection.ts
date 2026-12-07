@@ -6,6 +6,6 @@ export function isFreshSharedPoint(row:SharedPoint,now=Date.now()){
 }
 export function centeredGeoViewport(lng:number,lat:number,width:number){
   const clamp=(value:number,min:number,max:number)=>Math.min(max,Math.max(min,value));
-  const w=clamp(width,4,360),h=w/2;
+  const w=clamp(width,.25,360),h=w/2;
   return {x:clamp(lng+180-w/2,0,360-w),y:clamp(90-lat-h/2,0,180-h),w,h};
 }
