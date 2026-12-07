@@ -4,7 +4,6 @@ let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
 const date=n=>{const d=new Date(n);return Number.isFinite(d.getTime())?d.toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—';};
 const deviceLabel=value=>{const raw=String(value||'').trim();if(!raw)return 'Bilinmiyor';const v=raw.toLowerCase();const kind=/ipad|tablet/.test(v)?'Tablet':/mobile|telefon|iphone|android|phone/.test(v)?'Telefon':/desktop|bilgisayar|windows|macintosh|linux|macos|pc\b/.test(v)?'Bilgisayar':'Bilinmiyor';return raw.toLowerCase().split(' · ')[0]===kind.toLowerCase()?raw:kind+' · '+raw;};
-const flagEmoji=cc=>typeof cc==='string'&&/^[A-Za-z]{2}$/.test(cc)?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1A5+c.charCodeAt(0))):'🏳️';
 const SVGNS='http://www.w3.org/2000/svg';
 const svgEl=(name,attrs)=>{const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,String(attrs[k]));return e;};
 const GEO_DATA_URL='/world-countries-110m.geojson';
@@ -14,7 +13,7 @@ let localPlacePromise=null,regionalMapPromise=null;
 const loadLocalMapAsset=(url)=>fetch(url,{cache:'force-cache'}).then(r=>{if(!r.ok)throw Error('map HTTP '+r.status);return r.json();});
 const loadRegionalMap=()=>regionalMapPromise??=loadLocalMapAsset('/map-region-50m.geojson').then(data=>{if(data?.type!=='FeatureCollection'||!Array.isArray(data.features)||data.features.length<20)throw Error('regional map invalid');return data;}).catch(e=>{regionalMapPromise=null;throw e;});
 const loadMapPlaces=()=>localPlacePromise??=loadLocalMapAsset('/map-places-50m.json').then(data=>{if(!Array.isArray(data)||data.length<1000)throw Error('city layer invalid');return data;}).catch(e=>{localPlacePromise=null;throw e;});
-let focusSubject='',focusCountry='',geoScrollPending=false,geoFocusPending=false;
+let focusSubject='',geoScrollPending=false,geoFocusPending=false;
 let ownStreetPoint=null,ownStreetExpiry=null,displayExpiry=null;
 function scheduleDisplayExpiry(rows){
   if(displayExpiry!==null)clearTimeout(displayExpiry);displayExpiry=null;
@@ -22,8 +21,8 @@ function scheduleDisplayExpiry(rows){
   if(expiries.length)displayExpiry=setTimeout(()=>{displayExpiry=null;el('geo-map').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('rows').replaceChildren();void load();},Math.max(1,Math.min(...expiries)-Date.now()+1));
 }
 function centerGeo(lng,lat,width){Object.assign(geoViewport,centeredGeoViewport(lng,lat,width));}
-function openSharedMap(row){focusSubject=isFreshSharedPoint(row)?String(row.sub):'';focusCountry=!focusSubject&&/^[A-Z]{2}$/.test(String(row.country||''))?String(row.country):'';geoScrollPending=true;geoFocusPending=true;change('map');}
-function locationButton(row){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent=shared?'Haritada göster':row.country?'Ülkeyi göster':'Konum bilgisi';b.title=shared?'İzinle paylaşılan son konumu aç':row.country?'Yalnızca ülke görünümünü aç; cihaz noktası bilinmiyor':'Konum paylaşılmadı';b.onclick=()=>openSharedMap(row);return b;}
+function openSharedMap(row){focusSubject=String(row.sub||'');geoScrollPending=true;geoFocusPending=true;change('map');}
+function locationButton(row){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent=shared?'Haritada göster':'Konum paylaşılmadı';b.title=shared?'İzinle paylaşılan son konumu aç':'Güncel izinli konum yok';b.disabled=!shared;b.onclick=()=>openSharedMap(row);return b;}
 
 const requestStatusLabels={idle:'İstek alabilir',pending:'Yanıt bekleniyor',declined:'Reddedildi',shared:'Paylaşıldı',expired:'Süresi doldu',disabled:'Bildirim izni kapalı'};
 function locationRequestControls(row){
@@ -96,7 +95,7 @@ function installGeoNavigation(host,svg,status){
   let pinch=0;svg.addEventListener('touchstart',e=>{if(e.touches.length===2){drag=null;pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}}, {passive:true});svg.addEventListener('touchmove',e=>{if(e.touches.length!==2||!pinch)return;e.preventDefault();const distance=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(distance>0){zoom(pinch/distance);pinch=distance;}},{passive:false});svg.addEventListener('touchend',()=>{pinch=0;});svg.addEventListener('touchcancel',()=>{pinch=0;});
 }
 // Dependency-free equirectangular projection: x=lng+180, y=90-lat on a 360×180 viewBox.
-function renderGeoSvg(points,countryCounts){
+function renderGeoSvg(points){
   const host=el('geo-map'),ticket=++geoRenderVersion;host.replaceChildren();host.dataset.mapReady='fallback';
   const focused=points.find(r=>String(r.sub)===focusSubject),shouldFocus=geoFocusPending;geoFocusPending=false;if(focused&&shouldFocus)centerGeo(focused.lng,focused.lat,1);
   const svg=svgEl('svg',{viewBox:'0 0 360 180',preserveAspectRatio:'xMidYMid meet'});
@@ -129,11 +128,11 @@ function renderGeoSvg(points,countryCounts){
     const detailedCodes=new Set((regional?.features||[]).map(f=>String(f.properties?.iso2||'').toUpperCase()));
     const features=[...data.features.filter(f=>!detailedCodes.has(String(f.properties?.iso2||'').toUpperCase())),...(regional?.features||[])];
     for(const feature of features){
-      const code=String(feature.properties?.iso2||'').toUpperCase(),count=countryCounts.get(code)?.count||0;
+      const code=String(feature.properties?.iso2||'').toUpperCase();
       const path=svgEl('path',{d:geometryPath(feature.geometry),class:'geo-country-shape','data-country':code,'data-count':count});
-      const name=String(feature.properties?.name||code||'Ülke'),pathTitle=svgEl('title',{});pathTitle.textContent=count?name+' · '+count+' kullanıcı':name;path.append(pathTitle);countries.append(path);
+      const name=String(feature.properties?.name||code||'Ülke'),pathTitle=svgEl('title',{});pathTitle.textContent=name;path.append(pathTitle);countries.append(path);
     }
-    land.replaceWith(countries);if(shouldFocus&&!focused&&focusCountry){const feature=features.find(f=>String(f.properties?.iso2||'').toUpperCase()===focusCountry);if(feature){const coords=geometryRings(feature.geometry).flat();if(coords.length){const xs=coords.map(c=>c[0]),ys=coords.map(c=>c[1]);const west=Math.min(...xs),east=Math.max(...xs),south=Math.min(...ys),north=Math.max(...ys);if(east-west<180){centerGeo((west+east)/2,(south+north)/2,Math.max(8,(east-west)*1.4,(north-south)*2.8));svg.setAttribute('viewBox',[geoViewport.x,geoViewport.y,geoViewport.w,geoViewport.h].join(' '));for(const dot of svg.querySelectorAll('.geo-dot'))dot.setAttribute('r',String(geoViewport.w/240));}}}}
+    land.replaceWith(countries);
     if(places){const layer=svgEl('g',{class:'geo-places','aria-hidden':'true'});for(const p of [...places].sort((a,b)=>a.rank-b.rank)){if(!Number.isFinite(p.lon)||!Number.isFinite(p.lat))continue;const x=p.lon+180,y=90-p.lat;const item=svgEl('g',{'data-x':x,'data-y':y,'data-rank':p.rank,display:'none'});const label=svgEl('text',{x,y,class:'geo-place-label'});label.textContent=p.name==='Istanbul'?'İstanbul':p.name==='Izmir'?'İzmir':p.name;item.append(svgEl('circle',{cx:x,cy:y,class:'geo-place-dot'}),label);layer.append(item);}svg.insertBefore(layer,markers);}
     svg.dispatchEvent(new Event('hafize:map-layer-ready'));
     host.dataset.mapReady='detailed';host.dataset.countryShapes=String(features.length);
@@ -142,39 +141,26 @@ function renderGeoSvg(points,countryCounts){
 }
 function renderMap(data){
   const rows=Array.isArray(data.rows)?data.rows:[];
-  const byCountry=new Map();
-  for(const r of rows){const cc=String(r.country||'').toUpperCase();if(!cc)continue;const e=byCountry.get(cc)||{cc,name:r.country_name||cc,count:0};e.count++;byCountry.set(cc,e);}
-  const countries=[...byCountry.values()].sort((a,b)=>b.count-a.count),maxC=Math.max(1,...countries.map(c=>c.count));
-  const cEl=el('geo-countries');cEl.replaceChildren();
-  if(!countries.length)cEl.textContent='Henüz ülke verisi yok.';
-  for(const c of countries){
-    const row=document.createElement('div');row.className='geo-country';
-    const flag=document.createElement('span');flag.className='geo-flag';flag.textContent=flagEmoji(c.cc);
-    const name=document.createElement('span');name.className='geo-country-name';name.textContent=c.name;
-    const bar=document.createElement('span');bar.className='geo-bar';bar.style.width=(12+Math.round(c.count/maxC*120))+'px';
-    const count=document.createElement('span');count.className='geo-country-count';count.textContent=String(c.count);
-    row.append(flag,name,bar,count);cEl.append(row);
-  }
   const pts=rows.filter(r=>isFreshSharedPoint(r));
   const focused=pts.find(r=>String(r.sub)===focusSubject);const detail=el('geo-selection');detail.replaceChildren();
-  if(focused){detail.textContent='Seçili izinli paylaşım · '+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen paylaşım artık güncel değil veya kaldırıldı. Nokta gösterilmedi.';}else if(focusCountry){detail.textContent='Ülke görünümü · '+focusCountry+' · Cihazın kesin konumu bilinmiyor.';}else{detail.textContent='Bir kullanıcının konum hücresinden izinli paylaşımı veya ülke görünümünü açabilirsin.';}
+  if(focused){detail.textContent='Seçili izinli paylaşım · '+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen paylaşım artık güncel değil veya kaldırıldı. Nokta gösterilmedi.';}else{detail.textContent='Güncel izinli konum noktalarını haritada inceleyebilirsin.';}
   const pEl=el('geo-points');pEl.replaceChildren();
-  if(!pts.length)pEl.textContent='Son 15 dakika içinde izinli konum paylaşımı yok. Ülke bilgisi kesin cihaz konumu değildir.';
+  if(!pts.length)pEl.textContent='Son 15 dakika içinde izinli konum paylaşımı yok. Haritada tahmini nokta gösterilmez.';
   else{
     const table=document.createElement('table'),head=table.createTHead().insertRow();
-    for(const h of ['Gmail','Koordinat','Doğruluk','Ülke','Cihaz','Konum paylaşım zamanı']){const th=document.createElement('th');th.textContent=h;head.append(th);}
+    for(const h of ['Gmail','Koordinat','Doğruluk','Cihaz','Konum paylaşım zamanı','Harita']){const th=document.createElement('th');th.textContent=h;head.append(th);}
     const body=table.createTBody();
     for(const r of pts){const tr=body.insertRow();
       tr.insertCell().textContent=r.email;
       const coord=tr.insertCell();coord.textContent=r.lat.toFixed(4)+', '+r.lng.toFixed(4);
       tr.insertCell().textContent=Number.isFinite(r.loc_acc)&&r.loc_acc>0?'± '+Math.round(r.loc_acc)+' m':'—';
-      tr.insertCell().textContent=(flagEmoji(r.country)+' '+(r.country_name||r.country||'')).trim();
       tr.insertCell().textContent=deviceLabel(r.device);
-      tr.insertCell().textContent=r.loc_at?date(r.loc_at):date(r.seen);
+      tr.insertCell().textContent=date(r.loc_at);
+      tr.insertCell().append(locationButton(r));
     }
     pEl.append(table);
   }
-  renderGeoSvg(pts,byCountry);if(geoScrollPending){geoScrollPending=false;el('geo-panel').scrollIntoView({block:'start',behavior:'smooth'});}
+  renderGeoSvg(pts);if(geoScrollPending){geoScrollPending=false;el('geo-panel').scrollIntoView({block:'start',behavior:'smooth'});}
 }
 function filterCurrentDevicePage(){const selected=el('device-filter').value;const rows=[...el('rows').querySelectorAll('tr[data-device-kind]')];let visible=0;for(const row of rows){row.hidden=!!selected&&row.dataset.deviceKind!==selected;if(!row.hidden)visible++;}el('device-filter-count').textContent=rows.length?'Bu sayfada '+visible+' / '+rows.length+' kayıt':'Bu sayfada kayıt yok';}
 function resetFilters(){el('device-filter').value='';el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
@@ -382,18 +368,18 @@ async function load(){
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
     el('users').setAttribute('aria-pressed',String(view==='users'));el('events').setAttribute('aria-pressed',String(view==='events'));el('locations').setAttribute('aria-pressed',String(isMap));
     el('login-events').setAttribute('aria-pressed',String(view==='events'&&el('event').value==='login'));
-    if(isMap){el('title').textContent='Canlı konum';el('status').textContent='Ülke kaba konumdur (IP tabanlı). Harita noktaları son 15 dakika içinde cihazından rıza ile konum paylaşan kullanıcılardır; bu sürekli canlı takip değildir.';renderMap(data);return;}
+    if(isMap){el('title').textContent='Paylaşılan konumlar';el('status').textContent='Yalnızca son 15 dakikada açıkça paylaşılmış cihaz konumları gösterilir. Sürekli takip yapılmaz.';renderMap(data);return;}
     const users=view==='users';el('event-filters').hidden=users;
     el('title').textContent=users?'Kullanıcılar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
-    el('status').textContent=users?"Ülke IP'den belirlenir; kesin konum yalnızca kullanıcı cihazından rıza ile paylaşılır.":'Son 30 gün içindeki en son 50.000 etkinlik.';
+    el('status').textContent=users?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
-    for(const h of users?['Gmail','Rol / durum','Etiketler','Ülke','IP','Cihaz','Konum','Günlük kota','Son etkinlik (TSİ)','İşlemler']:['Gmail','Zaman (TSİ, saniye)','Olay','Cihaz (olay anı)','HTTP','Süre']){
+    for(const h of users?['Gmail','Rol / durum','Etiketler','IP','Cihaz','Konum','Günlük kota','Son etkinlik (TSİ)','İşlemler']:['Gmail','Zaman (TSİ, saniye)','Olay','Cihaz (olay anı)','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
-    el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?10:6;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
+    el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?9:6;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
     for(const r of data.rows){const row=el('rows').insertRow();row.dataset.deviceKind=deviceLabel(r.device).split(' · ')[0];
       const precise=isFreshSharedPoint(r);
-      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.country?(flagEmoji(r.country)+' '+(r.country_name||r.country)):'—',r.ip||'—',deviceLabel(r.device),null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,deviceLabel(r.device),r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===6&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(3)+', '+r.lng.toFixed(3)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else if(r.city){cell.append(document.createTextNode(r.city+' '));const b=document.createElement('span');b.className='loc-badge ip';b.textContent='Beyan edilen şehir';cell.append(b);}else cell.textContent='Konum paylaşılmadı';cell.append(locationButton(r),locationRequestControls(r));}else cell.textContent=String(v);});
+      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.ip||'—',deviceLabel(r.device),null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,deviceLabel(r.device),r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===5&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(5)+', '+r.lng.toFixed(5)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else cell.textContent='Konum paylaşılmadı';cell.append(locationButton(r),locationRequestControls(r));}else cell.textContent=String(v);});
       if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);const labelButton=document.createElement('button');labelButton.type='button';labelButton.textContent='Etiketle';labelButton.onclick=()=>showLabels(r);cell.append(labelButton);if(!r.owner){const quotaButton=document.createElement('button');quotaButton.type='button';quotaButton.textContent='Kota';quotaButton.onclick=()=>showQuota(r);cell.append(quotaButton);const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='danger';deleteButton.textContent='Kaydı sil';deleteButton.onclick=()=>showDelete(r);cell.append(deleteButton);for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
     }
     filterCurrentDevicePage();
@@ -425,7 +411,7 @@ async function ownLocationAction(clear){
     if(!response.ok)throw Error('Konum işlemi tamamlanamadı (HTTP '+response.status+').');
     status.textContent=clear?'Kendi konum paylaşımın kaldırıldı.':'Kendi konumun tek seferlik paylaşıldı.';
     setOwnStreetPoint(clear?null:{lat:body.lat,lng:body.lng,at:Date.now()});
-    if(!clear){centerGeo(body.lng,body.lat,1);focusSubject='';focusCountry='';}
+    if(!clear){centerGeo(body.lng,body.lat,1);focusSubject='';}
     if(view==='map')await load();
   }catch(error){status.textContent=error?.code===1?'Konum izni verilmedi. Herhangi bir koordinat gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'Konum işlemi tamamlanamadı.';}
   finally{selfLocationBusy=false;share.disabled=false;remove.disabled=false;}
@@ -449,7 +435,7 @@ el('geo-self-clear').onclick=()=>void ownLocationAction(true);
 el('signout').onclick=()=>{setOwnStreetPoint(null);void signout();};
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
-el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';focusCountry='';geoFocusPending=false;change('map');};
+el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';geoFocusPending=false;change('map');};
 el('device-filter').onchange=filterCurrentDevicePage;
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
