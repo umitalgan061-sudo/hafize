@@ -1326,10 +1326,19 @@ async function handleAgentRun(req, res, internalResume=null) {
   // Stream a bounded journal snapshot only to the authenticated task's
   // own connection. The browser can retain observed receipts even if the
   // ephemeral Render instance disappears. This is not server-side persistence.
+  let progressPlan:BroadDevelopmentPlan|null=null;
   const emitCheckpointProgress=()=>{
-    if(!durableId||!streamResponse||res.destroyed||res.writableEnded||!res.writable)return;
-    const saved=PLATFORM.agentTurns.get(ownerId,durableId);
+    if(!durableId)return;
+    let saved=PLATFORM.agentTurns.get(ownerId,durableId);
     if(!saved)return;
+    if(progressPlan&&saved.status==='running'){
+      const totalFiles=progressPlan.paths.length,completedFiles=totalFiles-missingBroadFiles(progressPlan,saved.receipts).length;
+      if(saved.progress?.totalFiles!==totalFiles||saved.progress?.completedFiles!==completedFiles){
+        PLATFORM.agentTurns.setProgress(ownerId,durableId,{...(saved.progress??{stage:'checking',at:Date.now()}),totalFiles,completedFiles});
+        saved=PLATFORM.agentTurns.get(ownerId,durableId)??saved;
+      }
+    }
+    if(!streamResponse||res.destroyed||res.writableEnded||!res.writable)return;
     const pending=saved.pending.map(p=>[p.repository,p.operation,p.preparedBranch||p.branch,p.path,p.expectedBlob||p.sha,p.target||'',p.number===null?'':'PR #'+p.number].filter(Boolean).join(' · ')).join('\n');
     const evidence=formatGitHubRunEvidence(saved.receipts).slice(0,24000)+(pending?'\n\nSonucu belirsiz yazma hedefleri (tekrar göndermeden doğrula):\n'+pending.slice(0,6000):'');
     const view=publicJobSnapshot(saved,false);
@@ -1888,10 +1897,10 @@ async function handleAgentRun(req, res, internalResume=null) {
       githubReceipts.push(...githubReceipt('github_develop',{ok:false,error:'GITHUB_RESUME_BRANCH_CHANGED'}));
       await finishWithAnswer('',false,true);return;
     }
-    const evidence=[broadResume.branchReceipt,...verified];
+    const evidence=[broadResume.branchReceipt,...verified.filter(r=>r.kind!=='file'),...broadResume.files.map(r=>verified.find(v=>v.kind==='file'&&v.path===r.path)!).filter(Boolean)];
     githubReceipts.push(...evidence);
     PLATFORM.agentTurns.checkpoint(ownerId,durableId,evidence,[]);await persistAgentTurn();emitCheckpointProgress();
-    broadPlan={repository:broadResume.repository,branch:broadResume.branch,paths:broadResume.paths};
+    broadPlan={repository:broadResume.repository,branch:broadResume.branch,paths:broadResume.paths};progressPlan=broadPlan;emitCheckpointProgress();
     recoveryBranch={repository:broadResume.repository,branch:broadResume.branch};
     fixedPreflightSent=true;broadBranchAttempted=true;
     for(const path of broadResume.paths)functionalReviewPaths.add(path);
@@ -1958,7 +1967,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     if(canPlan&&!autoJob&&!broadPlan){
       const candidate=verifiedBroadDevelopmentPlan(developmentRequest,githubReceipts,toolSummary);
       if(candidate&&repoAllowed(candidate.repository)){
-        broadPlan=candidate;recoveryBranch={repository:candidate.repository,branch:candidate.branch};
+        broadPlan=candidate;progressPlan=candidate;emitCheckpointProgress();recoveryBranch={repository:candidate.repository,branch:candidate.branch};
         for(const path of candidate.paths)functionalReviewPaths.add(path);
         console.info(JSON.stringify({event:'hafize.github.broad_plan',stage:'bound',files:candidate.paths.length}));
       }else if(!broadBranchAttempted){
