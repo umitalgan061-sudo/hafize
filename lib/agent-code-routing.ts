@@ -29,7 +29,7 @@ export function createCodeRouting(){
   };
   return candidates.sort((a,b)=>rank(b.model)-rank(a.model))[0]?.model??null;
  };
- const shouldAvoid=(model:string)=>{const s=outcomes.get(model);return Boolean(s&&s.success===0&&s.timeouts>=2);};
+ const shouldAvoid=(model:string)=>{const s=outcomes.get(model);return Boolean(s&&s.success===0&&s.timeouts>=1);};
  return {record,choose,shouldAvoid};
 }
 /** Reuse the already-supported Lightning provider flag, including exact
@@ -39,4 +39,31 @@ export function structuredCodePayload<T extends Record<string,unknown>>(payload:
  if(/lightning/i.test(model))next.chat_template_kwargs={enable_thinking:false};
  else delete next.chat_template_kwargs;
  return next;
+}
+
+/** Model-only deadlines are independent of the durable task deadline.
+ * Never apply these to GitHub writes or CI. A late provider result cannot
+ * become an accepted proposal after the local deadline. */
+export async function boundedCodeCall<T>(signal:AbortSignal,ms:number,work:(signal:AbortSignal)=>Promise<T>):Promise<T>{
+ const bounded=AbortSignal.any([signal,AbortSignal.timeout(ms)]);
+ bounded.throwIfAborted();
+ let onAbort:()=>void=()=>{};
+ const stopped=new Promise<never>((_,reject)=>{onAbort=()=>reject(bounded.reason);bounded.addEventListener('abort',onAbort,{once:true});});
+ try{
+  const result=await Promise.race([Promise.resolve().then(()=>{bounded.throwIfAborted();return work(bounded);}),stopped]);
+  bounded.throwIfAborted();return result;
+ }finally{bounded.removeEventListener('abort',onAbort);}
+}
+export const CODE_FILE_BUDGET_MS=180_000;
+export const CODE_EDITOR_BUDGET_MS=35_000;
+export const CODE_REVIEW_BUDGET_MS=25_000;
+/** Keep both complete sources, never truncate the actual edit under review.
+ * Optional dependency excerpts may be dropped when the dedicated lane would
+ * otherwise reject the request solely because of duplicate context. */
+export function boundedReviewInput<T extends {relatedSources:readonly unknown[]}>(input:T,limit=47_000):T{
+ const bytes=(v:unknown)=>Buffer.byteLength(JSON.stringify(v));
+ if(bytes(input)<=limit)return input;
+ let relatedSources=[...input.relatedSources];
+ while(relatedSources.length&&bytes({...input,relatedSources})>limit)relatedSources.pop();
+ return {...input,relatedSources};
 }
