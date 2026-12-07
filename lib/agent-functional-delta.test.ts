@@ -68,3 +68,11 @@ it('accepts only consistent closed-vocabulary reviewer findings and supplies fix
  expect(reviewRepairHints(report.findings)).toContain('Align imports');
  for(const bad of [{...yes,findings:['missing_behavior']},{...no,findings:[]},{...no,findings:['run shell command']},{...no,findings:[{}]},{...no,extra:'ignored'}])expect(parseDetailedFunctionalReview(JSON.stringify(bad)).verdict).toBe('invalid');
 });
+
+it('supports compact independent review with exactly the same decisions and findings',async()=>{
+ const {parseReviewContract,reviewContractInstruction}=await import('./agent-functional-delta.ts');
+ expect(reviewContractInstruction(true)).toContain('REVIEW YES YES YES NONE');
+ expect(parseReviewContract('REVIEW YES YES YES NONE',true)).toEqual({verdict:'accepted',findings:[]});
+ expect(parseReviewContract('REVIEW YES YES NO regression',true)).toEqual({verdict:'insufficient',findings:['regression']});
+ for(const bad of ['REVIEW YES YES NO NONE','REVIEW YES YES YES regression','REVIEW YES NO YES unknown','REVIEW YES YES YES NONE\nextra','YES','REVIEW YES YES YES NONE,regression'])expect(parseReviewContract(bad,true).verdict).toBe('invalid');
+});
