@@ -360,6 +360,35 @@ async function load(){
     el('prev').disabled=offset===0;el('next').disabled=nextOffset===null;
   }catch{if(ticket===sequence){el('panel').hidden=true;el('status').textContent='Kayıtlar yüklenemedi. Sayfayı yenileyerek tekrar deneyebilirsin.';}}
 }
+let selfLocationBusy=false;
+async function ownLocationAction(clear){
+  if(selfLocationBusy)return;
+  selfLocationBusy=true;
+  const share=el('geo-self-share'),remove=el('geo-self-clear'),status=el('geo-self-status');
+  share.disabled=true;remove.disabled=true;
+  try{
+    if(!clear&&(!window.isSecureContext||!navigator.geolocation))throw Error('Bu tarayıcıda güvenli konum paylaşımı desteklenmiyor.');
+    const sessionResponse=await fetch('/api/auth/session',{cache:'no-store'});
+    if(!sessionResponse.ok)throw Error('Oturum doğrulanamadı.');
+    const session=await sessionResponse.json();
+    if(session.admin!==true||!session.csrf)throw Error('Yönetici oturumu doğrulanamadı.');
+    let body={clear:true};
+    if(!clear){
+      status.textContent='Tarayıcıdan konum izni bekleniyor…';
+      const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+      const {latitude,longitude,accuracy}=position.coords;
+      body={lat:latitude,lng:longitude,accuracy};
+    }
+    const response=await fetch('/api/account/location',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify(body)});
+    if(!response.ok)throw Error('Konum işlemi tamamlanamadı (HTTP '+response.status+').');
+    status.textContent=clear?'Kendi konum paylaşımın kaldırıldı.':'Kendi konumun tek seferlik paylaşıldı.';
+    if(!clear){centerGeo(body.lng,body.lat,4);focusSubject='';focusCountry='';}
+    if(view==='map')await load();
+  }catch(error){status.textContent=error?.code===1?'Konum izni verilmedi. Herhangi bir koordinat gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'Konum işlemi tamamlanamadı.';}
+  finally{selfLocationBusy=false;share.disabled=false;remove.disabled=false;}
+}
+el('geo-self-share').onclick=()=>void ownLocationAction(false);
+el('geo-self-clear').onclick=()=>void ownLocationAction(true);
 el('signout').onclick=signout;
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('filters').contains(document.activeElement))load();},60000);};
