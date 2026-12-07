@@ -115,8 +115,9 @@ function renderGeoSvg(points){
   const markers=svgEl('g',{class:'geo-markers'});
   for(const r of points){
     const x=r.lng+180,y=90-r.lat;
-    const dot=svgEl('circle',{cx:x,cy:y,r:.55,class:'geo-dot'+(String(r.sub)===focusSubject?' geo-dot-selected':'')});
-    const title=svgEl('title',{});title.textContent=(r.email||'')+' · '+(r.country_name||r.country||'');dot.append(title);
+    const dot=svgEl('circle',{cx:x,cy:y,r:.55,class:'geo-dot'+(String(r.sub)===focusSubject?' geo-dot-selected':''),tabindex:0,role:'button','aria-label':'Paylaşılan konumu seç'});
+    const select=()=>{if(isFreshSharedPoint(r))openSharedMap(r);};dot.addEventListener('click',select);dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});
+    const title=svgEl('title',{});title.textContent=(r.email||'')+' · '+date(r.loc_at);dot.append(title);
     markers.append(dot);
   }
   svg.append(markers);host.append(svg);
@@ -129,7 +130,7 @@ function renderGeoSvg(points){
     const features=[...data.features.filter(f=>!detailedCodes.has(String(f.properties?.iso2||'').toUpperCase())),...(regional?.features||[])];
     for(const feature of features){
       const code=String(feature.properties?.iso2||'').toUpperCase();
-      const path=svgEl('path',{d:geometryPath(feature.geometry),class:'geo-country-shape','data-country':code,'data-count':count});
+      const path=svgEl('path',{d:geometryPath(feature.geometry),class:'geo-country-shape','data-country':code});
       const name=String(feature.properties?.name||code||'Ülke'),pathTitle=svgEl('title',{});pathTitle.textContent=name;path.append(pathTitle);countries.append(path);
     }
     land.replaceWith(countries);
@@ -152,7 +153,7 @@ function renderMap(data){
     const body=table.createTBody();
     for(const r of pts){const tr=body.insertRow();
       tr.insertCell().textContent=r.email;
-      const coord=tr.insertCell();coord.textContent=r.lat.toFixed(4)+', '+r.lng.toFixed(4);
+      const coord=tr.insertCell();coord.textContent=r.lat.toFixed(5)+', '+r.lng.toFixed(5);
       tr.insertCell().textContent=Number.isFinite(r.loc_acc)&&r.loc_acc>0?'± '+Math.round(r.loc_acc)+' m':'—';
       tr.insertCell().textContent=deviceLabel(r.device);
       tr.insertCell().textContent=date(r.loc_at);
@@ -221,7 +222,7 @@ async function signout(){
     if(!session.admin||!session.csrf)throw Error('session');
     const response=await fetch('/api/auth/logout',{method:'POST',headers:{'X-Hafize-CSRF':session.csrf,'Content-Type':'application/json'},body:'{}'});
     if(!response.ok)throw Error('logout');
-    location.replace('/admin.html');
+    location.replace('/');
   }catch{el('status').textContent='Çıkış tamamlanamadı. Yeniden dene.';button.disabled=false;}
 }
 let pendingControl=null;
@@ -357,7 +358,7 @@ async function load(){
         const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
         if(ticket!==sequence)return;
         el('login').hidden=!session.googleEnabled;
-        el('status').textContent=session.googleEnabled?'Yönetici Gmail hesabınla giriş yap.':'Google girişi sunucuda henüz yapılandırılmadı.';
+        el('status').textContent=session.googleEnabled?'Hafize ana sayfasından Gmail hesabınla giriş yap.':'Google girişi sunucuda henüz yapılandırılmadı.';
       }else el('status').textContent=response.status===403?'Bu hesabın yönetim yetkisi yok.':'Kayıtlara ulaşılamadı.';
       return;
     }
