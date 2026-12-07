@@ -21,7 +21,7 @@ import { mountChatScroll, type ChatScrollController } from './chat-scroll.ts';
 import { decorateUserAttachments } from './user-attachments.ts';
 import { askChoice, askConfirm } from './theme-polish.ts';
 import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult } from './notice-target.ts';
-import {compactToolActivities, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, ORDINARY_STREAM_INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, busyAgentTurn, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
+import {compactToolActivities, githubActivityExplanation, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, ORDINARY_STREAM_INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, busyAgentTurn, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
 import { mountConversationSync } from './conversation-sync.ts';
@@ -544,7 +544,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       badge.className = `tool-activity${activity.state === 'failure' ? ' failed' : ''}`;
       badge.dataset.state = activity.state;
       badge.textContent = activity.label;
-       if (activity.error) {badge.title = activity.error; badge.setAttribute('aria-label', activity.label + ' · ' + activity.error);}
+       if (activity.error) {const explanation=githubActivityExplanation(activity);badge.title = explanation?explanation+' ('+activity.error+')':activity.error; badge.setAttribute('aria-label', activity.label + ' · ' + badge.title);if(explanation)badge.textContent=explanation;}
       container.append(badge);
     }
     container.hidden = visible.length === 0;
@@ -1237,7 +1237,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     checkpointPolling=true;
     let changed=false;
     try{
-      const pending=conversations.flatMap(conversation=>conversation.messages.filter(message=>message.agentCheckpoint).map(message=>({conversation,message}))).sort((a,b)=>Number(b.conversation.id===activeConversationId)-Number(a.conversation.id===activeConversationId)).slice(0,20);
+      const pending=conversations.flatMap(conversation=>conversation.messages.filter(message=>message.agentCheckpoint).map(message=>({conversation,message}))).reverse().sort((a,b)=>Number(b.conversation.id===activeConversationId)-Number(a.conversation.id===activeConversationId)).slice(0,20);
       const ids=new Set(pending.map(({message})=>message.agentCheckpoint));for(const id of taskDisplays.keys())if(!ids.has(id))taskDisplays.delete(id);
       for(const {conversation,message} of pending){
         try{
