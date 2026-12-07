@@ -20,7 +20,7 @@ async function navigateWithOfflineFallback(request) {
   } catch {
     const cache = await caches.open(CURRENT_CACHE);
     const path=new URL(request.url).pathname;
-    if(path!=='/'&&path!=='/index.html')return (await cache.match('/offline.html')) || Response.error();
+    if(['/admin.html','/member.html','/privacy.html','/terms.html','/file-analysis.html','/task-plan.html','/studio.html'].includes(path))return (await cache.match('/offline.html')) || Response.error();
     return (await cache.match('/index.html')) || (await cache.match('/offline.html')) || Response.error();
   }
 }
