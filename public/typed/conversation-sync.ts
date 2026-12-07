@@ -32,6 +32,20 @@ export function chooseConversationSync(local:string|null,known:Known|undefined,r
  const localChanged=known.fingerprint!==local, remoteChanged=known.revision!==remote.revision;
  return localChanged&&remoteChanged?'conflict':localChanged?'push':remoteChanged?'pull':'none';
 }
+
+// Only reconcile a provably identical conversation or append-only extension.
+// Ignore timestamp churn, never ignore title/settings/tags, edited messages,
+// recovery tokens or branches. Divergent histories remain separate copies.
+export function appendOnlyResolution(local:Chat,remote:Chat):'local'|'remote'|'conflict'{
+ if(local.id!==remote.id)return 'conflict';
+ const {messages:left,updatedAt:_l,...leftMeta}=local;
+ const {messages:right,updatedAt:_r,...rightMeta}=remote;
+ if(stable(leftMeta)!==stable(rightMeta))return 'conflict';
+ if([...left,...right].some(m=>m&&typeof m==='object'&&('agentCheckpoint' in m||'agentRecoveryToken' in m)))return 'conflict';
+ const n=Math.min(left.length,right.length);
+ for(let i=0;i<n;i++)if(stable(left[i])!==stable(right[i]))return 'conflict';
+ return left.length>right.length?'local':'remote';
+}
 export function conflictConversation(chat:Chat,fingerprint:string):Chat{
  return {...chat,id:'conflict-'+fingerprint.slice(0,40),title:(chat.title.slice(0,55)+' · Çakışma kopyası').slice(0,80)};
 }
@@ -169,8 +183,17 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
      if(row.deleted){pending=true;continue;}
      const incoming=row.conversation!,incomingHash=await conversationFingerprint(incoming);
      if(fingerprint===incomingHash){remember(row,incomingHash);continue;}
-     const copy=action==='conflict'&&chat?conflictConversation(chat,fingerprint!):undefined;
-     if(await apply(id,fingerprint,incoming,copy)){remember(row,incomingHash);if(copy)pending=true;}
+     const resolution=action==='conflict'&&chat?appendOnlyResolution(chat,incoming):'conflict';
+     if(resolution==='local'&&chat){
+      if(options.isBusy()){pending=true;continue;}
+      const latest=readHistory(storage).rows.find(c=>c.id===id);
+      if(!latest||await conversationFingerprint(latest)!==fingerprint||options.isBusy()){pending=true;continue;}
+      const saved=await put(id,row.revision,chat);
+      if(saved)remember(saved,fingerprint!);
+     }else{
+      const copy=action==='conflict'&&chat&&resolution==='conflict'?conflictConversation(chat,fingerprint!):undefined;
+      if(await apply(id,fingerprint,incoming,copy)){remember(row,incomingHash);if(copy)pending=true;}
+     }
     }
     blocked.delete(id);
     }catch(error){
