@@ -30,7 +30,8 @@ function locationRequestControls(row){
   if(row.owner||row.suspended)return group;
   const request=row.locationRequest;
   const label=document.createElement('span');label.className='location-request-state';label.textContent=requestStatusLabels[request?.state]||'Bildirim izni kapalı';group.append(label);
-  if(request?.enabled!==true||request.state==='pending'||isFreshSharedPoint(row))return group;
+  if(isFreshSharedPoint(row))return group;
+  if(request?.enabled!==true||request.state==='pending'){const unavailable=document.createElement('button');unavailable.type='button';unavailable.className='location-request-button';unavailable.textContent='Konum paylaşımı iste';unavailable.disabled=true;unavailable.title=request?.state==='pending'?'Kullanıcının yanıtı bekleniyor.':'Kullanıcı önce konum isteği bildirimlerini etkinleştirmeli.';group.append(unavailable);return group;}
   const cooldown=Number(request.at||0)>0&&Date.now()-Number(request.at)<86400000;
   const button=document.createElement('button');button.type='button';button.className='location-request-button';button.textContent='Konum paylaşımı iste';button.disabled=cooldown;
   if(cooldown)button.title='Aynı hesaba 24 saatte en fazla bir istek gönderilebilir.';
@@ -163,7 +164,21 @@ function renderMap(data){
   }
   renderGeoSvg(pts);if(geoScrollPending){geoScrollPending=false;el('geo-panel').scrollIntoView({block:'start',behavior:'smooth'});}
 }
-function filterCurrentDevicePage(){const selected=el('device-filter').value;const rows=[...el('rows').querySelectorAll('tr[data-device-kind]')];let visible=0;for(const row of rows){row.hidden=!!selected&&row.dataset.deviceKind!==selected;if(!row.hidden)visible++;}el('device-filter-count').textContent=rows.length?'Bu sayfada '+visible+' / '+rows.length+' kayıt':'Bu sayfada kayıt yok';}
+function accountDeviceSummary(row){
+  const wrap=document.createElement('div');wrap.className='account-device-summary';
+  const data=row.deviceSummary||{};
+  const counts=[['phone','Telefon'],['computer','Bilgisayar'],['tablet','Tablet'],['unknown','Bilinmiyor']];
+  const total=Number(data.total)||0;
+  const title=document.createElement('strong');title.textContent=total?total+' kayıtlı tarayıcı':'Henüz ölçüm yok';wrap.append(title);
+  const chips=document.createElement('div');chips.className='device-counts';
+  for(const [key,name] of counts){const count=Math.max(0,Number(data[key])||0);const chip=document.createElement('span');chip.className='device-count';chip.textContent=name+': '+count;chips.append(chip);}
+  wrap.append(chips);
+  if(total&&Array.isArray(data.recent)&&data.recent.length){const details=document.createElement('details');details.className='device-details';const summary=document.createElement('summary');summary.textContent='Giriş ayrıntıları';details.append(summary);const list=document.createElement('ul');for(const record of data.recent){const item=document.createElement('li');item.textContent=deviceLabel(record.label)+' · '+date(record.seen);list.append(item);}details.append(list);wrap.append(details);}
+  else if(row.device){const note=document.createElement('small');note.textContent='Önceki son giriş: '+deviceLabel(row.device)+' · sayıya dahil değil';wrap.append(note);}
+  return wrap;
+}
+function deviceFilterKinds(row){const data=row.deviceSummary||{};const kinds=[['phone','Telefon'],['computer','Bilgisayar'],['tablet','Tablet'],['unknown','Bilinmiyor']].filter(([key])=>Number(data[key])>0).map(([,name])=>name);return kinds.length?kinds.join('|'):deviceLabel(row.device).split(' · ')[0];}
+function filterCurrentDevicePage(){const selected=el('device-filter').value;const rows=[...el('rows').querySelectorAll('tr[data-device-kind]')];let visible=0;for(const row of rows){row.hidden=!!selected&&!String(row.dataset.deviceKind||'').split('|').includes(selected);if(!row.hidden)visible++;}el('device-filter-count').textContent=rows.length?'Bu sayfada '+visible+' / '+rows.length+' kayıt':'Bu sayfada kayıt yok';}
 function resetFilters(){el('device-filter').value='';el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
 function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];resetFilters();load();}
 async function overview(ticket){
@@ -374,13 +389,13 @@ async function load(){
     el('title').textContent=users?'Kullanıcılar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
     el('status').textContent=users?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
-    for(const h of users?['Gmail','Rol / durum','Etiketler','IP','Cihaz','Konum','Günlük kota','Son etkinlik (TSİ)','İşlemler']:['Gmail','Zaman (TSİ, saniye)','Olay','Cihaz (olay anı)','HTTP','Süre']){
+    for(const h of users?['Gmail','Rol / durum','Etiketler','IP','Cihazlar · son 30 gün','Konum','Günlük kota','Son etkinlik (TSİ)','İşlemler']:['Gmail','Zaman (TSİ, saniye)','Olay','Cihaz (olay anı)','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
     }
     el('rows').replaceChildren();if(!data.rows.length){const cell=el('rows').insertRow().insertCell();cell.colSpan=users?9:6;cell.textContent='Bu sayfada eşleşen kayıt bulunamadı.';}
-    for(const r of data.rows){const row=el('rows').insertRow();row.dataset.deviceKind=deviceLabel(r.device).split(' · ')[0];
+    for(const r of data.rows){const row=el('rows').insertRow();row.dataset.deviceKind=users?deviceFilterKinds(r):deviceLabel(r.device).split(' · ')[0];
       const precise=isFreshSharedPoint(r);
-      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.ip||'—',deviceLabel(r.device),null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,deviceLabel(r.device),r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===5&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(5)+', '+r.lng.toFixed(5)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else cell.textContent='Konum paylaşılmadı';cell.append(locationButton(r),locationRequestControls(r));}else cell.textContent=String(v);});
+      const cells=users?[r.email,r.owner?'Yönetici':r.suspended?'Askıda':'Etkin',null,r.ip||'—',null,null,r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100),date(r.seen)]:[r.email,date(r.time),r.event,deviceLabel(r.device),r.status,r.ms+' ms'];cells.forEach((v,i)=>{const cell=row.insertCell();if(i===2&&users){cell.className='labels-cell';const labels=Array.isArray(r.labels)?r.labels:[];if(!labels.length){cell.textContent='—';return;}for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);cell.append(badge);}}else if(i===4&&users){cell.append(accountDeviceSummary(r));}else if(i===5&&users){if(precise){cell.append(document.createTextNode(r.lat.toFixed(5)+', '+r.lng.toFixed(5)+' '));const b=document.createElement('span');b.className='loc-badge';b.textContent='İzinli · son 15 dk';cell.append(b);}else cell.textContent='Konum paylaşılmadı';cell.append(locationButton(r),locationRequestControls(r));}else cell.textContent=String(v);});
       if(users){const button=document.createElement('button');button.textContent='Etkinlik';button.onclick=()=>change('events',r.sub,r.email);const cell=row.insertCell();cell.className='account-actions';cell.append(button);const labelButton=document.createElement('button');labelButton.type='button';labelButton.textContent='Etiketle';labelButton.onclick=()=>showLabels(r);cell.append(labelButton);if(!r.owner){const quotaButton=document.createElement('button');quotaButton.type='button';quotaButton.textContent='Kota';quotaButton.onclick=()=>showQuota(r);cell.append(quotaButton);const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='danger';deleteButton.textContent='Kaydı sil';deleteButton.onclick=()=>showDelete(r);cell.append(deleteButton);for(const action of [r.suspended?'restore':'suspend','revoke']){const control=document.createElement('button');control.type='button';control.textContent=controlNames[action];control.onclick=()=>showControl(r,action);cell.append(control);}}}
     }
     filterCurrentDevicePage();
