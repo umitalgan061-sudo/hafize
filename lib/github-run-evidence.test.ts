@@ -656,3 +656,21 @@ it('does not count truncated or oversized reads as editable broad-plan files',as
  const other=githubReceipt('github_read_file',{ok:true,value:{repository,path:'src/face.js',ref:'main',sha:blob,truncated:false,size:1200}});
  expect(broadBranchTarget(request,[...full,...partial,...other],[])).toBe(repository);
 });
+
+it('drives complete Retake delivery through exact CI without fabricating a release',async()=>{
+ const {retakeDeliveryNext}=await import('./github-run-evidence.ts');
+ const repository='umitalgan061-sudo/retake',branch='hafize/auto-delivery',sha='a'.repeat(40),blob='b'.repeat(40);
+ const plan={repository,branch,paths:['app.js','index.html']};
+ const auth={repositories:[repository],actions:['open','merge']};
+ const files=plan.paths.flatMap(path=>githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path,verified:true,commitSha:sha,blobSha:blob}}));
+ const opened=githubReceipt('github_release',{ok:true,value:{action:'open',repository,branch,number:12}});
+ const checks=githubReceipt('github_inspect',{ok:true,value:{repository,sha,totalCount:1,runs:[{id:1,headSha:sha,workflowPath:'.github/workflows/web-quality.yml',status:'completed',conclusion:'success'}],wait:{complete:true,observedSuccess:true,workflowPath:'.github/workflows/web-quality.yml'}}});
+ expect(retakeDeliveryNext(plan,files,[],auth)?.args.action).toBe('open');
+ expect(retakeDeliveryNext(plan,[...files,...opened],[],auth)).toMatchObject({tool:'github_inspect',args:{action:'wait_checks',sha}});
+ expect(retakeDeliveryNext(plan,[...files,...opened,...checks],[],auth)).toMatchObject({tool:'github_release',args:{action:'merge',number:12,sha}});
+ expect(retakeDeliveryNext(plan,files.slice(0,1),[],auth)).toBeNull();
+ expect(retakeDeliveryNext(plan,files,[],undefined)).toBeNull();
+ expect(retakeDeliveryNext(plan,[...files,...opened],[{name:'github_inspect',operation:'wait_checks',ok:true}],auth)).toBeNull();
+ expect(retakeDeliveryNext(plan,[...files,...opened.map(r=>({...r,draft:true as const}))],[],auth)).toBeNull();
+ expect(retakeDeliveryNext(plan,[...files,...opened,...checks.map(r=>({...r,commitSha:'c'.repeat(40)}))],[],auth)?.args.action).toBe('wait_checks');
+});
