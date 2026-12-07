@@ -108,3 +108,28 @@ html[data-theme] .admin-v2 .loc-badge{color:var(--accent-strong)}
 .admin-v2 .geo-dot-selected{stroke:#fff;stroke-width:2.2;fill:var(--accent,#d98c4a);filter:drop-shadow(0 0 3px #000)}
 .admin-v2 #geo-panel{scroll-margin-top:18px}
 .admin-v2 #geo-panel[hidden]{display:none}
+
+/* Location requests share Hafize's persisted theme and design-system tokens. */
+html[data-theme] .member-v2{background:var(--bg);color:var(--ink);color-scheme:inherit}
+.member-v2 [hidden]{display:none!important}
+html[data-theme] .member-v2 header{border-color:var(--line)}
+html[data-theme] .member-v2 section{background:var(--card);border-color:var(--line);color:var(--ink);box-shadow:var(--hz-card-shadow)}
+html[data-theme] .member-v2 :is(button,input,textarea){background:var(--hz-subtle);border-color:var(--line);color:var(--ink)}
+html[data-theme] .member-v2 :is(form button[type=submit],button.location-request-primary){background:var(--hz-solid);border-color:var(--hz-solid);color:white;font-weight:650}
+html[data-theme] .member-v2 :is(.muted,#status,#location-request-feedback){color:var(--muted)}
+html[data-theme] .member-v2 a{color:var(--accent-strong)}
+.member-v2 .location-request-card{margin:18px 0;padding:clamp(14px,3vw,22px);border:1px solid var(--line);border-radius:var(--hz-radius,14px)}
+.location-request-card h2{font-size:1.12rem;margin:0 0 8px}
+.location-request-card h3{font-size:1rem;margin:0 0 8px}
+.location-request-card p{line-height:1.5;font-size:.9rem;margin:8px 0}
+.location-request-toggle{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:.9rem}
+.location-request-toggle input{accent-color:var(--hz-solid);width:18px;height:18px;flex:none}
+.location-request-inbox{margin-top:12px;padding:14px;border:1px solid var(--accent);border-radius:var(--hz-radius,12px);background:var(--hz-subtle)}
+.location-request-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.location-request-actions button{min-height:44px}
+.location-request-card :focus-visible,.location-request-admin :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.admin-v2 .location-request-admin{display:grid;gap:6px;margin-top:8px;min-width:100px}
+.admin-v2 .location-request-state{font-size:12px;color:var(--muted);line-height:1.4}
+.admin-v2 .location-request-button{white-space:normal;text-align:left;line-height:1.35;font-size:12px;border-color:var(--accent)}
+.admin-v2 .location-request-button:not(:disabled):hover{background:var(--hz-solid);color:white}
+@media(max-width:560px){.location-request-actions{display:grid;grid-template-columns:1fr}.location-request-actions button{width:100%}}
