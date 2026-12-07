@@ -32,19 +32,23 @@ el('chat').onsubmit=async e=>{
   }catch(error){el('status').textContent=error.message;}finally{button.disabled=false;}
 };
 let precise=null;
+let locationAttempt=0,locationBusy=false;
+el('city').addEventListener('input',()=>{precise=null;locationAttempt++;});
 el('locate').onclick=()=>{
+  if(locationBusy)return;precise=null;const attempt=++locationAttempt;
   if(!navigator.geolocation){el('status').textContent='Bu cihaz konumu desteklemiyor. Şehri elle girebilirsin.';return;}
   navigator.geolocation.getCurrentPosition(({coords})=>{
+    if(attempt!==locationAttempt)return;
     precise={lat:coords.latitude,lng:coords.longitude,accuracy:coords.accuracy};
-    el('city').value='Yaklaşık koordinat: '+coords.latitude.toFixed(1)+', '+coords.longitude.toFixed(1);
+    el('city').value='';
     el('location-feedback').textContent='Kesin konumun hazır. "Konumumu paylaş" ile Gmail hesabına bağlı olarak yöneticiyle paylaşabilirsin.';
-  },()=>{el('location-feedback').textContent='Konum alınamadı. İstersen şehrini elle girebilirsin.';},{enableHighAccuracy:true,timeout:10000});
+  },()=>{if(attempt!==locationAttempt)return;precise=null;el('location-feedback').textContent='Konum alınamadı. İstersen şehrini elle girebilirsin.';},{enableHighAccuracy:true,timeout:10000});
 };
-el('profile').onsubmit=async e=>{e.preventDefault();try{
+el('profile').onsubmit=async e=>{e.preventDefault();if(locationBusy)return;locationBusy=true;const point=precise;locationAttempt++;try{
   await post('/api/account/city',{city:el('city').value});
-  if(precise)await post('/api/account/location',precise);
-  el('location-feedback').textContent=precise?'Kesin konumun paylaşıldı (yönetici canlı haritada görebilir).':'Konum Gmail hesabına bağlı olarak paylaşıldı.';
-}catch(error){el('status').textContent=error.message;}};
-el('clear-location').onclick=async()=>{try{await post('/api/account/city',{city:''});await post('/api/account/location',{clear:true});precise=null;el('city').value='';el('location-feedback').textContent='Paylaşılan konum kaldırıldı.';}catch(error){el('location-feedback').textContent=error.message;}};
+  if(point)await post('/api/account/location',point);
+  el('location-feedback').textContent=point?'Tek seferlik kesin konumun paylaşıldı.':'Şehir bilgisi paylaşıldı.';precise=null;
+}catch(error){el('location-feedback').textContent=error.message;}finally{locationBusy=false;}};
+el('clear-location').onclick=async()=>{if(locationBusy)return;locationBusy=true;locationAttempt++;precise=null;try{await post('/api/account/city',{city:''});await post('/api/account/location',{clear:true});precise=null;el('city').value='';el('location-feedback').textContent='Paylaşılan konum kaldırıldı.';}catch(error){el('location-feedback').textContent=error.message;}finally{locationBusy=false;}};
 el('logout').onclick=async()=>{try{await post('/api/auth/logout',{});location.replace('/');}catch(error){el('status').textContent=error.message;}};
 init().catch(()=>{el('status').textContent='Oturum doğrulanamadı.';});
