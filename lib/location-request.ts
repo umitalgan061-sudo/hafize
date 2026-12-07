@@ -12,7 +12,7 @@ export function locationRequestState(p:LocationRequestProfile,now=Date.now()):Lo
   const state:LocationRequestState=enabled?(raw==='pending'&&(now-at>=LOCATION_REQUEST_TTL||at>now)?'expired':LOCATION_REQUEST_STATES.includes(raw as LocationRequestState)?raw as LocationRequestState:'idle'):'disabled';
   return {enabled,at,state};
 }
-export function nextLocationRequest(p:LocationRequestProfile,action:LocationRequestAction,at:number,now=Date.now()){
+export function nextLocationRequest(p:LocationRequestProfile,action:LocationRequestAction,at:number,now=Date.now()):{code:string;request:LocationRequest}{
   const current=locationRequestState(p,now);
   const fail=(code:string)=>({code,request:current});
   if(action==='get')return {code:'OK',request:current};
@@ -27,6 +27,6 @@ export function nextLocationRequest(p:LocationRequestProfile,action:LocationRequ
     return {code:'OK',request:{enabled:true,at:now,state:'pending' as const}};
   }
   if(current.state!=='pending'||current.at!==at)return fail('REQUEST_NOT_PENDING');
-  if(action==='shared'&&(p.loc_src!=='precise'||Number(p.loc_at)<current.at||Number(p.loc_at)>now))return fail('LOCATION_NOT_SHARED');
+  if(action==='shared'&&(p.loc_src!=='precise'||!Number.isFinite(Number(p.loc_at))||Number(p.loc_at)<current.at||Number(p.loc_at)>now))return fail('LOCATION_NOT_SHARED');
   return {code:'OK',request:{...current,state:action==='shared'?'shared' as const:'declined' as const}};
 }
