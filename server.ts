@@ -1622,7 +1622,7 @@ async function handleAgentRun(req, res, internalResume=null) {
       if(missingFiles.length){content+='\n\nİstenen dosyalardan bu tur commit ile doğrulanmayanlar:\n'+missingFiles.map(path=>'- '+path).join('\n')+'\nBu liste dosyaların depoda bulunmadığını değil, bu tur istenen değişikliğin doğrulanmadığını gösterir.';unresolved=true;}
       if(explicitReleaseScope?.actions.includes('merge')&&!githubReceipts.some(r=>r.kind==='merge')){content+='\n\nİstenen birleştirme doğrulanmadı; görev tamamlanmadı.';unresolved=true;}
       const retakeMerge=githubReceipts.findLast(r=>r.kind==='merge'&&r.repository==='umitalgan061-sudo/retake'&&r.commitSha);
-      if(retakeMerge&&explicitReleaseScope?.repositories.includes('umitalgan061-sudo/retake')&&!requestAbort.signal.aborted){
+      if(retakeMerge&&explicitReleaseScope?.repositories.includes('umitalgan061-sudo/retake')&&/\b(?:canliya al(?:mani|manizi)?|yayinla(?:mani|manizi)?|deploy et(?:meni|menizi)?)\b/.test(String(lastUserText).toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i'))&&!requestAbort.signal.aborted){
         showTaskProgress('checking');
         let live=false;
         try{const marker=await fetch('https://retake06-ua.web.app/retake-release.json',{redirect:'error',cache:'no-store',signal:AbortSignal.any([requestAbort.signal,AbortSignal.timeout(8000)])});if(marker.ok){const data=await marker.json();live=data?.commit===retakeMerge.commitSha;}else await marker.body?.cancel().catch(()=>{});}catch{}
@@ -2472,6 +2472,9 @@ async function handleAgentRun(req, res, internalResume=null) {
       workingMessages.push({role:'system',content:buildProgressRepairInstruction(toolSummary.slice(-12),noProgressRounds)});
     }
     if(explicitMerge){await finishWithAnswer('',false,!results.every(result=>result.ok));return;}
+    if(retakeNext&&retakeNext.args.action==='open'&&!results.every(result=>result.ok)){await finishWithAnswer('',false,true);return;}
+    if(retakeNext&&retakeNext.args.action==='merge'){await finishWithAnswer('',false,!results.every(result=>result.ok));return;}
+    if(retakeNext&&retakeNext.args.action==='wait_checks'&&!githubReceipts.some(r=>r.kind==='checks'&&r.repository===retakeNext.args.repository&&r.commitSha===retakeNext.args.sha&&r.checksGreen===true)){await finishWithAnswer('',false,true);return;}
     if(noProgressRounds>=6){incompleteReason='no_progress';break;}
   }
 
