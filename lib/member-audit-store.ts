@@ -16,7 +16,7 @@ if ARGV[12]~=nil and ARGV[12]~='' then profile.device=ARGV[12] end
 profile.seen=tonumber(ARGV[3])
 redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(profile))
 redis.call('ZADD',KEYS[2],ARGV[3],ARGV[1])
-local event=cjson.encode({id=ARGV[8],sub=ARGV[1],email=profile.email,time=profile.seen,event=ARGV[4],status=tonumber(ARGV[5]),ms=tonumber(ARGV[6])})
+local event=cjson.encode({id=ARGV[8],sub=ARGV[1],email=profile.email,time=profile.seen,event=ARGV[4],status=tonumber(ARGV[5]),ms=tonumber(ARGV[6]),device=(ARGV[4]=='login' and ARGV[12] or '')})
 redis.call('ZADD',KEYS[3],ARGV[3],event)
 redis.call('ZREMRANGEBYSCORE',KEYS[3],'-inf',profile.seen-2592000000)
 redis.call('ZREMRANGEBYRANK',KEYS[3],0,-50001)

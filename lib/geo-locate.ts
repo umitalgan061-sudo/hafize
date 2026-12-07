@@ -39,7 +39,8 @@ export function deviceLabel(ua: string | undefined): string {
     : /Firefox\//i.test(s) ? 'Firefox'
     : /Chrome\//i.test(s) ? 'Chrome'
     : /Safari\//i.test(s) ? 'Safari' : '';
-  return [os, browser].filter(Boolean).join(' · ');
+  const kind = /iPad|Tablet/i.test(s) || (/Android/i.test(s) && !/Mobile/i.test(s)) ? 'Tablet' : /iPhone|iPod|Android|Mobile/i.test(s) ? 'Telefon' : /Windows NT|Macintosh|Mac OS X|CrOS|Linux/i.test(s) ? 'Bilgisayar' : '';
+  return [kind, os, browser].filter(Boolean).join(' · ');
 }
 
 // Combined coarse capture for a single request.
