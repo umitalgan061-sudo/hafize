@@ -196,5 +196,5 @@ export function createGitHubAgentInspection(options: Options) {
       await delay(Math.min(10000,Math.max(0,until-Date.now())),undefined,{signal});
     }
   };
-  return (raw:unknown,signal?:AbortSignal)=>record(raw).action==='wait_checks'?inspect(raw,signal):readWithRetry(()=>inspect(raw,signal),signal);
+  return async (raw:unknown,signal?:AbortSignal)=>record(raw).action==='wait_checks'?inspect(raw,signal):readWithRetry(()=>inspect(raw,signal),signal);
 }
