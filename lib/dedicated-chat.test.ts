@@ -48,3 +48,30 @@ it('admits only one Qwen 80B request and resumes admission after cancellation',a
  await next!.body!.cancel();
  expect(d.status()).toMatchObject({active:0,busyFallbackCount:1,verifiedFirstTextCount:2});
 });
+
+describe('AMD GPT-OSS dedicated endpoint',()=>{
+ const model='openai/gpt-oss-120b', ip='8.8.8.8';
+ const amdEnv={...env,HAFIZE_DEDICATED_CHAT_MODEL:model,HAFIZE_DEDICATED_CHAT_URL:'https://'+ip+'/v1',HAFIZE_DEDICATED_CHAT_AMD_IP:ip,HAFIZE_DEDICATED_CHAT_EXPIRES_AT:'2026-12-09T00:00:00Z'};
+ it('uses authenticated streaming and low reasoning, stops routing at expiry',async()=>{
+  let t=Date.parse('2026-12-08T00:00:00Z');
+  const f=vi.fn(async()=>sse({content:'Merhaba'},model));
+  const d=createDedicatedChat({env:amdEnv,fetchImpl:f,now:()=>t});
+  expect(d.status().configured).toBe(true);
+  const res=await d.open(input,sig());expect(await res?.text()).toContain('Merhaba');
+  const [url,opts]=f.mock.calls[0] as unknown as [string,RequestInit];
+  expect(url).toBe('https://'+ip+'/v1/chat/completions');
+  expect(opts.redirect).toBe('error');
+  expect(opts.headers).toMatchObject({Authorization:'Bearer '+env.HAFIZE_DEDICATED_CHAT_KEY});
+  expect(JSON.parse(String(opts.body))).toMatchObject({model,stream:true,reasoning_effort:'low'});
+  t=Date.parse(amdEnv.HAFIZE_DEDICATED_CHAT_EXPIRES_AT);
+  expect(await d.open(input,sig())).toBeNull();expect(f).toHaveBeenCalledTimes(1);
+  expect(d.status()).toMatchObject({configured:false,expired:true});
+ });
+ it('rejects missing expiry, mismatched hosts, non-HTTPS and private IPs',async()=>{
+  const f=vi.fn();
+  for(const e of [{...amdEnv,HAFIZE_DEDICATED_CHAT_EXPIRES_AT:''},{...amdEnv,HAFIZE_DEDICATED_CHAT_AMD_IP:'1.1.1.1'},{...amdEnv,HAFIZE_DEDICATED_CHAT_URL:'http://'+ip},{...amdEnv,HAFIZE_DEDICATED_CHAT_AMD_IP:'127.0.0.1',HAFIZE_DEDICATED_CHAT_URL:'https://127.0.0.1/v1'},{...amdEnv,HAFIZE_DEDICATED_CHAT_AMD_IP:'169.254.169.254',HAFIZE_DEDICATED_CHAT_URL:'https://169.254.169.254/v1'}]){
+   const d=createDedicatedChat({env:e,fetchImpl:f});expect(d.status().configurationInvalid).toBe(true);expect(await d.open(input,sig())).toBeNull();
+  }
+  expect(f).not.toHaveBeenCalled();
+ });
+});
