@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {createHash} from 'node:crypto';
-import {explicitFileEditPath,exactFileSnapshot,validatedFilePatch,inspectFilePatch,inspectFileEdit,prepareVerifiedFileProposal,createFileProposalContext,patchRepairInstruction,patchCompletionAccepted} from './agent-file-patch-proposal.ts';
+import {explicitFileEditPath,exactFileSnapshot,validatedFilePatch,inspectFilePatch,inspectFileEdit,prepareVerifiedFileProposal,createFileProposalContext,patchRepairInstruction,patchCompletionAccepted,retakeRuntimeMetaPreserved} from './agent-file-patch-proposal.ts';
 const target={repository:'umitalgan061-sudo/hafize',branch:'hafize/auto-example',path:'public/home-voice-luminous-core.js'};
 const source='const glow = 0.3;\nconst radius = 20;\n';
 const sha=createHash('sha1').update('blob '+Buffer.byteLength(source)+'\0').update(source).digest('hex');
@@ -115,4 +115,14 @@ it('retains invalid drafts only for local correction and binds repaired source b
  const final=await prepareVerifiedFileProposal(target,original,JSON.stringify({content:fixed.patch!.content}));
  expect(final.patch).toMatchObject({existingSha:sha,content:'export class Tracker { async start() { await this.camera.play(); } }'});
  expect((await prepareVerifiedFileProposal(target,original,JSON.stringify({content:original.content}))).patch).toBeNull();
+});
+
+it('rejects the observed Retake runtime metadata regression even if a model review accepts it',async()=>{
+ const t={repository:'umitalgan061-sudo/retake',branch:'hafize/auto-example',path:'index.html'};
+ const original='<html><head><meta name="description" content="Retake"><meta name="retake-facefusion-base" content="http://127.0.0.1:8765"></head><body>Retake</body></html>';
+ const broken=original.replace('<meta name="retake-facefusion-base" content="http://127.0.0.1:8765">','<meta name="description" content="Other">');
+ expect(retakeRuntimeMetaPreserved(t,original,broken)).toBe(false);
+ expect(await prepareVerifiedFileProposal(t,{sha:'a'.repeat(40),content:original},JSON.stringify({content:broken}))).toMatchObject({patch:null,reason:'requirement_not_met'});
+ expect(retakeRuntimeMetaPreserved(t,original,original.replace('<body>Retake</body>','<body><main>Retake Studio</main></body>'))).toBe(true);
+ expect(retakeRuntimeMetaPreserved(t,original,original.replace('127.0.0.1:8765','127.0.0.1:9000'))).toBe(false);
 });
