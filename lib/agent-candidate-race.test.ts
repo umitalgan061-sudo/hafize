@@ -15,3 +15,9 @@ it('does not select a valid-looking output after cancellation',async()=>{
  const result=await raceCandidates(['a'],controller.signal,async()=>{controller.abort();return {valid:true};},x=>x.valid);
  expect(result.winner).toBeNull();
 });
+
+it('reports a timed-out provider even when its shared deadline expires',async()=>{
+ const controller=new AbortController();
+ const result=await raceCandidates(['slow'],controller.signal,async(_model,signal)=>{controller.abort();signal.throwIfAborted();return {valid:true};},x=>x.valid);
+ expect(result.winner).toBeNull();expect(result.failures).toEqual(['slow']);
+});
