@@ -125,7 +125,7 @@ describe('independent dedicated coding lane',()=>{
  const reply=(name=model,finish_reason='stop')=>Response.json({model:name,choices:[{message:{role:'assistant',content:'{"edits":[]}'},finish_reason}]});
  it('uses the coding lane independently of the failed auto-tool probe',async()=>{
   const f=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('Bad request',{status:400})).mockResolvedValueOnce(reply());
-  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  const d=createDedicatedChat({env:{...amd,HAFIZE_DEDICATED_PORTABLE_ENABLED:'false'},fetchImpl:f,now});
   expect(await d.refreshAgent(sig())).toBe(false);
   expect(d.status().agent.lastError).toBe('http_400');
   expect(await d.openCode(task,sig())).toMatchObject({model,finishReason:'stop'});
@@ -142,5 +142,39 @@ describe('independent dedicated coding lane',()=>{
   expect(await d.openCode(task,sig())).toBeNull();
   expect(await createDedicatedChat({env:{...amd,HAFIZE_DEDICATED_CODE_ENABLED:'false'},fetchImpl:f,now}).openCode(task,sig())).toBeNull();
   expect(f).toHaveBeenCalledTimes(1);
+ });
+});
+
+describe('live-compatible portable fallback probes',()=>{
+ const model='openai/gpt-oss-120b',now=()=>Date.parse('2026-12-07T00:00:00Z');
+ const amd={...env,HAFIZE_DEDICATED_CHAT_MODEL:model,HAFIZE_DEDICATED_CHAT_AMD_IP:'8.8.8.8',HAFIZE_DEDICATED_CHAT_URL:'https://8.8.8.8/v1',HAFIZE_DEDICATED_CHAT_EXPIRES_AT:'2026-12-09T00:00:00Z'};
+ const reply=(content:string,finish_reason='stop')=>Response.json({model,choices:[{message:{role:'assistant',content},finish_reason}]});
+ const probeCall=JSON.stringify({type:'call',name:'hafize_probe',arguments:{value:42}});
+ const probeAnswer=JSON.stringify({type:'answer',content:'KEHRIBAR-739'});
+ const task={messages:[{role:'user',content:'Retake projesini incele'}],tools:[{type:'function',function:{name:'github_inspect',parameters:{type:'object',properties:{repository:{type:'string'}},required:['repository']}}}],tool_choice:'auto'};
+ it('verifies a plain JSON proposal and result round independently of the failing native parser',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('','length')).mockResolvedValueOnce(reply(probeCall)).mockResolvedValueOnce(reply(probeAnswer)).mockResolvedValueOnce(reply(JSON.stringify({type:'call',name:'github_inspect',arguments:{repository:'owner/repo'}})));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.refreshAgent(sig())).toBe(true);
+  expect(d.status().agent).toMatchObject({verified:false,lastError:'missing_content_length',portable:{verified:true,successes:0}});
+  expect(await d.openAgent(task,sig())).toBeNull();
+  const r:any=await d.openAgent(task,sig(),true);
+  expect(r.choices[0].message.tool_calls[0].function).toEqual({name:'github_inspect',arguments:'{"repository":"owner/repo"}'});
+  expect(d.status().agent.portable.successes).toBe(1);
+  const request=JSON.parse(String(f.mock.calls[3]?.[1]?.body));
+  expect(request).not.toHaveProperty('tools');expect(request).not.toHaveProperty('tool_choice');
+  expect(f).toHaveBeenCalledTimes(4);
+ });
+ it('keeps a failed synthetic result unverified and does not send real tasks',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('','length')).mockResolvedValueOnce(reply(probeCall)).mockResolvedValueOnce(reply(JSON.stringify({type:'answer',content:'wrong'})));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.refreshAgent(sig())).toBe(false);
+  expect(await d.openAgent(task,sig(),true)).toBeNull();expect(f).toHaveBeenCalledTimes(3);
+ });
+ it('verifies actual synthetic coding output separately from real user counters',async()=>{
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('{"content":"export const total = 42;"}'));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.refreshCode(sig())).toBe(true);
+  expect(d.status().code).toMatchObject({verified:true,successes:0,failures:0});
  });
 });
