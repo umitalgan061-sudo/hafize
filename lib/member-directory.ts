@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import {analyticsWindow, summarizeSample, eventFilter, SAMPLE_LIMIT, DAY} from './admin-analytics.ts';
 import type {AuditSample} from './admin-analytics.ts';
 
+import {nextLocationRequest,locationRequestState,type LocationRequestAction} from './location-request.ts';
+
 export type Identity = {sub:string; email:string; owner:boolean};
 type Member = {sub:string; email:string; csrf:string; issuedAt:number};
 const cookieName = '__Host-hafize_account';
@@ -31,6 +33,17 @@ export function memberDirectory(dir:string){
     try{db.exec('ALTER TABLE accounts ADD COLUMN '+col);}catch{/* column already present */}
   }
   try{db.exec("ALTER TABLE activity ADD COLUMN device TEXT NOT NULL DEFAULT ''");}catch{/* column already present */}
+  for(const col of ["location_request_enabled INTEGER NOT NULL DEFAULT 0","location_request_at INTEGER NOT NULL DEFAULT 0","location_request_state TEXT NOT NULL DEFAULT 'disabled'"]){try{db.exec('ALTER TABLE accounts ADD COLUMN '+col);}catch{/* already migrated */}}
+  function locationRequest(sub:string,action:LocationRequestAction,at=0){
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      const p=db.prepare('SELECT location_request_enabled,location_request_at,location_request_state,loc_at,loc_src FROM accounts WHERE sub=?').get(sub);
+      if(!p){db.exec('COMMIT');return {code:'NOT_FOUND',request:null};}
+      const result=nextLocationRequest({...p,suspended:policy(sub).suspended},action,at);
+      if(result.code==='OK'&&action!=='get')db.prepare('UPDATE accounts SET location_request_enabled=?,location_request_at=?,location_request_state=? WHERE sub=?').run(Number(result.request.enabled),result.request.at,result.request.state,sub);
+      db.exec('COMMIT');return result;
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  }
   function touch(sub:string,geo:{ip?:string;country?:string;countryName?:string;device?:string}){
     if(!db.prepare('SELECT 1 FROM accounts WHERE sub=?').get(sub))return;
     db.prepare("UPDATE accounts SET ip=COALESCE(NULLIF(?,''),ip),country=COALESCE(NULLIF(?,''),country),country_name=COALESCE(NULLIF(?,''),country_name),device=COALESCE(NULLIF(?,''),device) WHERE sub=?")
@@ -168,12 +181,12 @@ export function memberDirectory(dir:string){
     const view=query.get('view')==='events'?'events':'users';
     if(view==='users'){
       const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!' OR country_name LIKE ? ESCAPE '!' OR sub IN (SELECT sub FROM account_labels WHERE labels LIKE ? ESCAPE '!')";
-      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search,search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen,ip,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,search,search,offset).map(row=>({...row,...policy(String(row.sub)),labels:labels(String(row.sub)),...quota(String(row.sub))}))};
+      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search,search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen,ip,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src,location_request_enabled,location_request_at,location_request_state FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,search,search,offset).map(row=>({...row,locationRequest:locationRequestState(row),...policy(String(row.sub)),labels:labels(String(row.sub)),...quota(String(row.sub))}))};
     }
     const filter=eventFilter(query);
     const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!') AND e.time>=? AND (?=0 OR (e.status>=? AND e.status<?)) AND (?='' OR e.event=?)";
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms,e.device'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,list,record,touch,locate,clearLocation,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,list,record,touch,locate,clearLocation,locationRequest,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
