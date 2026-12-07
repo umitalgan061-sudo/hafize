@@ -92,3 +92,22 @@ it('fits a large planning output ceiling into the existing free budget without r
  expect(await router.open({messages:[{role:'user',content:'x'.repeat(30000)}]},s)).toBeNull();
  expect(router.status().skips.budget).toBe(1);
 });
+
+it('routes exact code-only fallbacks through existing verified models and quota',async()=>{
+ let sent=0;
+ const send:typeof fetch=async(_url,init)=>{
+  const p=JSON.parse(String(init?.body));
+  if(p.tools?.[0]?.function.name==='hafize_probe')return call(p.model,'hafize_probe');
+  sent++;expect(p.model).toBe('openai/gpt-oss-20b');expect(p).not.toHaveProperty('tools');
+  return answer(p.model,'{"find":"old","replace":"new"}');
+ };
+ const router=createGroqAgentRouter({key:'test',send,now:()=>10000});
+ const signal=new AbortController().signal;
+ expect(router.codeReady()).toEqual([]);
+ expect(await router.openCode(payload,signal,'openai/gpt-oss-20b')).toBeNull();
+ await router.refresh(signal);
+ expect(router.codeReady()).toContain('openai/gpt-oss-20b');
+ expect(await router.openCode(payload,signal,'openai/gpt-oss-20b')).toMatchObject({model:'openai/gpt-oss-20b',finishReason:'stop',text:'{"find":"old","replace":"new"}'});
+ for(const p of [{...payload,tools:[tool]},{messages:[{role:'tool',content:'private'}]},{messages:[{role:'user',content:'ghp_'+'x'.repeat(30)}]},{messages:[{role:'user',content:'a'.repeat(30000)}]}])expect(await router.openCode(p,signal,'openai/gpt-oss-20b')).toBeNull();
+ expect(await router.openCode(payload,signal,'unverified')).toBeNull();expect(sent).toBe(1);
+});
