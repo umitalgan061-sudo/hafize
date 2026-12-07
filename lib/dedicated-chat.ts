@@ -60,6 +60,7 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
   const agentEnabled=amd&&env.HAFIZE_DEDICATED_AGENT_ENABLED!=='false';
   let agentActive=0,agentRetryAt=0,probeUntil=0,probePromise:Promise<boolean>|null=null;
   let agentSuccess=0,agentFailure=0,agentSkipped=0,lastAgentAt=0,probeOK=false;
+  let lastAgentError='',codeActive=0,codeRetryAt=0,codeSuccess=0,codeFailure=0,lastCodeAt=0;
   const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const sensitive=/gmail|canva|secret|credential|oauth|connector|memory/i;
   const secret=/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gsk_|nvapi-|ghp_|github_pat_|sk-proj-)[A-Za-z0-9_-]{15,})/;
@@ -99,10 +100,11 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     if(!agentEnabled||!available()||now()<agentRetryAt||agentActive>=1||active>=maxConcurrent){agentSkipped++;return null;}
     active++;agentActive++;
     const started=now(),deadline=AbortSignal.timeout(probe?12_000:35_000),combined=AbortSignal.any([signal,deadline]);
-    let success=false;
+    let success=false,reason='transport';
     try{
       const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});
-      if(!res.ok||!res.headers.get('content-type')?.includes('application/json')){await res.body?.cancel().catch(()=>{});throw Error('DEDICATED_AGENT_RESPONSE');}
+      if(!res.ok||!res.headers.get('content-type')?.includes('application/json')){reason=!res.ok?'http_'+res.status:'content_type';await res.body?.cancel().catch(()=>{});throw Error('DEDICATED_AGENT_RESPONSE');}
+      reason='protocol';
       const raw:unknown=await res.json();
       combined.throwIfAborted();
       const parsed=normalizeNvidiaChatCompletion(raw);
@@ -113,15 +115,16 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
         for(const c of parsed.toolCalls)if(!names.has(c.name)||!record(JSON.parse(c.arguments)))throw Error('DEDICATED_AGENT_TOOL');
       }else if(parsed.finishReason!=='stop'||!parsed.content.trim()||body.tool_choice==='required')throw Error('DEDICATED_AGENT_INCOMPLETE');
       markCompletionOrigin(raw,MODEL);
-      success=true;if(!probe){agentSuccess++;lastAgentAt=now();}
+      success=true;lastAgentError='';if(!probe){agentSuccess++;lastAgentAt=now();}
       return raw;
     }catch{
       signal.throwIfAborted();
       if(!probe)agentFailure++;
-      agentRetryAt=now()+30_000;probeOK=false;probeUntil=0;return null;
+      lastAgentError=deadline.aborted?'timeout':reason;
+      agentRetryAt=now()+(reason==='http_400'?5*60_000:30_000);probeOK=false;probeUntil=0;return null;
     }finally{
       agentActive--;active--;
-      if(!signal.aborted)console.info('hafize.dedicated_agent '+JSON.stringify({model:MODEL,probe,success,ms:Math.max(0,now()-started)}));
+      if(!signal.aborted)console.info('hafize.dedicated_agent '+JSON.stringify({model:MODEL,probe,success,...(!success?{reason:lastAgentError}:{}),ms:Math.max(0,now()-started)}));
     }
   }
   async function probeAgent(signal:AbortSignal):Promise<boolean>{
@@ -152,5 +155,44 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     if(!await probeAgent(signal))return null;
     return agentRequest(body,signal);
   }
-  return Object.freeze({open,openAgent,refreshAgent:probeAgent,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt}})});
+
+  /** Text-only code generation is independent of the auto-tool parser.
+   * The editor and reviewer both return DATA; no generated source is run or
+   * committed here. Owner-only admission happens in the caller. A separate
+   * lane shares the same GPU admission and credential/expiry restrictions.
+   */
+  async function openCode(p:Record<string,unknown>,signal:AbortSignal):Promise<{text:string;model:string;finishReason:string}|null>{
+    signal.throwIfAborted();
+    if(!amd||!available()||env.HAFIZE_DEDICATED_CODE_ENABLED==='false'||now()<codeRetryAt||codeActive>=1||active>=maxConcurrent)return null;
+    if(p.tools!==undefined||p.tool_choice!==undefined||!Array.isArray(p.messages)||!p.messages.length||p.messages.length>16)return null;
+    const messages:{role:string;content:string}[]=[];
+    for(const row of p.messages){
+      if(!record(row)||!['system','user','assistant'].includes(String(row.role))||typeof row.content!=='string'||secret.test(row.content)||row.tool_calls!==undefined)return null;
+      messages.push({role:String(row.role),content:row.content});
+    }
+    const n=Number(p.max_tokens);
+    const body={model:MODEL,messages,stream:false,reasoning_effort:'medium',max_tokens:Math.min(8192,Math.max(256,Number.isFinite(n)?Math.floor(n):4096))};
+    // Do not silently truncate source or squeeze out the model's reasoning budget.
+    if(new TextEncoder().encode(JSON.stringify(body)).length>60_000)return null;
+    active++;codeActive++;
+    const started=now(),deadline=AbortSignal.timeout(55_000);
+    const combined=AbortSignal.any([signal,deadline]);
+    let success=false,reason='transport';
+    try{
+      const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});
+      if(!res.ok||!res.headers.get('content-type')?.includes('application/json')){reason=!res.ok?'http_'+res.status:'content_type';await res.body?.cancel().catch(()=>{});throw Error('CODE_RESPONSE');}
+      reason='protocol';
+      const parsed=normalizeNvidiaChatCompletion(await res.json());
+      combined.throwIfAborted();
+      if(parsed.model!==MODEL||parsed.finishReason!=='stop'||!parsed.content.trim()||parsed.toolCalls.length)throw Error('CODE_INVALID');
+      success=true;codeSuccess++;lastCodeAt=now();
+      return {text:parsed.content,model:MODEL,finishReason:'stop'};
+    }catch{
+      signal.throwIfAborted();codeFailure++;codeRetryAt=now()+(deadline.aborted?60_000:30_000);return null;
+    }finally{
+      active--;codeActive--;
+      if(!signal.aborted)console.info('hafize.dedicated_code '+JSON.stringify({model:MODEL,success,...(!success?{reason:deadline.aborted?'timeout':reason}:{}),ms:Math.max(0,now()-started)}));
+    }
+  }
+  return Object.freeze({open,openAgent,openCode,refreshAgent:probeAgent,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt,lastError:lastAgentError||null},code:{configured:amd&&available()&&env.HAFIZE_DEDICATED_CODE_ENABLED!=='false',active:codeActive,successes:codeSuccess,failures:codeFailure,coolingDown:now()<codeRetryAt,lastSuccessAt:lastCodeAt?new Date(lastCodeAt).toISOString():null}})});
 }

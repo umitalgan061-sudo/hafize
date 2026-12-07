@@ -1,5 +1,5 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
-import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync} from './conversation-sync.ts';
+import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution} from './conversation-sync.ts';
 const revision='a'.repeat(32),next='b'.repeat(32);
 const remote={id:'chat-1',revision,deleted:false},newRemote={...remote,revision:next};
 const known={revision,fingerprint:'old',deleted:false};
@@ -99,4 +99,15 @@ describe('cross-device sync lifecycle and fairness',()=>{
    expect(onChange).not.toHaveBeenCalled();
   }finally{sync.destroy();}
  });
+});
+
+it('reconciles timestamp churn and exact message prefixes without losing divergent histories',()=>{
+ const base={id:'chat-1',title:'Retake',messages:[{id:'m1',role:'user',content:'hello'}],toolsEnabled:true,updatedAt:'old'};
+ const longer={...base,updatedAt:'new',messages:[...base.messages,{id:'m2',role:'assistant',content:'answer'}]};
+ expect(appendOnlyResolution(base,{...base,updatedAt:'new'})).toBe('remote');
+ expect(appendOnlyResolution(base,longer)).toBe('remote');
+ expect(appendOnlyResolution(longer,base)).toBe('local');
+ expect(appendOnlyResolution(base,{...longer,toolsEnabled:false})).toBe('conflict');
+ expect(appendOnlyResolution(base,{...longer,messages:[{id:'m1',role:'user',content:'different'}]})).toBe('conflict');
+ expect(appendOnlyResolution(base,{...longer,messages:[...base.messages,{id:'m2',agentCheckpoint:'running'}]})).toBe('conflict');
 });

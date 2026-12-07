@@ -22,9 +22,10 @@ export function createCodeRouting(){
    const fast=/lightning|bolt|flash|instruct|coder|code-/i.test(id)?4:0;
    const stats=outcomes.get(id);
    const powerful=/ultra|mistral-large|step-5|glm-5|kimi|qwen.*coder|deepseek/i.test(id)?10:0;
+   const dedicatedPrior=id==='openai/gpt-oss-120b'?18:0;
    const sizePrior=complexity==='complex'?powerful-(/bolt|lightning/i.test(id)?6:0):fast;
    const penalty=stats&&stats.success===0&&stats.failed>=2?8:0;
-   return (lane==='editor'?(scores.get(id)??0)-penalty+sizePrior:fast);
+   return (lane==='editor'?(scores.get(id)??0)-penalty+sizePrior+dedicatedPrior:fast+dedicatedPrior);
   };
   return candidates.sort((a,b)=>rank(b.model)-rank(a.model))[0]?.model??null;
  };

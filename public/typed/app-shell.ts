@@ -141,6 +141,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
   let generationAbort: AbortController | null = null;
   let activeAgentCheckpoint = '';
   let checkpointPolling=false;
+  let activeCheckpointPollAt=0;
+  let activeCheckpointPolling=false;
   const taskDisplays=new Map<string,TaskDisplay>();
   // One transient 404 during startup/rolling deploy is not a terminal result.
   // Only poll the existing ID; never automatically replay an agent POST.
@@ -633,7 +635,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const stale=!networkOnline||!view||now-view.seenAt>45_000;
       const delayed=Boolean(view?.progress&&now-view.progress.at>180_000);
       panel.dataset.state=stale||delayed||!row.agentCheckpointConfirmed?'stale':view?.queued?'queued':'running';
-      panel.querySelector('button').disabled=isStreaming;
+      panel.querySelector('button').disabled=activeCheckpointPolling||checkpointPolling||!networkOnline;
       const status=panel.querySelector('.agent-task-label');if(status.textContent!==label)status.textContent=label;
       const elapsed=panel.querySelector('.agent-task-elapsed');
       const start=view?.startedAt??Date.parse(row.at);
@@ -656,7 +658,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const details=document.createElement('div');details.className='agent-task-details';
     const progress=document.createElement('progress');progress.setAttribute('aria-label','Doğrulanan dosyalar');
     const count=document.createElement('div');count.className='agent-task-count';
-    const refresh=document.createElement('button');refresh.type='button';refresh.className='message-action';refresh.textContent='Durumu kontrol et';refresh.addEventListener('click',()=>void recoverAgentCheckpoints());
+    const refresh=document.createElement('button');refresh.type='button';refresh.className='message-action';refresh.textContent='Durumu kontrol et';refresh.addEventListener('click',()=>void (isStreaming?refreshActiveCheckpoint(true):recoverAgentCheckpoints()));
     panel.append(line,details,progress,count,refresh);return panel;
   }
   function renderMessages() {
@@ -1213,6 +1215,23 @@ interface JsonPayload { readonly [key: string]: unknown; }
     onUnconfirmed:()=>showToast('Durdurma doğrulanamadı; görev durumunu kontrol et.'),
     refresh:()=>{void recoverAgentCheckpoints();}
   });
+  // While streaming, do not run the recovery POST or rewrite chat content.
+  // A low-frequency read of the exact confirmed checkpoint only refreshes
+  // presentation. The stream owns the answer until it actually terminates.
+  async function refreshActiveCheckpoint(force=false){
+    if(!isStreaming||!networkOnline||!activeAgentCheckpoint||activeCheckpointPolling)return;
+    const conversation=getActiveConversation(),id=activeAgentCheckpoint;
+    if(!conversation?.messages.some(row=>row.agentCheckpoint===id&&row.agentCheckpointConfirmed===true))return;
+    const now=Date.now(),view=taskDisplays.get(id);
+    if(now-activeCheckpointPollAt<15000||(!force&&view&&now-view.seenAt<45000))return;
+    activeCheckpointPollAt=now;activeCheckpointPolling=true;
+    try{
+      const result=await hafizeApi.request(checkpointPath(id),{timeoutMs:8000,retry:0});
+      if(activeAgentCheckpoint!==id||getActiveConversation()?.id!==conversation.id||!isStreaming||result.id!==id||result.conversationId!==conversation.id)return;
+      if(result.status==='running')taskDisplays.set(id,taskDisplay(result,Date.now(),taskDisplays.get(id)));
+    }catch{/* SSE and the durable task remain authoritative. Never replay. */}
+    finally{activeCheckpointPolling=false;refreshTaskPanels();}
+  }
   async function recoverAgentCheckpoints(){
     if(checkpointPolling||isStreaming||!networkOnline)return;
     checkpointPolling=true;
@@ -1287,6 +1306,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const imageTurn = endpoint === '/api/agent/run' && explicitImageIntent([...requestRows].reverse().find(row => row?.role === 'user')?.content);
     if (imageTurn) appendToolActivity(assistantId, { tool: 'image_generate', state: 'running', label: 'Görsel hazırlanıyor' });
     activeAgentCheckpoint=!imageTurn&&endpoint==='/api/agent/run'&&typeof payload.agentTurnId==='string'?payload.agentTurnId:'';
+    activeCheckpointPollAt=0;
     streamState.begin();
     renderStreamStatus();
     try {
@@ -1722,7 +1742,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   window.addEventListener('online', handleOnline);
   window.addEventListener('online',()=>void recoverAgentCheckpoints());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void recoverAgentCheckpoints();});
-  setInterval(()=>{if(!document.hidden)void recoverAgentCheckpoints();},15000);
+  setInterval(()=>{if(!document.hidden){if(isStreaming)void refreshActiveCheckpoint();else void recoverAgentCheckpoints();}},15000);
   setInterval(()=>{if(!document.hidden)refreshTaskPanels();},1000);
   window.addEventListener('offline', handleOffline);
   window.addEventListener('beforeunload', () => { persistOnLifecycle(); streamState.destroy(); });
