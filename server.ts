@@ -94,7 +94,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, retakeDeliveryNext, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
@@ -1620,6 +1620,15 @@ async function handleAgentRun(req, res, internalResume=null) {
       const missingFiles=[...new Set([...missingRequestedFiles(developmentRequest,githubReceipts),...missingBroadFiles(broadPlan,githubReceipts)])];
       if(broadPlan)content+='\n\nDoğrulanmış kaynak okumalarından oluşturulan sınırlı plan: '+broadPlan.paths.length+' dosya. Plan yalnız bu turdaki hedefleri kapsar; tüm proje veya testlerin tamamlandığı anlamına gelmez.';
       if(missingFiles.length){content+='\n\nİstenen dosyalardan bu tur commit ile doğrulanmayanlar:\n'+missingFiles.map(path=>'- '+path).join('\n')+'\nBu liste dosyaların depoda bulunmadığını değil, bu tur istenen değişikliğin doğrulanmadığını gösterir.';unresolved=true;}
+      if(explicitReleaseScope?.actions.includes('merge')&&!githubReceipts.some(r=>r.kind==='merge')){content+='\n\nİstenen birleştirme doğrulanmadı; görev tamamlanmadı.';unresolved=true;}
+      const retakeMerge=githubReceipts.findLast(r=>r.kind==='merge'&&r.repository==='umitalgan061-sudo/retake'&&r.commitSha);
+      if(retakeMerge&&explicitReleaseScope?.repositories.includes('umitalgan061-sudo/retake')&&!requestAbort.signal.aborted){
+        showTaskProgress('checking');
+        let live=false;
+        try{const marker=await fetch('https://retake06-ua.web.app/retake-release.json',{redirect:'error',cache:'no-store',signal:AbortSignal.any([requestAbort.signal,AbortSignal.timeout(8000)])});if(marker.ok){const data=await marker.json();live=data?.commit===retakeMerge.commitSha;}else await marker.body?.cancel().catch(()=>{});}catch{}
+        content+='\n\nRetake canlı sürüm işareti: '+(live?'birleştirilen SHA ile eşleşiyor.':'birleştirilen SHA henüz doğrulanmadı; mevcut Firebase yayın akışı ayrıca kontrol edilmeli.');
+        if(!live)unresolved=true;
+      }
       const reviewPending=missingFiles.filter(path=>functionalReviewIssues.has(path));
       if(reviewPending.length){content+='\n\nİşlevsel kod denetiminden geçemeyen dosyalar (commit doğrulanmadı):\n'+reviewPending.map(path=>'- '+path+' — '+functionalReviewIssues.get(path)).join('\n');unresolved=true;}
       if((explicitPullRequested(developmentRequest)||broadPullRequested(developmentRequest))&&!githubReceipts.some(r=>r.kind==='pull'||r.kind==='merge')){
@@ -1929,6 +1938,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     if(broadPlan&&canPlan&&!explicitPatchNext&&!explicitMerge&&standingKaleReleaseScope&&toolContext.advertisedToolNames.includes('github_release')&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
       kaleReleaseNext=kaleAutonomousRelease(broadPlan,githubReceipts,toolSummary);
     }
+    const retakeNext=broadPlan&&canPlan&&!explicitPatchNext&&!explicitMerge&&toolContext.advertisedToolNames.includes('github_release')&&toolContext.advertisedToolNames.includes('github_inspect')?retakeDeliveryNext(broadPlan,githubReceipts,toolSummary,explicitReleaseScope):null;
     // Prefer the scoped editor as soon as trusted target evidence exists.
     // Do not let exploratory reads consume the entire development budget.
     if(!plannedBranch&&!broadPlan&&!explicitMerge&&!explicitPatchAttempted&&explicitPath&&durableId&&!recoveryReadOnly&&
@@ -2170,6 +2180,8 @@ async function handleAgentRun(req, res, internalResume=null) {
         }else console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'snapshot_unavailable',readOk:readResult.ok,status:'status' in readResult&&typeof readResult.status==='number'?readResult.status:null}));
       }else completion = explicitMerge
         ? {toolCalls:[{id:'explicit-user-release',name:'github_release',arguments:JSON.stringify(explicitMerge)}],content:'',wrote:false}
+        : retakeNext
+        ? {toolCalls:[{id:'retake-delivery-'+randomUUID(),name:retakeNext.tool,arguments:JSON.stringify(retakeNext.args)}],content:'',wrote:false}
         : kaleReleaseNext
         ? {toolCalls:[{id:'kale-autonomous-release-'+randomUUID(),name:'github_release',arguments:JSON.stringify(kaleReleaseNext)}],content:'',wrote:false}
         : await runRound(roundPayload,bufferedRepair);
@@ -2423,6 +2435,7 @@ async function handleAgentRun(req, res, internalResume=null) {
       toolSummary.push({
         name: call.function.name,
         ...(call.function.name==='github_develop'?{operation:mutationIntent(call.function.name,call.function.arguments)?.operation}:{}),
+        ...(retakeNext&&call.function.name==='github_inspect'&&retakeNext.args.action==='wait_checks'?{operation:'wait_checks'}:{}),
         ok: result.ok,
         error: result.error || null,
         reason:'reason' in result&&typeof result.reason==='string'&&/^GITHUB_ARGS_[A-Z_]+$/.test(result.reason)?result.reason:null,
