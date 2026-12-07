@@ -294,9 +294,9 @@ export function releaseAuthorizationForRequest(request:unknown,optedIn:boolean):
  // A positive noun phrase is not the negative imperative "birleştirme".
  // Remove only the complete affirmative phrase; any separate prohibition remains.
  const negativeScope=s.replace(/\bbirlestirme islemini gerceklestir\b/g,'');
- const denyRelease=/\b(?:merge etme|merge yapma|birlestirme|birlestirme yapma|yayinlama|canliya alma|canli yayin yapma|deploy etme|deploy yapma)\b/.test(negativeScope);
- const publish=!denyRelease&&/\b(?:canliya al|yayinla|deploy et|canliya yayinla)\b/.test(s);
- const merge=!denyRelease&&(publish||/\b(?:merge et|birlestir)\b/.test(s));
+ const denyRelease=/\b(?:merge etmeni istemiyorum|merge etmenizi istemiyorum|canliya almani istemiyorum|canliya almanizi istemiyorum|yayinlamani istemiyorum|yayinlamanizi istemiyorum|deploy etmeni istemiyorum|deploy etmenizi istemiyorum|birlestirmeni istemiyorum|birlestirmenizi istemiyorum|merge etme|merge yapma|birlestirme|birlestirme yapma|yayinlama|canliya alma|canli yayin yapma|deploy etme|deploy yapma)\b/.test(negativeScope);
+ const publish=!denyRelease&&/\b(?:canliya al(?:mani|manizi)?|yayinla(?:mani|manizi)?|deploy et(?:meni|menizi)?|canliya yayinla(?:mani|manizi)?)\b/.test(s);
+ const merge=!denyRelease&&(publish||/\b(?:merge et(?:meni|menizi)?|birlestir(?:meni|menizi)?)\b/.test(s));
  const rollback=!denyRelease&&/\b(?:geri al|rollback|geri dondur)\b/.test(s)&&!/\b(?:geri alma|rollback yapma|geri dondurme)\b/.test(s);
  const open=rollback||merge||explicitOpen;
  if(!open)return;

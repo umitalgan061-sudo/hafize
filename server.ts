@@ -94,7 +94,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
@@ -1124,7 +1124,9 @@ async function handleAgentRun(req, res, internalResume=null) {
     }finally{abort.cancel();}
     return;
   }
-  const githubWork=githubWorkRequested(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
+  const previousUserTexts=messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content);
+  const scopedUserRequest=safeGitHubAutonomy&&!ownerId.startsWith('connector:')?resolveNamedBroadDevelopmentRequest(lastUserText,GITHUB_AGENT_REPOS.filter(repo=>GITHUB_ALLOWED_REPOS.some(read=>read.toLowerCase()===repo.toLowerCase()))):lastUserText;
+  const githubWork=githubWorkRequested(scopedUserRequest,previousUserTexts);
   const admission=durableOwnerAdmission({safeOwner:safeGitHubAutonomy&&!ownerId.startsWith('connector:'),githubWork,validConversation:isAgentTurnId(conversationId),validTurn:isAgentTurnId(requestedTurnId)});
   const durable=admission.durable;
   if(githubWork)console.info(JSON.stringify({event:'hafize.agent.admission',durable,safeOwner:safeGitHubAutonomy,validConversation:isAgentTurnId(conversationId),validTurn:isAgentTurnId(requestedTurnId),journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
@@ -1148,7 +1150,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   if(remotePrior?.id===requestedTurnId&&!resumedJob){sendJson(res,409,{error:'AGENT_TURN_ALREADY_RECORDED'});return;}
   const remoteInterrupted=remotePrior?.status==='running';
   const serverPrior = durable ? (remotePrior??PLATFORM.agentTurns.previous(ownerId,conversationId)) : null;
-  const developmentRequest=continuationDevelopmentRequest(lastUserText,messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
+  const developmentRequest=continuationDevelopmentRequest(scopedUserRequest,previousUserTexts);
   const taskDigest=developmentTaskDigest(developmentRequest);
   // An explicitly resubmitted identical, scoped owner request is also a
   // continuation. It still needs an expired lease, no pending mutation,
@@ -1472,7 +1474,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   if(requestedBranch)workingMessages.push({role:'system',content:'Kullanıcının mevcut geliştirme dalı: '+requestedBranch+'. github_inspect action=project, repository ve ref olarak bu dalı kullan; kaynak dosyalarını da aynı ref ile oku. Bu dalı doğrula ve yalnız bu dalı kullan. Yeni dal oluşturma; main değişmişse dalı sessizce değiştirme. Gerekli güncel blob SHA bilgisiyle çalış.'});
   const toolSummary = [];
   const githubReceipts: GitHubReceipt[] = [...reconciliationReceipts];
-  let githubEvidenceMode = githubWorkRequested(lastUserText, messages.slice(0,lastUserIndex).filter(m=>m.role==='user').map(m=>m.content));
+  let githubEvidenceMode = githubWork;
   // GitHub-capable sessions buffer model narrative per round. The tool badges
   // and heartbeats remain live. A model's premature success claim must never
   // reach the user before trusted receipts can replace it.
@@ -1830,7 +1832,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   const naturalAdmission=Boolean(naturalRepo&&durableId&&safeGitHubAutonomy&&!recoveryReadOnly&&!explicitMerge&&!autoJob&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length&&GITHUB_AGENT_REPOS.some(r=>r.toLowerCase()===naturalRepo.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(r=>r.toLowerCase()===naturalRepo.toLowerCase())&&tools.some(t=>t.function.name==='github_develop')&&tools.some(t=>t.function.name==='github_read_file'));
   let naturalReadRepairRounds=0;
   if(naturalAdmission){
-    workingMessages.push({role:'system',content:'Kullanıcı doğrudan kapsamlı kod geliştirmesi istedi. İzinli hedef depo: '+naturalRepo+'. Bu istek salt okunur analiz değildir. Tek bir github_inspect ile turu BİTİRME: inceleme yalnız başlangıçtır. Ardından en az iki ilgili ve yazılabilir kaynak dosyasını github_read_file ile oku, sonra github_develop ile gerçek değişiklik yaz; her tur en fazla '+MAX_ROOT_CALLS_PER_ROUND+' araç çağrısı gönder. Başarılı okuma sonucunu yeniden kullan; aynı dosya ve ref için gereksiz tekrar yapma. Sunucu doğrulanmış kaynaklardan ayrı geliştirme dalı ve sınırlı düzenleme planı oluşturacaktır. '+(naturalRepo?.toLowerCase()==='umitalgan061-sudo/kale-muhafizi-ar'?'Bu oyun için yalnız izinli index.html ve src altındaki oyun kaynak dosyaları düzenlenebilir; paket manifestleri, yapılandırma, CI, altyapı ve scripts dosyaları yalnız bağlam olarak okunabilir. ':'')+'Yetki engellerini aşma. '+((standingKaleReleaseScope||explicitReleaseScope?.actions.includes('merge'))?'Kaynak dosyalarını yazdıktan sonra DUR; sunucu testler yeşil olunca PR açıp birleştirmeyi kendisi yürütür. Sen yalnız kaynak okuma ve github_develop ile dosya yazma adımlarını tamamla.':'Kullanıcı açıkça istemedikçe PR, merge veya yayın yapma.')});
+    workingMessages.push({role:'system',content:'Kullanıcı doğrudan kapsamlı kod geliştirmesi istedi. İzinli hedef depo: '+naturalRepo+'. Bu istek salt okunur analiz değildir. Tek bir github_inspect ile turu BİTİRME: inceleme yalnız başlangıçtır. Ardından en az iki ilgili ve yazılabilir kaynak dosyasını github_read_file ile oku, sonra github_develop ile gerçek değişiklik yaz; her tur en fazla '+MAX_ROOT_CALLS_PER_ROUND+' araç çağrısı gönder. Başarılı okuma sonucunu yeniden kullan; aynı dosya ve ref için gereksiz tekrar yapma. Sunucu doğrulanmış kaynaklardan ayrı geliştirme dalı ve sınırlı düzenleme planı oluşturacaktır. '+(naturalRepo?.toLowerCase()==='umitalgan061-sudo/kale-muhafizi-ar'?'Bu oyun için yalnız izinli index.html ve src altındaki oyun kaynak dosyaları düzenlenebilir; paket manifestleri, yapılandırma, CI, altyapı ve scripts dosyaları yalnız bağlam olarak okunabilir. ':'')+'Yetki engellerini aşma. '+(standingKaleReleaseScope?'Kaynak dosyalarını yazdıktan sonra DUR; Kale için sunucu PR ve merge adımlarını ayrı denetimler ile yürütür.':explicitReleaseScope?.actions.includes('merge')?'Tüm plan dosyaları doğrulandıktan sonra DURMA: github_release ile PR aç, github_inspect ile tam PR head SHA ve gerekli CI sonuçlarını doğrula, sadece başarılı CI ve mevcut izinlerle merge et. Yayın yetkisi varsa doğrulanmış merge SHA ile desteklenen dağıtım yolunu kullan. Retake gibi ayrı yayın iş akışı olan projelerde merge sonucunu canlı yayın kanıtı sayma; project_health ile gerçek durumu kontrol et, gerekiyorsa beklenen dağıtımı açıkça bildir.':'Kullanıcı açıkça istemedikçe PR, merge veya yayın yapma.')});
     if(streamResponse&&!res.destroyed&&!res.writableEnded&&res.writable){
       startSse(res);
       writeAnswerDelta('Tamam, geliştirmeye başlıyorum.');

@@ -26,9 +26,19 @@ export function normalizeChatTools(value:unknown):boolean { return value !== fal
 export function isSimpleChatTurn(value:unknown):boolean {
   if(typeof value!=='string'||value.length>240)return false;
   const t=value.toLocaleLowerCase('tr-TR').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[!?.,;:]+/g,' ').replace(/\s+/g,' ').trim();
-  return /^(?:(?:merhaba|selam|hey|gunaydin|iyi aksamlar|iyi geceler)(?: hafize)?|(?:nasilsin|sen kimsin|kimsin|adin ne|ismin ne)(?: hafize)?|(?:merhaba |selam )?kendini(?: turkce olarak)? tanit(?: ve hangi konularda bana yardimci olabilecegini acikla)?|(?:hangi konularda bana yardimci olabilirsin|neler yapabilirsin|ne yapabilirsin))$/.test(t);
+  return /^(?:(?:merhaba|selam|hey|gunaydin|iyi aksamlar|iyi geceler)(?: hafize)?|(?:merhaba nasilsin|selam nasilsin|nasilsin|sen kimsin|kimsin|adin ne|ismin ne)(?: hafize)?|(?:merhaba |selam )?kendini(?: turkce olarak)? (?:kisaca )?tanit(?: ve hangi konularda bana yardimci olabilecegini acikla)?|(?:hangi konularda bana yardimci olabilirsin|neler yapabilirsin|ne yapabilirsin))$/.test(t);
 }
 
 export function shouldUseChatTools(value:unknown, enabled:boolean, provider:string):boolean {
   return provider!=='local'&&enabled&&!isDirectQuizTurn(value)&&!isSimpleChatTurn(value);
+}
+
+/** Explicit external work is not ordinary text generation. This classification
+ * can request one-turn consent, never grant permissions or authorize a write. */
+export function isExplicitProjectTask(value:unknown):boolean{
+  if(typeof value!=='string'||value.length>16000||/^\s*[>"“`]|[`]{3}/.test(value))return false;
+  const t=value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+  if(/\b(?:nasil|nedir|ne demek|ornek olarak|tavsiye|oneri|sadece oku|yalnizca oku|salt okunur|degisiklik yapma|merge etme|canliya alma)\b/.test(t)||/\b(?:istemiyorum|istemiyoruz|yapma|gelistirme|guncelleme|duzeltme)\b/.test(t)||/\?\s*$/.test(t))return false;
+  return /\b(?:retake|hafize|github|repo\w*|depo\w*|proje\w*|uygulama\w*|kale muhafizi|usb question assistant|borsa gunlugu|firebase)\b/.test(t)
+    && /\b(?:gelistir|guncelle|duzelt|iyilestir|merge et|canliya al|deploy et|commit et|pr ac|pr olustur|kodla)\w*/.test(t);
 }
