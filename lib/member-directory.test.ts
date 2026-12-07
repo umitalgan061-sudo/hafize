@@ -161,3 +161,18 @@ it('persists optional location request decisions and removes them with the accou
     expect(db.locationRequest(member.sub,'get').code).toBe('NOT_FOUND');
   }finally{clock.mockRestore();closeAndRemove(db,dir);}
 });
+
+it('groups registered browser logins per account without exposing installation keys',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'hafize-device-summary-'));let db:Directory|undefined;
+ try{
+  db=memberDirectory(dir);
+  const member={sub:'301',email:'member@gmail.com',owner:false},now=Date.now();
+  db.login(member,now,'Telefon · Android · Chrome','a'.repeat(64));
+  db.login(member,now,'Telefon · Android · Chrome','a'.repeat(64));
+  db.login(member,now,'Bilgisayar · Windows · Edge','b'.repeat(64));
+  const row=db.list(new URLSearchParams('view=users')).rows?.[0];
+  expect(row).toMatchObject({deviceSummary:{total:2,phone:1,computer:1,tablet:0}});
+  expect(JSON.stringify(row)).not.toContain('a'.repeat(64));
+  expect(JSON.stringify(row)).not.toContain('installations');
+ }finally{closeAndRemove(db,dir);}
+});
