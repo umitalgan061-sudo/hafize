@@ -82,12 +82,33 @@ export function inspectFileEdit(target:Target,snapshot:{sha:string;content:strin
 /** Materialize an exact verified edit locally. This prevents model-supplied
  * patch parameters from failing the writer's smaller anchor-size limit.
  * GitHub still enforces optimistic concurrency with the exact existingSha. */
+
+// Retake's runtime configuration must not be replaced by a cosmetic metadata
+// edit. A reviewer model cannot override this regression boundary.
+export function retakeRuntimeMetaPreserved(target:Target,before:string,after:string):boolean{
+ if(target.repository.toLowerCase()!=='umitalgan061-sudo/retake'||target.path!=='index.html')return true;
+ const meta=(source:string,name:string)=>{
+  const tags=source.match(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)||[];
+  return tags.flatMap(tag=>{
+   const key=tag.match(/\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+   if((key?.[1]??key?.[2]??key?.[3]??'').toLowerCase()!==name)return [];
+   const value=tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+   return [value?.[1]??value?.[2]??value?.[3]??''];
+  });
+ };
+ const old=meta(before,'retake-facefusion-base'),next=meta(after,'retake-facefusion-base');
+ if(old.length&& (old.length!==next.length||old.some((value,i)=>value!==next[i])))return false;
+ if(meta(after,'description').length>Math.max(1,meta(before,'description').length))return false;
+ return true;
+}
+
 export async function prepareVerifiedFileProposal(target:Target,snapshot:{sha:string;content:string},answer:unknown):Promise<{patch:{operation:'file';repository:string;branch:string;path:string;existingSha:string;message:string;content:string};reason:null}|{patch:null;reason:PatchRejection|'source_checker_unavailable';invalidCandidate?:string}>{
  const proposal=inspectFileEdit(target,snapshot,answer,false);
  if(!proposal.patch)return {patch:null,reason:proposal.reason};
  const patch=proposal.patch;
  const content='content' in patch?patch.content:snapshot.content.replace(patch.find,()=>patch.replace);
  if(!content.trim()||content===snapshot.content||content.length>96*1024||Buffer.byteLength(content,'utf8')>96*1024)return {patch:null,reason:'invalid_block'};
+ if(!retakeRuntimeMetaPreserved(target,snapshot.content,content))return {patch:null,reason:'requirement_not_met'};
  const quality=await inspectAgentSource(target.path,content);
  if(quality==='invalid')return {patch:null,reason:'invalid_syntax',invalidCandidate:content};
  if(quality==='unavailable')return {patch:null,reason:'source_checker_unavailable'};
