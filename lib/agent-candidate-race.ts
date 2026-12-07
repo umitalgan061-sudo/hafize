@@ -16,7 +16,7 @@ export async function raceCandidates<T>(models:readonly string[],signal:AbortSig
    if(!valid(result))throw Error('INVALID_CANDIDATE');
    return row;
   }catch(error){
-   if(!combined.aborted&&!results.some(r=>r.model===model))failures.push(model);
+   if(!controller.signal.aborted&&!results.some(r=>r.model===model))failures.push(model);
    throw error;
   }
  });
