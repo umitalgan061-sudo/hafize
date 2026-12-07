@@ -1504,7 +1504,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     // Prefer the verified owner GPU for complete model-only proposals. Existing
     // authorization, checkpoints and tool dispatch remain on the server.
     if(!bufferedRepair&&ownerId&&!ownerId.startsWith('connector:')&&!attachmentText){
-      const dedicated=providerTestOwner&&!stalledDeliveryModels.has('openai/gpt-oss-120b')?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal):null;
+      const dedicated=providerTestOwner&&!stalledDeliveryModels.has('openai/gpt-oss-120b')?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,Boolean(githubEvidenceMode&&safeGitHubAutonomy&&durableId&&!recoveryReadOnly)):null;
       const raw=dedicated??await GROQ_AGENT.open(payload,requestAbort.signal);
       if(raw){
         PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
@@ -3227,8 +3227,9 @@ server.listen(PORT, HOST, () => {
   else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}else tick();
   // Fixed synthetic probes only; no user data or external tool execution.
   void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});
-  void DEDICATED_CHAT.refreshAgent(AbortSignal.timeout(30_000)).catch(()=>{});
-  dailyTimer=setInterval(()=>{tick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void DEDICATED_CHAT.refreshAgent(AbortSignal.timeout(30_000)).catch(()=>{});},15*60_000);dailyTimer.unref?.();
+  const probeDedicated=async()=>{try{await DEDICATED_CHAT.refreshAgent(AbortSignal.timeout(65_000));}catch{}try{await DEDICATED_CHAT.refreshCode(AbortSignal.timeout(60_000));}catch{}};
+  void probeDedicated();
+  dailyTimer=setInterval(()=>{tick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void probeDedicated();},15*60_000);dailyTimer.unref?.();
 });
 // Off unless asked for: this is the only listener that reaches beyond this computer.
 const LOCAL_HTTPS = startLocalHttps({
