@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDirectQuizTurn, isSimpleChatTurn, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
+import { isDirectQuizTurn, isSimpleChatTurn, isExplicitProjectTask, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
 describe('self-contained quiz routing', () => {
   const quiz = 'Soruları cevapla;\nAşağıdakilerden hangisi pazarlama planlamasında yer almaz?\nSoru 3Lütfen birini seçin:\nA.\nStrateji\nB.\nKarma\nC.\nHedefler\nD.\nPazar analizi\nE.\nUygulama';
   it('routes the reported Turkish quiz directly', () => expect(isDirectQuizTurn(quiz)).toBe(true));
@@ -42,5 +42,16 @@ describe('advanced tool mode and automatic direct chat',()=>{
    }
    expect(shouldUseChatTools('GitHub depomu incele',false,'nvidia')).toBe(false);
    expect(shouldUseChatTools('GitHub depomu incele',true,'local')).toBe(false);
+ });
+});
+
+describe('explicit project execution',()=>{
+ it('detects the reported request without mistaking the greeting for a task',()=>{
+   expect(isExplicitProjectTask('Retake uygulamasını ve projesini en kapsamlı şekilde geliştirmeni merge etmeni ve canlıya almanı istiyorum')).toBe(true);
+   expect(isSimpleChatTurn('Merhaba, kendini Türkçe olarak kısaca tanıt.')).toBe(true);
+   expect(isSimpleChatTurn('Merhaba, nasılsın?')).toBe(true);
+ });
+ it('does not treat explanation, quoted or negated commands as execution',()=>{
+   for(const text of ['Retake nasıl geliştirilir?', '  > Retake projesini geliştir', 'Retake uygulamasını geliştirmeni istemiyorum','Retake projesini sadece oku, değişiklik yapma','GitHub projesini geliştirme hakkında öneri ver'])expect(isExplicitProjectTask(text)).toBe(false);
  });
 });
