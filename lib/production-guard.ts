@@ -1,3 +1,4 @@
+import {installationAtLogin} from './account-device-summary.ts';
 import {projectSharedLocation} from './shared-location-view.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
@@ -391,8 +392,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       const cookies=[google.clearCookie(),user.owner?auth.sessionCookieHeader(ownerToken):auth.clearCookieHeader()];
       if(google.members){
         const issuedAt=Date.now(),device=requestGeo(req).device;
-        await audit?.record(user.sub,'login',200,0,user.email,'',{device});
-        const accountCookie=directory().login(user,issuedAt,device);
+        const installation=installationAtLogin(req.headers.cookie,user.sub,secret);
+        await audit?.record(user.sub,'login',200,0,user.email,'',{device,installationId:installation.id});
+        const accountCookie=directory().login(user,issuedAt,device,installation.id);
+        cookies.push(installation.cookie);
         if(user.owner&&audit){
           const ownerSession=auth.verifySessionCookie(ownerToken),member=directory().current(accountCookie);
           const key=ownerSession.ok?ownerRecoveryKey(accountCookie,ownerSession.csrf):'';
