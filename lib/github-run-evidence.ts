@@ -322,6 +322,7 @@ export function resolveNamedBroadDevelopmentRequest(request:unknown,allowed:read
  if(typeof request!=='string'||request.length>12000||explicitDevelopmentRepository(request)||/https?:\/\/|github\.com|\x60{3}|^\s*[>"“]/im.test(request))return request;
  // Never reinterpret a request with a repository-like token, or a branch/file scope.
  if(/\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\b/.test(request)||requestedExistingFeatureBranch(request)||requestedFileList(request).length)return request;
+ if(/\b(?:istemiyorum|istemiyoruz|gelistirme|guncelleme|duzeltme|yapma|ornek olarak|alinti)\b/.test(normal(request)))return request;
  const projects=matchOwnerProjects(request);
  if(projects.length!==1)return request;
  const project=projects[0]!;
