@@ -224,7 +224,8 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         // Precise coordinates arrive only from the member's own device, after the
         // browser location prompt is granted. CSRF-protected and rate-limited.
         if(!member)return deny(res);
-        if(req.method!=='POST'||!(checkCsrf(req,member.csrf)||(admin&&checkCsrf(req,auth?.authenticate(req.headers).csrf))))return send(res,403,{error:'CSRF_REQUIRED'});
+        const ownerSession=auth?.authenticate(req.headers);
+        if(req.method!=='POST'||!(checkCsrf(req,member.csrf)||(admin&&ownerSession?.ok&&checkCsrf(req,ownerSession.csrf))))return send(res,403,{error:'CSRF_REQUIRED'});
         const decision=apiLimit.check('location:'+member.sub);
         if(!decision.ok)return rate(res,decision.retryAfterSeconds);
         res.once('finish',decision.release);res.once('close',decision.release);
