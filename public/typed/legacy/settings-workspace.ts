@@ -448,7 +448,7 @@
 
     function setSettingsNavigation(active) {
       navButtons.forEach((button, index) => {
-        const isActive = active ? index === 3 : button.classList.contains('active');
+        const isActive = active ? index === 3 : index !== 3 && button.classList.contains('active');
         button.classList.toggle('active', isActive);
         if (isActive) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
