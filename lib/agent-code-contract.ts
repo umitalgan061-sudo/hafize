@@ -76,7 +76,8 @@ export function normalizeCodeProposal(contract:CodeContract,answer:unknown,sourc
  * Explicit single-grammar parsing and all downstream gates remain mandatory. */
 export function deliveryCodeContract(model:string,attempt:number,previous:string|null,sourceLength:number,path:string,dedicated:boolean):CodeContract{
  if(dedicated&&model==='openai/gpt-oss-120b'){
-  if(attempt===0||previous==='invalid_shape'||previous==='no_proposal')return sourceLength<=12000?'full_json':'anchor_json';
+  if(attempt===0)return sourceLength<=12000?'full_json':'anchor_json';
+  if(previous==='invalid_shape'||previous==='no_proposal'||previous==='invalid_json')return sourceLength<=12000?'anchor_json':'hunks_json';
   return sourceLength<=12000?'full_text':'hunks_json';
  }
  if(previous==='invalid_shape'||previous==='no_proposal')return sourceLength<=12000?'full_json':'anchor_json';
@@ -91,4 +92,11 @@ export function retakeSourceGoal(repository:string,path:string,source:string):st
  if(path==='src/depth.js'&&source.includes('export function normalizeDepth(')&&source.includes('return minutes;'))return 'Concrete functional goal: normalizeDepth can return an invalid fallback, and depthMinutes exposes a mutable engine-owned array. Ensure fallback is a valid supported depth and return independent validated duration values without changing supported-depth or benchmark behavior.';
  if(path==='src/diagnostics.js'&&source.includes('export function scrub(')&&source.includes('SECRET_NAME'))return 'Concrete functional goal: diagnostic values may contain credential-bearing URL fragments or inline token/password assignments even when the header name is harmless. Improve redaction of these explicit credential patterns in scrub without changing numeric evidence, quality revision markers or existing path redaction. Never include actual secrets.';
  return '';
+}
+
+/** One extra attempt on an already responsive dedicated model, with a
+ * genuinely different envelope. Never repeat a timeout or a valid refusal
+ * outside an owner-authorized broad task. No retry may reuse a write. */
+export function mayRetryDedicatedCode(previous:string|null,previousModel:string|null,dedicated:boolean,broad:boolean,retried:boolean):boolean{
+ return dedicated&&broad&&!retried&&previousModel==='openai/gpt-oss-120b'&&['invalid_shape','invalid_json','no_proposal','invalid_syntax','invalid_block','missing_anchor','ambiguous_anchor'].includes(previous??'');
 }
