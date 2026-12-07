@@ -53,19 +53,21 @@ function openModal():AuthModal{
  return modal;
 }
 const openLogin=()=>{const value=openModal();if(!document.body.contains(value.backdrop))document.body.append(value.backdrop);(state.googleEnabled?value.form.querySelector('button'):value.input)?.focus();};
-type AdminMenuState='checking'|'authorized'|'not-authorized'|'unavailable';
+type AdminMenuState='checking'|'authorized'|'not-authorized'|'verification-required'|'unavailable';
 let adminMenuState:AdminMenuState='checking';
 function paintAdminMenu(){
  const visible=adminMenuState==='authorized';
  for(const id of ['accountAdminLink','settingsAdminRow']){const node=document.getElementById(id);if(node)node.hidden=!visible;}
+ const recovery=document.getElementById('settingsGoogleReverify');if(recovery)recovery.hidden=adminMenuState!=='verification-required';
  const status=document.getElementById('settingsAdminStatus');
- if(status)status.textContent=adminMenuState==='authorized'?'Yönetici hesabı doğrulandı.':adminMenuState==='not-authorized'?'Bu oturum için yönetim yetkisi bulunmuyor.':adminMenuState==='unavailable'?'Hesap yetkisi doğrulanamadı. Yenilemeyi deneyin.':'Hesap yetkisi doğrulanıyor…';
+ if(status)status.textContent=adminMenuState==='authorized'?'Yönetici hesabı doğrulandı.':adminMenuState==='not-authorized'?'Bu oturum için yönetim yetkisi bulunmuyor.':adminMenuState==='verification-required'?'Google hesabı doğrulaması yenilenmeli. Hesabınla yeniden giriş yap.':adminMenuState==='unavailable'?'Hesap yetkisi doğrulanamadı. Yenilemeyi deneyin.':'Hesap yetkisi doğrulanıyor…';
 }
 function setAdminMenu(visible:boolean,unavailable=false){adminMenuState=visible?'authorized':unavailable?'unavailable':'not-authorized';paintAdminMenu();}
 async function verifyAdminMenu(payload:unknown,signal:AbortSignal){
- const session=payload as {authenticated?:unknown;admin?:unknown;googleEnabled?:unknown};
+ const session=payload as {authenticated?:unknown;admin?:unknown;googleEnabled?:unknown;googleAccountVerificationRequired?:unknown};
  if(session?.authenticated!==true){setAdminMenu(false);return;}
  if(session.admin===true){setAdminMenu(true);return;}
+ if(session.googleEnabled===true&&session.googleAccountVerificationRequired===true){adminMenuState='verification-required';paintAdminMenu();return;}
  // Do not infer the owner from local storage or an email string. If the session
  // omitted its role, only a successful independently protected server endpoint
  // may confirm the menu; a forbidden or failed response never grants access.
