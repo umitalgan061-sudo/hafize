@@ -270,7 +270,13 @@
     const refreshAccount = makeButton(documentRef, 'Hesap yetkisini yenile');
     const accountActions = documentRef.createElement('div');
     accountActions.className = 'settings-actions';
-    accountActions.append(refreshAccount);
+    const reverifyAccount = documentRef.createElement('a');
+    reverifyAccount.id = 'settingsGoogleReverify';
+    reverifyAccount.className = 'soft-btn settings-destination-link';
+    reverifyAccount.href = '/api/auth/google/start';
+    reverifyAccount.textContent = 'Google ile yeniden giriş yap';
+    reverifyAccount.hidden = true;
+    accountActions.append(refreshAccount, reverifyAccount);
     account.append(accountActions);
     refreshAccount.addEventListener('click', () => { if (typeof rootRef?.CustomEvent === 'function') rootRef.dispatchEvent?.(new rootRef.CustomEvent('hafize:refresh-admin-session')); });
     section.append(appearance, account, tools, legal, memory, data, app);
@@ -442,7 +448,7 @@
 
     function setSettingsNavigation(active) {
       navButtons.forEach((button, index) => {
-        const isActive = active ? index === 3 : button.classList.contains('active');
+        const isActive = active ? index === 3 : index !== 3 && button.classList.contains('active');
         button.classList.toggle('active', isActive);
         if (isActive) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
@@ -460,6 +466,7 @@
       }
       rail.setAttribute('aria-label', 'Hafize ayarlar çalışma alanı');
       setSettingsNavigation(true);
+      if (typeof rootRef?.CustomEvent === 'function') rootRef.dispatchEvent?.(new rootRef.CustomEvent('hafize:refresh-admin-session'));
       view.focus();
     }
 
