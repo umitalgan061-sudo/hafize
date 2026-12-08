@@ -7,6 +7,47 @@ async function post(path,body){
   if(!res.ok)throw Error(res.status===401?'Oturum süresi doldu. Yeniden giriş yap.':'İstek tamamlanamadı ('+res.status+').');
   return res.json();
 }
+const deviceCard=el('device-location-card');
+let deviceRequest=null,deviceBusy=false,deviceReady=false;
+function paintDeviceRequest(value){
+ deviceRequest=value;
+ el('device-opt-in').checked=value?.enabled===true;
+ el('device-opt-in').disabled=deviceBusy||!deviceReady;
+ const pending=value?.enabled===true&&value.state==='pending';
+ el('device-request-inbox').hidden=!pending;
+ for(const id of ['device-share','device-clear','device-decline'])el(id).disabled=deviceBusy||!deviceReady;
+}
+async function refreshDevice(){
+ if(!memberReady||deviceBusy||document.hidden)return;
+ try{const response=await fetch('/api/account/device',{cache:'no-store',credentials:'same-origin'});if(!response.ok)throw Error('DEVICE_NOT_REGISTERED');
+ const result=await response.json();deviceReady=true;deviceCard.hidden=false;paintDeviceRequest(result.request);}
+ catch{deviceReady=false;deviceCard.hidden=false;paintDeviceRequest(null);el('device-feedback').textContent='Bu tarayıcının cihaz kaydı doğrulanamadı. Google ile yeniden giriş yapabilirsin.';}
+}
+async function deviceAction(action){
+ if(deviceBusy||!deviceReady)return;
+ deviceBusy=true;paintDeviceRequest(deviceRequest);
+ const feedback=el('device-feedback'),at=deviceRequest?.at||0;
+ try{
+  if(action==='share'){
+   if(!navigator.geolocation||!window.isSecureContext)throw Error('Konum paylaşımı bu cihazda desteklenmiyor.');
+   feedback.textContent='Cihazın konum izni bekleniyor…';
+   const position=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+   const {latitude,longitude,accuracy}=position.coords;
+   const result=await post('/api/account/device',{action:'share',lat:latitude,lng:longitude,accuracy});
+   if(deviceRequest?.state==='pending'){try{const done=await post('/api/account/device',{action:'shared',at});paintDeviceRequest(done.request);}catch{paintDeviceRequest(result.request);}}
+   else paintDeviceRequest(result.request);
+   feedback.textContent='Bu cihazın konumu bir kez paylaşıldı.';
+  }else{
+   const result=await post('/api/account/device',{action,at});paintDeviceRequest(result.request);
+   feedback.textContent=action==='clear'?'Bu cihazın konum paylaşımı kaldırıldı.':action==='decline'?'İstek reddedildi.':action==='enable'?'Bu cihazda istek bildirimleri açık.':'Bu cihazda istek bildirimleri kapalı.';
+  }
+ }catch(error){feedback.textContent=error?.code===1?'Konum izni verilmedi; konum gönderilmedi.':error?.message||'İşlem tamamlanamadı.';}
+ finally{deviceBusy=false;paintDeviceRequest(deviceRequest);}
+}
+el('device-opt-in').onchange=e=>void deviceAction(e.target.checked?'enable':'disable');
+el('device-share').onclick=()=>void deviceAction('share');
+el('device-clear').onclick=()=>void deviceAction('clear');
+el('device-decline').onclick=()=>void deviceAction('decline');
 let requestState=null,requestBusy=false,requestPoll=null,requestSequence=0,memberReady=false;
 function renderLocationRequest(value){
   requestState=value;
@@ -60,14 +101,14 @@ async function updateLocationRequest(action){
 el('location-request-opt-in').onchange=e=>void updateLocationRequest(e.target.checked?'enable':'disable');
 el('location-request-accept').onclick=()=>void updateLocationRequest('shared');
 el('location-request-decline').onclick=()=>void updateLocationRequest('decline');
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshLocationRequest();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){void refreshLocationRequest();void refreshDevice();}});
 async function init(){
   const state=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
   // The owner belongs in the admin panel, not the member chat.
-  if(state.admin){location.replace('/admin.html');return;}
+  if(state.admin){location.replace('/');return;}
   csrf=state.csrf;el('workspace').hidden=!state.member;el('logout').hidden=!state.member;
   el('login').hidden=state.member||!state.googleEnabled;
-  memberReady=state.member===true;if(memberReady){await refreshLocationRequest();requestPoll=setInterval(refreshLocationRequest,30000);}
+  memberReady=state.member===true;if(memberReady){await Promise.all([refreshLocationRequest(),refreshDevice()]);requestPoll=setInterval(()=>{void refreshLocationRequest();void refreshDevice();},30000);}
   el('status').textContent=state.member?'Giriş ve kullanım etkinlikleri yönetici tarafından görülebilir.':state.googleEnabled?'Sohbet etmek için Gmail hesabınla giriş yap.':'Google girişi henüz yapılandırılmadı.';
 }
 function show(role,content){const p=document.createElement('p');const label=document.createElement('strong');label.textContent=role+' · ';p.append(label,content);el('thread').append(p);}
