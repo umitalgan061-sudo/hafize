@@ -23,10 +23,10 @@ const syncViews=()=>{stageView?.sync();heroView?.sync();previewView?.sync();};
 const cardObserver=new MutationObserver(()=>{if(state()!=='speaking')voiceBoundary=-Infinity;syncViews();});cardObserver.observe(card,{attributes:true,attributeFilter:['data-dialogue-state']});
 document.addEventListener('hafize:voice-output-progress',event=>{if(event.detail?.source==='voice-output'&&Number(event.detail.charIndex)>=0)voiceBoundary=performance.now();});
 function swap(host,id,old,options){
- old?.dispose();host.innerHTML=A.art(id);host.dataset.avatarScene=prefs.scene;host.dataset.avatarFraming=prefs.framing;
- // The vector is a STILL placeholder only. A failed canvas never starts a
- // retired renderer; this host owns at most one Living Rig instance.
- return mountRealisticAnimal(host,id,{...options,framing:()=>prefs.framing,quality:()=>prefs.quality,scene:()=>prefs.scene},()=>{});
+ old?.dispose();host.replaceChildren();host.dataset.avatarLoad='loading';host.dataset.avatarScene=prefs.scene;host.dataset.avatarFraming=prefs.framing;
+ // No legacy artwork, including during download, decoding or failure.
+ // Only the Living Rig canvas may display the selected animal.
+ return mountRealisticAnimal(host,id,{...options,framing:()=>prefs.framing,quality:()=>prefs.quality,scene:()=>prefs.scene},()=>{host.dataset.avatarLoad='failed';});
 }
 function preview(id){if(!controls?.preview.isConnected)return;controls.preview.dataset.previewState=previewState;if(previewId!==id){previewId=id;previewView=swap(controls.preview,id,previewView,{state:()=>previewState,intensity:motion,pulse:()=>previewState==='speaking'?.45:0});}previewView?.sync();}
 
@@ -38,11 +38,11 @@ function apply(){
  const changed=selected!==id;selected=id;
  for(const host of [stage,hero,controls?.preview])if(host){host.dataset.avatarScene=prefs.scene;host.dataset.avatarFraming=prefs.framing;}
  stage.hidden=false;card.dataset.avatarSelection=id;card.dataset.avatarAppearance=prefs.appearance;const motionChanged=card.dataset.avatarIntensity!==prefs.intensity;card.dataset.avatarIntensity=prefs.intensity;
- if(changed){stageView?.dispose();stageView=null;stage.replaceChildren();stageView=swap(stage,id,null,{state,intensity:motion,pulse});heroView?.dispose();heroView=null;hero.replaceChildren();document.dispatchEvent(new CustomEvent('hafize:avatar-changed',{detail:{id}}));}
+ if(changed){stageView?.dispose();stageView=null;stage.replaceChildren();stageView=swap(stage,id,null,{state,intensity:motion,pulse});heroView?.dispose();heroView=null;hero.replaceChildren();delete hero.dataset.avatarLoad;document.dispatchEvent(new CustomEvent('hafize:avatar-changed',{detail:{id}}));}
  if(motionChanged)document.dispatchEvent(new Event('hafize:avatar-motion'));
  hero.hidden=!prefs.hero;
- if(prefs.hero&&!hero.firstChild)heroView=swap(hero,id,heroView,{state,intensity:motion,pulse});
- if(!prefs.hero){heroView?.dispose();heroView=null;hero.replaceChildren();}
+ if(prefs.hero&&!heroView&&hero.dataset.avatarLoad!=='failed')heroView=swap(hero,id,heroView,{state,intensity:motion,pulse});
+ if(!prefs.hero){heroView?.dispose();heroView=null;hero.replaceChildren();delete hero.dataset.avatarLoad;}
  welcome?.classList.toggle('hz-avatar-hero-on',prefs.hero);
  hero.dataset.intensity=prefs.intensity;
  quick.setAttribute('aria-label','Avatar ayarları · '+animal.name);
@@ -51,7 +51,7 @@ function apply(){
 }
 function status(message){if(controls)controls.status.textContent=message;}
 function saveMeta(){write(SYNC,{scope,revision,dirty});}
-function update(patch){prefs=A.normalize({...prefs,...patch});dirty=true;epoch++;write(KEY,prefs);saveMeta();apply();status('Bu cihazda kaydedildi · eşitleme bekliyor');schedule(500);}
+function update(patch){if(stage.dataset.avatarLoad==='failed')selected='';if(hero.dataset.avatarLoad==='failed')delete hero.dataset.avatarLoad;if(controls?.preview.dataset.avatarLoad==='failed')previewId='';prefs=A.normalize({...prefs,...patch});dirty=true;epoch++;write(KEY,prefs);saveMeta();apply();status('Bu cihazda kaydedildi · eşitleme bekliyor');schedule(500);}
 function schedule(delay=1500){clearTimeout(timer);timer=setTimeout(()=>void sync(),delay);}
 async function sync(){
  if(running){pending=true;return;}if(document.hidden||navigator.onLine===false)return;
@@ -92,7 +92,7 @@ function attach(){
 
  for(const [key,label] of [['idle','Bekleme'],['listening','Dinleme'],['thinking','Düşünme'],['speaking','Konuşma']]){const button=el('button','hz-avatar-state-test',label);button.type='button';button.dataset.previewState=key;button.setAttribute('aria-pressed',String(key===previewState));button.addEventListener('click',()=>{previewState=key;previewHost.dataset.previewState=key;for(const b of previewControls.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.previewState===key));previewView?.sync();});previewControls.append(button);}
  const gallery=el('div','hz-avatar-gallery');gallery.setAttribute('role','group');gallery.setAttribute('aria-label','Hayvan avatarları');const buttons=new Map();
- for(const id of A.ids){const b=el('button','hz-avatar-option');b.type='button';const pic=el('div','hz-avatar-thumbnail');pic.innerHTML=A.art(id);b.append(pic,el('strong','',A.animals[id].name),el('small','',A.animals[id].description));b.addEventListener('click',()=>update({avatar:id,rotation:'fixed'}));buttons.set(id,b);gallery.append(b);}
+ for(const id of A.ids){const b=el('button','hz-avatar-option');b.type='button';const pic=el('div','hz-avatar-thumbnail');b.append(pic,el('strong','',A.animals[id].name),el('small','',A.animals[id].description));b.addEventListener('click',()=>update({avatar:id,rotation:'fixed'}));buttons.set(id,b);gallery.append(b);}
  // Defer thumbnail compilation until the settings gallery is visible. One per idle turn.
  const thumbnailQueue=[];let queued=false;
  const enqueue=()=>{if(queued||!thumbnailQueue.length)return;queued=true;const work=()=>{queued=false;if(!panel.isConnected){thumbnailQueue.length=0;return;}const [id,pic]=thumbnailQueue.shift();if(pic.isConnected)drawRealisticThumbnail(pic,id);enqueue();};if(typeof requestIdleCallback==='function')requestIdleCallback(work,{timeout:800});else setTimeout(work,16);};
@@ -118,7 +118,7 @@ function attach(){
 attach();
 const watcher=new MutationObserver(()=>{if(controls?.preview.isConnected)return;controls?.cleanup?.();previewView?.dispose();previewView=null;previewId='';controls=null;attach();});watcher.observe(document.documentElement,{childList:true,subtree:true});
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC){prefs=A.normalize(read(KEY));meta=read(SYNC)||{};dirty=meta.dirty===true;scope=meta.scope||'';revision=meta.revision||null;epoch++;apply();schedule();}});
-window.addEventListener('online',()=>schedule(100));window.addEventListener('pageshow',()=>{apply();schedule(100);});
+window.addEventListener('online',()=>{if(stage.dataset.avatarLoad==='failed')selected='';if(hero.dataset.avatarLoad==='failed')delete hero.dataset.avatarLoad;if(controls?.preview.dataset.avatarLoad==='failed')previewId='';apply();schedule(100);});window.addEventListener('pageshow',()=>{apply();schedule(100);});
 setInterval(()=>{if(!document.hidden){apply();if(!running)schedule(100);}},45000);
 reduce.addEventListener?.('change',()=>apply());apply();schedule(500);
 })();
