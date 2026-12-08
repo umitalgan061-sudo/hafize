@@ -162,3 +162,33 @@ html[data-theme="light"] .admin-v2 .geo-place-dot{fill:#58736d}
 .admin-v2 .account-device-item small{overflow-wrap:anywhere}
 .member-v2 #device-location-card{margin-block:12px}
 @media(max-width:760px){.admin-v2 .account-device-item button,.member-v2 #device-location-card button{min-height:44px}}
+
+/* Wide street map and responsive account cards, rather than cramped nested table columns. */
+html[data-theme] .admin-v2 main,html[data-theme] .admin-v2 header{max-width:1680px}
+.admin-v2 .geo-map{height:clamp(380px,65vh,720px);aspect-ratio:auto;touch-action:none;cursor:grab;background:#e8e7e3}
+.admin-v2 .geo-map:active{cursor:grabbing}
+.admin-v2 .street-tiles,.admin-v2 .street-points{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.admin-v2 .street-tiles img{position:absolute;left:0;top:0;width:256px;height:256px;max-width:none;object-fit:fill;user-select:none}
+.admin-v2 .street-marker{position:absolute;transform:translate(-50%,-50%);width:20px;height:20px;padding:0;min-width:20px;border-radius:50%;background:#b84b2a!important;border:3px solid white!important;box-shadow:0 2px 8px #0007;pointer-events:auto;cursor:pointer}
+.admin-v2 .street-marker.selected{box-shadow:0 0 0 5px #d65f4688,0 2px 8px #0009}
+.admin-v2 .street-map-status,.admin-v2 .street-attribution{position:absolute;z-index:3;bottom:0;padding:6px 9px;background:#fffef4eb;color:#202122;font-size:11px;line-height:1.35;cursor:default}
+.admin-v2 .street-map-status{left:0;max-width:55%;border-radius:0 9px 0 0}.admin-v2 .street-attribution{right:0;border-radius:9px 0 0 0}
+.admin-v2 .street-attribution a{color:#16496b!important;text-decoration:underline}
+.admin-v2 .geo-map-controls button{background:#fff!important;color:#272727!important;border:1px solid #ccc!important;box-shadow:0 2px 8px #0003;font-size:14px}
+.admin-v2 .account-card-view{overflow:visible}.admin-v2 .account-card-view thead{display:none}
+.admin-v2 .account-card-cell{padding:12px 0!important;border:0!important}
+.admin-v2 .account-profile-card{display:grid;gap:20px;padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--hz-subtle);min-width:0}
+.admin-v2 .account-profile-top{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.admin-v2 .account-profile-identity{min-width:0}.admin-v2 .account-profile-identity h3{font-size:18px;overflow-wrap:anywhere;margin-bottom:6px}
+.admin-v2 .account-profile-identity p{margin:8px 0;font-size:12px}
+.admin-v2 .account-profile-actions{display:flex;flex-wrap:wrap;gap:8px}
+.admin-v2 .account-profile-actions button{font-size:13px}
+.admin-v2 .account-profile-card .account-device-summary{max-width:none;width:100%;gap:12px}
+.admin-v2 .account-profile-card .device-counts{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.admin-v2 .account-profile-card .device-count{font-size:13px;padding:10px}
+.admin-v2 .account-profile-card .device-details ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;padding:0;margin:10px 0}
+.admin-v2 .device-details .account-device-item{background:var(--card);padding:16px;margin:0;gap:10px}
+.admin-v2 .device-label-form{display:flex;gap:8px;flex-wrap:wrap}
+.admin-v2 .account-device-item .device-label-form input{flex:1 1 110px;width:auto}
+.admin-v2 .account-device-item .device-label-form button{flex:0 1 auto;width:auto;white-space:nowrap}
+@media(max-width:680px){.admin-v2 .geo-map{height:440px;min-height:0}.admin-v2 .account-profile-card{padding:14px}.admin-v2 .account-profile-card .device-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-v2 .account-profile-actions button{min-height:44px}.admin-v2 .street-map-status{max-width:48%}}
