@@ -65,7 +65,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
     if (child && child.exitCode === null) child.kill();
     child = null;
     for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(new Error('BROWSER_CLOSED')); }
-    pending.clear();
+    pending.clear();listeners.clear();
     if (profile) { try { rmSync(profile, { recursive: true, force: true }); } catch {} profile = ''; }
   }
 
