@@ -143,3 +143,9 @@ it('protects the direct browser preview endpoint and validates its body before r
   expect((await call('/api/images/browser-preview',{method:'POST',body:'{"url":"https://example.com","action":"click"}'})).status).toBe(400);
   expect((await call('/api/images/browser-preview',{method:'POST',body:'{"url":"https://example.com"}'})).status).toBe(403);
 });
+
+it('requires an owner and refuses unavailable isolated browser session routes',async()=>{
+  expect((await call('/api/images/browser-session',{method:'POST',owner:'',body:'{"op":"open","url":"https://kentrehberi.ankara.bel.tr/"}'})).status).toBe(401);
+  expect((await call('/api/images/browser-session')).status).toBe(405);
+  expect((await call('/api/images/browser-session',{method:'POST',body:'{"op":"open","url":"https://kentrehberi.ankara.bel.tr/"}'})).status).toBe(503);
+});

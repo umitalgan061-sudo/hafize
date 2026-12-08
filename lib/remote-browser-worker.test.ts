@@ -1,0 +1,64 @@
+import {describe,it,expect,vi} from 'vitest';
+import {allowedHost,allowedIp,connectTarget,targetUrl,inputAction,IDLE_MS} from '../browser-worker/policy.mjs';
+import {createSessionManager} from '../browser-worker/session.mjs';
+import {createEgressProxy} from '../browser-worker/egress.mjs';
+import net from 'node:net';
+const url='https://kentrehberi.ankara.bel.tr/';
+const a='a'.repeat(64),b='b'.repeat(64);
+const fake=()=>{
+ const close=vi.fn(async()=>{});
+ const send=vi.fn(async(method:string)=>method==='Page.captureScreenshot'?{data:'/9j/AAAA'}:{});
+ const page={send,close,waitForLoad:vi.fn(async()=>true),evaluate:vi.fn(async()=>url)};
+ const browser={openPage:vi.fn(async()=>page)};
+ return {browser,page,send,close};
+};
+describe('browser worker security policy',()=>{
+ it('accepts only intended top-level HTTPS site and map subresource domains',()=>{
+  expect(targetUrl(url+'#map')).toBe(url+'#map');
+  for(const u of ['https://kentrehberi.ankara.bel.tr.evil.com/','https://user@kentrehberi.ankara.bel.tr/','http://kentrehberi.ankara.bel.tr/','https://127.0.0.1/','file:///etc/passwd','https://kentrehberi.ankara.bel.tr:8080/'])expect(targetUrl(u)).toBeNull();
+  expect(allowedHost('services.arcgisonline.com')).toBe(true);
+  expect(allowedHost('arcgisonline.com.evil.org')).toBe(false);
+  expect(connectTarget('kentrehberi.ankara.bel.tr:443')).toBe('kentrehberi.ankara.bel.tr');
+  for(const host of ['localhost:443','127.0.0.1:443','kentrehberi.ankara.bel.tr:80','bad.example.com:443','[::1]:443'])expect(connectTarget(host)).toBeNull();
+ });
+ it('denies reserved addresses and validates bounded input',()=>{
+  for(const ip of ['10.0.0.1','127.0.0.1','169.254.169.254','100.64.0.1','192.168.1.1','::1','::ffff:127.0.0.1','192.0.0.1'])expect(allowedIp(ip)).toBe(false);
+  expect(allowedIp('8.8.8.8')).toBe(true);
+  expect(inputAction({kind:'click',x:40,y:50})).toEqual({kind:'click',x:40,y:50});
+  for(const x of [{kind:'click',x:1100,y:1},{kind:'wheel',x:1,y:1,delta:9999},{kind:'click',x:1,y:2,script:'x'},{kind:'eval',code:'x'},{kind:'drag',x:1,y:1,toX:Infinity,toY:1}])expect(inputAction(x)).toBeNull();
+ });
+ it('rejects a private DNS response before dialing and non-allowlisted CONNECT',async()=>{
+  const resolve=vi.fn(async()=>[{address:'127.0.0.1',family:4}]);
+  const dial=vi.fn();
+  const proxy=createEgressProxy({resolve,dial});const address=new URL(await proxy.start());
+  const connect=(host:string)=>new Promise<string>((resolve,reject)=>{
+   const sock=net.connect(Number(address.port),'127.0.0.1',()=>sock.write('CONNECT '+host+' HTTP/1.1\r\nHost: '+host+'\r\n\r\n'));
+   let data='';sock.setTimeout(2000,()=>{sock.destroy();reject(Error('timeout'));});sock.on('data',chunk=>{data+=chunk;});sock.on('end',()=>{sock.destroy();resolve(data);});sock.on('error',reject);
+  });
+  try{expect(await connect('kentrehberi.ankara.bel.tr:443')).toContain('403');expect(await connect('example.org:443')).toContain('403');expect(resolve).toHaveBeenCalledTimes(1);expect(dial).not.toHaveBeenCalled();}finally{proxy.close();}
+ });
+});
+describe('single isolated browser session',()=>{
+ it('isolates owner/session scope and uses CDP input only after authorized open',async()=>{
+  const f=fake(),m=createSessionManager({browser:f.browser,pause:async()=>{}});
+  const first=await m.execute(a,{op:'open',url});
+  expect(first).toMatchObject({mode:'remote-interactive',seq:1,width:1100,height:800,url});
+  await expect(m.execute(b,{op:'frame',id:first.id})).rejects.toMatchObject({code:'BROWSER_SESSION_EXPIRED'});
+  await expect(m.execute(b,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_BUSY'});
+  const next=await m.execute(a,{op:'input',id:first.id,action:{kind:'drag',x:10,y:20,toX:100,toY:200}});
+  expect(next.seq).toBe(2);
+  expect(f.send).toHaveBeenCalledWith('Input.dispatchMouseEvent',expect.objectContaining({type:'mouseReleased',x:100,y:200}));
+  await expect(m.execute(a,{op:'input',id:first.id,action:{kind:'eval',code:'x'}})).rejects.toMatchObject({code:'BROWSER_INPUT_INVALID'});
+  await expect(m.execute(a,{op:'close',id:first.id})).resolves.toEqual({closed:true});
+  expect(f.close).toHaveBeenCalledOnce();
+ });
+ it('expires idle sessions and closes on redirect away from approved origin',async()=>{
+  let time=0;const f=fake(),m=createSessionManager({browser:f.browser,now:()=>time,pause:async()=>{}});
+  const first=await m.execute(a,{op:'open',url});time=IDLE_MS+1;await m.reap();
+  expect(f.close).toHaveBeenCalledOnce();
+  await expect(m.execute(a,{op:'frame',id:first.id})).rejects.toMatchObject({code:'BROWSER_SESSION_EXPIRED'});
+  f.page.evaluate.mockResolvedValueOnce('https://other.example/');
+  await expect(m.execute(a,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_TARGET_CHANGED'});
+  expect(f.close).toHaveBeenCalledTimes(2);
+ });
+});

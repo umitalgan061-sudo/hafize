@@ -1,0 +1,30 @@
+import http from 'node:http';
+import {timingSafeEqual} from 'node:crypto';
+import {createHeadlessBrowser} from '../lib/headless-browser.ts';
+import {createEgressProxy} from './egress.mjs';
+import {createSessionManager} from './session.mjs';
+const token=process.env.HAFIZE_BROWSER_WORKER_TOKEN||'';
+if(!/^[a-f0-9]{64}$/.test(token))throw Error('BROWSER_WORKER_NOT_CONFIGURED');
+const proxy=createEgressProxy();
+const address=await proxy.start();
+const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:address});
+const manager=createSessionManager({browser});
+const json=(res,status,data)=>{if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}};
+const authorized=req=>{const header=req.headers.authorization||'';const expected=Buffer.from('Bearer '+token);if(typeof header!=='string'||header.length!==expected.length)return false;const actual=Buffer.from(header);return actual.length===expected.length&&timingSafeEqual(actual,expected);};
+async function body(req){
+ let size=0;const chunks=[];
+ for await(const chunk of req){size+=chunk.length;if(size>4096)throw Object.assign(Error('BROWSER_REQUEST_TOO_LARGE'),{status:413});chunks.push(chunk);}
+ try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Object.assign(Error('BROWSER_REQUEST_INVALID'),{status:400});}
+}
+const server=http.createServer(async(req,res)=>{
+ if(req.method==='GET'&&req.url==='/health'){json(res,200,{ok:browser.available,mode:'isolated-browser-worker'});return;}
+ if(req.method!=='POST'||req.url!=='/v1/session'){json(res,404,{error:'NOT_FOUND'});return;}
+ if(!authorized(req)){json(res,401,{error:'AUTH_REQUIRED'});return;}
+ try{const data=await body(req);const result=await manager.execute(req.headers['x-browser-scope'],data);json(res,200,result);}
+ catch(e){const status=Number(e?.status);json(res,Number.isInteger(status)&&status>=400&&status<600?status:502,{error:typeof e?.code==='string'&&/^BROWSER_[A-Z_]+$/.test(e.code)?e.code:'BROWSER_WORKER_FAILED'});}
+});
+server.requestTimeout=60000;server.headersTimeout=10000;server.maxConnections=24;
+const timer=setInterval(()=>void manager.reap(),15000);timer.unref();
+server.listen(Number(process.env.PORT)||8080,'0.0.0.0');
+function shutdown(){clearInterval(timer);void manager.dispose().finally(()=>{browser.shutdown();proxy.close();server.close();});}
+process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
