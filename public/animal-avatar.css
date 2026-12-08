@@ -1,4 +1,4 @@
-/* Animal collection: scoped, GPU-friendly vector movement; no layout animation. */
+/* Living Rig stage and static animal placeholders. */
 .hz-animal-stage{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;overflow:hidden;color:var(--premium-orange,#dd7a52);--av-speed:1;--av-motion:1;--av-glow:.65}
 .hz-animal-stage[hidden],.hz-avatar-hero[hidden]{display:none!important}
 .hz-animal-svg{display:block;width:100%;height:100%;max-width:100%;overflow:visible;color:inherit}
@@ -9,41 +9,12 @@
 .hz-animal-svg .av-texture{opacity:.62;pointer-events:none}
 .hz-animal-svg mask .av-dark{stroke:white}
 .hz-animal-svg mask .av-eye,.hz-animal-svg mask .av-solid,.hz-animal-svg mask .av-stripes{fill:white}
-.hz-animal-stage .av-body,.hz-avatar-hero .av-body{transform-origin:50% 52%;animation:av-breathe calc(5s / var(--av-speed)) ease-in-out infinite}
-.hz-animal-stage .av-orbit,.hz-avatar-hero .av-orbit{transform-origin:50% 50%;animation:av-orbit calc(16s / var(--av-speed)) linear infinite}
-.hz-animal-stage .av-scan,.hz-avatar-hero .av-scan{animation:av-scan calc(4.8s / var(--av-speed)) linear infinite}
-.hz-animal-stage :is(.av-wing-left,.av-limb-left,.av-ear-left),.hz-avatar-hero :is(.av-wing-left,.av-limb-left,.av-ear-left){transform-box:view-box;transform-origin:48% 52%;animation:av-left calc(4s / var(--av-speed)) ease-in-out infinite}
-.hz-animal-stage :is(.av-wing-right,.av-limb-right,.av-ear-right),.hz-avatar-hero :is(.av-wing-right,.av-limb-right,.av-ear-right){transform-box:view-box;transform-origin:52% 52%;animation:av-right calc(4s / var(--av-speed)) ease-in-out infinite}
-.hz-animal-stage .av-eyes,.hz-avatar-hero .av-eyes{transform-box:fill-box;transform-origin:center;animation:av-blink 6.8s ease-in-out infinite}
-.hz-animal-stage .av-throat,.hz-avatar-hero .av-throat{transform-box:fill-box;transform-origin:center;animation:av-throat calc(3.5s / var(--av-speed)) ease-in-out infinite}
-.hz-animal-stage .av-shell,.hz-avatar-hero .av-shell{animation:av-shell calc(4s / var(--av-speed)) ease-in-out infinite}
-.hz-animal-stage .av-whiskers,.hz-avatar-hero .av-whiskers{transform-origin:center;animation:av-whisker calc(4s / var(--av-speed)) ease-in-out infinite}
-.hz-animal-stage .av-head,.hz-avatar-hero .av-head{transform-box:fill-box;transform-origin:center bottom;animation:av-nod calc(5s / var(--av-speed)) ease-in-out infinite}
-@keyframes av-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(calc(-2px * var(--av-motion))) scale(calc(1 + .025 * var(--av-motion)))}}
-@keyframes av-left{0%,100%{transform:rotate(0)}50%{transform:rotate(calc(5deg * var(--av-motion)))}}
-@keyframes av-right{0%,100%{transform:rotate(0)}50%{transform:rotate(calc(-5deg * var(--av-motion)))}}
-@keyframes av-orbit{to{transform:rotate(360deg)}}
-@keyframes av-scan{0%{transform:translateY(-140px)}100%{transform:translateY(160px)}}
-@keyframes av-blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
-@keyframes av-throat{0%,100%{transform:scale(1)}50%{transform:scale(calc(1 + .16 * var(--av-motion)));opacity:.9}}
-@keyframes av-shell{0%,100%{opacity:.42}50%{opacity:1}}
-@keyframes av-whisker{0%,100%{transform:scaleX(1)}50%{transform:scaleX(calc(1 + .045 * var(--av-motion)))}}
-@keyframes av-nod{0%,100%{transform:rotate(0)}50%{transform:rotate(calc(3deg * var(--av-motion)))}}
-@keyframes av-jaw{0%,100%{transform:translateY(0)}50%{transform:translateY(calc(3px * var(--av-motion)))}}
-.voice-card[data-dialogue-state=listening] .hz-animal-stage{--av-speed:1.4;--av-motion:1.2;--av-glow:.9;color:var(--premium-orange-strong,#f0a071)}
-.voice-card[data-dialogue-state=thinking] .hz-animal-stage{--av-speed:1.65;--av-motion:.85;--av-glow:1}
-.voice-card[data-dialogue-state=speaking] .hz-animal-stage{--av-speed:1.9;--av-motion:1.4;--av-glow:1;color:var(--premium-orange-strong,#f0a071)}
-.voice-card[data-dialogue-state=speaking] .av-jaw{animation:av-jaw .28s ease-in-out infinite}
-.voice-card[data-dialogue-state=speaking] .av-throat{animation-duration:.45s}
-.voice-card[data-dialogue-state=thinking] .av-scan{animation-duration:1.6s}
-.voice-card[data-dialogue-state=listening] .av-eyes{animation-duration:4s}
-.voice-card[data-avatar-intensity=low] .hz-animal-stage,.hz-avatar-hero[data-intensity=low]{--av-speed:.65;--av-motion:.48}
-.voice-card[data-avatar-intensity=high] .hz-animal-stage,.hz-avatar-hero[data-intensity=high]{--av-speed:1.55;--av-motion:1.6}
-.hz-animal-stage[data-paused=true] *,.hz-avatar-hero[data-paused=true] *{animation-play-state:paused!important}
-.voice-card[data-avatar-intensity=still] .hz-animal-stage *,.hz-avatar-hero[data-intensity=still] *,html[data-reduced-motion=true] :is(.hz-animal-stage,.hz-avatar-hero) *{animation:none!important}
-@media(prefers-reduced-motion:reduce),(forced-colors:active){.hz-animal-stage *,.hz-avatar-hero *{animation:none!important}}
-.main .utility-rail .voice-card[data-avatar-selection]:not([data-avatar-selection=butterfly]):not([data-cinematic-renderer=webgl]) .hz-butterfly-stage-inner{display:none!important}
-.main .utility-rail .voice-card[data-cinematic-renderer=webgl] .hz-animal-stage{display:none!important}
+/* Loading/error poster: a single static silhouette, never a second animation. */
+.voice-card[data-dialogue-state=listening] .hz-animal-stage,
+.voice-card[data-dialogue-state=speaking] .hz-animal-stage{color:var(--premium-orange-strong,#f0a071)}
+.voice-card[data-dialogue-state=thinking] .hz-animal-stage{color:var(--premium-orange,#dd7a52)}
+:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)>.hz-animal-svg,
+:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)>.hz-animal-svg *{animation:none!important;transition:none!important}
 .hz-avatar-hero{width:min(210px,50vw);aspect-ratio:240/188;margin:0 auto 12px;color:var(--premium-orange,#dd7a52);--av-speed:.85;--av-motion:.8}
 .hz-avatar-hero-on .hz-hero,.hz-avatar-hero-on .hero-logo{display:none!important}
 @media(max-height:760px){.hz-avatar-hero{width:min(150px,40vw);margin-bottom:8px}}
@@ -70,85 +41,31 @@ html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dial
 .hz-animal-stage .av-texture{opacity:var(--av-glow,.65)}
 @media(forced-colors:active){:is(.hz-animal-stage,.hz-avatar-thumbnail,.hz-avatar-hero){color:CanvasText;forced-color-adjust:none}}
 
-/* Kinetic mesh canvas: the SVG remains a resilient poster until the first real frame. */
 .hz-avatar-hero,.hz-avatar-preview-stage{position:relative;isolation:isolate;overflow:hidden}
-.hz-kinetic-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;visibility:hidden;opacity:0}
-[data-kinetic-ready=true]>.hz-kinetic-canvas{visibility:visible;opacity:1;transition:opacity .24s ease}
-[data-kinetic-ready=true]>.hz-animal-svg{visibility:hidden;animation:none!important}
-[data-kinetic-ready=true]>.hz-animal-svg *{animation:none!important}
 .hz-avatar-live-preview{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);align-items:center;gap:16px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--hz-subtle,var(--panel))}
 .hz-avatar-preview-stage{width:100%;aspect-ratio:240/188;color:var(--premium-orange,#dd7a52)}
 .hz-avatar-preview-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .hz-avatar-state-test{padding:8px 6px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer}
 .hz-avatar-state-test[aria-pressed=true]{border-color:var(--premium-orange,#dd7a52);color:var(--premium-orange,#dd7a52)}
 @media(max-width:480px){.hz-avatar-live-preview{grid-template-columns:1fr}.hz-avatar-preview-stage{max-width:190px;justify-self:center}}
-@media(prefers-reduced-motion:reduce),(forced-colors:active){[data-kinetic-ready=true]>.hz-kinetic-canvas{transition:none}}
-
-/* Natural shading is the preferred path. The kinetic wireframe and SVG are fallbacks. */
-.hz-natural-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;visibility:hidden;opacity:0}
-[data-natural-ready=true]>.hz-natural-canvas{visibility:visible;opacity:1;transition:opacity .24s ease}
-[data-natural-ready=true]>:is(.hz-kinetic-canvas,.hz-animal-svg){visibility:hidden;animation:none!important}
-[data-natural-ready=true]>.hz-animal-svg *{animation:none!important}
-@media(prefers-reduced-motion:reduce),(forced-colors:active){.hz-natural-canvas{transition:none!important}}
-
 /* Full-body studio uses a restrained floor shadow and warm theme lighting. */
  :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene]{isolation:isolate}
  :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene]::before{content:"";position:absolute;inset:8% 3%;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 50% 90%,rgba(0,0,0,.27),transparent 45%)}
  :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene=cinematic]::before{background:radial-gradient(ellipse at 50% 91%,rgba(0,0,0,.34),transparent 47%),radial-gradient(ellipse at 29% 28%,color-mix(in srgb,var(--premium-orange,#dd7a52) 16%,transparent),transparent 65%)}
  :is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-scene=clean]::before{display:none}
  .hz-avatar-preview-stage[data-avatar-framing=full]{aspect-ratio:240/188}
- .hz-natural-canvas{will-change:auto}
  
-/* Photographic collection: real footage/photo pixels, no simulated facial
-   deformation. The existing 3D engine stays available on demand. */
-.hz-photo-animal{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;isolation:isolate;pointer-events:none;border-radius:14px;background:radial-gradient(ellipse at 50% 48%,rgba(199,110,49,.10),transparent 72%)}
-.hz-photo-animal[hidden],.hz-photo-video[hidden]{display:none!important}
-.hz-photo-image,.hz-photo-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;display:block;filter:contrast(1.035) saturate(1.10) sepia(.10);mask-image:linear-gradient(to bottom,#000 0%,#000 88%,transparent 100%);border-radius:12px}
-.hz-photo-video{z-index:1}
-.hz-photo-animal[data-framing=close] :is(.hz-photo-image,.hz-photo-video){object-fit:cover;object-position:50% 36%}
-.hz-photo-animal[data-scene=clean] :is(.hz-photo-image,.hz-photo-video){filter:none;mask-image:none}
-.hz-photo-animal[data-scene=cinematic] :is(.hz-photo-image,.hz-photo-video){filter:contrast(1.09) saturate(1.12) sepia(.15)}
-.hz-photo-wash{position:absolute;inset:0;z-index:2;border-radius:12px;box-shadow:inset 0 0 22px rgba(198,105,49,.16);transition:box-shadow .35s ease}
-.hz-photo-animal[data-state=listening] .hz-photo-wash{box-shadow:inset 0 0 18px rgba(255,168,82,.36)}
-.hz-photo-animal[data-state=thinking] .hz-photo-wash{box-shadow:inset 0 0 24px rgba(232,117,55,.36)}
-.hz-photo-animal[data-state=speaking] .hz-photo-wash{animation:hz-photo-pulse 1.2s ease-in-out infinite}
-@keyframes hz-photo-pulse{50%{box-shadow:inset 0 0 25px rgba(255,153,64,.40)}}
-.hz-photo-animal[data-intensity=normal] .hz-photo-image,.hz-photo-animal[data-intensity=high] .hz-photo-image{animation:hz-photo-drift 12s ease-in-out infinite}
-@keyframes hz-photo-drift{0%,100%{transform:scale(.975)}50%{transform:scale(1)}}
-.hz-photo-animal[data-paused=true] *{animation-play-state:paused!important}
-@media(prefers-reduced-motion:reduce),(forced-colors:active){.hz-photo-animal *{animation:none!important;transition:none!important}}
-.hz-photo-credit{position:absolute;bottom:3px;right:5px;z-index:3;font-size:8px;line-height:1.2;max-width:94%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:2px 4px;border-radius:3px;background:rgba(0,0,0,.63);color:#fff}
-[data-photo-ready=true]>.hz-animal-svg,[data-photo-ready=true]>.hz-natural-canvas,[data-photo-ready=true]>.hz-kinetic-canvas{visibility:hidden!important;animation:none!important}
-[data-photo-ready=true]>.hz-animal-svg *{animation:none!important}
-.hz-photo-sources{display:grid;gap:3px;font-size:10px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
-.hz-photo-sources a{color:inherit;text-decoration:underline}
 .hz-avatar-thumbnail{position:relative}
-.hz-photo-thumbnail{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:8px}
-.hz-avatar-thumbnail[data-photo-ready=true]>.hz-animal-svg{visibility:hidden}
-
-/* Luminous atelier: the original Butterfly stage stays untouched. */
-.hz-luminous-animal{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;visibility:hidden;opacity:0}
-[data-luminous-ready=true]>.hz-luminous-animal{visibility:visible;opacity:1;animation:hz-luminous-reveal .32s ease-out both}
-[data-luminous-ready=true]>.hz-animal-svg,[data-luminous-thumbnail=true]>.hz-animal-svg{visibility:hidden!important}
-[data-luminous-ready=true]>.hz-animal-svg *{animation:none!important}
-.hz-luminous-thumbnail{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
-@keyframes hz-luminous-reveal{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){[data-luminous-ready=true]>.hz-luminous-animal{animation:none!important}}
-@media(forced-colors:active){[data-luminous-ready=true]>.hz-luminous-animal,.hz-luminous-thumbnail{visibility:hidden!important}[data-luminous-ready=true]>.hz-animal-svg,[data-luminous-thumbnail=true]>.hz-animal-svg{visibility:visible!important}}
-
 /* Motion 9: compact controls and native butterfly state preview. */
 .hz-avatar-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .hz-avatar-state-test:focus-visible,.hz-avatar-shortcut:focus-visible{outline:2px solid var(--premium-orange,#dd7a52);outline-offset:3px}
 .hz-avatar-preview-stage[data-preview-state=listening]{color:#e8a05b}
-.hz-avatar-preview-stage[data-preview-state=thinking]>.hz-animal-svg .av-orbit{animation-duration:4s}
-.hz-avatar-preview-stage[data-preview-state=speaking]>.hz-animal-svg .av-body{filter:drop-shadow(0 0 4px currentColor)}
 @media(prefers-reduced-motion:reduce){.hz-avatar-preview-stage *{animation:none!important;transition:none!important}}
 
 /* Original realistic collection, transparent assets, no background rectangles. */
 .hz-realistic-canvas,.hz-realistic-thumbnail{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;object-fit:contain}
 .hz-realistic-canvas{visibility:hidden;opacity:0}
 [data-realistic-ready=true]>.hz-realistic-canvas{visibility:visible;opacity:1}
-[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{visibility:hidden!important}
+[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{display:none!important}
 [data-realistic-ready=true]>.hz-animal-svg *{animation:none!important}
-.main .utility-rail .voice-card[data-avatar-appearance=realistic]:not([data-cinematic-renderer=webgl]) .hz-butterfly-stage-inner{display:none!important}
-@media(forced-colors:active){[data-realistic-ready=true]>.hz-realistic-canvas,.hz-realistic-thumbnail{visibility:hidden!important}[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{visibility:visible!important}}
+@media(forced-colors:active){[data-realistic-ready=true]>.hz-realistic-canvas,.hz-realistic-thumbnail{visibility:hidden!important}[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{display:block!important;visibility:visible!important}}
