@@ -658,7 +658,7 @@ const GROQ_AGENT = createGroqAgentRouter({send:FREE_GROQ_BUDGET.transport('agent
 const AGENT_FALLBACK_QUEUE=createAgentFallbackQueue();
 async function agentModelCompletion(payload,signal,expertId,preferDedicated=false){
   const boundedSignal=signal??AbortSignal.timeout(45_000);
-  const dedicated=preferDedicated?await DEDICATED_CHAT.openAgent(payload,boundedSignal):null;
+  const dedicated=preferDedicated?await DEDICATED_CHAT.openAgent(payload,boundedSignal,'read_only'):null;
   if(dedicated)return dedicated;
   const raw=await GROQ_AGENT.open(payload,boundedSignal);
   return raw??AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,signal,expertId),signal);
@@ -1514,7 +1514,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     // Prefer the verified owner GPU for complete model-only proposals. Existing
     // authorization, checkpoints and tool dispatch remain on the server.
     if(!bufferedRepair&&ownerId&&!ownerId.startsWith('connector:')&&!attachmentText){
-      const dedicated=providerTestOwner&&!stalledDeliveryModels.has('openai/gpt-oss-120b')?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,Boolean(githubEvidenceMode&&safeGitHubAutonomy&&durableId&&!recoveryReadOnly)):null;
+      const dedicated=providerTestOwner&&!stalledDeliveryModels.has('openai/gpt-oss-120b')?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,githubEvidenceMode?Boolean(safeGitHubAutonomy&&durableId&&!recoveryReadOnly):!recoveryReadOnly?'read_only':false):null;
       const raw=dedicated??await GROQ_AGENT.open(payload,requestAbort.signal);
       if(raw){
         PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
