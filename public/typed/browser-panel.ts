@@ -1,6 +1,7 @@
 import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHistory, stepBrowserHistory, MAX_BROWSER_TABS, type BrowserHistory } from './browser-panel-state.ts';
 import { openVisibleBrowser } from './browser-open.ts';
 import { createRemoteViewport,remoteBrowserTarget,type RemoteRequest } from './remote-browser-viewport.ts';
+import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClient} from './local-browser-client.ts';
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
 type Preview = { screenshotData?:string; loadEventObserved?:boolean };
 type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document };
@@ -10,6 +11,8 @@ export function createBrowserPanel(options:Options) {
   const tabs:Tab[]=[];
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
+  let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
+  let pairForm:HTMLFormElement,pairInput:HTMLInputElement,pairStatus:HTMLElement,localButton:HTMLButtonElement,cloudButton:HTMLButtonElement,pairSubmit:HTMLButtonElement;
   let back:HTMLButtonElement, forward:HTMLButtonElement, reload:HTMLButtonElement, external:HTMLButtonElement, snapshot:HTMLButtonElement, ask:HTMLButtonElement, add:HTMLButtonElement, closeTab:HTMLButtonElement, expand:HTMLButtonElement;
   const current=()=>tabs.find(t=>t.id===active);
   const element=<K extends keyof HTMLElementTagNameMap>(tag:K, cls?:string)=>{const node=doc.createElement(tag);if(cls)node.className=cls;return node;};
@@ -30,13 +33,17 @@ export function createBrowserPanel(options:Options) {
     const fallback=tab.embeddedFallback===url;
     const fallbackMessage='Kent Rehberi’nin bağımsız tarayıcısına ulaşılamadı. Gömülü görünüm deneniyor.';
     setStatus(tab,fallback?fallbackMessage:INITIAL_STATUS);
-    if(options.remote&&remoteBrowserTarget(url)&&!fallback){
+    const request=localClient?.request??options.remote;
+    const engine=localClient?'local':'cloud';
+    if(request&&remoteBrowserTarget(url)&&!fallback){
       for(const other of tabs)if(other!==tab)closeRemote(other);
       tab.frame.remove();tab.frame=element('iframe');tab.frame.hidden=true;
-      const view=createRemoteViewport({doc,url,request:options.remote,
+      const view=createRemoteViewport({doc,url,request,engine,
         status:message=>{if(tabs.includes(tab)&&tab.revision===revision)setStatus(tab,message);},
-        onUnavailable:()=>{
+        onUnavailable:(code)=>{
           if(!tabs.includes(tab)||tab.revision!==revision)return;
+          if(engine==='local')return; // never route local activity to a cloud service silently
+          if(code==='BROWSER_MEMORY_PRESSURE'){pairForm.hidden=false;pairStatus.textContent='Bulut belleği yetersiz. Bu bilgisayardaki yerel motoru eşleştir veya Harici aç seçeneğini kullan.';return;}
           tab.embeddedFallback=url;
           navigate(tab,false);
           void requestPreview(tab,true);
@@ -71,7 +78,7 @@ export function createBrowserPanel(options:Options) {
     tabBar.replaceChildren();
     for(const item of tabs){
       const selected=item===tab;
-      const control=button(new URL(browserAddress(item.history)).hostname,()=>{const previous=current();if(previous&&previous!==item)closeRemote(previous);active=item.id;delete address.dataset.newTab;address.value=browserAddress(item.history);if(options.remote&&remoteBrowserTarget(browserAddress(item.history))&&!item.remote&&!item.embeddedFallback)navigate(item);else update();},'Sekme: '+new URL(browserAddress(item.history)).hostname);
+      const control=button(new URL(browserAddress(item.history)).hostname,()=>{const previous=current();if(previous&&previous!==item)closeRemote(previous);active=item.id;delete address.dataset.newTab;address.value=browserAddress(item.history);if((localClient||options.remote)&&remoteBrowserTarget(browserAddress(item.history))&&!item.remote&&!item.embeddedFallback)navigate(item);else update();},'Sekme: '+new URL(browserAddress(item.history)).hostname);
       control.setAttribute('aria-pressed',String(selected));
       control.className='hz-browser-tab';
       tabBar.append(control);
@@ -101,8 +108,9 @@ export function createBrowserPanel(options:Options) {
     address.value=url;return true;
   }
   function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
-  function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&options.remote&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
-  function close(){for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
+  function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
+  function releasePairing(){pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
+  function close(){for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
     clearTimer(tab);
@@ -122,6 +130,16 @@ export function createBrowserPanel(options:Options) {
       setStatus(tab,'Anlık sunucu görüntüsü (etkileşimli değil). Görüntünün içeriği doğrulanmadı. Yenile ile gömülü sayfaya dön.');
     }catch(error){if(!abort.signal.aborted&&tabs.includes(tab)&&tab.revision===revision){const code=String((error as {code?:unknown})?.code||'');setStatus(tab,code==='BROWSER_PREVIEW_BUSY'?'Önizleme sunucusu meşgul. Daha sonra elle yeniden dene.':code==='BROWSER_PREVIEW_HOST_NOT_ALLOWED'?'Bu site sunucu önizlemesi için izinli değil. Gömülü görünümü veya harici tarayıcıyı kullan.':'Sunucu önizlemesi alınamadı. Site erişimini veya harici tarayıcıyı kontrol et.');}}
     finally{if(tab.preview===abort)tab.preview=undefined;update();}
+  }
+  function syncEngine(){localButton.textContent=localClient?'Yerel motor bağlı':'Yerel motoru bağla';cloudButton.disabled=!localClient;}
+  async function pair(){
+    const code=normalizeLocalPairingCode(pairInput.value);pairInput.value='';
+    if(!code){pairStatus.textContent='Yardımcı uygulamanın gösterdiği 64 karakterlik eşleştirme kodunu gir.';return;}
+    pairAbort?.abort();const abort=new AbortController();pairAbort=abort;pairSubmit.disabled=true;pairStatus.textContent='Bu bilgisayardaki motor doğrulanıyor…';
+    let candidate:LocalBrowserClient|undefined;
+    try{candidate=createLocalBrowserClient(code);await candidate.probe(abort.signal);if(abort.signal.aborted||!panel||pairAbort!==abort){candidate.dispose();return;}for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=candidate;pairStatus.textContent='Yerel motor bağlandı. Kod yalnızca bu panelin belleğinde tutulur.';pairForm.hidden=true;syncEngine();const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);}
+    catch{candidate?.dispose();if(!abort.signal.aborted&&panel&&pairAbort===abort)pairStatus.textContent='Bağlantı kurulamadı. Yardımcı uygulamayı çalıştır, yeni kodu gir ve tarayıcının yerel ağ iznini kontrol et.';}
+    finally{if(pairAbort===abort){pairAbort=undefined;pairSubmit.disabled=false;}}
   }
   function mount(){
     if(panel)return;
@@ -143,11 +161,21 @@ export function createBrowserPanel(options:Options) {
     external=button('Harici aç',()=>{const t=current();if(!t)return;const result=openVisibleBrowser(browserAddress(t.history));if(result!=='requested')setStatus(t,'Yeni sekme açılamadı; adresi kopyalayıp tarayıcında aç.');},'Cihaz tarayıcısında aç');
     snapshot=button('Sunucu önizlemesi',()=>void requestPreview());
     ask=button('Hafize’ye sor',()=>{const t=current();if(t)options.ask(browserAddress(t.history));});
-    actions.append(external,snapshot,ask);
+    localButton=button('Yerel motoru bağla',()=>{pairForm.hidden=!pairForm.hidden;if(!pairForm.hidden)pairInput.focus();});
+    cloudButton=button('Bulut motoruna geç',()=>{releasePairing();syncEngine();pairForm.hidden=true;const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);});
+    actions.append(external,snapshot,ask,localButton,cloudButton);
+    pairForm=element('form','hz-browser-pairing');pairForm.hidden=true;
+    const help=element('p','hz-browser-note');help.textContent='Windows yardımcı uygulamasını çalıştır. Terminaldeki eşleştirme kodunu yalnızca buraya gir; sohbete yazma. Yerel ağ izni istenirse onayla.';
+    const guide=element('a');guide.href='https://github.com/umitalgan061-sudo/hafize/blob/main/docs/LOCAL_BROWSER_COMPANION.md';guide.textContent='Kurulum talimatı';guide.target='_blank';guide.rel='noopener noreferrer';
+    const controls=element('div','hz-browser-pair-controls');
+    pairInput=element('input');pairInput.type='password';pairInput.autocomplete='off';pairInput.spellcheck=false;pairInput.maxLength=64;pairInput.placeholder='64 karakterlik eşleştirme kodu';pairInput.setAttribute('aria-label','Yerel tarayıcı eşleştirme kodu');
+    pairSubmit=element('button');pairSubmit.type='submit';pairSubmit.textContent='Bağlan';
+    pairStatus=element('p','hz-browser-note');pairStatus.setAttribute('role','status');
+    controls.append(pairInput,pairSubmit);pairForm.append(help,guide,controls,pairStatus);pairForm.addEventListener('submit',event=>{event.preventDefault();void pair();});syncEngine();
     status=element('p','hz-browser-status');status.setAttribute('role','status');
     stage=element('div','hz-browser-stage');
-    const note=element('p','hz-browser-note');note.textContent='Kent Rehberi için ayrı tarayıcı servisi ve geçici oturum kullanılır. Pasif görüntü yenilemesi oturumu uzatmaz; kullanıcı hareketi veya Görüntüyü yenile uzatır. Gömülü görünüm siteye bağlıdır. Formlar, oturum açma ve indirme desteklenmez.';
-    panel.append(heading,tabsRow,form,actions,status,stage,note);doc.body.append(panel);
+    const note=element('p','hz-browser-note');note.textContent='Kent Rehberi için yerel motor (eşleştirilmişse) veya ayrı bulut tarayıcısı ve geçici oturum kullanılır. Pasif görüntü yenilemesi oturumu uzatmaz; kullanıcı hareketi veya Görüntüyü yenile uzatır. Gömülü görünüm siteye bağlıdır. Formlar, oturum açma ve indirme desteklenmez.';
+    panel.append(heading,tabsRow,form,actions,pairForm,status,stage,note);doc.body.append(panel);
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }

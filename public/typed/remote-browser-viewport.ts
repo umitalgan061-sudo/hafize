@@ -21,7 +21,7 @@ const message=(error:unknown)=>{
  const code=remoteErrorCode(error);
  if(code==='BROWSER_OCCUPIED')return 'Tarayıcı başka bir kullanıcının oturumunda. Oturum güvenliği nedeniyle bu oturuma erişilemez. Bir süre sonra Tekrar aç ile dene.';
  if(code==='BROWSER_BUSY'||code==='BROWSER_STARTING')return 'Tarayıcı önceki işlemini tamamlıyor. Tekrar aç ile kendi oturumunu kurtarabilirsin.';
- if(code==='BROWSER_MEMORY_PRESSURE')return 'Ücretsiz tarayıcı sunucusunun 512 MiB bellek sınırına yaklaşıldı. Oturum güvenli biçimde kapatıldı; Tekrar aç ile yeniden deneyebilirsin. Sorun tekrarlanırsa Harici aç seçeneğini kullan.';
+ if(code==='BROWSER_MEMORY_PRESSURE')return 'Ücretsiz bulut tarayıcısının belleği yetersiz. Oturum kapatıldı. Yerel motoru bağla veya Harici aç seçeneğini kullan.';
  if(code==='BROWSER_RECOVERING'||code==='BROWSER_OPERATION_TIMEOUT'||code==='BROWSER_COMMAND_TIMEOUT')return 'Chromium zaman aşımından kurtarılıyor. Tekrar aç ile yeniden bağlanabilirsin.';
  if(code==='BROWSER_WORKER_NOT_CONFIGURED'||code==='BROWSER_WORKER_UNREACHABLE')return 'Bağımsız tarayıcı servisi henüz erişilebilir değil. Sunucu önizlemesi veya Harici aç seçeneklerini kullan.';
  if(code==='BROWSER_SESSION_EXPIRED')return 'Tarayıcı oturumu sona erdi. Tekrar aç düğmesini kullan.';
@@ -30,10 +30,10 @@ const message=(error:unknown)=>{
 };
 const canFallBack=(code:string)=>['BROWSER_WORKER_NOT_CONFIGURED','BROWSER_WORKER_UNREACHABLE','BROWSER_NAVIGATION_FAILED','NETWORK_ERROR','TIMEOUT'].includes(code);
 const transientFrame=(code:string)=>['BROWSER_BUSY','BROWSER_STARTING','BROWSER_WORKER_UNREACHABLE','NETWORK_ERROR','TIMEOUT'].includes(code);
-export function createRemoteViewport({doc,url,request,status,onUnavailable}:{doc:Document;url:string;request:RemoteRequest;status:(text:string)=>void;onUnavailable?:(code:string)=>void}){
+export function createRemoteViewport({doc,url,request,status,onUnavailable,engine='cloud'}:{doc:Document;url:string;request:RemoteRequest;status:(text:string)=>void;onUnavailable?:(code:string)=>void;engine?:'cloud'|'local'}){
  const root=doc.createElement('div');root.className='hz-remote-viewport';
  const bar=doc.createElement('div');bar.className='hz-remote-controls';
- const title=doc.createElement('span');title.textContent='Bağımsız Chromium · Kent Rehberi';
+ const title=doc.createElement('span');title.textContent=(engine==='local'?'Yerel Chromium · Bu bilgisayar':'Bulut Chromium')+' · Kent Rehberi';
  const reopen=doc.createElement('button');reopen.type='button';reopen.textContent='Tekrar aç';
  const refresh=doc.createElement('button');refresh.type='button';refresh.textContent='Görüntüyü yenile';
  const stop=doc.createElement('button');stop.type='button';stop.textContent='Oturumu kapat';
@@ -50,19 +50,19 @@ export function createRemoteViewport({doc,url,request,status,onUnavailable}:{doc
   if(disposed||busy)return;
   cancelRetry();busy=true;stopTimer();buttons();
   const attempt=++generation;const abort=new AbortController();controller=abort;
-  if(body.op==='open')status(retry?'Chromium oturumu yeniden bağlanıyor…':'Gerçek Chromium tarayıcısı Kent Rehberi’ni açıyor…');
+  if(body.op==='open')status(retry?'Chromium oturumu yeniden bağlanıyor…':engine==='local'?'Bu bilgisayardaki Chromium Kent Rehberi’ni açıyor…':'Bulut Chromium Kent Rehberi’ni açıyor…');
   try{
    const result=await request(body,abort.signal);
    if(disposed||attempt!==generation||abort.signal.aborted){if(body.op==='open'&&validRemoteFrame(result))closeId(result.id);return;}
    if(!validRemoteFrame(result)||body.op!=='open'&&(result.id!==id||result.seq<=seq))throw Error('BROWSER_FRAME_INVALID');
    id=result.id;seq=result.seq;missedFrames=0;img.src='data:image/jpeg;base64,'+result.image;img.hidden=false;
-   status('Bağımsız Chromium ekranı alındı. Harita üzerinde tıklayabilir, sürükleyebilir ve yakınlaştırabilirsin.');
+   status((engine==='local'?'Yerel Chromium':'Bulut Chromium')+' ekranı alındı. Harita üzerinde tıklayabilir, sürükleyebilir ve yakınlaştırabilirsin.');
   }catch(error){if(!disposed&&!abort.signal.aborted){
    const code=remoteErrorCode(error);
    const delay=body.op==='open'?remoteOpenRetryDelay(code,retry):null;
    if(delay!==null&&visible){status('Chromium önceki işlemini tamamlıyor veya yeniden başlatılıyor. Otomatik yeniden bağlanma '+(retry+1)+'/4…');retryTimer=window.setTimeout(()=>{retryTimer=undefined;void run({...body,fresh:false},retry+1);},delay);}
    else if(id&&transientFrame(code)&&missedFrames<2){missedFrames++;status(body.op==='input'?'Harita hareketinin sonucu henüz doğrulanmadı. Son görüntü korunuyor; hareket otomatik tekrarlanmaz.':'Bağlantı kısa süreli kesildi. Son görüntü korunuyor.');}
-   else{const old=id;id='';seq=0;img.hidden=true;img.removeAttribute('src');closeId(old);status(message(error));if(body.op==='open'&&canFallBack(code))onUnavailable?.(code);}
+   else{const old=id;id='';seq=0;img.hidden=true;img.removeAttribute('src');closeId(old);const detail=engine==='local'&&code==='LOCAL_BROWSER_UNREACHABLE'?'Yerel yardımcı uygulamaya ulaşılamadı. Açık olduğundan ve yerel ağ erişimi izninin verildiğinden emin ol; yeniden eşleştir.':engine==='local'&&code==='LOCAL_PAIRING_REQUIRED'?'Yerel eşleştirme sona erdi. Yeni kodla yeniden bağlan.':engine==='local'&&code==='BROWSER_MEMORY_PRESSURE'?'Bilgisayarda yeterli boş bellek yok. Yerel tarayıcı güvenli şekilde kapatıldı.':message(error);status(detail);if(body.op==='open'&&(canFallBack(code)||code==='BROWSER_MEMORY_PRESSURE'))onUnavailable?.(code);}
   }}
   finally{if(controller===abort){controller=undefined;busy=false;buttons();schedule();}}
  }

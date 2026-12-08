@@ -65,7 +65,8 @@ it('permits HTTPS frames only on the designated browser-panel shell without weak
  const normal=responseStub(),panel=responseStub();
  setSecurityHeaders(normal);setSecurityHeaders(panel,false,false,true);
  const normalCsp=normal.headers.get('Content-Security-Policy')!,panelCsp=panel.headers.get('Content-Security-Policy')!;
- expect(panelCsp).toBe(normalCsp+'; frame-src https:');
+ expect(panelCsp).toBe(normalCsp.replace("connect-src 'self' https: wss:;","connect-src 'self' https: wss: http://127.0.0.1:18787;")+'; frame-src https:');
+ expect(normalCsp).not.toContain('http://127.0.0.1:18787');
  expect(normalCsp).not.toContain('frame-src');
  expect(panelCsp).toContain("frame-ancestors 'none'");
  expect(panelCsp).toContain("form-action 'self'");

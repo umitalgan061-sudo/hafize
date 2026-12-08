@@ -1,0 +1,22 @@
+# Hafize yerel Chromium yardımcısı
+
+Bulut tarayıcısının 512 MiB sınırına takılan Kent Rehberi için, kendi Windows bilgisayarında geçici Chromium açar ve ekranı Hafize paneline aktarır. Harici Chrome sekmesi değildir; gerçek tarayıcı görüntüsü panelde görünür. Henüz genel amaçlı tarayıcı değil.
+
+## Kurulum
+1. Windows'ta güncel Node.js 24+ ve Chrome veya Edge kurulu olmalı. GitHub deposunun güncel main sürümünü ayrı bir dizine klonla (mevcut çalışma dizinini değiştirme).
+2. İsteğe bağlı bağımsız tanı: `node browser-worker/local-companion.mjs --self-test` komutu yerel sandbox, tıklama ve JPEG üretimini denetler. Normal başlangıçta da bu test yapılır. PowerShell'de depo kökünde `node browser-worker/local-companion.mjs` komutunu çalıştır. Alternatif: `./scripts/start-hafize-local-browser.ps1`. Yönetici yetkisi gerekmez. npm install gerekmez.
+3. Terminalin gösterdiği tek oturumluk rastgele 64 karakterlik kodu kopyala. Hafize'nin tarayıcı panelinde Yerel motoru bağla düğmesine bas ve yalnızca oradaki parola alanına yapıştır. Kodu sohbete, e-postaya, GitHub'a veya başka yere gönderme.
+4. Tarayıcı yerel ağ erişim izni sorarsa yalnızca kendi Hafize origin'i için izin ver. Windows firewall'da internetten erişim açma. Yerel bağlantı başarılı olmadan bulutun çalıştığını varsayma.
+5. Kent Rehberi'ni aç, tıklama/sürükleme/tekerlek ile kontrol et. Yardımcı uygulama ve PWA aynı bilgisayarda çalışmalı. Telefon kendi loopback adresine bağlanır; bilgisayarın yerel motoruna telefon üzerinden erişim sağlanmaz.
+6. Paneli kapatınca eşleştirme silinir; terminalde Ctrl+C ile yardımcı uygulamayı kapat. Uygulamayı yeniden başlatırsan yeni kod gerekir.
+
+## Güvenlik
+Sadece 127.0.0.1:18787 adresine bağlanır; tam Host/Origin doğrulaması, dar CORS, özel ağ ön kontrolü, rastgele oturum kodu, istek boyutu ve hız sınırı vardır. Yerel eşleştirme kodu sunucuya veya sohbet geçmişine gönderilmez, tarayıcı kalıcı depolamasına yazılmaz. Uygulama sekmesindeki kod yalnızca kullanıcı tarafından başlatılan geçici bağlantıda bulunur. Yerel Chromium sandbox kapatılmaz, yeni geçici profil kullanılır; ağ istekleri mevcut kısıtlı HTTPS harita alanları ve public-IP egress proxy ile sınırlandırılır. Bu korumalar ağ seviyesinde ayrı bir sandbox/VM garantisi değildir. Mevcut Chrome profili, dosya, kamera, kimlik bilgisi, key entry veya genel komut çalıştırma yetkisi verilmez.
+
+## Sorun giderme
+- Node eski: güncel LTS kur, yeniden başlat.
+- Chromium bulunamadı: Chrome/Edge kurulumunu doğrula; gerekiyorsa HAFIZE_CHROME_PATH ortam değişkenini kendi yerel kurulumuna ayarla.
+- Port dolu: eski yardımcı uygulamayı Ctrl+C ile kapat. Diğer uygulamanın portunu zorla kapatma.
+- Yerel ağ erişimi reddedildi: Hafize origin'inin tarayıcı izinlerini kontrol et. Güvenlik bayraklarını kapatma veya tarayıcıyı güvensiz modda çalıştırma.
+- Bulut bağlantısına dönmek için Bulut motoruna geç düğmesi; yerel istekler sessizce buluta taşınmaz.
+- Görüntü yoksa gerçek hedefin ağ erişimini doğrula. Bu ilk sürümün gerçek Windows/PWA ve harita doğrulaması kurulu bilgisayarda yapılmalıdır.

@@ -44,7 +44,8 @@ async function hostIsPublic(hostname: string): Promise<boolean> {
   } catch { return false; }
 }
 
-export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { readonly idleMs?: number; readonly isolatedProxy?: string } = {}) {
+export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSandbox = false }: { readonly idleMs?: number; readonly isolatedProxy?: string; readonly localSandbox?: boolean } = {}) {
+  if(localSandbox&&!isolatedProxy)throw Error('LOCAL_BROWSER_PROXY_REQUIRED');
   if(isolatedProxy && !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(isolatedProxy)) throw Error('BROWSER_PROXY_INVALID');
   let child: ChildProcess | null = null;
   let socket: WebSocket | null = null;
@@ -86,7 +87,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
       const isolatedArgs=isolatedProxy?['--renderer-process-limit=2','--disable-extensions','--disable-default-apps','--disable-accelerated-video-decode','--disable-accelerated-video-encode','--disable-breakpad','--disable-crash-reporter','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,WebRtcHideLocalIpsWithMdns','--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
-      child = spawn(executable, [...isolatedArgs,'--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(isolatedProxy?{env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8'}}:{}) });
+      child = spawn(executable, [...isolatedArgs,'--headless=new', ...(localSandbox?[]:['--no-sandbox']), '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(isolatedProxy?{env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8',...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot||'C:\\Windows',WINDIR:process.env.WINDIR||'C:\\Windows',TEMP:tmpdir(),TMP:tmpdir(),USERPROFILE:profile,LOCALAPPDATA:profile}: {})}}:{}) });
       const wsUrl = await new Promise<string>((resolve, reject) => {
         let buffer = '';
         const timer = setTimeout(() => reject(Object.assign(new Error('BROWSER_START_TIMEOUT'), { code: 'BROWSER_START_TIMEOUT', status: 503 })), 15_000);
@@ -157,7 +158,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
     await send('Runtime.enable');
     // Retain the same CSS viewport and interaction coordinates. A smaller
     // backing surface lowers screenshot and map texture pressure on the worker.
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy?0.8:1, mobile: false });
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy&&!localSandbox?0.8:1, mobile: false });
     let listener: Listener | null = null;
     if (guardNetwork) {
       await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
