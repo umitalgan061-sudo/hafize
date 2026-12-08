@@ -69,6 +69,8 @@ interface Conversation {
   forkMessageId?: string;
   forkDepth?: number;
   forkNote?: string;
+  conflictOriginId?: string;
+  conflictOriginalTitle?: string;
 }
 interface AppUi {
   sidebar: HTMLElement;
@@ -288,7 +290,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
       ...(typeof source.forkOf === 'string' && source.forkOf ? { forkOf: source.forkOf.slice(0, 120) } : {}),
       ...(typeof source.forkMessageId === 'string' && source.forkMessageId ? { forkMessageId: source.forkMessageId.slice(0, 120) } : {}),
       ...(Number.isFinite(source.forkDepth) && source.forkDepth >= 1 ? { forkDepth: Math.min(4, Math.floor(source.forkDepth)) } : {}),
-      ...(typeof source.forkNote === 'string' && source.forkNote ? { forkNote: source.forkNote.slice(0, 400) } : {})
+      ...(typeof source.forkNote === 'string' && source.forkNote ? { forkNote: source.forkNote.slice(0, 400) } : {}),
+      ...(typeof source.conflictOriginId === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(source.conflictOriginId) && source.id.startsWith('conflict-') ? { conflictOriginId: source.conflictOriginId } : {}),
+      ...(typeof source.conflictOriginalTitle === 'string' && source.id.startsWith('conflict-') ? { conflictOriginalTitle: source.conflictOriginalTitle.slice(0,80) } : {})
     };
   }
 

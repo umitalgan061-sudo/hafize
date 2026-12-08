@@ -808,8 +808,13 @@ import { createStudioImageResult } from './typed/image-generation-visual.ts';
         frame.setAttribute('target', '_blank');
         frame.setAttribute('rel', 'noopener');
         const img = element(doc, 'img', 'md-image');
-        img.setAttribute('src', node.src);
         img.setAttribute('alt', node.alt || 'Görsel');
+        img.addEventListener?.('error', () => {
+          const fallback = element(doc, 'span', 'md-image-error');
+          fallback.textContent = 'Görsel yüklenemedi. Açmak veya yeniden denemek için dokun.';
+          img.replaceWith(fallback);
+        }, { once: true });
+        img.setAttribute('src', node.src);
         img.setAttribute('loading', 'lazy');
         img.setAttribute('decoding', 'async');
         frame.appendChild(img);

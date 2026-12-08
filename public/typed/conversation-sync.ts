@@ -49,15 +49,20 @@ export function appendOnlyResolution(local:Chat,remote:Chat):'local'|'remote'|'c
  return left.length>right.length?'local':'remote';
 }
 export function conflictConversation(chat:Chat,fingerprint:string):Chat{
- const title=chat.title.replace(/(?:\s*·\s*(?:Çakı(?:şma kopyası)?))+$/u,'').slice(0,55);
- return {...chat,id:'conflict-'+fingerprint.slice(0,40),title:(title+' · Çakışma kopyası').slice(0,80)};
+ const originalTitle=typeof chat.conflictOriginalTitle==='string'?chat.conflictOriginalTitle:chat.title.replace(/(?:\s*·\s*(?:Çakı(?:şma kopyası)?))+$/u,'');
+ const origin=typeof chat.conflictOriginId==='string'&&ID.test(chat.conflictOriginId)?chat.conflictOriginId:chat.id;
+ return {...chat,id:'conflict-'+fingerprint.slice(0,40),title:(originalTitle.slice(0,55)+' · Çakışma kopyası').slice(0,80),conflictOriginId:origin,conflictOriginalTitle:originalTitle};
 }
-/** Exact content, metadata and message IDs only; timestamps and the generated
- * conflict ID/title suffix are the only ignored fields. Never conflate two
- * independent conversations merely because the title is the same. */
+/** Preserve exact content and message IDs, ignoring recovery label and update time. */
 export async function conflictContentFingerprint(chat:Chat):Promise<string>{
- const {id:_id,updatedAt:_at,title,...rest}=chat;
- return conversationFingerprint({...rest,title:title.replace(/(?:\s*·\s*(?:Çakı(?:şma kopyası)?))+$/u,'')});
+ const {id:_id,updatedAt:_at,title,conflictOriginId:_origin,conflictOriginalTitle,...rest}=chat;
+ return conversationFingerprint({...rest,title:typeof conflictOriginalTitle==='string'?conflictOriginalTitle:title.replace(/(?:\s*·\s*(?:Çakı(?:şma kopyası)?))+$/u,'')});
+}
+/** Source lineage + content is stable even if devices saved at different times. */
+export async function stableConflictConversation(chat:Chat):Promise<Chat>{
+ const content=await conflictContentFingerprint(chat);
+ const origin=typeof chat.conflictOriginId==='string'&&ID.test(chat.conflictOriginId)?chat.conflictOriginId:chat.id;
+ return conflictConversation(chat,await conversationFingerprint({origin,content}));
 }
 function readHistory(storage:Storage):{raw:string|null;rows:Chat[]}{
  const raw=storage.getItem(HISTORY);
@@ -153,13 +158,24 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
    if(actual!==expected||options.isBusy()||storage.getItem(HISTORY)!==current.raw){pending=true;return false;}
    const rows=current.rows.filter(c=>c.id!==id);
    if(next)rows.push(next);
-   if(copy&&!rows.some(c=>c.id===copy.id)){
-    const contentKey=await conflictContentFingerprint(copy);
-    const equivalent=(await Promise.all(rows.filter(c=>c.id.startsWith('conflict-')||c.id===id).map(async c=>await conflictContentFingerprint(c)===contentKey))).some(Boolean);
-    assertCurrentScope();
-    if(options.isBusy()||storage.getItem(HISTORY)!==current.raw){pending=true;return false;}
-    if(!equivalent)rows.push(copy);
-   }
+   if(copy){
+     const contentKey=await conflictContentFingerprint(copy);
+     const equivalent=(await Promise.all(rows.filter(c=>c.id===id||(c.id.startsWith('conflict-')&&(!c.conflictOriginId||c.conflictOriginId===copy.conflictOriginId))).map(async c=>await conflictContentFingerprint(c)===contentKey))).some(Boolean);
+     assertCurrentScope();
+     if(options.isBusy()||storage.getItem(HISTORY)!==current.raw){pending=true;return false;}
+     if(!equivalent){
+      // An edited recovery row may occupy the deterministic ID. Preserve both.
+      let candidate=copy;
+      for(let attempt=0;rows.some(c=>c.id===candidate.id)&&attempt<16;attempt++){
+       const collision=await conversationFingerprint({id:copy.id,contentKey,attempt});
+       candidate={...copy,id:'conflict-'+collision.slice(0,40)};
+      }
+      if(rows.some(c=>c.id===candidate.id))throw Error('SYNC_CONFLICT_ID_COLLISION');
+      assertCurrentScope();
+      if(options.isBusy()||storage.getItem(HISTORY)!==current.raw){pending=true;return false;}
+      rows.push(candidate);
+     }
+    }
    rows.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
    storage.setItem(HISTORY,JSON.stringify(rows));
    changed=true;options.onChange();return true;
@@ -196,7 +212,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     }else if(action==='tombstone'&&entry){
      // Never resurrect a deleted ID. Preserve only a genuinely new edit as a
      // separate conflict copy, not every stale copy from an old device.
-     const copy=chat&&known&&!known.deleted&&fingerprint!==known.fingerprint?conflictConversation(chat,fingerprint!):undefined;
+     const copy=chat&&known&&!known.deleted&&fingerprint!==known.fingerprint?await stableConflictConversation(chat):undefined;
      if(!chat||await apply(id,fingerprint,null,copy)){remember(entry,'');if(deletes.has(id))removeDelete(storage,id);if(copy)pending=true;}
     }else if(entry){
      const row=await getRow(entry);
@@ -211,7 +227,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
       const saved=await put(id,row.revision,chat);
       if(saved)remember(saved,fingerprint!);
      }else{
-      const copy=action==='conflict'&&chat&&resolution==='conflict'?conflictConversation(chat,fingerprint!):undefined;
+      const copy=action==='conflict'&&chat&&resolution==='conflict'?await stableConflictConversation(chat):undefined;
       if(await apply(id,fingerprint,incoming,copy)){remember(row,incomingHash);if(copy)pending=true;}
      }
     }
