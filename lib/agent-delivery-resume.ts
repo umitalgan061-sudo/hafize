@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {initialRequestedFileTarget,requestedFileList,retakePreflightPaths,naturalBroadDevelopmentRepository,verifiedCreatedFeatureBranch,type BroadDevelopmentPlan,type GitHubReceipt} from './github-run-evidence.ts';
+import {initialRequestedFileTarget,requestedFileList,retakePreflightPaths,naturalBroadDevelopmentRepository,verifiedCreatedFeatureBranch,bareDevelopmentContinuation,resolveNamedBroadDevelopmentRequest,type BroadDevelopmentPlan,type GitHubReceipt} from './github-run-evidence.ts';
 
 import {releasePathAllowed} from './github-agent-release.ts';
 const HAFIZE='umitalgan061-sudo/hafize';
@@ -80,4 +80,16 @@ export function hafizeBroadResumeCandidate(request:unknown,prior:ResumePrior|nul
 export function verifiedBroadResumeReceipt(candidate:NonNullable<ReturnType<typeof retakeBroadResumeCandidate>>,file:GitHubReceipt,snapshot:{sha:string}|null):GitHubReceipt|null{
  if(!candidate.files.includes(file)||snapshot?.sha!==file.blobSha)return null;
  return {...file,resumed:true,line:candidate.repository+' — '+file.path+'; önceki commit '+file.commitSha+' (güncel daldan tam blob doğrulandı; yeni commit değil).'};
+}
+
+/** Conversation text can identify a candidate task, but only matching
+ * authenticated journal evidence permits recovering its source plan.
+ * Never treat a bare continuation as new release authorization. */
+export function exactBroadContinuation(request:unknown,previous:readonly unknown[],allowed:readonly string[],prior:ResumePrior|null|undefined,expiredLease=false):unknown{
+ if(!bareDevelopmentContinuation(request)||!prior)return request;
+ const last=previous.slice(-32).reverse().find(item=>!bareDevelopmentContinuation(item));
+ const candidate=resolveNamedBroadDevelopmentRequest(last,allowed);
+ const repository=naturalBroadDevelopmentRepository(candidate);
+ if(!repository||!allowed.some(repo=>repo.toLowerCase()===repository.toLowerCase()))return request;
+ return hafizeBroadResumeCandidate(candidate,prior,true,expiredLease)||retakeBroadResumeCandidate(candidate,prior,true)?candidate:request;
 }
