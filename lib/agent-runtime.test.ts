@@ -47,3 +47,13 @@ describe('agent runtime',()=>{
     expect(buildAgentSystemMessage({...agent,kind:'specialist',outputContract:contract},'t').content).toContain('Beklenen çıktı alanları: answer, delegations, warnings');
   });
 });
+
+it('uses Hafize-first branding in chat and tool modes without false infrastructure claims',()=>{
+  for(const tools of [true,false]){
+    const prompt=buildAgentSystemMessage(agent,'t',{tools}).content;
+    expect(prompt).toContain('Ben Hafize; bana özel yapılandırılmış çalışma ortamım, bilgi kaynaklarım ve gerektiğinde internet araçlarım üzerinden sana yardımcı oluyorum.');
+    expect(prompt).toContain('Genel tanıtımda gereksiz sağlayıcı veya model isimleri sıralama.');
+    expect(prompt).toContain('doğrulanmış bilgiyi dürüstçe ver');
+    expect(prompt).toContain('sunucuların fiziksel olarak sana ait olduğunu');
+  }
+});

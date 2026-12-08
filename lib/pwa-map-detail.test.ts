@@ -29,3 +29,12 @@ describe('local map and installed layouts',()=>{
     }
   });
 });
+
+  it('shows only actual fresh shared points and no country summaries',()=>{
+    const admin=read('admin.html'),map=read('typed/admin-console.ts');
+    expect(admin).not.toContain('id="geo-countries"');
+    expect(map).not.toContain('countryCounts');
+    expect(map).not.toContain('focusCountry');
+    expect(map).toContain('rows.filter(r=>isFreshSharedPoint(r))');
+    expect(map).toContain('b.disabled=!shared');
+  });

@@ -28,8 +28,8 @@ describe('settings account recovery',()=>{
   const guard=read('lib/production-guard.ts');
   const navigation=read('public/typed/workspace-navigation.ts');
   it('offers re-verification without treating a missing account session as admin authorization',()=>{
-    expect(guard).toContain('googleAccountVerificationRequired:Boolean(current?.ok&&google.configured&&google.members&&!member)');
-    expect(auth).toContain("recovery.hidden=adminMenuState!=='verification-required'");
+    expect(guard).toContain('googleAccountVerificationRequired:Boolean(google.configured&&google.members&&');
+    expect(auth).toContain("adminMenuState==='verification-required'||(state.googleEnabled&&!state.authenticated)");
     expect(settings).toContain("reverifyAccount.href = '/api/auth/google/start'");
     expect(settings).toContain('reverifyAccount.hidden = true');
   });
@@ -45,4 +45,14 @@ describe('strict admin menu policy',()=>{
     for(const payload of [null,{}, {authenticated:false,admin:true,googleEnabled:true},{authenticated:true,admin:false,googleEnabled:true},{authenticated:true,member:true,googleEnabled:true},{authenticated:true,admin:true,member:true,googleEnabled:true},{authenticated:true,admin:true,googleEnabled:false},{authenticated:true,googleEnabled:true},{authenticated:true,admin:'true',googleEnabled:true}])expect(resolveAdminMenu(payload)).not.toBe('authorized');
     expect(resolveAdminMenu({authenticated:true,admin:false,googleEnabled:true,googleAccountVerificationRequired:true})).toBe('verification-required');
   });
+});
+
+
+describe('Hafize home account entry',()=>{
+ it('provides a generic login link but never reveals admin on an incomplete session',()=>{
+  expect(read('public/index.html')).toMatch(/id="accountGoogleLink"[^>]*href="\/api\/auth\/google\/start"[^>]*hidden/);
+  expect(read('lib/production-guard.ts')).toContain("redirect(res,user.owner?'/':'/member.html',cookies)");
+  expect(resolveAdminMenu({authenticated:false,admin:false,googleEnabled:true,googleAccountVerificationRequired:true})).toBe('verification-required');
+  expect(resolveAdminMenu({authenticated:true,admin:true,googleEnabled:true,googleAccountVerificationRequired:true})).toBe('verification-required');
+ });
 });

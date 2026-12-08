@@ -1,3 +1,4 @@
+import {deviceSummary} from './account-device-summary.ts';
 // Redis stores account metadata, bounded audit events and hashed-key owner session recovery records.
 import {nextLocationRequest,locationRequestState,type LocationRequestAction} from './location-request.ts';
 import {randomUUID} from 'node:crypto';
@@ -15,6 +16,19 @@ if ARGV[10]~=nil and ARGV[10]~='' then profile.country=ARGV[10] end
 if ARGV[11]~=nil and ARGV[11]~='' then profile.country_name=ARGV[11] end
 if ARGV[12]~=nil and ARGV[12]~='' then profile.device=ARGV[12] end
 profile.seen=tonumber(ARGV[3])
+if ARGV[4]=='login' and ARGV[13]~=nil and #ARGV[13]==64 then
+ local installs=type(profile.installations)=='table' and profile.installations or {}
+ local cutoff=profile.seen-2592000000
+ for key,item in pairs(installs) do
+   if type(item)~='table' or type(item.seen)~='number' or item.seen<=cutoff or item.seen>profile.seen then installs[key]=nil end
+ end
+ installs[ARGV[13]]={label=ARGV[12] or '',seen=profile.seen}
+ local order={}
+ for key,item in pairs(installs) do order[#order+1]={key=key,seen=item.seen} end
+ table.sort(order,function(a,b) return a.seen>b.seen end)
+ for i=33,#order do installs[order[i].key]=nil end
+ profile.installations=installs
+end
 redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(profile))
 redis.call('ZADD',KEYS[2],ARGV[3],ARGV[1])
 local event=cjson.encode({id=ARGV[8],sub=ARGV[1],email=profile.email,time=profile.seen,event=ARGV[4],status=tonumber(ARGV[5]),ms=tonumber(ARGV[6]),device=(ARGV[4]=='login' and ARGV[12] or '')})
@@ -58,9 +72,9 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
   async function deleteOwnerSession(key:string){
     if(/^[a-f0-9]{64}$/.test(key))await cmd(['DEL',base+'owner-session:'+key]);
   }
-  async function record(sub:string,event:string,status:number,ms=0,email='',city='',geo?:{ip?:string;country?:string;countryName?:string;device?:string}){
+  async function record(sub:string,event:string,status:number,ms=0,email='',city='',geo?:{ip?:string;country?:string;countryName?:string;device?:string;installationId?:string}){
     const g=geo||{};
-    await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID(),g.ip||'',g.country||'',g.countryName||'',g.device||'']);
+    await cmd(['EVAL',writeScript,3,profiles,users,events,sub,email,Date.now(),event,status,ms,city,randomUUID(),g.ip||'',g.country||'',g.countryName||'',g.device||'',/^[a-f0-9]{64}$/.test(g.installationId||'')?g.installationId!:'']);
   }
   async function touch(sub:string,geo:{ip?:string;country?:string;countryName?:string;device?:string}){
     await record(sub,'touch',200,0,'','',geo);
@@ -234,7 +248,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       for(const raw of items){
         cursor++;
         const row=JSON.parse(raw);
-        if(view==='users'){row.locationRequest=locationRequestState(row);delete row.location_request_enabled;delete row.location_request_at;delete row.location_request_state;row.dailyLimit=row.dailyLimit??100;row.dailyUsed=row.quotaDay===Math.floor(Date.now()/DAY)?(row.dailyUsed??0):0;delete row.quotaDay;}
+        if(view==='users'){row.deviceSummary=deviceSummary(row.installations);delete row.installations;row.locationRequest=locationRequestState(row);delete row.location_request_enabled;delete row.location_request_at;delete row.location_request_state;row.dailyLimit=row.dailyLimit??100;row.dailyUsed=row.quotaDay===Math.floor(Date.now()/DAY)?(row.dailyUsed??0):0;delete row.quotaDay;}
         if(view==='events'&&(row.time<cutoff||(filter.category&&Math.floor(row.status/100)!==filter.category)||(filter.type&&row.event!==filter.type)))continue;
         if((!sub||row.sub===sub)&&[row.email,row.city,row.country_name,row.event,...(view==='users'&&Array.isArray(row.labels)?row.labels:[])].some(s=>typeof s==='string'&&s.toLocaleLowerCase('tr').includes(q)))rows.push(row);
         if(rows.length===50)break;

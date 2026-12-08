@@ -129,7 +129,8 @@ export function installVoiceSettings(documentRef: Document, host: Element, root:
 
   const renderDevice = () => {
     const voices = browserVoices();
-    const turkish = voices.filter((voice) => voice.lang.toLowerCase().startsWith('tr'));
+    const turkish = voices.filter((voice) => /^tr(?:[-_]|$)/i.test(String(voice.lang||'')));
+    deviceHint.textContent=turkish.length<=1?'Bu cihaz '+turkish.length+' Türkçe sistem sesi sunuyor. Daha fazla seçenek için aşağıdaki ses kütüphanesinden indir.':'İndirme gerektirmez. Çeşidi cihazına ve tarayıcına bağlıdır.';
         deviceList.replaceChildren();
     const auto = row('Otomatik', 'Bu cihazdaki en doğal Türkçe sesi kullanır', !chosen());
     if (chosen()) auto.actions.append(button('Seç', () => select('')));
@@ -224,20 +225,25 @@ export function installVoiceSettings(documentRef: Document, host: Element, root:
     if (next !== previewing) { previewing = next; renderDevice(); renderLibrary(); }
   });
   if (root.speechSynthesis) on(root.speechSynthesis, 'voiceschanged', () => { renderCurrent(); renderDevice(); });
+  const refreshAvailable=()=>{if(disposed||documentRef.hidden)return;renderCurrent();renderDevice();if(catalog.length)void downloadedKeys(catalog).then(keys=>{if(!disposed){owned=keys;renderLibrary();}}).catch(()=>{if(!disposed)say('Ses depolaması denetlenemedi. İndirilebilir sesler listede kalır.');});};
+  on(documentRef,'visibilitychange',refreshAvailable);on(root,'pageshow',refreshAvailable);
 
   renderCurrent();
   renderDevice();
   void nimVoiceStatus(root,nimStatusAbort.signal).then(s=>{if(!disposed){nimTtsAvailable=Boolean(s.ttsLanguage);renderDevice();}});
   if (!canStoreVoices()) libraryHint.textContent += ' Bu bağlantı güvenli olmadığı için indirilen sesler sayfa yenilenince silinir.';
   loadCatalog().then(async (voices) => {
+    if(disposed)return;
     catalog = voices;
     void removeOtherVoices(voices).catch(() => undefined);
     // A voice chosen before the foreign ones were removed would only fall back with a warning.
     const saved = chosen();
     if (isPiperVoice(saved) && !voices.some((voice) => `${PIPER_PREFIX}${voice.key}` === saved)) { write(VOICE_KEY, null); write(SPEAKER_KEY, null); }
-    owned = await downloadedKeys(voices);
+    if(disposed)return;
     render();
-  }).catch(() => { libraryHint.textContent = 'Ses kütüphanesi şu an yüklenemedi.'; more.hidden = true; });
+    owned = await downloadedKeys(voices).catch(()=>new Set<string>());
+    if(!disposed)render();
+  }).catch(() => { if(disposed)return;libraryHint.textContent = 'Ses kütüphanesi şu an yüklenemedi. İnternet bağlantını kontrol edip Sesler bölümünü yeniden aç.'; more.hidden = true; });
   return () => { disposed=true;nimStatusAbort.abort();listeners.forEach((off) => off()); for (const entry of downloads.values()) entry.controller.abort(); panel.remove(); };
 }
 

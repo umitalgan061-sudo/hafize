@@ -1,3 +1,4 @@
+import {recordDevice,deviceSummary} from './account-device-summary.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +34,7 @@ export function memberDirectory(dir:string){
     try{db.exec('ALTER TABLE accounts ADD COLUMN '+col);}catch{/* column already present */}
   }
   try{db.exec("ALTER TABLE activity ADD COLUMN device TEXT NOT NULL DEFAULT ''");}catch{/* column already present */}
+  try{db.exec("ALTER TABLE accounts ADD COLUMN installations TEXT NOT NULL DEFAULT '{}'");}catch{/* column already present */}
   for(const col of ["location_request_enabled INTEGER NOT NULL DEFAULT 0","location_request_at INTEGER NOT NULL DEFAULT 0","location_request_state TEXT NOT NULL DEFAULT 'disabled'"]){try{db.exec('ALTER TABLE accounts ADD COLUMN '+col);}catch{/* already migrated */}}
   function locationRequest(sub:string,action:LocationRequestAction,at=0){
     db.exec('BEGIN IMMEDIATE');
@@ -66,12 +68,13 @@ export function memberDirectory(dir:string){
     db.prepare('UPDATE accounts SET seen=? WHERE sub=?').run(Date.now(),sub);
     db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(Date.now()-30*86400000);
   }
-  function login(user:Identity,issuedAt=Date.now(),device=''){
+  function login(user:Identity,issuedAt=Date.now(),device='',installationId=''){
     if(!user.owner&&policy(user.sub).suspended)throw Error('ACCOUNT_SUSPENDED');
     const token=randomBytes(32).toString('hex'), csrf=randomBytes(24).toString('base64url'), now=Date.now();
     db.prepare('INSERT INTO accounts(sub,email,created,seen) VALUES(?,?,?,?) ON CONFLICT(sub) DO UPDATE SET email=excluded.email,seen=excluded.seen').run(user.sub,user.email,now,now);
     db.prepare('DELETE FROM sessions WHERE until<=?').run(now);
     db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(digest(token),user.sub,csrf,issuedAt+ttl*1000);
+    if(installationId){const row=db.prepare('SELECT installations FROM accounts WHERE sub=?').get(user.sub);let previous={};try{previous=JSON.parse(String(row?.installations||'{}'));}catch{}db.prepare('UPDATE accounts SET installations=? WHERE sub=?').run(JSON.stringify(recordDevice(previous,installationId,device,issuedAt)),user.sub);}
     record(user.sub,'login',200,0,device);
     return cookie(token,ttl);
   }
@@ -194,7 +197,7 @@ export function memberDirectory(dir:string){
     const view=query.get('view')==='events'?'events':'users';
     if(view==='users'){
       const where=" WHERE email LIKE ? ESCAPE '!' OR city LIKE ? ESCAPE '!' OR country_name LIKE ? ESCAPE '!' OR sub IN (SELECT sub FROM account_labels WHERE labels LIKE ? ESCAPE '!')";
-      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search,search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen,ip,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src,location_request_enabled,location_request_at,location_request_state FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,search,search,offset).map(row=>({...row,locationRequest:locationRequestState({location_request_enabled:row.location_request_enabled,location_request_at:row.location_request_at,location_request_state:row.location_request_state}),...policy(String(row.sub)),labels:labels(String(row.sub)),...quota(String(row.sub))}))};
+      return {view,total:db.prepare('SELECT count(*) n FROM accounts'+where).get(search,search,search,search)?.n,rows:db.prepare('SELECT sub,email,city,created,seen,ip,country,country_name,device,installations,lat,lng,loc_acc,loc_at,loc_src,location_request_enabled,location_request_at,location_request_state FROM accounts'+where+' ORDER BY seen DESC,sub LIMIT 50 OFFSET ?').all(search,search,search,search,offset).map(({installations,...row})=>{let records={};try{records=JSON.parse(String(installations||'{}'));}catch{}return {...row,deviceSummary:deviceSummary(records),locationRequest:locationRequestState({location_request_enabled:row.location_request_enabled,location_request_at:row.location_request_at,location_request_state:row.location_request_state}),...policy(String(row.sub)),labels:labels(String(row.sub)),...quota(String(row.sub))};})};
     }
     const filter=eventFilter(query);
     const join=" FROM activity e JOIN accounts a ON a.sub=e.sub WHERE (?='' OR a.sub=?) AND (a.email LIKE ? ESCAPE '!' OR e.event LIKE ? ESCAPE '!') AND e.time>=? AND (?=0 OR (e.status>=? AND e.status<?)) AND (?='' OR e.event=?)";
