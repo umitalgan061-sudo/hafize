@@ -18,6 +18,7 @@ import { createApprovalGate } from './approval-gate.ts';
 import { createActionJournal } from './action-journal.ts';
 import { createSandboxRunner } from './sandbox-runner.ts';
 import { createHeadlessBrowser } from './headless-browser.ts';
+import { createBrowserPreview, previewHosts } from './browser-preview.ts';
 import { createImageStore, createImageRepository, createMediaTools, MEDIA_LIMITS, sniffImageType } from './media-tools.ts';
 import { createDurableImageStore } from './durable-image-store.ts';
 import { createDocumentStore, createDocumentRepository } from './document-store.ts';
@@ -130,6 +131,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const journal = createActionJournal({ db });
   const sandbox = createSandboxRunner();
   const browser = createHeadlessBrowser();
+  const browserPreview = createBrowserPreview({browser,hosts:previewHosts(env.HAFIZE_BROWSER_PREVIEW_HOSTS)});
   const geoCapabilitiesService = createGeoCapabilities();
   const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
   const durableImages = createDurableImageStore({env,recoveryKey});
@@ -847,6 +849,15 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if (segments[1] && method === 'DELETE') { const removed = memory.remove(ownerId, [segments[1]]); sendJson(res, removed ? 200 : 404, removed ? { removed } : { error: 'MEMORY_NOT_FOUND' }); return true; }
       }
 
+      if (segments[0] === 'images' && segments[1] === 'browser-preview') {
+        res.setHeader('Cache-Control','private, no-store');
+        if(segments.length!==2||method!=='POST'){sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;}
+        if(ownerId.startsWith('connector:')){sendJson(res,403,{error:'OWNER_ONLY'});return true;}
+        const body=await readJson(req,4096);
+        if(!body||Array.isArray(body)||Object.keys(body).some(key=>key!=='url')||typeof body.url!=='string'){sendJson(res,400,{error:'BROWSER_PREVIEW_URL_INVALID'});return true;}
+        const result=await browserPreview.capture(body.url);
+        sendJson(res,200,result);return true;
+      }
       if (segments[0] === 'images' && segments[1] && method === 'GET') {
         const image = await images.read(segments[1], ownerId);
         if (!image) { sendJson(res, 404, { error: 'NOT_FOUND' }); return true; }

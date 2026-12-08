@@ -23,7 +23,7 @@ function writable(res: ServerResponse): boolean {
   return !res.headersSent && !res.writableEnded && !res.destroyed;
 }
 
-export function setSecurityHeaders(res: ServerResponse, locationSharing = false, streetMap = false): void {
+export function setSecurityHeaders(res: ServerResponse, locationSharing = false, streetMap = false, browserPanel = false): void {
   if (res.headersSent) return;
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -34,7 +34,7 @@ export function setSecurityHeaders(res: ServerResponse, locationSharing = false,
   res.setHeader('Origin-Agent-Cluster', '?1');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https: wss:; media-src 'self' blob:; worker-src 'self' blob:".replace("img-src 'self' data: blob:;",streetMap ? "img-src 'self' data: blob: https://tile.openstreetmap.org;" : "img-src 'self' data: blob:;")
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https: wss:; media-src 'self' blob:; worker-src 'self' blob:".replace("img-src 'self' data: blob:;",streetMap ? "img-src 'self' data: blob: https://tile.openstreetmap.org;" : "img-src 'self' data: blob:;") + (browserPanel ? "; frame-src https:" : "")
   );
 }
 

@@ -25,6 +25,8 @@ import {compactToolActivities, githubActivityExplanation, normalizeToolActivity,
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
 import { explicitBrowserOpen, openVisibleBrowser, browserOpenAnswer } from './browser-open.ts';
+import { createBrowserPanel } from './browser-panel.ts';
+import { externalBrowserRequested } from './browser-panel-state.ts';
 import { mountConversationSync } from './conversation-sync.ts';
 import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 import {taskDisplay,taskDisplayLabel,taskStatusStale,taskPollDue,type TaskDisplay} from './agent-task-progress.ts';
@@ -136,6 +138,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
     toolModeBtn: document.querySelector('#toolModeBtn')
   };
 
+  const browserPanel = createBrowserPanel({
+    preview: (url, signal) => hafizeApi.request('/api/images/browser-preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url}), signal, retry:0, timeoutMs:55000}),
+    ask: url => { const draft=ui.messageInput.value.trim(); if(draft){showToast('Önce mevcut taslağı tamamla; tarayıcı adresini değiştirmedim.');return;} ui.messageInput.value='Bu internet sayfasını incele:\n'+url; ui.messageInput.dispatchEvent(new Event('input',{bubbles:true})); ui.messageInput.focus(); showToast('İnceleme isteği hazır. Göndererek başlatabilirsin.'); }
+  });
+  document.querySelector('#browserPanelBtn')?.addEventListener('click',()=>browserPanel.open());
   let installPrompt = null;
   let persistenceWarningShown = false;
   let storageWarningShown = false;
@@ -1634,8 +1641,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (editingMessageId) {
         if (!replaceEditedTurn(editingMessageId, clean)) return;
       } else addMessage('user', clean);
-      const result = openVisibleBrowser(browserTarget);
-      addMessage('assistant', browserOpenAnswer(browserTarget, result));
+      if(externalBrowserRequested(clean)){
+        addMessage('assistant', browserOpenAnswer(browserTarget, openVisibleBrowser(browserTarget)));
+      }else{
+        const opened=browserPanel.open(browserTarget);
+        addMessage('assistant', opened?'Bağlantıyı Hafize içindeki tarayıcı paneline gönderdim. Site gömülü görüntülemeye izin vermezse panelde sunucu önizlemesi ve harici açma seçenekleri var. Sayfanın gerçekten görüntülendiğini henüz doğrulayamıyorum.':browserOpenAnswer(browserTarget,'failed'));
+      }
       ui.messageInput.value = '';
       autoResizeComposer();
       chatScroll?.follow({ force: true });

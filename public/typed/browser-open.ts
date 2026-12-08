@@ -4,8 +4,8 @@ export function explicitBrowserOpen(value: unknown): string | null {
   const matches = [...value.matchAll(/https?:\/\/[^\s<>"\x60]+/giu)];
   if (matches.length !== 1) return null;
   const raw = matches[0][0];
-  const command = value.replace(raw, ' ').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/[?!.,;:]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!/^(?:lutfen )?(?:sadece |yalnizca )?(?:(?:bu (?:linki|baglantiyi|adresi|siteyi|sayfayi) )?(?:tarayicida|tarayicinda|tarayicimda|yeni sekmede|browserda) (?:ac|acar misin|acabilir misin|ac lutfen)|(?:bu (?:linki|baglantiyi|adresi|siteyi|sayfayi) )?(?:ac|acar misin|acabilir misin) (?:tarayicida|tarayicinda|yeni sekmede)|open (?:this (?:link|url|page) )?(?:in (?:the |a |your )?browser|in (?:a )?new tab))$/.test(command)) return null;
+  const command = value.replace(raw, ' ').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/[?!.,;:'’]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/^(?:lutfen )?(?:sadece |yalnizca )?(?:(?:bu (?:linki|baglantiyi|adresi|siteyi|sayfayi) )?(?:tarayicida|tarayicinda|tarayicini|kendi tarayicinda|tarayicimda|yeni sekmede|ayri sekmede|harici tarayicida|hafize icinde|hafize nin icinde|hafize nin icerisinde|kendi icinde|kendi icerisinde|browserda) (?:ac|acar misin|acabilir misin|ac lutfen)|(?:bu (?:linki|baglantiyi|adresi|siteyi|sayfayi) )?(?:ac|acar misin|acabilir misin) (?:tarayicida|tarayicinda|yeni sekmede|ayri sekmede|hafize icinde|kendi icinde)|open (?:this (?:link|url|page) )?(?:in (?:the |a |your )?browser|in (?:a )?new tab))$/.test(command)) return null;
   try {
     const url = new URL(raw);
     if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) return null;

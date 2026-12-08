@@ -1,0 +1,135 @@
+import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHistory, stepBrowserHistory, MAX_BROWSER_TABS, type BrowserHistory } from './browser-panel-state.ts';
+import { openVisibleBrowser } from './browser-open.ts';
+type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement };
+type Preview = { screenshotData?:string; loadEventObserved?:boolean };
+type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; document?:Document };
+const INITIAL_STATUS='Sayfanın gömülü görünümü isteniyor. Site çerçeveye izin vermezse alternatifleri kullan.';
+export function createBrowserPanel(options:Options) {
+  const doc=options.document??document;
+  const tabs:Tab[]=[];
+  let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
+  let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
+  let back:HTMLButtonElement, forward:HTMLButtonElement, reload:HTMLButtonElement, external:HTMLButtonElement, snapshot:HTMLButtonElement, ask:HTMLButtonElement, add:HTMLButtonElement, closeTab:HTMLButtonElement, expand:HTMLButtonElement;
+  const current=()=>tabs.find(t=>t.id===active);
+  const element=<K extends keyof HTMLElementTagNameMap>(tag:K, cls?:string)=>{const node=doc.createElement(tag);if(cls)node.className=cls;return node;};
+  function button(label:string, action:()=>void, description=label) {
+    const b=element('button');b.type='button';b.textContent=label;b.title=description;b.setAttribute('aria-label',description);b.addEventListener('click',action);return b;
+  }
+  function setStatus(tab:Tab,message:string){tab.status=message;if(current()===tab&&panel)status.textContent=message;}
+  function cancelPreview(tab:Tab){tab.preview?.abort();tab.preview=undefined;tab.image?.remove();tab.image=undefined;}
+  function clearTimer(tab:Tab){if(tab.timer!==undefined){window.clearTimeout(tab.timer);tab.timer=undefined;}}
+  function navigate(tab:Tab) {
+    clearTimer(tab);cancelPreview(tab);
+    tab.revision++;
+    const revision=tab.revision;
+    tab.frame.hidden=false;
+    const url=browserAddress(tab.history);
+    setStatus(tab,INITIAL_STATUS);
+    // Use a new frame for each explicit navigation, so delayed load events cannot
+    // report the result of a previous URL. Opaque origin, no forms/popups/downloads.
+    const old=tab.frame;
+    const frame=element('iframe','hz-browser-frame');
+    frame.setAttribute('sandbox','allow-scripts');
+    frame.setAttribute('referrerpolicy','no-referrer');
+    frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; clipboard-read 'none'; clipboard-write 'none'");
+    frame.title='Harici internet sitesi — '+new URL(url).hostname;
+    frame.hidden=current()!==tab;
+    tab.frame=frame;
+    frame.addEventListener('load',()=>{
+      if(!tabs.includes(tab)||tab.revision!==revision)return;
+      clearTimer(tab);
+      setStatus(tab,'Çerçeve yükleme olayı alındı; site içeriği veya hata ekranı çapraz kaynak nedeniyle doğrulanamaz. Görünmüyorsa önizlemeyi dene.');
+    });
+    frame.addEventListener('error',()=>{if(tabs.includes(tab)&&tab.revision===revision){clearTimer(tab);setStatus(tab,'Gömülü görüntü yüklenemedi. Sunucu önizlemesini veya harici tarayıcıyı kullan.');}});
+    frame.src=url;
+    old.remove();stage.append(frame);
+    tab.timer=window.setTimeout(()=>{if(tabs.includes(tab)&&tab.revision===revision)setStatus(tab,'Site henüz görünmüyor olabilir. Bazı siteler gömülmeyi veya bu güvenli çerçeveyi engeller.');},12000);
+    update();
+  }
+  function update(){
+    if(!panel)return;
+    const tab=current(),url=tab?browserAddress(tab.history):'';
+    tabBar.replaceChildren();
+    for(const item of tabs){
+      const selected=item===tab;
+      const control=button(new URL(browserAddress(item.history)).hostname,()=>{active=item.id;delete address.dataset.newTab;address.value=browserAddress(item.history);update();},'Sekme: '+new URL(browserAddress(item.history)).hostname);
+      control.setAttribute('aria-pressed',String(selected));
+      control.className='hz-browser-tab';
+      tabBar.append(control);
+      item.frame.hidden=!selected||Boolean(item.image);
+      if(item.image)item.image.hidden=!selected;
+    }
+    if(doc.activeElement!==address&&address.dataset.newTab!=='true')address.value=url;
+    status.textContent=tab?.status||'Bir HTTPS adresi girerek yeni sayfa aç.';
+    back.disabled=!tab||tab.history.index===0;
+    forward.disabled=!tab||tab.history.index>=tab.history.entries.length-1;
+    reload.disabled=external.disabled=ask.disabled=closeTab.disabled=!tab;
+    snapshot.disabled=!tab||Boolean(tab.preview);
+    add.disabled=tabs.length>=MAX_BROWSER_TABS;
+  }
+  function addTab(url:string) {
+    if(tabs.length>=MAX_BROWSER_TABS)return false;
+    const tab:Tab={id:++nextId,history:startBrowserHistory(url),frame:element('iframe'),status:INITIAL_STATUS,revision:0};
+    tabs.push(tab);active=tab.id;navigate(tab);return true;
+  }
+  function go(raw:string, fresh=false):boolean{
+    const url=embeddedBrowserUrl(raw,doc.location.origin);
+    if(!url){status.textContent='Bu adres gömülü tarayıcı için uygun değil. Herkese açık bir HTTPS alan adı gir.';return false;}
+    const tab=current();
+    if(fresh||!tab){if(!addTab(url)){status.textContent='En fazla üç açık sekme. Önce bir sekmeyi kapat.';return false;}}
+    else{tab.history=visitBrowserHistory(tab.history,url);navigate(tab);}
+    address.value=url;return true;
+  }
+  function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
+  function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
+  function close(){for(const tab of tabs){clearTimer(tab);cancelPreview(tab);tab.frame.remove();}tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
+  async function requestPreview(){
+    const tab=current();if(!tab||tab.preview)return;
+    clearTimer(tab);
+    cancelPreview(tab);
+    const revision=tab.revision;
+    const abort=new AbortController();tab.preview=abort;
+    setStatus(tab,'Sunucu anlık ekran görüntüsü hazırlıyor; bu işlem canlı tarayıcı kontrolü değildir.');update();
+    try{
+      const result=await options.preview(browserAddress(tab.history),abort.signal);
+      if(abort.signal.aborted||!tabs.includes(tab)||tab.revision!==revision)return;
+      if(typeof result.screenshotData!=='string'||result.screenshotData.length>5600000||!/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(result.screenshotData))throw Error('PREVIEW_IMAGE_MISSING');
+      tab.image?.remove();const img=element('img','hz-browser-preview');
+      img.alt='Sunucunun aldığı anlık sayfa görüntüsü';img.hidden=current()!==tab;
+      img.addEventListener('error',()=>{if(tab.image===img){img.remove();tab.image=undefined;setStatus(tab,'Önizleme görüntüsü çözülemedi.');update();}});
+      img.src='data:image/png;base64,'+result.screenshotData;
+      tab.image=img;stage.append(img);
+      setStatus(tab,'Anlık sunucu görüntüsü (etkileşimli değil). Görüntünün içeriği doğrulanmadı. Yenile ile gömülü sayfaya dön.');
+    }catch(error){if(!abort.signal.aborted&&tabs.includes(tab)&&tab.revision===revision){const code=String((error as {code?:unknown})?.code||'');setStatus(tab,code==='BROWSER_PREVIEW_BUSY'?'Önizleme sunucusu meşgul. Daha sonra elle yeniden dene.':code==='BROWSER_PREVIEW_HOST_NOT_ALLOWED'?'Bu site sunucu önizlemesi için izinli değil. Gömülü görünümü veya harici tarayıcıyı kullan.':'Sunucu önizlemesi alınamadı. Site erişimini veya harici tarayıcıyı kontrol et.');}}
+    finally{if(tab.preview===abort)tab.preview=undefined;update();}
+  }
+  function mount(){
+    if(panel)return;
+    lastFocus=doc.activeElement instanceof HTMLElement?doc.activeElement:null;
+    panel=element('section','hz-browser-panel');panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
+    const heading=element('header','hz-browser-heading');const title=element('strong');title.textContent='Hafize · Tarayıcı';heading.append(title);
+    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));});
+    heading.append(expand,button('Kapat',close,'Tarayıcıyı kapat'));
+    const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
+    add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
+    closeTab=button('×',removeTab,'Etkin sekmeyi kapat');tabsRow.append(tabBar,add,closeTab);
+    const form=element('form','hz-browser-toolbar');
+    back=button('‹',()=>step(-1),'Önceki girilen adres');forward=button('›',()=>step(1),'Sonraki girilen adres');reload=button('↻',()=>{const t=current();if(t)navigate(t);},'Girilen adresi yeniden yükle');
+    address=element('input');address.type='url';address.placeholder='https://…';address.autocomplete='off';address.spellcheck=false;address.setAttribute('aria-label','İnternet adresi');
+    const submit=element('button');submit.type='submit';submit.textContent='Aç';
+    form.append(back,forward,reload,address,submit);
+    form.addEventListener('submit',e=>{e.preventDefault();const fresh=address.dataset.newTab==='true';if(go(address.value,fresh))delete address.dataset.newTab;});
+    const actions=element('div','hz-browser-actions');
+    external=button('Harici aç',()=>{const t=current();if(!t)return;const result=openVisibleBrowser(browserAddress(t.history));if(result!=='requested')setStatus(t,'Yeni sekme açılamadı; adresi kopyalayıp tarayıcında aç.');},'Cihaz tarayıcısında aç');
+    snapshot=button('Sunucu önizlemesi',()=>void requestPreview());
+    ask=button('Hafize’ye sor',()=>{const t=current();if(t)options.ask(browserAddress(t.history));});
+    actions.append(external,snapshot,ask);
+    status=element('p','hz-browser-status');status.setAttribute('role','status');
+    stage=element('div','hz-browser-stage');
+    const note=element('p','hz-browser-note');note.textContent='Güvenli gömülü görünüm: site içindeki bağlantılar, tıklama ve kaydırma site izin verirse çalışır. Form gönderme, oturum açma, indirme ve açılır pencere kapalıdır. Geçmiş yalnızca burada girilen adresleri kapsar.';
+    panel.append(heading,tabsRow,form,actions,status,stage,note);doc.body.append(panel);
+    panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
+    update();
+  }
+  return Object.freeze({open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;},close});
+}

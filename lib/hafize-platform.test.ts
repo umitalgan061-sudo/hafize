@@ -136,3 +136,10 @@ it('records transport failures but does not penalize user cancellation',async()=
  expect(platform.experts.healthCheck(agent.id).sampleCount).toBe(before+1);
  expect(JSON.stringify(platform.experts.delegationLog())).not.toContain('private upstream content');
 });
+
+it('protects the direct browser preview endpoint and validates its body before rendering',async()=>{
+  expect((await call('/api/images/browser-preview',{method:'POST',owner:'',body:'{}'})).status).toBe(401);
+  expect((await call('/api/images/browser-preview')).status).toBe(405);
+  expect((await call('/api/images/browser-preview',{method:'POST',body:'{"url":"https://example.com","action":"click"}'})).status).toBe(400);
+  expect((await call('/api/images/browser-preview',{method:'POST',body:'{"url":"https://example.com"}'})).status).toBe(403);
+});
