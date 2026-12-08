@@ -156,3 +156,9 @@ html[data-theme="light"] .admin-v2 .geo-place-dot{fill:#58736d}
 .admin-v2 .account-device-summary small{font-size:11px;color:var(--muted)}
 .admin-v2 .location-request-button:disabled{opacity:.58;cursor:not-allowed}
 @media(max-width:680px){.admin-v2 .account-device-summary{min-width:160px}.admin-v2 .device-details>summary{min-height:40px;display:flex;align-items:center}}
+
+.admin-v2 .device-details .account-device-item{list-style:none;display:grid;gap:7px;padding:10px;margin:8px 0;border:1px solid var(--line);border-radius:10px;min-width:0}
+.admin-v2 .account-device-item input,.admin-v2 .account-device-item button{min-width:0;width:100%;box-sizing:border-box;font-size:12px;white-space:normal}
+.admin-v2 .account-device-item small{overflow-wrap:anywhere}
+.member-v2 #device-location-card{margin-block:12px}
+@media(max-width:760px){.admin-v2 .account-device-item button,.member-v2 #device-location-card button{min-height:44px}}

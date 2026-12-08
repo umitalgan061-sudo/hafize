@@ -1,4 +1,4 @@
-import {deviceSummary} from './account-device-summary.ts';
+import {deviceSummary,changeDevice,type DeviceAction} from './account-device-summary.ts';
 // Redis stores account metadata, bounded audit events and hashed-key owner session recovery records.
 import {nextLocationRequest,locationRequestState,type LocationRequestAction} from './location-request.ts';
 import {randomUUID} from 'node:crypto';
@@ -22,7 +22,7 @@ if ARGV[4]=='login' and ARGV[13]~=nil and #ARGV[13]==64 then
  for key,item in pairs(installs) do
    if type(item)~='table' or type(item.seen)~='number' or item.seen<=cutoff or item.seen>profile.seen then installs[key]=nil end
  end
- installs[ARGV[13]]={label=ARGV[12] or '',seen=profile.seen}
+ local item=installs[ARGV[13]] or {}; item.label=ARGV[12] or ''; item.seen=profile.seen; installs[ARGV[13]]=item
  local order={}
  for key,item in pairs(installs) do order[#order+1]={key=key,seen=item.seen} end
  table.sort(order,function(a,b) return a.seen>b.seen end)
@@ -78,6 +78,17 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
   }
   async function touch(sub:string,geo:{ip?:string;country?:string;countryName?:string;device?:string}){
     await record(sub,'touch',200,0,'','',geo);
+  }
+  async function deviceAction(sub:string,ref:string,action:DeviceAction,body:Record<string,unknown>){
+    for(let i=0;i<4;i++){
+      const raw=await cmd(['EVAL',"return redis.call('HGET',KEYS[1],ARGV[1]) or ''",1,profiles,sub]) as string;
+      if(!raw)return {code:'NOT_FOUND',request:null};
+      const p=JSON.parse(raw),result=changeDevice(p.installations,ref,action,body,Date.now(),p.suspended===true);
+      if(action==='get'||result.code!=='OK')return {code:result.code,request:result.request};
+      const script="local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw or raw~=ARGV[2] then return 0 end; local p=cjson.decode(raw); p.installations=cjson.decode(ARGV[3]); redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p)); return 1";
+      if(await cmd(['EVAL',script,1,profiles,sub,raw,JSON.stringify(result.records)])===1)return {code:result.code,request:result.request};
+    }
+    throw Error('DEVICE_CONFLICT');
   }
   async function locationRequest(sub:string,action:LocationRequestAction,at=0){
     for(let i=0;i<4;i++){
@@ -234,7 +245,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
         if #subs==0 then return {} end
         return redis.call('HMGET',KEYS[2],unpack(subs))`;
       const raw=await cmd(['EVAL',mapScript,2,users,profiles]) as string[];
-      const rows=raw.filter(Boolean).map(s=>{const p=JSON.parse(s);return {sub:p.sub,email:p.email,city:p.city||'',country:p.country||'',country_name:p.country_name||'',device:p.device||'',lat:p.lat,lng:p.lng,loc_acc:p.loc_acc,loc_at:p.loc_at||0,loc_src:p.loc_src||'',seen:p.seen,labels:Array.isArray(p.labels)?p.labels:[]};});
+      const rows=raw.filter(Boolean).map(s=>{const p=JSON.parse(s);return {sub:p.sub,email:p.email,city:p.city||'',country:p.country||'',country_name:p.country_name||'',device:p.device||'',lat:p.lat,lng:p.lng,loc_acc:p.loc_acc,loc_at:p.loc_at||0,loc_src:p.loc_src||'',seen:p.seen,deviceSummary:deviceSummary(p.installations),labels:Array.isArray(p.labels)?p.labels:[]};});
       rows.sort((a,b)=>((b.loc_at>0?1:0)-(a.loc_at>0?1:0))||(b.seen-a.seen));
       return {view:'map',rows,asOf:Date.now(),storage:'redis'};
     }
@@ -257,5 +268,5 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
     }
     return {view,rows,total:count,nextOffset:cursor<count?cursor:null,storage:'redis'};
   }
-  return {saveOwnerSession,readOwnerSession,deleteOwnerSession,record,touch,locate,clearLocation,locationRequest,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
+  return {saveOwnerSession,readOwnerSession,deleteOwnerSession,deviceAction,record,touch,locate,clearLocation,locationRequest,list,policy,control,setLabels,setQuota,consumeQuota,deleteAccount};
 }

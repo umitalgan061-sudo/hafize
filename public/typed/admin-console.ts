@@ -15,9 +15,11 @@ const loadRegionalMap=()=>regionalMapPromise??=loadLocalMapAsset('/map-region-50
 const loadMapPlaces=()=>localPlacePromise??=loadLocalMapAsset('/map-places-50m.json').then(data=>{if(!Array.isArray(data)||data.length<1000)throw Error('city layer invalid');return data;}).catch(e=>{localPlacePromise=null;throw e;});
 let focusSubject='',geoScrollPending=false,geoFocusPending=false;
 let ownStreetPoint=null,ownStreetExpiry=null,displayExpiry=null;
+function devicePoint(row,record){return {...record,sub:row.sub+':'+record.ref,email:row.email,device:(record.tag?record.tag+' · ':'')+record.label};}
+function sharedDevicePoints(rows){return rows.flatMap(row=>(row.deviceSummary?.recent||[]).filter(record=>isFreshSharedPoint(record)).map(record=>devicePoint(row,record)));}
 function scheduleDisplayExpiry(rows){
   if(displayExpiry!==null)clearTimeout(displayExpiry);displayExpiry=null;
-  const expiries=rows.filter(r=>isFreshSharedPoint(r)).map(r=>Number(r.loc_at)+15*60*1000);
+  const expiries=[...rows,...sharedDevicePoints(rows)].filter(r=>isFreshSharedPoint(r)).map(r=>Number(r.loc_at)+15*60*1000);
   if(expiries.length)displayExpiry=setTimeout(()=>{displayExpiry=null;el('geo-map').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('rows').replaceChildren();void load();},Math.max(1,Math.min(...expiries)-Date.now()+1));
 }
 function centerGeo(lng,lat,width){Object.assign(geoViewport,centeredGeoViewport(lng,lat,width));}
@@ -143,7 +145,7 @@ function renderGeoSvg(points){
 }
 function renderMap(data){
   const rows=Array.isArray(data.rows)?data.rows:[];
-  const pts=rows.filter(r=>isFreshSharedPoint(r));
+  const pts=[...rows.filter(r=>isFreshSharedPoint(r)),...sharedDevicePoints(rows)];
   const focused=pts.find(r=>String(r.sub)===focusSubject);const detail=el('geo-selection');detail.replaceChildren();
   if(focused){detail.textContent='Seçili izinli paylaşım · '+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen paylaşım artık güncel değil veya kaldırıldı. Nokta gösterilmedi.';}else{detail.textContent='Güncel izinli konum noktalarını haritada inceleyebilirsin.';}
   const pEl=el('geo-points');pEl.replaceChildren();
@@ -164,6 +166,25 @@ function renderMap(data){
   }
   renderGeoSvg(pts);if(geoScrollPending){geoScrollPending=false;el('geo-panel').scrollIntoView({block:'start',behavior:'smooth'});}
 }
+async function sendDeviceAction(row,record,action,tag=''){
+ const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
+ if(session.admin!==true||!session.csrf)throw Error('Yönetici oturumu doğrulanamadı.');
+ const res=await fetch('/api/admin/device',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify({sub:row.sub,ref:record.ref,action,tag})});
+ const data=await res.json();if(!res.ok)throw Error({REQUESTS_DISABLED:'Bu cihaz bildirim almayı kabul etmedi.',ALREADY_PENDING:'Yanıt bekleniyor.',REQUEST_COOLDOWN:'24 saatlik sınır dolmadı.',LOCATION_ALREADY_SHARED:'Bu cihazın güncel paylaşımı var.'}[data.code]||'Cihaz işlemi tamamlanamadı.');return data;
+}
+function deviceControls(row,record){
+ const item=document.createElement('li');item.className='account-device-item';
+ const title=document.createElement('strong');title.textContent=(record.tag?record.tag+' · ':'')+deviceLabel(record.label);
+ const time=document.createElement('small');time.textContent='Son giriş: '+date(record.seen);
+ const input=document.createElement('input');input.type='text';input.maxLength=60;input.value=record.tag||'';input.placeholder='Cihaz etiketi';input.setAttribute('aria-label','Cihaz etiketi');
+ const save=document.createElement('button');save.type='button';save.textContent='Etiketi kaydet';
+ const status=document.createElement('small');status.setAttribute('role','status');
+ save.onclick=async()=>{save.disabled=true;try{await sendDeviceAction(row,record,'tag',input.value);title.textContent=(input.value.trim()?input.value.trim()+' · ':'')+deviceLabel(record.label);status.textContent='Etiket kaydedildi.';}catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
+ item.append(title,time,input,save);
+ if(isFreshSharedPoint(record))item.append(locationButton(devicePoint(row,record)));
+ else if(!row.owner&&!row.suspended){const request=record.locationRequest;const button=document.createElement('button');button.type='button';button.textContent='Bu cihazdan konum iste';button.disabled=request?.enabled!==true||request.state==='pending'||(Number(request.at)>0&&Date.now()-Number(request.at)<86400000);button.title=request?.enabled!==true?'Bu cihaz konum isteklerine izin vermedi.':'İstekler 24 saatte bir gönderilebilir.';button.onclick=async()=>{button.disabled=true;try{await sendDeviceAction(row,record,'request');status.textContent='İstek kaydedildi; cihazda Hafize açıkken görünür.';}catch(e){status.textContent=e.message;button.disabled=false;}};item.append(button);status.textContent=requestStatusLabels[request?.state]||'İstek izni kapalı';}
+ item.append(status);return item;
+}
 function accountDeviceSummary(row){
   const wrap=document.createElement('div');wrap.className='account-device-summary';
   const data=row.deviceSummary||{};
@@ -173,7 +194,7 @@ function accountDeviceSummary(row){
   const chips=document.createElement('div');chips.className='device-counts';
   for(const [key,name] of counts){const count=Math.max(0,Number(data[key])||0);const chip=document.createElement('span');chip.className='device-count';chip.textContent=name+': '+count;chips.append(chip);}
   wrap.append(chips);
-  if(total&&Array.isArray(data.recent)&&data.recent.length){const details=document.createElement('details');details.className='device-details';const summary=document.createElement('summary');summary.textContent='Giriş ayrıntıları';details.append(summary);const list=document.createElement('ul');for(const record of data.recent){const item=document.createElement('li');item.textContent=deviceLabel(record.label)+' · '+date(record.seen);list.append(item);}details.append(list);wrap.append(details);}
+  if(total&&Array.isArray(data.recent)&&data.recent.length){const details=document.createElement('details');details.className='device-details';const summary=document.createElement('summary');summary.textContent='Giriş ayrıntıları';details.append(summary);const list=document.createElement('ul');for(const record of data.recent){list.append(deviceControls(row,record));}details.append(list);wrap.append(details);}
   else if(row.device){const note=document.createElement('small');note.textContent='Önceki son giriş: '+deviceLabel(row.device)+' · sayıya dahil değil';wrap.append(note);}
   return wrap;
 }

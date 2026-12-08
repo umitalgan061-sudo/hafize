@@ -1,4 +1,4 @@
-import {recordDevice,deviceSummary} from './account-device-summary.ts';
+import {recordDevice,deviceSummary,changeDevice,type DeviceAction} from './account-device-summary.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,6 +36,14 @@ export function memberDirectory(dir:string){
   try{db.exec("ALTER TABLE activity ADD COLUMN device TEXT NOT NULL DEFAULT ''");}catch{/* column already present */}
   try{db.exec("ALTER TABLE accounts ADD COLUMN installations TEXT NOT NULL DEFAULT '{}'");}catch{/* column already present */}
   for(const col of ["location_request_enabled INTEGER NOT NULL DEFAULT 0","location_request_at INTEGER NOT NULL DEFAULT 0","location_request_state TEXT NOT NULL DEFAULT 'disabled'"]){try{db.exec('ALTER TABLE accounts ADD COLUMN '+col);}catch{/* already migrated */}}
+  function deviceAction(sub:string,ref:string,action:DeviceAction,body:Record<string,unknown>){
+    db.exec('BEGIN IMMEDIATE');
+    try{const p=db.prepare('SELECT installations FROM accounts WHERE sub=?').get(sub);if(!p){db.exec('COMMIT');return {code:'NOT_FOUND',request:null};}
+    const result=changeDevice(JSON.parse(String(p.installations||'{}')),ref,action,body,Date.now(),policy(sub).suspended);
+    if(result.code==='OK'&&action!=='get')db.prepare('UPDATE accounts SET installations=? WHERE sub=?').run(JSON.stringify(result.records),sub);
+    db.exec('COMMIT');return {code:result.code,request:result.request};
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
   function locationRequest(sub:string,action:LocationRequestAction,at=0){
     db.exec('BEGIN IMMEDIATE');
     try{
@@ -190,8 +198,8 @@ export function memberDirectory(dir:string){
     if(query.get('view')==='map'){
       // Everyone active in the last 7 days; members who shared precise coordinates
       // (loc_at>0) are ordered first so the live map fills from real device fixes.
-      const rows=db.prepare("SELECT sub,email,city,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src,seen FROM accounts WHERE seen>=? ORDER BY (loc_at>0) DESC,seen DESC LIMIT 200")
-        .all(Date.now()-7*86400000).map(row=>({...row,labels:labels(String(row.sub))}));
+      const rows=db.prepare("SELECT sub,email,city,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src,seen,installations FROM accounts WHERE seen>=? ORDER BY (loc_at>0) DESC,seen DESC LIMIT 200")
+        .all(Date.now()-7*86400000).map(({installations,...row})=>{let records={};try{records=JSON.parse(String(installations||'{}'));}catch{}return {...row,deviceSummary:deviceSummary(records),labels:labels(String(row.sub))};});
       return {view:'map',rows,asOf:Date.now()};
     }
     const view=query.get('view')==='events'?'events':'users';
@@ -204,5 +212,5 @@ export function memberDirectory(dir:string){
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms,e.device'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,restoreOwnerSession,list,record,touch,locate,clearLocation,locationRequest,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,restoreOwnerSession,list,deviceAction,record,touch,locate,clearLocation,locationRequest,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
