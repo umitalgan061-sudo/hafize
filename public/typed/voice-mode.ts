@@ -697,7 +697,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     const needsDownload=Boolean(entry&&!ownedVoices.has(entry.key));
     voiceDownload.hidden=!needsDownload&&!voiceDownloading;
     voiceDownload.textContent=voiceDownloading?'İndirmeyi iptal et':entry?'İndir ve seç · '+formatSize(entry.size):'Sesi indir ve seç';
-    sampleBtn.disabled=needsDownload||Boolean(voiceDownloading)||voiceSelect.value===NIM_TTS_VOICE&&!nimStatus.ttsLanguage;
+    sampleBtn.disabled=needsDownload||Boolean(voiceDownloading)||Boolean(voiceSelect.selectedOptions[0]?.disabled)||voiceSelect.value===NIM_TTS_VOICE&&!nimStatus.ttsLanguage;
     renderSpeakers();
   };
   const loadVoices = () => {
@@ -976,7 +976,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   on(form, 'submit', (event) => { event.preventDefault(); const text = textInput.value; textInput.value = ''; sendBtn.hidden = true; send(text); });
   if (root.speechSynthesis) on(root.speechSynthesis, 'voiceschanged', () => { if (state !== 'closed'&&!voiceDownloading) loadVoices(); });
   on(documentRef,'visibilitychange',()=>{if(!documentRef.hidden&&state!=='closed'&&!voiceDownloading)loadVoices();});
-  on(root,'pageshow',()=>{if(state!=='closed'&&!voiceDownloading)loadVoices();});
+  if(typeof root.addEventListener==='function')on(root,'pageshow',()=>{if(state!=='closed'&&!voiceDownloading)loadVoices();});
   const Observer = root.MutationObserver;
   const observer = Observer ? new Observer(onInputMutation) : null;
   observer?.observe(input, { attributes: true, attributeFilter: ['disabled'] });
