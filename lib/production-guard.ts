@@ -1,3 +1,4 @@
+import {createNightlyMaintenanceStatus} from './nightly-maintenance-status.ts';
 import {installationAtLogin,installationIdFromCookie,deviceRef,type DeviceAction} from './account-device-summary.ts';
 import {projectSharedLocation} from './shared-location-view.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
@@ -65,6 +66,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   // the same verified owner as chat. Never trust an owner supplied in a header.
   const scheduleAuth = (()=>{try{return createBearerPrincipalAuthenticator({token:process.env.HAFIZE_SCHEDULE_AUTH_TOKEN,subject:process.env.HAFIZE_SCHEDULE_AUTH_SUBJECT});}catch{return null;}})();
   const isSchedulePath=(path:string)=>path==='/api/schedules'||path.startsWith('/api/schedules/');
+  const nightlyMaintenanceStatus=createNightlyMaintenanceStatus();
   const security = createSecurityEventLogger();
   const loginLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5, maxConcurrent: 1, maxEntries: 5000 });
   const apiLimit = createRateLimiter({ windowMs: 60 * 1000, max: 120, maxConcurrent: 8, maxEntries: 20000 });
@@ -105,6 +107,15 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         }catch{return send(res,503,{error:'ACCOUNT_POLICY_UNAVAILABLE'});}
       }
       if(path==='/api/auth/session' && req.method==='GET')return session(req,res,member);
+      if(path==='/api/admin/nightly-maintenance'){
+        if(!member)return deny(res);
+        if(!admin||req.method!=='GET')return send(res,403,{error:'ADMIN_REQUIRED'});
+        const allowance=apiLimit.check('admin-nightly:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        res.setHeader('Cache-Control','no-store');
+        return send(res,200,await nightlyMaintenanceStatus());
+      }
       if(path==='/api/admin/system'){
         if(!member)return deny(res);
         if(!admin||req.method!=='GET')return send(res,403,{error:'ADMIN_REQUIRED'});

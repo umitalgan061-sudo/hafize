@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {portableAgentInput,portableAgentOutput} from './dedicated-agent-portable.ts';
+import {portableAgentInput,portableAgentOutput,portableReadOnlyDeferred} from './dedicated-agent-portable.ts';
 const model='openai/gpt-oss-120b';
 const def=(name:string)=>({type:'function',function:{name,description:'test',parameters:{type:'object',properties:{}}}});
 const p={messages:[{role:'user',content:'Retake geliştir'}],tools:['github_inspect','github_develop','github_release','gmail_read'].map(def),tool_choice:'auto'};
@@ -30,5 +30,39 @@ describe('portable agent is a transport, not a capability grant',()=>{
   expect(portableAgentInput({...p,messages:[...p.messages,{role:'user',content:'ghp_'+'x'.repeat(30)}]})).toBeNull();
   expect(portableAgentInput({...p,messages:[...p.messages,{role:'assistant',content:null,tool_calls:[{...c,function:{...c.function,name:'gmail_read'}}]}]})).toBeNull();
   expect(portableAgentInput({...p,messages:[{role:'user',content:'x'.repeat(56000)}]})).toBeNull();
+ });
+});
+
+describe('general read-only compatibility lane',()=>{
+ const pub={messages:[{role:'user',content:'Ankara hava durumu'}],tools:['weather_forecast','web_search','gmail_read','github_develop','shell_run'].map(def),tool_choice:'auto'};
+ it('advertises only public read functions and rejects all connector and write proposals',()=>{
+  const input=portableAgentInput(pub,false,true);
+  expect(input).not.toBeNull();
+  const encoded=JSON.stringify(input);
+  expect(encoded).toContain('weather_forecast');expect(encoded).toContain('web_search');
+  for(const name of ['gmail_read','github_develop','shell_run'])expect(encoded).not.toContain(name);
+  expect(portableAgentOutput(raw({type:'call',name:'weather_forecast',arguments:{location:'Ankara'}}),pub,model,false,true)).not.toBeNull();
+  for(const name of ['gmail_read','github_develop','shell_run','news_search'])expect(portableAgentOutput(raw({type:'call',name,arguments:{}}),pub,model,false,true)).toBeNull();
+ });
+ it('does not let an answer from a restricted tool subset end the full task',()=>{
+  const answer=raw({type:'answer',content:'Done'});
+  expect(portableAgentOutput(answer,pub,model,false,true)).toBeNull();
+  expect(portableReadOnlyDeferred(answer,pub,model)).toBe(true);
+  expect(portableReadOnlyDeferred(raw({type:'defer'}),pub,model)).toBe(true);
+  expect(portableReadOnlyDeferred(raw({type:'defer',extra:1}),pub,model)).toBe(false);
+  expect(portableReadOnlyDeferred(raw({type:'defer'},'length'),pub,model)).toBe(false);
+  expect(portableAgentOutput(answer,{...pub,tool_choice:'none'},model,false,true)).not.toBeNull();
+  expect(portableAgentOutput(answer,{...pub,tools:[def('web_search')]},model,false,true)).not.toBeNull();
+ });
+ it('rejects private or mutation history and handles plain text without tool definitions',()=>{
+  for(const name of ['gmail_read','memory_search','github_read_file','github_develop']){
+   const c={id:'c1',type:'function',function:{name,arguments:'{}'}};
+   expect(portableAgentInput({...pub,messages:[...pub.messages,{role:'assistant',content:null,tool_calls:[c]},{role:'tool',name,tool_call_id:'c1',content:'private'}]},false,true)).toBeNull();
+  }
+  expect(portableAgentInput({...pub,tools:[def('gmail_read')]},false,true)).toBeNull();
+  const textOnly={messages:pub.messages};
+  expect(portableAgentInput(textOnly,false,true)).not.toBeNull();
+  expect(portableAgentOutput(raw({type:'answer',content:'Merhaba'}),textOnly,model,false,true)).not.toBeNull();
+  expect(portableAgentInput({...textOnly,tool_choice:'required'},false,true)).toBeNull();
  });
 });

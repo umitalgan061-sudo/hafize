@@ -94,6 +94,52 @@ describe('AMD agent protocol and safe fallback',()=>{
   expect(body).toMatchObject({model,stream:false,tools:[tool],parallel_tool_calls:false,reasoning_effort:'low'});
   expect(f.mock.calls[2]?.[1]?.redirect).toBe('error');
  });
+ it('recovers empty stop on native call and follow-up without weakening verification',async()=>{
+   const f=vi.fn<typeof fetch>().mockResolvedValueOnce(json({content:null,reasoning:'private reasoning'})).mockResolvedValueOnce(call()).mockResolvedValueOnce(json({content:''})).mockResolvedValueOnce(json({content:'KEHRIBAR-739'})).mockResolvedValueOnce(call('github_inspect','{}'));
+   const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+   expect(await d.openAgent(task,sig())).not.toBeNull();
+   expect(d.status().agent).toMatchObject({verified:true,successes:1,failures:0,active:0});
+   expect(f).toHaveBeenCalledTimes(5);
+   const bodies=f.mock.calls.map(c=>JSON.parse(String(c[1]?.body)));
+   expect(bodies[1]).toEqual({...bodies[0],reasoning_effort:'medium'});
+   expect(bodies[3]).toEqual({...bodies[2],reasoning_effort:'medium'});
+   expect(bodies[2].messages.at(-1)).toMatchObject({role:'tool',name:'hafize_probe',tool_call_id:'c1'});
+   expect(f.mock.calls[0]?.[1]?.signal).toBe(f.mock.calls[1]?.[1]?.signal);
+   expect(f.mock.calls[2]?.[1]?.signal).toBe(f.mock.calls[3]?.[1]?.signal);
+ });
+ it('retries an empty real proposal only once and counts a recovered result once',async()=>{
+   const f=vi.fn<typeof fetch>().mockResolvedValueOnce(call()).mockResolvedValueOnce(json({content:'KEHRIBAR-739'})).mockResolvedValueOnce(json({content:null})).mockResolvedValueOnce(call('github_inspect','{}'));
+   const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+   expect(await d.openAgent(task,sig())).not.toBeNull();
+   expect(d.status().agent).toMatchObject({verified:true,successes:1,failures:0,active:0});
+   expect(f).toHaveBeenCalledTimes(4);
+   expect(JSON.parse(String(f.mock.calls[3]?.[1]?.body))).toEqual({...JSON.parse(String(f.mock.calls[2]?.[1]?.body)),reasoning_effort:'medium'});
+ });
+ it('fails closed after two empty stops and verifies the independent portable route',async()=>{
+   const f=vi.fn<typeof fetch>().mockResolvedValueOnce(json({content:null})).mockResolvedValueOnce(json({content:' '})).mockResolvedValueOnce(json({content:'{"type":"call","name":"hafize_probe","arguments":{"value":42}}'})).mockResolvedValueOnce(json({content:'{"type":"answer","content":"KEHRIBAR-739"}'}));
+   const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+   expect(await d.refreshAgent(sig())).toBe(true);
+   expect(d.status().agent).toMatchObject({verified:false,lastError:'missing_content_stop',active:0,portable:{verified:true}});
+   expect(await d.openAgent(task,sig())).toBeNull();
+   expect(f).toHaveBeenCalledTimes(4);
+ });
+ it('does not retry incomplete, filtered or mismatched-model proposals',async()=>{
+   for(const invalid of [json({content:null},'length'),json({content:null},'content_filter'),json({content:null},'stop','wrong-model')]){
+    const f=vi.fn<typeof fetch>().mockResolvedValueOnce(call()).mockResolvedValueOnce(json({content:'KEHRIBAR-739'})).mockResolvedValueOnce(invalid);
+    const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+    expect(await d.openAgent(task,sig())).toBeNull();
+    expect(d.status().agent).toMatchObject({verified:false,failures:1,active:0});
+    expect(f).toHaveBeenCalledTimes(3);
+   }
+ });
+ it('does not attempt a second completion after caller cancellation',async()=>{
+   const controller=new AbortController();
+   const f=vi.fn<typeof fetch>().mockImplementationOnce(async()=>{controller.abort();return json({content:null});});
+   const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+   await expect(d.openAgent(task,controller.signal)).rejects.toThrow();
+   expect(f).toHaveBeenCalledTimes(1);
+   expect(d.status().agent.active).toBe(0);
+ });
  it('never sends real tasks if protocol verification fails',async()=>{
   const f=vi.fn<typeof fetch>().mockResolvedValueOnce(call()).mockResolvedValueOnce(json({content:'wrong'}));
   const d=createDedicatedChat({env:amd,fetchImpl:f,now});
@@ -164,6 +210,20 @@ describe('live-compatible portable fallback probes',()=>{
   const request=JSON.parse(String(f.mock.calls[3]?.[1]?.body));
   expect(request).not.toHaveProperty('tools');expect(request).not.toHaveProperty('tool_choice');
   expect(f).toHaveBeenCalledTimes(4);
+ });
+ it('uses the verified read-only route, defers unsupported answers without cooling down, and counts only accepted proposals',async()=>{
+  const publicTask={messages:[{role:'user',content:'Ankara hava durumu'}],tools:[{type:'function',function:{name:'weather_forecast',parameters:{type:'object',properties:{location:{type:'string'}}}}},{type:'function',function:{name:'gmail_read',parameters:{type:'object',properties:{}}}}],tool_choice:'auto'};
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('','length')).mockResolvedValueOnce(reply(probeCall)).mockResolvedValueOnce(reply(probeAnswer)).mockResolvedValueOnce(reply(JSON.stringify({type:'defer'}))).mockResolvedValueOnce(reply(JSON.stringify({type:'answer',content:'Unverified answer'}))).mockResolvedValueOnce(reply(JSON.stringify({type:'call',name:'weather_forecast',arguments:{location:'Ankara'}})));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.refreshAgent(sig())).toBe(true);
+  expect(await d.openAgent(publicTask,sig(),'read_only')).toBeNull();
+  expect(await d.openAgent(publicTask,sig(),'read_only')).toBeNull();
+  expect(d.status().agent.portable).toMatchObject({verified:true,deferred:2,failures:0,readOnlySuccesses:0});
+  const r:any=await d.openAgent(publicTask,sig(),'read_only');
+  expect(r.choices[0].message.tool_calls[0].function.name).toBe('weather_forecast');
+  expect(d.status().agent.portable).toMatchObject({verified:true,successes:1,readOnlySuccesses:1,deferred:2,failures:0,active:0});
+  expect(JSON.stringify(JSON.parse(String(f.mock.calls[5]?.[1]?.body)))).not.toContain('gmail_read');
+  expect(f).toHaveBeenCalledTimes(6);
  });
  it('keeps a failed synthetic result unverified and does not send real tasks',async()=>{
   const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('','length')).mockResolvedValueOnce(reply(probeCall)).mockResolvedValueOnce(reply(JSON.stringify({type:'answer',content:'wrong'})));
