@@ -293,3 +293,21 @@ describe('agent reliability regression guards',()=>{
   }finally{db.close();}
  });
 });
+
+
+it('retains verified work when the UI subscriber throws or synthesis is empty',async()=>{
+ const db=openHafizeDb(':memory:');
+ try{
+  const o=createOrchestrator({db,models:{...fakeModels(),chatText:async()=>''}});
+  const result=await o.run({ownerId:'u',traceId:'ui-disconnect',goal:'read',tools,initialPlan:[{id:'a',tool:'web_search'}],emit:()=>{throw Error('disconnected');},executeTool:async()=>({ok:true,value:'verified result'})});
+  expect(result.status).toBe('succeeded');expect(result.finalAnswer).toContain('verified result');expect(o.events(result.runId,'u').some(e=>e.type==='run.succeeded')).toBe(true);
+ }finally{db.close();}
+});
+it('rejects invalid bound approval arguments before requesting approval or dispatching a mutation',async()=>{
+ const db=openHafizeDb(':memory:');let approvals=0,writes=0;
+ try{
+  const o=createOrchestrator({db,models:fakeModels()});
+  const result=await o.run({ownerId:'u',traceId:'approval-binding',goal:'write',tools,initialPlan:[{id:'a',tool:'web_search'},{id:'b',tool:'shell_run',args:{command:'{{a.missing}}'}}],requestApproval:async()=>{approvals++;return true;},executeTool:async(name)=>{if(name==='shell_run')writes++;return {ok:true,value:{found:true}};}});
+  expect(result.status).toBe('failed');expect(result.steps.b.error).toContain('PLAN_RESULT_PATH_MISSING');expect(approvals).toBe(0);expect(writes).toBe(0);
+ }finally{db.close();}
+});
