@@ -1,6 +1,7 @@
 import type {DatabaseSync} from 'node:sqlite';
 import {createCipheriv,createDecipheriv,hkdfSync,randomBytes} from 'node:crypto';
-import {bareDevelopmentContinuation,type GitHubReceipt} from './github-run-evidence.ts';
+import {bareDevelopmentContinuation,type BroadDevelopmentPlan,type GitHubReceipt} from './github-run-evidence.ts';
+import {validHafizeBroadPlan} from './agent-delivery-resume.ts';
 import {validScopedJob,type ScopedJob} from './agent-scoped-job.ts';
 import {normalizeTaskProgress,type TaskProgress} from '../public/typed/agent-task-progress.ts';
 
@@ -8,7 +9,7 @@ type Cipher={encrypt(plain:string):string;decrypt(sealed:string):string};
 type State='running'|'answered'|'incomplete'|'interrupted'|'cancelled';
 export type Pending={tool:string;repository:string;operation:string;branch:string;path:string;sha:string;number:number|null;expectedBlob?:string;preparedBranch?:string;target?:'render'|'firebase'|'cloudflare'};
 type ResumeFile={path:string;blobSha:string;commitSha:string};
-type Body={receipts:GitHubReceipt[];pending:Pending[];answer:string;taskDigest?:string;resumeFiles?:ResumeFile[];autoJob?:ScopedJob;progress?:TaskProgress};
+type Body={receipts:GitHubReceipt[];pending:Pending[];answer:string;taskDigest?:string;resumeFiles?:ResumeFile[];autoJob?:ScopedJob;progress?:TaskProgress;broadPlan?:BroadDevelopmentPlan};
 type Row={id:string;owner_id:string;conversation_id:string;status:State;body_enc:string;updated_at:number;created_at:number};
 const ID=/^[a-zA-Z0-9_-]{1,120}$/;
 const REPO=/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
@@ -63,7 +64,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
  const row=(owner:string,id:string)=>db.prepare('SELECT * FROM agent_turn_checkpoints WHERE owner_id=? AND id=?').get(owner,id) as Row|undefined;
  function read(r:Row):Body{
   const body=JSON.parse(cipherFor(r.owner_id).decrypt(r.body_enc)) as Body;
-  return {receipts:Array.isArray(body.receipts)?body.receipts.slice(-MAX_RECEIPTS):[],pending:Array.isArray(body.pending)?body.pending:[],answer:typeof body.answer==='string'?body.answer:'',...(typeof body.taskDigest==='string'&&/^[a-f0-9]{64}$/.test(body.taskDigest)?{taskDigest:body.taskDigest}:{}),...(Array.isArray(body.resumeFiles)?{resumeFiles:body.resumeFiles.filter(r=>r&&PATH.test(r.path)&&SHA.test(r.blobSha)&&SHA.test(r.commitSha)).slice(0,32)}:{}),...(validScopedJob(body.autoJob,body.taskDigest)?{autoJob:body.autoJob}:{}),...(normalizeTaskProgress(body.progress)?{progress:normalizeTaskProgress(body.progress)}:{})};
+  return {receipts:Array.isArray(body.receipts)?body.receipts.slice(-MAX_RECEIPTS):[],pending:Array.isArray(body.pending)?body.pending:[],answer:typeof body.answer==='string'?body.answer:'',...(typeof body.taskDigest==='string'&&/^[a-f0-9]{64}$/.test(body.taskDigest)?{taskDigest:body.taskDigest}:{}),...(Array.isArray(body.resumeFiles)?{resumeFiles:body.resumeFiles.filter(r=>r&&PATH.test(r.path)&&SHA.test(r.blobSha)&&SHA.test(r.commitSha)).slice(0,32)}:{}),...(validScopedJob(body.autoJob,body.taskDigest)?{autoJob:body.autoJob}:{}),...(normalizeTaskProgress(body.progress)?{progress:normalizeTaskProgress(body.progress)}:{}),...(validHafizeBroadPlan(body.broadPlan)&&typeof body.taskDigest==='string'&&/^[a-f0-9]{64}$/.test(body.taskDigest)?{broadPlan:body.broadPlan}:{})};
  }
  function update(r:Row,status:State,body:Body){
   db.prepare('UPDATE agent_turn_checkpoints SET status=?,body_enc=?,updated_at=? WHERE owner_id=? AND id=?').run(status,cipherFor(r.owner_id).encrypt(JSON.stringify(body)),now(),r.owner_id,r.id);
@@ -71,7 +72,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
  function view(r:Row){
   const body=read(r);
   const status=r.status==='running'&&!active.has(key(r.owner_id,r.id))?'interrupted':r.status;
-  return {id:r.id,conversationId:r.conversation_id,status,receipts:body.receipts,pending:body.pending,answer:body.answer,updatedAt:new Date(r.updated_at).toISOString(),startedAt:body.autoJob?.createdAt??r.created_at,...(status==='running'&&body.progress?{progress:body.progress}:{}),...(body.taskDigest?{taskDigest:body.taskDigest}:{}),...(body.resumeFiles?.length?{resumeFiles:body.resumeFiles}:{}) ,...(body.autoJob?{autoJob:body.autoJob}:{})};
+  return {id:r.id,conversationId:r.conversation_id,status,receipts:body.receipts,pending:body.pending,answer:body.answer,updatedAt:new Date(r.updated_at).toISOString(),startedAt:body.autoJob?.createdAt??r.created_at,...(status==='running'&&body.progress?{progress:body.progress}:{}),...(body.taskDigest?{taskDigest:body.taskDigest}:{}),...(body.resumeFiles?.length?{resumeFiles:body.resumeFiles}:{}) ,...(body.autoJob?{autoJob:body.autoJob}:{}),...(body.broadPlan?{broadPlan:body.broadPlan}:{})};
  }
  function get(owner:string,id:string){
   if(!owner||!isAgentTurnId(id))return null;
@@ -142,6 +143,15 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
   if(body.progress&&body.progress.at>progress.at)return false;
   body.progress=progress;update(r,'running',body);return true;
  }
+ function setBroadPlan(owner:string,id:string,plan:unknown){
+  const r=row(owner,id);
+  if(!r||r.status!=='running'||!active.has(key(owner,id))||!validHafizeBroadPlan(plan))return false;
+  const body=read(r);
+  if(!body.taskDigest||body.pending.length)return false;
+  if(body.broadPlan&&JSON.stringify(body.broadPlan)!==JSON.stringify(plan))return false;
+  body.broadPlan={repository:plan.repository,branch:plan.branch,paths:[...plan.paths]};
+  update(r,'running',body);return true;
+ }
  function before(owner:string,id:string,intents:Pending[]){
   const r=row(owner,id);if(!r||r.status!=='running')throw Error('AGENT_TURN_NOT_RUNNING');
   const body=read(r);body.pending.push(...intents);update(r,'running',body);
@@ -184,6 +194,6 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
   controller.abort(new Error('AGENT_TURN_CANCELLED'));return true;
  }
  function cancelAll(){for(const controller of active.values())controller.abort(new Error('AGENT_TURN_SERVER_SHUTDOWN'));}
- return Object.freeze({begin,get,previous,setProgress,before,preparedBranch,preparedFile,checkpoint,finish,cancel,cancelAll,hasActive:()=>active.size>0,activeCount:()=>active.size,reserveDeployment,reserveIdleDeployment,deploymentPending,exportRecovery,importRecovery,recoveryPreview,recoveryAvailable:()=>Boolean(capsuleKey)});
+ return Object.freeze({begin,get,previous,setProgress,setBroadPlan,before,preparedBranch,preparedFile,checkpoint,finish,cancel,cancelAll,hasActive:()=>active.size>0,activeCount:()=>active.size,reserveDeployment,reserveIdleDeployment,deploymentPending,exportRecovery,importRecovery,recoveryPreview,recoveryAvailable:()=>Boolean(capsuleKey)});
 }
 export type AgentTurnCheckpoints=ReturnType<typeof createAgentTurnCheckpoints>;
