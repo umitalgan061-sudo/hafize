@@ -697,7 +697,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     const needsDownload=Boolean(entry&&!ownedVoices.has(entry.key));
     voiceDownload.hidden=!needsDownload&&!voiceDownloading;
     voiceDownload.textContent=voiceDownloading?'İndirmeyi iptal et':entry?'İndir ve seç · '+formatSize(entry.size):'Sesi indir ve seç';
-    sampleBtn.disabled=needsDownload||Boolean(voiceDownloading)||Boolean(voiceSelect.selectedOptions[0]?.disabled)||voiceSelect.value===NIM_TTS_VOICE&&!nimStatus.ttsLanguage;
+    sampleBtn.disabled=needsDownload||Boolean(voiceDownloading)||Boolean([...voiceSelect.options].find(option=>option.value===voiceSelect.value)?.disabled)||voiceSelect.value===NIM_TTS_VOICE&&!nimStatus.ttsLanguage;
     renderSpeakers();
   };
   const loadVoices = () => {
