@@ -464,3 +464,6 @@ Kimi K3.1 Pro (2.8T): NVIDIA model kartında önizleme mevcut, ancak 2026-11-30 
 - https://render.com/docs/compute-plans
 
 Önceki taşınabilir başlatıcı kaynak geçmişinde kalır; canlı arayüz artık cihazın localhost:8080 servisine bağlanmaz. Mevcut sunucu tarafı Ollama/NIM desteği değişmez ve varsayılan olarak kapalıdır.
+
+### Yerel Chromium tarayıcı (Windows)
+Kent Rehberi için bulut belleği yetersizse, [yerel tarayıcı yardımcı uygulamasını](docs/LOCAL_BROWSER_COMPANION.md) çalıştırıp Hafize panelinden eşleştirebilirsin. Ücretsizdir; bilgisayarın açık olmalı. Bu ilk sürüm yalnızca izinli Kent Rehberi adresini destekler.

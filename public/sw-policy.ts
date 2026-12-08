@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'hafize-shell-';
-export const CURRENT_CACHE = `${CACHE_PREFIX}v268`;
+export const CURRENT_CACHE = `${CACHE_PREFIX}v269`;
 export const SHELL_ASSETS = Object.freeze([
   "/",
   "/index.html",
