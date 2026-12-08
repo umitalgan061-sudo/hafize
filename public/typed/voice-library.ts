@@ -91,11 +91,16 @@ export async function isDownloaded(voice: Pick<PiperVoice, 'path' | 'url'>): Pro
 }
 
 export async function downloadedKeys(voices: readonly PiperVoice[]): Promise<Set<string>> {
-  const cache = await openCache();
-  const stored = new Set((await cache?.keys() ?? []).map((request) => request.url));
-  const owned = new Set(voices.filter((voice) => voice.key!==zerrePack.key&&voice.key!==okurPack.key&&(stored.has(modelUrl(voice)) || memory.has(modelUrl(voice)))).map((voice) => voice.key));
-  if(voices.some(v=>v.key===zerrePack.key)&&await zerreDownloaded())owned.add(zerrePack.key);
-  if(voices.some(v=>v.key===okurPack.key)&&await okurDownloaded())owned.add(okurPack.key);
+  const cache = await openCache().catch(()=>null);
+  const stored = new Set((await cache?.keys().catch(()=>[]) ?? []).map((request) => request.url));
+  const has=(url:string)=>stored.has(url)||memory.has(url);
+  const owned = new Set(voices.filter(voice=>voice.key!==zerrePack.key&&voice.key!==okurPack.key&&has(modelUrl(voice))&&(voice.key===pack.key||has(configUrl(voice)))).map(voice=>voice.key));
+  const [zerreReady,okurReady]=await Promise.all([
+    voices.some(v=>v.key===zerrePack.key)?zerreDownloaded().catch(()=>false):false,
+    voices.some(v=>v.key===okurPack.key)?okurDownloaded().catch(()=>false):false
+  ]);
+  if(zerreReady)owned.add(zerrePack.key);
+  if(okurReady)owned.add(okurPack.key);
   return owned;
 }
 
