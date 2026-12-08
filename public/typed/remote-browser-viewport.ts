@@ -21,7 +21,7 @@ const message=(error:unknown)=>{
  const code=remoteErrorCode(error);
  if(code==='BROWSER_OCCUPIED')return 'Tarayıcı başka bir kullanıcının oturumunda. Oturum güvenliği nedeniyle bu oturuma erişilemez. Bir süre sonra Tekrar aç ile dene.';
  if(code==='BROWSER_BUSY'||code==='BROWSER_STARTING')return 'Tarayıcı önceki işlemini tamamlıyor. Tekrar aç ile kendi oturumunu kurtarabilirsin.';
- if(code==='BROWSER_MEMORY_PRESSURE')return 'Ücretsiz tarayıcı sunucusunun 512 MiB bellek sınırına yaklaşıldı. Oturum güvenli biçimde kapatıldı; Tekrar aç ile yeniden deneyebilirsin. Sorun tekrarlanırsa Harici aç seçeneğini kullan.';
+ if(code==='BROWSER_MEMORY_PRESSURE')return 'Ücretsiz bulut tarayıcısının belleği yetersiz. Oturum kapatıldı. Yerel motoru bağla veya Harici aç seçeneğini kullan.';
  if(code==='BROWSER_RECOVERING'||code==='BROWSER_OPERATION_TIMEOUT'||code==='BROWSER_COMMAND_TIMEOUT')return 'Chromium zaman aşımından kurtarılıyor. Tekrar aç ile yeniden bağlanabilirsin.';
  if(code==='BROWSER_WORKER_NOT_CONFIGURED'||code==='BROWSER_WORKER_UNREACHABLE')return 'Bağımsız tarayıcı servisi henüz erişilebilir değil. Sunucu önizlemesi veya Harici aç seçeneklerini kullan.';
  if(code==='BROWSER_SESSION_EXPIRED')return 'Tarayıcı oturumu sona erdi. Tekrar aç düğmesini kullan.';

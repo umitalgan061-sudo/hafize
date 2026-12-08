@@ -4,7 +4,7 @@ Bulut tarayıcısının 512 MiB sınırına takılan Kent Rehberi için, kendi W
 
 ## Kurulum
 1. Windows'ta güncel Node.js 24+ ve Chrome veya Edge kurulu olmalı. GitHub deposunun güncel main sürümünü ayrı bir dizine klonla (mevcut çalışma dizinini değiştirme).
-2. PowerShell'de depo kökünde `node browser-worker/local-companion.mjs` komutunu çalıştır. Alternatif: `./scripts/start-hafize-local-browser.ps1`. Yönetici yetkisi gerekmez. npm install gerekmez.
+2. İsteğe bağlı bağımsız tanı: `node browser-worker/local-companion.mjs --self-test` komutu yerel sandbox, tıklama ve JPEG üretimini denetler. Normal başlangıçta da bu test yapılır. PowerShell'de depo kökünde `node browser-worker/local-companion.mjs` komutunu çalıştır. Alternatif: `./scripts/start-hafize-local-browser.ps1`. Yönetici yetkisi gerekmez. npm install gerekmez.
 3. Terminalin gösterdiği tek oturumluk rastgele 64 karakterlik kodu kopyala. Hafize'nin tarayıcı panelinde Yerel motoru bağla düğmesine bas ve yalnızca oradaki parola alanına yapıştır. Kodu sohbete, e-postaya, GitHub'a veya başka yere gönderme.
 4. Tarayıcı yerel ağ erişim izni sorarsa yalnızca kendi Hafize origin'i için izin ver. Windows firewall'da internetten erişim açma. Yerel bağlantı başarılı olmadan bulutun çalıştığını varsayma.
 5. Kent Rehberi'ni aç, tıklama/sürükleme/tekerlek ile kontrol et. Yardımcı uygulama ve PWA aynı bilgisayarda çalışmalı. Telefon kendi loopback adresine bağlanır; bilgisayarın yerel motoruna telefon üzerinden erişim sağlanmaz.

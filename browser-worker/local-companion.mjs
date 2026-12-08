@@ -3,6 +3,7 @@ import {freemem} from 'node:os';
 import {createHeadlessBrowser} from '../lib/headless-browser.ts';
 import {createEgressProxy} from './egress.mjs';
 import {createSessionManager} from './session.mjs';
+import {verifyLocalBrowser} from './local-smoke.mjs';
 import {createLocalBrowserServer,LOCAL_BROWSER_PORT} from './local-server.mjs';
 
 if(Number(process.versions.node.split('.')[0])<24)throw Error('Node.js 24 veya daha yeni surum gerekli.');
@@ -10,6 +11,12 @@ const proxy=createEgressProxy();
 const address=await proxy.start();
 const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:address,localSandbox:true});
 if(!browser.available){proxy.close();throw Error('Chrome, Edge veya Chromium bulunamadi.');}
+console.log('Yerel Chromium sandbox, ekran ve tiklama testi yapiliyor...');
+const startupTimeout=setTimeout(()=>{browser.shutdown();proxy.close();console.error('Yerel Chromium testi zaman asimina ugradi.');process.exit(1);},45000);
+try{await verifyLocalBrowser(browser);console.log('Yerel Chromium testi basarili.');}
+catch(error){proxy.close();console.error('Yerel Chromium acilamadi. Chrome/Edge, sandbox ve bos bellek durumunu kontrol edin.');process.exitCode=1;throw Error('LOCAL_CHROMIUM_SELF_TEST_FAILED');}
+finally{clearTimeout(startupTimeout);}
+if(process.argv.includes('--self-test')){proxy.close();process.exit(0);}
 const pairingCode=randomBytes(32).toString('hex');
 const memoryCheck=()=>({pressure:freemem()<768*1024*1024});
 const manager=createSessionManager({browser,memoryCheck,report:event=>console.log(JSON.stringify({component:'local-browser',...event})),onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});

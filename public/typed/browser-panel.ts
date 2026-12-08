@@ -136,9 +136,9 @@ export function createBrowserPanel(options:Options) {
     const code=normalizeLocalPairingCode(pairInput.value);pairInput.value='';
     if(!code){pairStatus.textContent='Yardımcı uygulamanın gösterdiği 64 karakterlik eşleştirme kodunu gir.';return;}
     pairAbort?.abort();const abort=new AbortController();pairAbort=abort;pairSubmit.disabled=true;pairStatus.textContent='Bu bilgisayardaki motor doğrulanıyor…';
-    const candidate=createLocalBrowserClient(code);
-    try{await candidate.probe(abort.signal);if(abort.signal.aborted||!panel||pairAbort!==abort){candidate.dispose();return;}for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=candidate;pairStatus.textContent='Yerel motor bağlandı. Kod yalnızca bu panelin belleğinde tutulur.';pairForm.hidden=true;syncEngine();const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);}
-    catch{candidate.dispose();if(!abort.signal.aborted&&panel&&pairAbort===abort)pairStatus.textContent='Bağlantı kurulamadı. Yardımcı uygulamayı çalıştır, yeni kodu gir ve tarayıcının yerel ağ iznini kontrol et.';}
+    let candidate:LocalBrowserClient|undefined;
+    try{candidate=createLocalBrowserClient(code);await candidate.probe(abort.signal);if(abort.signal.aborted||!panel||pairAbort!==abort){candidate.dispose();return;}for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=candidate;pairStatus.textContent='Yerel motor bağlandı. Kod yalnızca bu panelin belleğinde tutulur.';pairForm.hidden=true;syncEngine();const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);}
+    catch{candidate?.dispose();if(!abort.signal.aborted&&panel&&pairAbort===abort)pairStatus.textContent='Bağlantı kurulamadı. Yardımcı uygulamayı çalıştır, yeni kodu gir ve tarayıcının yerel ağ iznini kontrol et.';}
     finally{if(pairAbort===abort){pairAbort=undefined;pairSubmit.disabled=false;}}
   }
   function mount(){
