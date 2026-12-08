@@ -110,3 +110,15 @@ jobs:
           path: hafize-domain-quality.json
           retention-days: 14
           if-no-files-found: warn
+
+  nightly-release:
+    needs: [quality, legacy-suite]
+    if: ${{ github.event_name == 'schedule' }}
+    uses: ./.github/workflows/hafize-render-release.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      expected_sha: ${{ github.sha }}
+    secrets:
+      HAFIZE_RENDER_DEPLOY_HOOK: ${{ secrets.HAFIZE_RENDER_DEPLOY_HOOK }}
