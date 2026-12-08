@@ -3,6 +3,7 @@
  * enter this formatter. Model prose, prompt text and repository file contents
  * can never supply a receipt or turn a read into a write.
  */
+import {releasePathAllowed} from './github-agent-release.ts';
 import {KALE_REPOSITORY,kaleSourcePathAllowed,matchOwnerProjects,RETAKE_REPOSITORY,retakeSourcePathAllowed} from './owner-project-catalog.ts';
 const REPO=/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SHA=/^[a-f0-9]{40}$/i;
@@ -45,7 +46,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|open|rollback|geri al|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text)
   || /\b(?:ac|acin|aciniz|acacak|acar|acti)\b/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true;readonly partialRead?:true;readonly checksGreen?:true;readonly draft?:true};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true;readonly partialRead?:true;readonly checksGreen?:true;readonly draft?:true;readonly liveVerified?:true};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -230,7 +231,7 @@ export function missingRequestedFiles(request:unknown,receipts:readonly GitHubRe
 /** Separate budget for a proven local validation rejection, even when the
  * normal read-only repair budget has already been exhausted. Never infer
  * pre-dispatch safety from a generic HTTP 400 or model text. */
-type DeliveryCall={name:string;ok?:boolean;operation?:string;error?:string|null;reason?:string|null;status?:number|null};
+type DeliveryCall={name:string;ok?:boolean;operation?:string;sha?:string;error?:string|null;reason?:string|null;status?:number|null};
 // Local validation and a specifically diagnosed missing-SHA rejection are
 // known unsuccessful file writes. Generic 409/422/5xx and unknown outcomes
 // remain terminal for automatic repair. Never replay an identical mutation.
@@ -451,6 +452,35 @@ export function retakeDeliveryNext(plan:BroadDevelopmentPlan|null,receipts:reado
  return {tool:'github_release',args:{action:'merge',repository:plan.repository,number:pull.number,sha:commit.commitSha}};
 }
 
+/** Evidence-driven delivery for Hafize's existing permitted release paths.
+ * Never expands the release executor's scope. Each mutation is still subject
+ * to current authorization, journal, branch/CI and Render admission fences. */
+export function hafizeDeliveryNext(plan:BroadDevelopmentPlan|null,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[],authorization:{repositories:readonly string[];actions:readonly string[];hafizePublishTarget?:'render'|'firebase'}|undefined):{tool:'github_release'|'github_inspect';args:Record<string,unknown>}|null{
+ const repository='umitalgan061-sudo/hafize';
+ if(!plan||plan.repository.toLowerCase()!==repository||!authorization?.repositories.includes(repository)||!authorization.actions.includes('open')||!authorization.actions.includes('merge'))return null;
+ if(!plan.paths.length||!plan.paths.every(path=>releasePathAllowed(repository,path))||missingBroadFiles(plan,receipts).length)return null;
+ if(receipts.some(r=>r.repository&&r.repository.toLowerCase()!==repository||r.kind==='error'&&!recoverableDeliveryReceipt(r))||calls.some(c=>c.name==='github_release'&&c.ok===false))return null;
+ const tip=[...receipts].reverse().find(r=>r.kind==='file'&&r.repository===repository&&r.branch===plan.branch&&token(r.commitSha,SHA))?.commitSha;
+ if(!tip)return null;
+ const pulls=receipts.filter(r=>r.kind==='pull');
+ const pull=pulls.find(r=>r.repository===repository&&r.branch===plan.branch&&positive(r.number)&&r.commitSha===tip&&!r.draft);
+ const merges=receipts.filter(r=>r.kind==='merge');
+ if(!pull){
+  if(pulls.length||merges.length||receipts.some(r=>r.kind==='dispatch'))return null;
+  return {tool:'github_release',args:{action:'open',repository,branch:plan.branch,title:'Hafize: doğrulanmış kaynak iyileştirmeleri',body:'İşlevsel incelemeyi geçen dosyalar: '+plan.paths.join(', ')+'. Merge için mevcut kalite ve yetki denetimleri zorunludur.'}};
+ }
+ const green=(sha:string)=>receipts.some(r=>r.kind==='checks'&&r.repository===repository&&r.commitSha===sha&&r.checksGreen===true);
+ const wait=(sha:string)=>calls.some(c=>c.name==='github_inspect'&&c.operation==='wait_checks'&&c.sha===sha)?null:{tool:'github_inspect' as const,args:{action:'wait_checks',repository,sha,workflowPath:'.github/workflows/quality.yml',waitSeconds:240}};
+ if(!merges.length){
+  if(!green(tip))return wait(tip);
+  return {tool:'github_release',args:{action:'merge',repository,number:pull.number,sha:tip}};
+ }
+ const merge=merges.find(r=>r.repository===repository&&r.number===pull.number&&token(r.commitSha,SHA));
+ if(!merge?.commitSha||merges.some(r=>r.number!==pull.number||r.commitSha!==merge.commitSha)||!authorization.actions.includes('publish')||authorization.hafizePublishTarget==='firebase'||receipts.some(r=>r.kind==='dispatch'||r.liveVerified))return null;
+ if(!green(merge.commitSha))return wait(merge.commitSha);
+ return {tool:'github_release',args:{action:'publish',repository,sha:merge.commitSha,target:'render'}};
+}
+
 export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHubReceipt[],calls:readonly DeliveryCall[]):boolean{
  const created=verifiedCreatedFeatureBranch(receipts);
  const s=normal(request);
@@ -522,8 +552,8 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
    return [{...item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'),sourceBranch?{repository:repo,branch:sourceBranch}:{repository:repo}),number:v.number,...(headSha?{commitSha:headSha}:{}),...(v.draft===true?{draft:true as const}:{})}];
   }
   if(v.action==='merge'&&v.merged===true&&positive(v.number)&&sha(v.mergeCommitSha))return [{...item('merge',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.existing===true?' daha önce birleştirilmiş; GitHub üzerinden doğrulandı; ':' birleştirildi; ')+link(sha(v.mergeCommitSha),root+'/commit/'+sha(v.mergeCommitSha))+'.'),repository:repo,number:v.number,commitSha:sha(v.mergeCommitSha)}];
-  if(v.action==='publish'&&v.target==='render'&&v.published===true&&v.existing===true&&sha(v.requestedSha))return [item('read',repo+' — Render uygulaması zaten bu SHA ile canlı: '+sha(v.requestedSha)+'. Yeni yayın isteği gönderilmedi.')];
-  if(v.action==='publish'&&v.dispatchAccepted===true&&sha(v.requestedSha))return [item('dispatch',repo+' — '+sha(v.requestedSha)+(v.target==='render'?' için Render':' için')+' yayın isteği kabul edildi.'+(v.target==='render'&&typeof v.deployId==='string'&&/^dep-[a-z0-9]{8,80}$/.test(v.deployId)?' Dağıtım '+v.deployId+'.':'')+' Canlı yayın doğrulanmadı.')];
+  if(v.action==='publish'&&v.target==='render'&&v.published===true&&v.existing===true&&sha(v.requestedSha))return [{...item('read',repo+' — Render uygulaması zaten bu SHA ile canlı: '+sha(v.requestedSha)+'. Yeni yayın isteği gönderilmedi.'),repository:repo,commitSha:sha(v.requestedSha),liveVerified:true as const}];
+  if(v.action==='publish'&&v.dispatchAccepted===true&&sha(v.requestedSha))return [{...item('dispatch',repo+' — '+sha(v.requestedSha)+(v.target==='render'?' için Render':' için')+' yayın isteği kabul edildi.'+(v.target==='render'&&typeof v.deployId==='string'&&/^dep-[a-z0-9]{8,80}$/.test(v.deployId)?' Dağıtım '+v.deployId+'.':'')+' Canlı yayın doğrulanmadı.'),repository:repo,commitSha:sha(v.requestedSha)}];
   return [item('error',repo+' — '+tool+' yanıtı tamamlanmış yazma kanıtı değil.')];
  }
  if(tool==='github_read_file'&&path&&sha(v.sha))return [{...item('read',repo+' — '+path+' blob '+sha(v.sha)+(v.truncated===true?' (kısmi okuma).':' okundu.'),{repository:repo,path}),...(token(v.ref,PATH)?{ref:token(v.ref,PATH)}:{}),...(v.truncated===true||v.startLine!==undefined||v.endLine!==undefined||(typeof v.size==='number'&&v.size>48000)?{partialRead:true as const}:{})}];
@@ -533,8 +563,10 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
    const conclusion=token(run.conclusion,/^[a-z_]{1,40}$/)||'pending';
    return [item('checks',repo+' — '+link('CI #'+run.id,root+'/actions/runs/'+run.id)+': '+status+' / '+conclusion+'; SHA '+sha(v.sha)+'.')];});
   const w=rec(v.wait);
-  const green=repo.toLowerCase()===RETAKE_REPOSITORY&&w.complete===true&&w.observedSuccess===true&&w.workflowPath==='.github/workflows/web-quality.yml'&&v.totalCount===v.runs.length&&v.runs.some(raw=>{const r=rec(raw);return r.headSha===v.sha&&r.workflowPath==='.github/workflows/web-quality.yml'&&r.status==='completed'&&r.conclusion==='success';});
-  if(green)rows.push({...item('checks',repo+' — kesin SHA için Web quality başarılı.'),repository:repo,commitSha:sha(v.sha),checksGreen:true as const});
+  const workflow=repo.toLowerCase()===RETAKE_REPOSITORY?'.github/workflows/web-quality.yml':repo.toLowerCase()==='umitalgan061-sudo/hafize'?'.github/workflows/quality.yml':null;
+  const matching=v.runs.map(rec).filter(r=>r.workflowPath===workflow);
+  const green=workflow!==null&&w.complete===true&&w.observedSuccess===true&&w.workflowPath===workflow&&v.totalCount===v.runs.length&&matching.length>0&&matching.every(r=>r.headSha===v.sha&&positive(r.id)&&r.status==='completed'&&r.conclusion==='success');
+  if(green)rows.push({...item('checks',repo+' — kesin SHA için '+(workflow==='.github/workflows/quality.yml'?'Hafize quality':'Web quality')+' başarılı.'),repository:repo,commitSha:sha(v.sha),checksGreen:true as const});
   return rows.length?rows:[item('checks',repo+' — '+sha(v.sha)+' için CI sonucu bulunamadı.')];
  }
  return [item('read',repo+' — salt okunur inceleme gerçekleşti; bu işlem değişiklik veya yayın değildir.')];

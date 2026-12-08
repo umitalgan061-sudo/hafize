@@ -713,3 +713,48 @@ it('continues Retake delivery using the actual production writer pull result, no
   expect(retakeDeliveryNext(plan,[...files,...githubReceipt('github_release',{ok:true,value:invalid}),...green],[],auth)).toBeNull();
  }
 });
+
+
+describe('Hafize explicit evidence-driven release',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-work',tip='a'.repeat(40),merged='c'.repeat(40),blob='b'.repeat(40);
+ const plan={repository,branch,paths:['public/typed/ui.ts','public/style.css']};
+ const auth={repositories:[repository],actions:['open','merge','publish'],hafizePublishTarget:'render' as const};
+ const files=plan.paths.flatMap(path=>githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path,verified:true,commitSha:tip,blobSha:blob}}));
+ const pull=githubReceipt('github_release',{ok:true,value:{action:'open',repository,number:7,head:branch,headSha:tip,base:'main',draft:false}});
+ const merge=githubReceipt('github_release',{ok:true,value:{action:'merge',repository,number:7,merged:true,mergeCommitSha:merged}});
+ const checks=(sha:string)=>githubReceipt('github_inspect',{ok:true,value:{repository,sha,totalCount:1,runs:[{id:1,headSha:sha,workflowPath:'.github/workflows/quality.yml',status:'completed',conclusion:'success'}],wait:{complete:true,observedSuccess:true,workflowPath:'.github/workflows/quality.yml'}}});
+ it('drives open, branch CI, merge, main CI and render dispatch using exact verified receipts',async()=>{
+  const {hafizeDeliveryNext}=await import('./github-run-evidence.ts');
+  expect(hafizeDeliveryNext(plan,files,[],auth)?.args.action).toBe('open');
+  expect(hafizeDeliveryNext(plan,[...files,...pull],[],auth)?.args).toMatchObject({action:'wait_checks',sha:tip});
+  expect(hafizeDeliveryNext(plan,[...files,...pull,...checks(tip)],[],auth)?.args).toMatchObject({action:'merge',number:7,sha:tip});
+  expect(hafizeDeliveryNext(plan,[...files,...pull,...checks(tip),...merge],[{name:'github_inspect',operation:'wait_checks',sha:tip,ok:true}],auth)?.args).toMatchObject({action:'wait_checks',sha:merged});
+  expect(hafizeDeliveryNext(plan,[...files,...pull,...checks(tip),...merge,...checks(merged)],[],auth)?.args).toMatchObject({action:'publish',sha:merged,target:'render'});
+ });
+ it('preserves existing release scope and explicit authorization; never retries an uncertain or completed release',async()=>{
+  const {hafizeDeliveryNext}=await import('./github-run-evidence.ts');
+  expect(hafizeDeliveryNext(plan,files,[],undefined)).toBeNull();
+  expect(hafizeDeliveryNext({...plan,paths:['server.ts']},files,[],auth)).toBeNull();
+  expect(hafizeDeliveryNext(plan,files.slice(0,1),[],auth)).toBeNull();
+  expect(hafizeDeliveryNext(plan,[...files,...pull.map(r=>({...r,commitSha:merged}))],[],auth)).toBeNull();
+  expect(hafizeDeliveryNext(plan,[...files,...pull.map(r=>({...r,draft:true as const}))],[],auth)).toBeNull();
+  expect(hafizeDeliveryNext(plan,[...files,...pull], [{name:'github_inspect',operation:'wait_checks',sha:tip,ok:true}],auth)).toBeNull();
+  expect(hafizeDeliveryNext(plan,files,[{name:'github_release',ok:false}],auth)).toBeNull();
+  const ready=[...files,...pull,...checks(tip),...merge,...checks(merged)];
+  expect(hafizeDeliveryNext(plan,ready,[],{...auth,actions:['open','merge']})).toBeNull();
+  expect(hafizeDeliveryNext(plan,ready,[],{...auth,hafizePublishTarget:'firebase'})).toBeNull();
+  const sent=githubReceipt('github_release',{ok:true,value:{action:'publish',repository,target:'render',requestedSha:merged,dispatchAccepted:true}});
+  expect(sent[0]).toMatchObject({kind:'dispatch',repository,commitSha:merged});
+  expect(sent[0]?.liveVerified).toBeUndefined();
+  expect(hafizeDeliveryNext(plan,[...ready,...sent],[],auth)).toBeNull();
+  const live=githubReceipt('github_release',{ok:true,value:{action:'publish',repository,target:'render',requestedSha:merged,published:true,existing:true}});
+  expect(live[0]).toMatchObject({kind:'read',repository,commitSha:merged,liveVerified:true});
+  expect(hafizeDeliveryNext(plan,[...ready,...live],[],auth)).toBeNull();
+ });
+ it('does not issue green CI receipts for incomplete, mixed or wrong workflow evidence',()=>{
+  const result=(runs:unknown[],totalCount=runs.length,workflowPath='.github/workflows/quality.yml')=>githubReceipt('github_inspect',{ok:true,value:{repository,sha:tip,totalCount,runs,wait:{complete:true,observedSuccess:true,workflowPath}}});
+  const run={id:1,headSha:tip,workflowPath:'.github/workflows/quality.yml',status:'completed',conclusion:'success'};
+  expect(result([run]).some(r=>r.checksGreen)).toBe(true);
+  for(const rows of [result([run],2),result([run,{...run,id:2,conclusion:'failure'}]),result([{...run,headSha:merged}]),result([run],1,'.github/workflows/other.yml')])expect(rows.some(r=>r.checksGreen)).toBe(false);
+ });
+});

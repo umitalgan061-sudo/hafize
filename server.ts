@@ -94,7 +94,7 @@ import { expertModelTask, diversifyExpertModels } from './lib/expert-model-polic
 import { capabilityInstruction, formatCapabilityAnswer, isStandaloneCapabilityQuestion, MAX_ROOT_CALLS_PER_ROUND, LONG_RUN_LEDGER_ENTRIES, MAX_EXPERT_ROUNDS } from './lib/runtime-capabilities.ts';
 import {compactGitHubRound,isExplicitContextLimit} from './lib/agent-context-resilience.ts';
 import { buildFinalToolInstruction, buildProgressRepairInstruction, incompleteAgentRunAnswer, isEmptyOrProgressOnlyAnswer, agentInterruptionDiagnostic, deliveryRepairModel, deliveryRepairTokenBudget } from './lib/agent-continuation-recovery.ts';
-import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, retakeDeliveryNext, retakePreflightPaths, prematureBroadReleaseGate, type GitHubReceipt } from './lib/github-run-evidence.ts';
+import { optionalBroadReadFailure, naturalBroadDevelopmentRepository, resolveNamedBroadDevelopmentRequest, broadPullRequested, broadBranchTarget, verifiedBroadDevelopmentPlan, missingBroadFiles, broadPlanMutationGate, type BroadDevelopmentPlan, scopedDevelopmentRead, explicitPatchRecoveryTarget, pullDeliveryInstruction, namedReadTarget, githubWorkRequested, githubReceipt, formatGitHubRunEvidence, shouldRecoverReadOnlyWrite, requestedExistingFeatureBranch, violatesExistingFeatureBranch, continuationDevelopmentRequest, explicitPullRequested, shouldRecoverMissingPull, requestedFileList, missingRequestedFiles, shouldRecoverMissingFiles, nextRequestedFileRecovery, initialRequestedFileTarget, incompleteFileReleaseGate, explicitDevelopmentRepository, preWriteArgumentRepairTarget, verifiedCreatedFeatureBranch, kaleAutonomousRelease, retakeDeliveryNext, hafizeDeliveryNext, retakePreflightPaths, prematureBroadReleaseGate, type GitHubReceipt } from './lib/github-run-evidence.ts';
 import { isAgentTurnId, durableGitHubTools, mutationTools, mutationIntent, continuationRequested, durableMutationGate } from './lib/agent-turn-checkpoints.ts';
 import {retakePublishedTargets,verifyRetakePublishedFiles} from './lib/retake-published-proof.ts';
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
@@ -1631,6 +1631,11 @@ async function handleAgentRun(req, res, internalResume=null) {
       if(broadPlan)content+='\n\nDoğrulanmış kaynak okumalarından oluşturulan sınırlı plan: '+broadPlan.paths.length+' dosya. Plan yalnız bu turdaki hedefleri kapsar; tüm proje veya testlerin tamamlandığı anlamına gelmez.';
       if(missingFiles.length){content+='\n\nİstenen dosyalardan bu tur commit ile doğrulanmayanlar:\n'+missingFiles.map(path=>'- '+path).join('\n')+'\nBu liste dosyaların depoda bulunmadığını değil, bu tur istenen değişikliğin doğrulanmadığını gösterir.';unresolved=true;}
       if(explicitReleaseScope?.actions.includes('merge')&&!githubReceipts.some(r=>r.kind==='merge')){content+='\n\nİstenen birleştirme doğrulanmadı; görev tamamlanmadı.';unresolved=true;}
+      if(explicitReleaseScope?.repositories.includes('umitalgan061-sudo/hafize')&&explicitReleaseScope.actions.includes('publish')&&explicitReleaseScope.hafizePublishTarget!=='firebase'){
+        const expected=githubReceipts.findLast(r=>r.kind==='merge'&&r.repository==='umitalgan061-sudo/hafize')?.commitSha;
+        const live=githubReceipts.some(r=>r.liveVerified===true&&r.repository==='umitalgan061-sudo/hafize'&&(!expected||r.commitSha===expected));
+        if(!live){content+='\n\nRender canlı sürümü henüz kesin SHA ile doğrulanmadı. Merge veya dağıtım isteği tek başına canlı yayın değildir.';unresolved=true;}
+      }
       const retakeMerge=githubReceipts.findLast(r=>r.kind==='merge'&&r.repository==='umitalgan061-sudo/retake'&&r.commitSha);
       if(retakeMerge&&explicitReleaseScope?.repositories.includes('umitalgan061-sudo/retake')&&/\b(?:canliya al(?:mani|manizi)?|yayinla(?:mani|manizi)?|deploy et(?:meni|menizi)?)\b/.test(String(lastUserText).toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i'))&&!requestAbort.signal.aborted){
         showTaskProgress('checking');
@@ -1991,6 +1996,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     if(broadPlan&&canPlan&&!explicitPatchNext&&!explicitMerge&&standingKaleReleaseScope&&toolContext.advertisedToolNames.includes('github_release')&&!requestAbort.signal.aborted&&!PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length){
       kaleReleaseNext=kaleAutonomousRelease(broadPlan,githubReceipts,toolSummary);
     }
+    const hafizeNext=broadPlan&&canPlan&&!explicitPatchNext&&!explicitMerge&&toolContext.advertisedToolNames.includes('github_release')&&toolContext.advertisedToolNames.includes('github_inspect')?hafizeDeliveryNext(broadPlan,githubReceipts,toolSummary,explicitReleaseScope):null;
     const retakeNext=broadPlan&&canPlan&&!explicitPatchNext&&!explicitMerge&&toolContext.advertisedToolNames.includes('github_release')&&toolContext.advertisedToolNames.includes('github_inspect')?retakeDeliveryNext(broadPlan,githubReceipts,toolSummary,explicitReleaseScope):null;
     // Prefer the scoped editor as soon as trusted target evidence exists.
     // Do not let exploratory reads consume the entire development budget.
@@ -2259,6 +2265,8 @@ async function handleAgentRun(req, res, internalResume=null) {
         }else console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'snapshot_unavailable',readOk:readResult.ok,status:'status' in readResult&&typeof readResult.status==='number'?readResult.status:null}));
       }else completion = explicitMerge
         ? {toolCalls:[{id:'explicit-user-release',name:'github_release',arguments:JSON.stringify(explicitMerge)}],content:'',wrote:false}
+        : hafizeNext
+        ? {toolCalls:[{id:'hafize-delivery-'+randomUUID(),name:hafizeNext.tool,arguments:JSON.stringify(hafizeNext.args)}],content:'',wrote:false}
         : retakeNext
         ? {toolCalls:[{id:'retake-delivery-'+randomUUID(),name:retakeNext.tool,arguments:JSON.stringify(retakeNext.args)}],content:'',wrote:false}
         : kaleReleaseNext
@@ -2514,7 +2522,7 @@ async function handleAgentRun(req, res, internalResume=null) {
       toolSummary.push({
         name: call.function.name,
         ...(call.function.name==='github_develop'?{operation:mutationIntent(call.function.name,call.function.arguments)?.operation}:{}),
-        ...(retakeNext&&call.function.name==='github_inspect'&&retakeNext.args.action==='wait_checks'?{operation:'wait_checks'}:{}),
+        ...((hafizeNext||retakeNext)&&call.function.name==='github_inspect'&&(hafizeNext||retakeNext)?.args.action==='wait_checks'?{operation:'wait_checks',sha:String((hafizeNext||retakeNext)?.args.sha)}:{}),
         ok: result.ok,
         error: result.error || null,
         reason:'reason' in result&&typeof result.reason==='string'&&/^GITHUB_ARGS_[A-Z_]+$/.test(result.reason)?result.reason:null,
@@ -2551,6 +2559,11 @@ async function handleAgentRun(req, res, internalResume=null) {
       workingMessages.push({role:'system',content:buildProgressRepairInstruction(toolSummary.slice(-12),noProgressRounds)});
     }
     if(explicitMerge){await finishWithAnswer('',false,!results.every(result=>result.ok));return;}
+    if(hafizeNext){
+      if(hafizeNext.args.action==='publish'){await finishWithAnswer('',false,!results.every(result=>result.ok));return;}
+      if(!results.every(result=>result.ok)||hafizeNext.args.action==='wait_checks'&&!githubReceipts.some(r=>r.kind==='checks'&&r.repository===hafizeNext.args.repository&&r.commitSha===hafizeNext.args.sha&&r.checksGreen===true)){await finishWithAnswer('',false,true);return;}
+      if(hafizeNext.args.action==='merge'&&!explicitReleaseScope?.actions.includes('publish')){await finishWithAnswer('',false,false);return;}
+    }
     if(retakeNext&&retakeNext.args.action==='open'&&!results.every(result=>result.ok)){await finishWithAnswer('',false,true);return;}
     if(retakeNext&&retakeNext.args.action==='merge'){await finishWithAnswer('',false,!results.every(result=>result.ok));return;}
     if(retakeNext&&retakeNext.args.action==='wait_checks'&&!githubReceipts.some(r=>r.kind==='checks'&&r.repository===retakeNext.args.repository&&r.commitSha===retakeNext.args.sha&&r.checksGreen===true)){await finishWithAnswer('',false,true);return;}
