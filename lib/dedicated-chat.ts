@@ -1,7 +1,7 @@
 import {isIP} from 'node:net';
 import {normalizeNvidiaChatCompletion} from './model-response-contract.ts';
 import {markCompletionOrigin} from './model-response-origin.ts';
-import {portableAgentInput,portableAgentOutput} from './dedicated-agent-portable.ts';
+import {portableAgentInput,portableAgentOutput,portableReadOnlyDeferred} from './dedicated-agent-portable.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 import {contractInstruction,normalizeCodeProposal} from './agent-code-contract.ts';
 import {prepareVerifiedFileProposal} from './agent-file-patch-proposal.ts';
@@ -64,7 +64,7 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
   let agentActive=0,agentRetryAt=0,probeUntil=0,probePromise:Promise<boolean>|null=null;
   let agentSuccess=0,agentFailure=0,agentSkipped=0,lastAgentAt=0,probeOK=false;
   let lastAgentError='',codeActive=0,codeRetryAt=0,codeSuccess=0,codeFailure=0,lastCodeAt=0;
-  let portableActive=0,portableRetryAt=0,portableUntil=0,portableSuccess=0,portableFailure=0,portableLastError='',portableProbePromise:Promise<boolean>|null=null,codeProbeUntil=0,codeProbeOK=false,anchorProbeOK=false,anchorProbeUntil=0;
+  let portableActive=0,portableRetryAt=0,portableUntil=0,portableSuccess=0,portableFailure=0,portableReadOnlySuccess=0,portableDeferred=0,portableLastError='',portableProbePromise:Promise<boolean>|null=null,codeProbeUntil=0,codeProbeOK=false,anchorProbeOK=false,anchorProbeUntil=0;
   const portableEnabled=agentEnabled&&env.HAFIZE_DEDICATED_PORTABLE_ENABLED!=='false';
   const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const sensitive=/gmail|canva|secret|credential|oauth|connector|memory/i;
@@ -173,10 +173,10 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     finally{probePromise=null;}
   }
 
-  async function portableRequest(p:Record<string,unknown>,signal:AbortSignal,probe=false):Promise<unknown|null>{
+  async function portableRequest(p:Record<string,unknown>,signal:AbortSignal,probe=false,readOnly=false):Promise<unknown|null>{
     signal.throwIfAborted();
     if(!portableEnabled||!available()||now()<portableRetryAt||portableActive||agentActive||active>=maxConcurrent)return null;
-    const input=portableAgentInput(p,probe);
+    const input=portableAgentInput(p,probe,readOnly);
     if(!input)return null;
     const started=now(),deadline=AbortSignal.timeout(probe?20_000:35_000),combined=AbortSignal.any([signal,deadline]);
     active++;portableActive++;
@@ -185,18 +185,21 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
       const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({...input,model:MODEL})});
       if(!res.ok||!res.headers.get('content-type')?.includes('application/json')){reason=!res.ok?'http_'+res.status:'content_type';await res.body?.cancel().catch(()=>{});throw Error('PORTABLE_RESPONSE');}
       reason='invalid_envelope';
-      const output=portableAgentOutput(await res.json(),p,MODEL,probe);
+      const raw:unknown=await res.json();
       combined.throwIfAborted();
+      // A valid scope deferral is not an outage and must not invalidate the probe.
+      if(!probe&&readOnly&&portableReadOnlyDeferred(raw,p,MODEL)){portableDeferred++;reason='scope_defer';return null;}
+      const output=portableAgentOutput(raw,p,MODEL,probe,readOnly);
       if(!output)throw Error('PORTABLE_INVALID');
       normalizeNvidiaChatCompletion(output);
       markCompletionOrigin(output,MODEL);
-      success=true;portableLastError='';if(!probe){portableSuccess++;lastAgentAt=now();}
+      success=true;portableLastError='';if(!probe){portableSuccess++;if(readOnly)portableReadOnlySuccess++;lastAgentAt=now();}
       return output;
     }catch{
       signal.throwIfAborted();if(!probe)portableFailure++;portableUntil=0;portableRetryAt=now()+60_000;portableLastError=deadline.aborted?'timeout':reason;return null;
     }finally{
       active--;portableActive--;
-      if(!signal.aborted)console.info('hafize.dedicated_portable '+JSON.stringify({model:MODEL,probe,success,...(!success?{reason:portableLastError}:{}),ms:Math.max(0,now()-started)}));
+      if(!signal.aborted)console.info('hafize.dedicated_portable '+JSON.stringify({model:MODEL,probe,scope:readOnly?'read_only':'scoped',success,...(!success?{reason:reason==='scope_defer'?reason:portableLastError}:{}),ms:Math.max(0,now()-started)}));
     }
   }
   async function probePortable(signal:AbortSignal):Promise<boolean>{
@@ -207,11 +210,11 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     const messages=[{role:'user',content:'Propose hafize_probe with integer value 42. When its result arrives, answer only the verification word using the required JSON answer envelope.'}];
     portableProbePromise=(async()=>{
       try{
-        const first=await portableRequest({messages,tools:[tool],tool_choice:'required',max_tokens:1024},signal,true);
+        const first=await portableRequest({messages,tools:[tool],tool_choice:'required',max_tokens:1024},signal,true,true);
         if(!first)return false;
         const parsed=normalizeNvidiaChatCompletion(first),c=parsed.toolCalls[0];
         if(parsed.toolCalls.length!==1||c?.name!=='hafize_probe'||JSON.parse(c.arguments).value!==42)return false;
-        const second=await portableRequest({messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:c.id,type:'function',function:{name:c.name,arguments:c.arguments}}]},{role:'tool',name:c.name,tool_call_id:c.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',max_tokens:1024},signal,true);
+        const second=await portableRequest({messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:c.id,type:'function',function:{name:c.name,arguments:c.arguments}}]},{role:'tool',name:c.name,tool_call_id:c.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',max_tokens:1024},signal,true,true);
         return !!second&&normalizeNvidiaChatCompletion(second).content.trim()==='KEHRIBAR-739';
       }catch{signal.throwIfAborted();return false;}
     })();
@@ -228,19 +231,19 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     return probePortable(signal);
   }
 
-  async function openAgent(p:Record<string,unknown>,signal:AbortSignal,allowPortable=false):Promise<unknown|null>{
+  async function openAgent(p:Record<string,unknown>,signal:AbortSignal,allowPortable:boolean|'read_only'=false):Promise<unknown|null>{
     signal.throwIfAborted();
     if(!agentEnabled||!available())return null;
     // A synthetic probe is performed at startup/periodically. A verified
     // portable route is preferred over making the owner wait on a failed native probe.
-    if(allowPortable&&now()<portableUntil&&(!probeOK||now()>=probeUntil))return portableRequest(p,signal);
+    if(allowPortable&&now()<portableUntil&&(!probeOK||now()>=probeUntil))return portableRequest(p,signal,false,allowPortable==='read_only');
     if(now()>=agentRetryAt){
       const body=agentShape(p);
       if(body&&await probeAgent(signal)){
         const native=await agentRequest(body,signal);if(native)return native;
       }else if(!body)agentSkipped++;
     }
-    return allowPortable&&now()<portableUntil?portableRequest(p,signal):null;
+    return allowPortable&&now()<portableUntil?portableRequest(p,signal,false,allowPortable==='read_only'):null;
   }
 
   /** Text-only code generation is independent of the auto-tool parser.
@@ -310,5 +313,5 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     console.info('hafize.dedicated_anchor_probe '+JSON.stringify({model:MODEL,success:anchorProbeOK}));
     return ok;
   }
-  return Object.freeze({open,openAgent,openCode,refreshAgent,refreshCode,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt,lastError:lastAgentError||null,portable:{configured:portableEnabled&&available(),verified:now()<portableUntil&&available(),successes:portableSuccess,failures:portableFailure,active:portableActive,lastError:portableLastError||null}},code:{configured:amd&&available()&&env.HAFIZE_DEDICATED_CODE_ENABLED!=='false',active:codeActive,verified:codeProbeOK&&now()<codeProbeUntil&&available(),anchorVerified:anchorProbeOK&&now()<anchorProbeUntil&&available(),successes:codeSuccess,failures:codeFailure,coolingDown:now()<codeRetryAt,lastSuccessAt:lastCodeAt?new Date(lastCodeAt).toISOString():null}})});
+  return Object.freeze({open,openAgent,openCode,refreshAgent,refreshCode,status:()=>({configured:available(),configurationInvalid:requested&&!enabled,expired:enabled&&now()>=expiry,model:available()?MODEL:null,lastFirstTextAt:lastSuccessAt?new Date(lastSuccessAt).toISOString():null,coolingDown:now()<retryAt,active,maxConcurrent,verifiedFirstTextCount:successes,preOutputFailureCount:failures,busyFallbackCount:busy,agent:{configured:agentEnabled&&available(),verified:probeOK&&now()<probeUntil&&available(),active:agentActive,maxConcurrent:1,successes:agentSuccess,failures:agentFailure,skipped:agentSkipped,lastSuccessAt:lastAgentAt?new Date(lastAgentAt).toISOString():null,coolingDown:now()<agentRetryAt,lastError:lastAgentError||null,portable:{configured:portableEnabled&&available(),verified:now()<portableUntil&&available(),successes:portableSuccess,readOnlySuccesses:portableReadOnlySuccess,deferred:portableDeferred,failures:portableFailure,active:portableActive,lastError:portableLastError||null}},code:{configured:amd&&available()&&env.HAFIZE_DEDICATED_CODE_ENABLED!=='false',active:codeActive,verified:codeProbeOK&&now()<codeProbeUntil&&available(),anchorVerified:anchorProbeOK&&now()<anchorProbeUntil&&available(),successes:codeSuccess,failures:codeFailure,coolingDown:now()<codeRetryAt,lastSuccessAt:lastCodeAt?new Date(lastCodeAt).toISOString():null}})});
 }
