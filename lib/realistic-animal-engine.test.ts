@@ -24,9 +24,13 @@ describe('original realistic avatar collection',()=>{
   expect(realisticMotion('fox',10,'speaking','normal',1).voice).toBe(1);
   expect(realisticMotion('fox',10,'idle','normal',1).voice).toBe(0);
  });
- it('migrates saved preferences without losing avatar and preserves explicit classic mode',()=>{
-  expect(normalize({avatar:'fox',appearance:'luminous'})).toMatchObject({avatar:'fox',appearance:'realistic'});
-  for(const appearance of ['realistic','classic'] as const){const prefs={avatar:'fox',rotation:'fixed',intensity:'normal',hero:false,appearance};expect(validateAvatarPreferences(prefs)).toEqual(prefs);expect(normalize(prefs).appearance).toBe(appearance);}
+ it('migrates every saved legacy style without losing the selected animal',()=>{
+  for(const appearance of ['photo','footage','3d','luminous','classic','realistic'] as const){
+   const prefs={avatar:'fox',rotation:'fixed',intensity:'normal',hero:false,appearance};
+   expect(validateAvatarPreferences(prefs)).toEqual({...prefs,appearance:'realistic'});
+   expect(normalize(prefs)).toMatchObject({avatar:'fox',appearance:'realistic'});
+  }
+
  });
 });
 
