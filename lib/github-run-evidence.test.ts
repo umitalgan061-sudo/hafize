@@ -758,3 +758,12 @@ describe('Hafize explicit evidence-driven release',()=>{
   for(const rows of [result([run],2),result([run,{...run,id:2,conclusion:'failure'}]),result([{...run,headSha:merged}]),result([run],1,'.github/workflows/other.yml')])expect(rows.some(r=>r.checksGreen)).toBe(false);
  });
 });
+
+
+it('resolves the short Turkish Hafize name only for an allowed unambiguous broad task',()=>{
+ const core='umitalgan061-sudo/hafize';
+ const raw="Hafize'yi kapsamlı geliştir, merge et ve canlıya al";
+ expect(resolveNamedBroadDevelopmentRequest(raw,[core])).toBe(raw+'\nGitHub deposu: '+core);
+ expect(resolveNamedBroadDevelopmentRequest(raw,[])).toBe(raw);
+ for(const other of [raw+' istemiyorum',raw+' Sadece oku.',raw+' https://github.com/other/repo',raw+' sadece app.js'])expect(resolveNamedBroadDevelopmentRequest(other,[core])).toBe(other);
+});

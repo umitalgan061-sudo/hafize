@@ -108,7 +108,7 @@ import {isPackageManifest,packageVersionRepairRequested,repairPackageVersions} f
 import {verificationCommit,verifyIsolatedProject,projectVerificationText,awaitPracticePythonCI} from './lib/agent-project-verification.ts';
 import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume,scopedInterruptionMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
-import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask,retakeBroadResumeCandidate,verifiedBroadResumeReceipt} from './lib/agent-delivery-resume.ts';
+import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask,retakeBroadResumeCandidate,hafizeBroadResumeCandidate,validHafizeBroadPlan,exactBroadContinuation,verifiedBroadResumeReceipt} from './lib/agent-delivery-resume.ts';
 import {deliveryCodeContract,retakeSourceGoal,mayRetryDedicatedCode,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
 import {relatedModuleInterfaces,editDelta,redundantAwaitOnly,newPlaceholderMarkers,numericTuningOnly,prohibitsParameterOnly} from './lib/agent-edit-context.ts';
 import {commentOrFormattingOnly,functionalChangeRequired,parseReviewContract,reviewContractInstruction,reviewRepairHints,requiresScopedReview,functionalReviewSourcePath} from './lib/agent-functional-delta.ts';
@@ -1154,7 +1154,8 @@ async function handleAgentRun(req, res, internalResume=null) {
   if(remotePrior?.id===requestedTurnId&&!resumedJob){sendJson(res,409,{error:'AGENT_TURN_ALREADY_RECORDED'});return;}
   const remoteInterrupted=remotePrior?.status==='running';
   const serverPrior = durable ? (remotePrior??PLATFORM.agentTurns.previous(ownerId,conversationId)) : null;
-  const developmentRequest=continuationDevelopmentRequest(scopedUserRequest,previousUserTexts);
+  const recoveredBroadRequest=safeGitHubAutonomy?exactBroadContinuation(scopedUserRequest,previousUserTexts,GITHUB_AGENT_REPOS.filter(repo=>GITHUB_ALLOWED_REPOS.some(read=>read.toLowerCase()===repo.toLowerCase())),serverPrior,Boolean(journal&&remoteLoaded&&!journal.isBusy(remoteLoaded))):scopedUserRequest;
+  const developmentRequest=continuationDevelopmentRequest(recoveredBroadRequest,previousUserTexts);
   const taskDigest=developmentTaskDigest(developmentRequest);
   // An explicitly resubmitted identical, scoped owner request is also a
   // continuation. It still needs an expired lease, no pending mutation,
@@ -1166,7 +1167,8 @@ async function handleAgentRun(req, res, internalResume=null) {
   // A terminal capsule can be stale as well. First recovered turn is always
   // inspection-only; retain uncertain writes even if the next request is reworded.
   const expiredScopedResume=Boolean(safeGitHubAutonomy&&journal&&remoteLoaded&&!journal.isBusy(remoteLoaded)&&canResumeExpiredScopedTask(developmentRequest,remotePrior,Boolean(continuing)));
-  const recoveryReadOnly=Boolean(restoredPrior||(remoteInterrupted&&!expiredScopedResume&&!resumedJob)||prior?.pending.length);
+  const expiredHafizeResume=Boolean(safeGitHubAutonomy&&journal&&remoteLoaded&&!journal.isBusy(remoteLoaded)&&hafizeBroadResumeCandidate(developmentRequest,remotePrior,Boolean(continuing),true));
+  const recoveryReadOnly=Boolean(restoredPrior||(remoteInterrupted&&!expiredScopedResume&&!expiredHafizeResume&&!resumedJob)||prior?.pending.length);
   const autoTarget=initialRequestedFileTarget(developmentRequest,new Set());
   const allowedAuto=Boolean(journal?.configured&&safeGitHubAutonomy&&!recoveryReadOnly&&SCOPED_WORKER_MODE!=='off'&&autoTarget&&GITHUB_AGENT_REPOS.some(repo=>repo.toLowerCase()===autoTarget.repository.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(repo=>repo.toLowerCase()===autoTarget.repository.toLowerCase())&&(!Array.isArray(body.attachments)||!body.attachments.length));
   if(internalResume&&!allowedAuto){sendJson(res,403,{error:'AGENT_JOB_SCOPE_REVOKED'});return;}
@@ -1873,10 +1875,10 @@ async function handleAgentRun(req, res, internalResume=null) {
       streamedAnswer=true;
     }
   }
-  // Reuse an incomplete broad Retake task only from the authenticated,
+  // Reuse an incomplete broad Retake or scoped Hafize task only from the authenticated,
   // server-held journal with the exact task digest. A live branch head and
   // every previously committed blob must still match before any new write.
-  const broadResume=naturalAdmission?retakeBroadResumeCandidate(developmentRequest,serverPrior,Boolean(continuing)):null;
+  const broadResume=naturalAdmission?(retakeBroadResumeCandidate(developmentRequest,serverPrior,Boolean(continuing))??hafizeBroadResumeCandidate(developmentRequest,serverPrior,Boolean(continuing),expiredHafizeResume)):null;
   if(broadResume){
     showTaskProgress('checking');
     const readHead=async()=>{
@@ -1906,7 +1908,10 @@ async function handleAgentRun(req, res, internalResume=null) {
     }
     const evidence=[broadResume.branchReceipt,...verified.filter(r=>r.kind!=='file'),...broadResume.files.map(r=>verified.find(v=>v.kind==='file'&&v.path===r.path)!).filter(Boolean)];
     githubReceipts.push(...evidence);
-    PLATFORM.agentTurns.checkpoint(ownerId,durableId,evidence,[]);await persistAgentTurn();emitCheckpointProgress();
+    PLATFORM.agentTurns.checkpoint(ownerId,durableId,evidence,[]);
+    const resumedPlan={repository:broadResume.repository,branch:broadResume.branch,paths:broadResume.paths};
+    if(validHafizeBroadPlan(resumedPlan)&&!PLATFORM.agentTurns.setBroadPlan(ownerId,durableId,resumedPlan))throw Error('AGENT_PLAN_CHECKPOINT_FAILED');
+    await persistAgentTurn();emitCheckpointProgress();
     broadPlan={repository:broadResume.repository,branch:broadResume.branch,paths:broadResume.paths};progressPlan=broadPlan;emitCheckpointProgress();
     recoveryBranch={repository:broadResume.repository,branch:broadResume.branch};
     fixedPreflightSent=true;broadBranchAttempted=true;
@@ -1974,6 +1979,10 @@ async function handleAgentRun(req, res, internalResume=null) {
     if(canPlan&&!autoJob&&!broadPlan){
       const candidate=verifiedBroadDevelopmentPlan(developmentRequest,githubReceipts,toolSummary);
       if(candidate&&repoAllowed(candidate.repository)){
+        if(validHafizeBroadPlan(candidate)){
+          if(!PLATFORM.agentTurns.setBroadPlan(ownerId,durableId,candidate))throw Error('AGENT_PLAN_CHECKPOINT_FAILED');
+          await persistAgentTurn();requestAbort.signal.throwIfAborted();
+        }
         broadPlan=candidate;progressPlan=candidate;emitCheckpointProgress();recoveryBranch={repository:candidate.repository,branch:candidate.branch};
         for(const path of candidate.paths)functionalReviewPaths.add(path);
         console.info(JSON.stringify({event:'hafize.github.broad_plan',stage:'bound',files:candidate.paths.length}));

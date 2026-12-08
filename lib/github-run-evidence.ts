@@ -325,6 +325,15 @@ export function resolveNamedBroadDevelopmentRequest(request:unknown,allowed:read
  if(/\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\b/.test(request)||requestedExistingFeatureBranch(request)||requestedFileList(request).length)return request;
  if(/\b(?:istemiyorum|istemiyoruz|gelistirme|guncelleme|duzeltme|yapma|ornek olarak|alinti)\b/.test(normal(request)))return request;
  const projects=matchOwnerProjects(request);
+ // The core product is commonly addressed simply as "Hafize'yi".
+ // Only resolve that form if no other catalog project was named.
+ // The existing broad-intent and allowlist checks still apply below.
+ if(projects.length===0&&/\bhafize(?:['’](?:yi|nin)|\s+(?:projesini|uygulamasini))\b/.test(normal(request))){
+  const core='umitalgan061-sudo/hafize';
+  if(!allowed.some(r=>r.toLowerCase()===core))return request;
+  const candidate=request+'\nGitHub deposu: '+core;
+  return naturalBroadDevelopmentRepository(candidate)===core?candidate:request;
+ }
  if(projects.length!==1)return request;
  const project=projects[0]!;
  // Shared repositories contain several projects; a repo-wide plan would exceed the named subproject.
