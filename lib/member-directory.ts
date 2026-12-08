@@ -198,8 +198,8 @@ export function memberDirectory(dir:string){
     if(query.get('view')==='map'){
       // Everyone active in the last 7 days; members who shared precise coordinates
       // (loc_at>0) are ordered first so the live map fills from real device fixes.
-      const rows=db.prepare("SELECT sub,email,city,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src,seen FROM accounts WHERE seen>=? ORDER BY (loc_at>0) DESC,seen DESC LIMIT 200")
-        .all(Date.now()-7*86400000).map(row=>({...row,labels:labels(String(row.sub))}));
+      const rows=db.prepare("SELECT sub,email,city,country,country_name,device,lat,lng,loc_acc,loc_at,loc_src,seen,installations FROM accounts WHERE seen>=? ORDER BY (loc_at>0) DESC,seen DESC LIMIT 200")
+        .all(Date.now()-7*86400000).map(({installations,...row})=>{let records={};try{records=JSON.parse(String(installations||'{}'));}catch{}return {...row,deviceSummary:deviceSummary(records),labels:labels(String(row.sub))};});
       return {view:'map',rows,asOf:Date.now()};
     }
     const view=query.get('view')==='events'?'events':'users';
