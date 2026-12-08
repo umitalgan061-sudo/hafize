@@ -1,18 +1,22 @@
 import {randomUUID} from 'node:crypto';
 import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,inputAction,validScope,validId} from './policy.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const DEFAULT_OPERATION_MS=42000;
 function fail(code,status){return Object.assign(new Error(code),{code,status});}
-export function createSessionManager({browser,now=Date.now,pause=wait}){
- let session=null,busy=false;
+export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{}}){
+ let session=null,operation=null,recovering=false;
+ const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
  async function dispose(){const old=session;session=null;if(old)await old.page.close().catch(()=>{});}
- function expired(s){return now()-s.last> IDLE_MS||now()-s.started>SESSION_MS;}
- async function reap(){if(!busy&&session&&expired(session)){busy=true;try{await dispose();}finally{busy=false;}}}
- async function capture(s){
+ function expired(s){return now()-s.last>IDLE_MS||now()-s.started>SESSION_MS;}
+ function snapshot(){return {state:recovering?'recovering':operation?'working':session?'active':'idle',operation:operation?.op??null};}
+ async function reap(){if(!operation&&!recovering&&session&&expired(session)){operation={op:'reap',owner:session.owner};try{await dispose();publish('expired');}finally{operation=null;}}}
+ async function capture(s,renew=false){
   const url=targetUrl(await s.page.evaluate('location.href'));
   if(!url){await dispose();throw fail('BROWSER_TARGET_CHANGED',403);}
-  const shot=await s.page.send('Page.captureScreenshot',{format:'jpeg',quality:76,captureBeyondViewport:false});
+  const shot=await s.page.send('Page.captureScreenshot',{format:'jpeg',quality:70,captureBeyondViewport:false});
   if(typeof shot.data!=='string'||shot.data.length>2000000||!/^\/9j\/[A-Za-z0-9+/=]+$/.test(shot.data))throw fail('BROWSER_FRAME_INVALID',502);
-  s.last=now();s.seq++;
+  if(renew)s.last=now();
+  s.seq++;
   return {id:s.id,url,width:WIDTH,height:HEIGHT,seq:s.seq,image:shot.data,mode:'remote-interactive'};
  }
  async function input(s,action){
@@ -22,39 +26,66 @@ export function createSessionManager({browser,now=Date.now,pause=wait}){
   else{
    await send('mousePressed',{x:a.x,y:a.y,button:'left',buttons:1,clickCount:1});
    try{
-    if(a.kind==='drag')for(let i=1;i<=6;i++)await send('mouseMoved',{x:a.x+(a.toX-a.x)*i/6,y:a.y+(a.toY-a.y)*i/6,button:'left',buttons:1});
+    if(a.kind==='drag')for(let i=1;i<=4;i++)await send('mouseMoved',{x:a.x+(a.toX-a.x)*i/4,y:a.y+(a.toY-a.y)*i/4,button:'left',buttons:1});
    }finally{await send('mouseReleased',{x:a.kind==='drag'?a.toX:a.x,y:a.kind==='drag'?a.toY:a.y,button:'left',buttons:0,clickCount:1}).catch(()=>{});}
   }
-  await pause(450);
+  await pause(300);
  }
- async function execute(scope,body){
-  if(!validScope(scope)||!body||typeof body!=='object'||Array.isArray(body))throw fail('BROWSER_REQUEST_INVALID',400);
+ async function perform(scope,owner,body){
+  const op=body.op;
+  if(session&&expired(session)){await dispose();publish('expired');}
+  if(op==='open'){
+   const url=targetUrl(body.url);if(!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
+   if(session&&session.owner!==owner)throw fail('BROWSER_OCCUPIED',429);
+   // Retry of the same opening request may recover its original session,
+   // not create another Chromium context. Different authenticated session of
+   // the same owner gets a fresh context, never the previous user's frames.
+   if(session&&session.scope===scope&&session.requestedUrl===url&&body.fresh!==true)return capture(session,true);
+   if(session){await dispose();publish('replaced');}
+   const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
+   session={id:randomUUID(),owner,scope,page,requestedUrl:url,started:now(),last:now(),seq:0};
+   try{
+    await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});
+    const load=page.waitForLoad(9000);
+    const nav=await page.send('Page.navigate',{url});
+    if(nav.errorText)throw fail('BROWSER_NAVIGATION_FAILED',502);
+    const loaded=await load;await pause(500);
+    publish('navigation',{loadEventObserved:Boolean(loaded)});
+    return await capture(session,true);
+   }catch(error){await dispose();throw error;}
+  }
+  // A repeated close is safe and cannot close someone else's context.
+  if(op==='close'&&(!session||session.id!==body.id||session.scope!==scope))return {closed:true};
+  if(!validId(body.id)||!session||session.id!==body.id||session.scope!==scope)throw fail('BROWSER_SESSION_EXPIRED',404);
+  if(op==='close'){await dispose();return {closed:true};}
+  if(op==='input'){
+   if(!inputAction(body.action))throw fail('BROWSER_INPUT_INVALID',400);
+   try{await input(session,body.action);return await capture(session,true);}
+   catch(error){await dispose();throw error;}
+  }
+  // Automatic frame refresh is observation, not human activity. Do not keep
+  // an abandoned tab alive indefinitely or monopolize the free worker.
+  try{return await capture(session,body.active===true);}
+  catch(error){await dispose();throw error;}
+ }
+ async function execute(scope,body,owner=scope){
+  if(!validScope(scope)||!validScope(owner)||!body||typeof body!=='object'||Array.isArray(body))throw fail('BROWSER_REQUEST_INVALID',400);
   const op=body.op,keys=Object.keys(body);
   const expected=op==='open'?['op','url']:op==='input'?['op','id','action']:['op','id'];
-  if(!['open','frame','input','close'].includes(op)||keys.length!==expected.length||expected.some(k=>!Object.hasOwn(body,k)))throw fail('BROWSER_REQUEST_INVALID',400);
-  if(busy)throw fail('BROWSER_BUSY',429);busy=true;
+  const optional=op==='open'?['fresh']:op==='frame'?['active']:[];
+  if(!['open','frame','input','close'].includes(op)||expected.some(k=>!Object.hasOwn(body,k))||keys.some(k=>!expected.includes(k)&&!optional.includes(k))||optional.some(k=>Object.hasOwn(body,k)&&typeof body[k]!=='boolean'))throw fail('BROWSER_REQUEST_INVALID',400);
+  if(op!=='open'&&!validId(body.id))throw fail('BROWSER_REQUEST_INVALID',400);
+  if(recovering)throw fail('BROWSER_RECOVERING',503);
+  if(operation)throw fail(operation.owner!==owner?'BROWSER_OCCUPIED':operation.op==='open'?'BROWSER_STARTING':'BROWSER_BUSY',429);
+  const current={op,owner};
+  operation=current;const began=now();let timer;
   try{
-   if(session&&expired(session))await dispose();
-   if(op==='open'){
-    const url=targetUrl(body.url);if(!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
-    if(session&&session.scope!==scope)throw fail('BROWSER_BUSY',429);
-    if(session)await dispose();
-    const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
-    session={id:randomUUID(),scope,page,started:now(),last:now(),seq:0};
-    try{
-     await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});
-     const load=page.waitForLoad(12000);
-     const nav=await page.send('Page.navigate',{url});
-     if(nav.errorText)throw fail('BROWSER_NAVIGATION_FAILED',502);
-     await load;await pause(800);
-     return await capture(session);
-    }catch(error){await dispose();throw error;}
-   }
-   if(!validId(body.id)||!session||session.id!==body.id||session.scope!==scope)throw fail('BROWSER_SESSION_EXPIRED',404);
-   if(op==='close'){await dispose();return {closed:true};}
-   if(op==='input')await input(session,body.action);
-   return await capture(session);
-  }finally{busy=false;}
+   const job=perform(scope,owner,body);
+   const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{recovering=true;session=null;publish('operation_timeout',{op});try{onStall();}catch{}reject(fail('BROWSER_OPERATION_TIMEOUT',504));},operationMs);});
+   const result=await Promise.race([job,deadline]);
+   publish('operation',{op,ok:true,ms:Math.max(0,now()-began)});return result;
+  }catch(error){publish('operation',{op,ok:false,code:typeof error?.code==='string'&&/^BROWSER_[A-Z_]+$/.test(error.code)?error.code:'BROWSER_WORKER_FAILED',ms:Math.max(0,now()-began)});throw error;}
+  finally{clearTimeout(timer);if(operation===current)operation=null;}
  }
- return {execute,reap,dispose};
+ return {execute,reap,dispose,snapshot};
 }

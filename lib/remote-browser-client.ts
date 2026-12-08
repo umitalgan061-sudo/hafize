@@ -1,7 +1,7 @@
 import {createHmac} from 'node:crypto';
 import {HttpRuntimeError} from './http-runtime.ts';
 type Principal={ownerId:string;sessionId:string};
-const ALLOWED_ERRORS=new Set(['BROWSER_BUSY','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_NAVIGATION_FAILED','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED']);
+const ALLOWED_ERRORS=new Set(['BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_NAVIGATION_FAILED','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED']);
 export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch){
  const origin=String(env.HAFIZE_BROWSER_WORKER_ORIGIN||'');
  const token=String(env.HAFIZE_BROWSER_WORKER_TOKEN||'');
@@ -11,9 +11,10 @@ export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof f
   if(!principal.ownerId||!principal.sessionId||principal.ownerId.startsWith('connector:'))throw new HttpRuntimeError('AUTH_REQUIRED',403);
   // Neither raw owner identifiers nor session credentials are sent to the worker.
   const scope=createHmac('sha256',token).update(JSON.stringify([principal.ownerId,principal.sessionId])).digest('hex');
+  const owner=createHmac('sha256',token).update(JSON.stringify(['browser-owner-v2',principal.ownerId])).digest('hex');
   if(!['open','frame','input','close'].includes(String(body.op)))throw new HttpRuntimeError('BROWSER_REQUEST_INVALID',400);
   let response:Response;
-  try{response=await fetcher(origin+'/v1/session',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Browser-Scope':scope},body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(50000)]):AbortSignal.timeout(50000)});}
+  try{response=await fetcher(origin+'/v1/session',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Browser-Scope':scope,'X-Browser-Owner':owner},body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(50000)]):AbortSignal.timeout(50000)});}
   catch{throw new HttpRuntimeError('BROWSER_WORKER_UNREACHABLE',503);}
   const max=2100000;
   if(Number(response.headers.get('content-length'))>max){await response.body?.cancel();throw new HttpRuntimeError('BROWSER_FRAME_INVALID',502);}
