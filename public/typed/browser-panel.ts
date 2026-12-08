@@ -39,6 +39,7 @@ export function createBrowserPanel(options:Options) {
           if(!tabs.includes(tab)||tab.revision!==revision)return;
           tab.embeddedFallback=url;
           navigate(tab,false);
+          void requestPreview(tab,true);
         }
       });
       tab.remote=view;stage.append(view.root);update();view.start();return;
@@ -54,11 +55,11 @@ export function createBrowserPanel(options:Options) {
     frame.hidden=current()!==tab;
     tab.frame=frame;
     frame.addEventListener('load',()=>{
-      if(!tabs.includes(tab)||tab.revision!==revision)return;
+      if(!tabs.includes(tab)||tab.revision!==revision||tab.preview||tab.image)return;
       clearTimer(tab);
       setStatus(tab,(fallback?'Bağımsız tarayıcı erişilemedi. ':'')+'Gömülü görünüm isteği tamamlandı. Sayfa görünmüyorsa Sunucu önizlemesi veya Harici aç seçeneğini kullan.');
     });
-    frame.addEventListener('error',()=>{if(tabs.includes(tab)&&tab.revision===revision){clearTimer(tab);setStatus(tab,'Gömülü görüntü yüklenemedi. Sunucu önizlemesini veya harici tarayıcıyı kullan.');}});
+    frame.addEventListener('error',()=>{if(tabs.includes(tab)&&tab.revision===revision&&!tab.preview&&!tab.image){clearTimer(tab);setStatus(tab,'Gömülü görüntü yüklenemedi. Sunucu önizlemesini veya harici tarayıcıyı kullan.');}});
     frame.src=url;
     old.remove();stage.append(frame);
     tab.timer=window.setTimeout(()=>{if(tabs.includes(tab)&&tab.revision===revision)setStatus(tab,'Site henüz görünmüyor olabilir. Bazı siteler gömülmeyi veya bu güvenli çerçeveyi engeller.');},12000);
@@ -102,13 +103,13 @@ export function createBrowserPanel(options:Options) {
   function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
   function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&options.remote&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
   function close(){for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
-  async function requestPreview(){
-    const tab=current();if(!tab||tab.preview)return;
+  async function requestPreview(tab=current(),automatic=false){
+    if(!tab||tab.preview)return;
     clearTimer(tab);
     cancelPreview(tab);closeRemote(tab);
     const revision=tab.revision;
     const abort=new AbortController();tab.preview=abort;
-    setStatus(tab,'Sunucu anlık ekran görüntüsü hazırlıyor; bu işlem canlı tarayıcı kontrolü değildir.');update();
+    setStatus(tab,automatic?'Etkileşimli bağlantı kurulamadı. Kent Rehberi’nin anlık görüntüsü hazırlanıyor.':'Sunucu anlık ekran görüntüsü hazırlıyor; bu işlem canlı tarayıcı kontrolü değildir.');update();
     try{
       const result=await options.preview(browserAddress(tab.history),abort.signal);
       if(abort.signal.aborted||!tabs.includes(tab)||tab.revision!==revision)return;
