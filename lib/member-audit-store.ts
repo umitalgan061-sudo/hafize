@@ -8,7 +8,7 @@ const writeScript=`
 local user=redis.call('HGET',KEYS[1],ARGV[1])
 if not user and ARGV[2]=='' then return redis.error_reply('UNKNOWN_ACCOUNT') end
 local profile=user and cjson.decode(user) or {sub=ARGV[1],created=tonumber(ARGV[3]),city=''}
-if ARGV[4]=='login' and profile.suspended==true then return redis.error_reply('ACCOUNT_SUSPENDED') end
+if (ARGV[4]=='login' or ARGV[4]=='device.register') and profile.suspended==true then return redis.error_reply('ACCOUNT_SUSPENDED') end
 if ARGV[2]~='' then profile.email=ARGV[2] end
 if ARGV[4]=='location.update' then profile.city=ARGV[7] end
 if ARGV[9]~=nil and ARGV[9]~='' then profile.ip=ARGV[9] end
@@ -16,7 +16,7 @@ if ARGV[10]~=nil and ARGV[10]~='' then profile.country=ARGV[10] end
 if ARGV[11]~=nil and ARGV[11]~='' then profile.country_name=ARGV[11] end
 if ARGV[12]~=nil and ARGV[12]~='' then profile.device=ARGV[12] end
 profile.seen=tonumber(ARGV[3])
-if ARGV[4]=='login' and ARGV[13]~=nil and #ARGV[13]==64 then
+if (ARGV[4]=='login' or ARGV[4]=='device.register') and ARGV[13]~=nil and #ARGV[13]==64 then
  local installs=type(profile.installations)=='table' and profile.installations or {}
  local cutoff=profile.seen-2592000000
  for key,item in pairs(installs) do
