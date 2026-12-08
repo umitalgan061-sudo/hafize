@@ -108,7 +108,7 @@ import {isPackageManifest,packageVersionRepairRequested,repairPackageVersions} f
 import {verificationCommit,verifyIsolatedProject,projectVerificationText,awaitPracticePythonCI} from './lib/agent-project-verification.ts';
 import {createScopedJob,nextJobAttempt,scopedWorkerMode,jobMayResume,scopedInterruptionMayResume} from './lib/agent-scoped-job.ts';
 import {createScopedWorker,scopedWorkerTransport} from './lib/agent-scoped-worker.ts';
-import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask,retakeBroadResumeCandidate,hafizeBroadResumeCandidate,validHafizeBroadPlan,verifiedBroadResumeReceipt} from './lib/agent-delivery-resume.ts';
+import {developmentTaskDigest,resumeFileCandidates,verifiedResumeReceipt,canResumeExpiredScopedTask,retakeBroadResumeCandidate,hafizeBroadResumeCandidate,validHafizeBroadPlan,exactBroadContinuation,verifiedBroadResumeReceipt} from './lib/agent-delivery-resume.ts';
 import {deliveryCodeContract,retakeSourceGoal,mayRetryDedicatedCode,contractInstruction,contractSource,normalizeCodeProposal} from './lib/agent-code-contract.ts';
 import {relatedModuleInterfaces,editDelta,redundantAwaitOnly,newPlaceholderMarkers,numericTuningOnly,prohibitsParameterOnly} from './lib/agent-edit-context.ts';
 import {commentOrFormattingOnly,functionalChangeRequired,parseReviewContract,reviewContractInstruction,reviewRepairHints,requiresScopedReview,functionalReviewSourcePath} from './lib/agent-functional-delta.ts';
@@ -1154,7 +1154,8 @@ async function handleAgentRun(req, res, internalResume=null) {
   if(remotePrior?.id===requestedTurnId&&!resumedJob){sendJson(res,409,{error:'AGENT_TURN_ALREADY_RECORDED'});return;}
   const remoteInterrupted=remotePrior?.status==='running';
   const serverPrior = durable ? (remotePrior??PLATFORM.agentTurns.previous(ownerId,conversationId)) : null;
-  const developmentRequest=continuationDevelopmentRequest(scopedUserRequest,previousUserTexts);
+  const recoveredBroadRequest=safeGitHubAutonomy?exactBroadContinuation(scopedUserRequest,previousUserTexts,GITHUB_AGENT_REPOS.filter(repo=>GITHUB_ALLOWED_REPOS.some(read=>read.toLowerCase()===repo.toLowerCase())),serverPrior,Boolean(journal&&remoteLoaded&&!journal.isBusy(remoteLoaded))):scopedUserRequest;
+  const developmentRequest=continuationDevelopmentRequest(recoveredBroadRequest,previousUserTexts);
   const taskDigest=developmentTaskDigest(developmentRequest);
   // An explicitly resubmitted identical, scoped owner request is also a
   // continuation. It still needs an expired lease, no pending mutation,
