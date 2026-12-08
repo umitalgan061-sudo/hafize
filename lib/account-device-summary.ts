@@ -6,7 +6,7 @@ export const DEVICE_LIMIT=32;
 const COOKIE='__Host-hafize_installation';
 export type DeviceKind='phone'|'computer'|'tablet'|'unknown';
 export type DeviceRecord={kind:DeviceKind;label:string;seen:number;tag?:string;location_request_enabled?:boolean;location_request_at?:number;location_request_state?:string;loc_src?:string;loc_at?:number;lat?:number;lng?:number;loc_acc?:number};
-export type DeviceSummary={phone:number;computer:number;tablet:number;unknown:number;total:number;recent:DeviceRecord[]};
+export type DeviceSummary={phone:number;computer:number;tablet:number;unknown:number;total:number;recent:Array<{kind:DeviceKind;label:string;seen:number;ref:string;tag:string;locationRequest:ReturnType<typeof locationRequestState>;lat?:number|null;lng?:number|null;loc_acc?:number|null;loc_at?:number;loc_src?:string}>};
 export function deviceKind(label:string):DeviceKind{
  const kind=label.split(' · ')[0];
  return kind==='Telefon'?'phone':kind==='Bilgisayar'?'computer':kind==='Tablet'?'tablet':'unknown';
