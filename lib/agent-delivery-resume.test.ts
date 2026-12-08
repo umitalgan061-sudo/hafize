@@ -107,3 +107,19 @@ describe('Hafize broad task recovery from exact server-held plan',()=>{
   }finally{db.close();}
  });
 });
+
+
+it('recognizes bare continuation only for the exact prior authorized broad task',async()=>{
+ const {exactBroadContinuation}=await import('./agent-delivery-resume.ts');
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-continue',paths=['public/typed/ui.ts','public/style.css'];
+ const raw="Hafize'yi kapsamlı geliştir, merge et ve canlıya al";
+ const scoped=raw+'\nGitHub deposu: '+repository;
+ const receipts=[...githubReceipt('github_read_file',{ok:true,value:{repository,path:paths[0],ref:'main',sha:blobSha}}),...githubReceipt('github_develop',{ok:true,value:{action:'branch',repository,branch,fromSha:blobSha}}),...githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path:paths[0],verified:true,blobSha,commitSha}})];
+ const prior={status:'interrupted',taskDigest:developmentTaskDigest(scoped),pending:[],receipts,broadPlan:{repository,branch,paths}};
+ expect(exactBroadContinuation('Devam et',[raw,'Devam et'],[repository],prior)).toBe(scoped);
+ expect(exactBroadContinuation('Devam et',[raw,'Başka görev'],[repository],prior)).toBe('Devam et');
+ expect(exactBroadContinuation('Devam et',[raw],[],prior)).toBe('Devam et');
+ expect(exactBroadContinuation('Devam et',[raw],[repository],{...prior,pending:[{}]})).toBe('Devam et');
+ expect(exactBroadContinuation('Devam et',[raw],[repository],{...prior,status:'running'})).toBe('Devam et');
+ expect(exactBroadContinuation('Devam et',[raw],[repository],{...prior,status:'running'},true)).toBe(scoped);
+});
