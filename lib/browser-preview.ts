@@ -3,7 +3,9 @@ import type {HeadlessBrowser} from './headless-browser.ts';
 const MAX_SCREENSHOT_BYTES=4*1024*1024;
 const DEFAULT_HOST='kentrehberi.ankara.bel.tr';
 export class BrowserPreviewError extends Error {
-  constructor(readonly code:string,readonly status:number){super(code);}
+  readonly code:string;
+  readonly status:number;
+  constructor(code:string,status:number){super(code);this.code=code;this.status=status;}
 }
 export function previewHosts(config:unknown):ReadonlySet<string>{
   const hosts=new Set([DEFAULT_HOST]);
