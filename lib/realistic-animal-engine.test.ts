@@ -87,7 +87,7 @@ it('owns one canvas per host, disposes replacement exactly once and rejects stal
   vi.stubGlobal('IntersectionObserver',Observer);
   vi.stubGlobal('MutationObserver',Observer);
   vi.stubGlobal('matchMedia',()=>Object.assign(new EventTarget(),{matches:false}));
-  const opts={state:()=> 'idle' as const,intensity:()=> 'normal',pulse:()=>0};
+  const opts={state:()=> 'idle' as const,intensity:()=> 'normal' as const,pulse:()=>0};
   const fail=vi.fn();
   const first=mountRealisticAnimal(host,'tiger',opts,fail);
   expect(nodes.size).toBe(1);
