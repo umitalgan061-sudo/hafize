@@ -52,6 +52,16 @@ async function run(){
  assert(document.querySelector('.hz-browser-status')?.textContent?.includes('etkileşimli değil'),'fallback mode not labeled');
  assert(remoteCalls===1&&fallbackPreviews===1,'fallback retried a request');
  fallback.close();
+ // Pairing UI must remain explicit and never place a code in a chat message.
+ const pairingPanel=createBrowserPanel({ask:()=>{throw Error('pairing leaked to chat');},preview:async()=>({}),remote:async()=>{throw Error('unexpected cloud call');}});
+ pairingPanel.open();
+ click('Yerel motoru bağla');
+ const pairing=document.querySelector<HTMLInputElement>('.hz-browser-pairing input')!;
+ assert(pairing.type==='password','pairing code was not masked');
+ pairing.value='invalid';document.querySelector<HTMLFormElement>('.hz-browser-pairing')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+ assert(pairing.value==='','pairing input retained invalid secret');
+ assert(document.querySelector('.hz-browser-pairing [role=status]')?.textContent?.includes('64 karakterlik'),'invalid pairing input not explained');
+ pairingPanel.close();
  return 'BROWSER_PANEL_OK';
 }
 (globalThis as typeof globalThis&{__browserPanelSmoke?:string}).__browserPanelSmoke='PENDING';
