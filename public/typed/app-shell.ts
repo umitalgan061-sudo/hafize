@@ -139,6 +139,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   };
 
   const browserPanel = createBrowserPanel({
+    remote: (body, signal) => hafizeApi.request('/api/images/browser-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,retry:0,timeoutMs:55000}),
     preview: (url, signal) => hafizeApi.request('/api/images/browser-preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url}), signal, retry:0, timeoutMs:55000}),
     ask: url => { const draft=ui.messageInput.value.trim(); if(draft){showToast('Önce mevcut taslağı tamamla; tarayıcı adresini değiştirmedim.');return;} ui.messageInput.value='Bu internet sayfasını incele:\n'+url; ui.messageInput.dispatchEvent(new Event('input',{bubbles:true})); ui.messageInput.focus(); showToast('İnceleme isteği hazır. Göndererek başlatabilirsin.'); }
   });
@@ -1645,7 +1646,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
         addMessage('assistant', browserOpenAnswer(browserTarget, openVisibleBrowser(browserTarget)));
       }else{
         const opened=browserPanel.open(browserTarget);
-        addMessage('assistant', opened?'Bağlantıyı Hafize içindeki tarayıcı paneline gönderdim. Site gömülü görüntülemeye izin vermezse panelde sunucu önizlemesi ve harici açma seçenekleri var. Sayfanın gerçekten görüntülendiğini henüz doğrulayamıyorum.':browserOpenAnswer(browserTarget,'failed'));
+        addMessage('assistant', opened?'Bağlantıyı Hafize içindeki tarayıcı paneline gönderdim. Kent Rehberi için bağımsız Chromium görüntüsü istenir; diğer sitelerde gömülü görünüm kullanılabilir. Panel gerçek durumu gösterir. Sayfanın görüntülendiğini henüz doğrulayamıyorum.':browserOpenAnswer(browserTarget,'failed'));
       }
       ui.messageInput.value = '';
       autoResizeComposer();

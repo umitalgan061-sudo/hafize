@@ -15,3 +15,5 @@
 .hz-browser-preview{display:block;width:100%;height:auto;object-fit:contain}
 .hz-browser-frame[hidden],.hz-browser-preview[hidden]{display:none}
 @media(max-width:760px){.hz-browser-panel,.hz-browser-panel.hz-browser-expanded{inset:0;width:100%;min-width:0;border-radius:0;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));height:100dvh}.hz-browser-panel button{min-height:42px}.hz-browser-toolbar input{min-height:42px}.hz-browser-note{font-size:11px}}
+
+.hz-remote-viewport{display:flex;flex-direction:column;gap:7px;padding:8px;min-height:100%;background:var(--panel)}.hz-remote-viewport[hidden],.hz-remote-frame[hidden]{display:none}.hz-remote-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.hz-remote-controls span{font-weight:600;font-size:12px;flex:1}.hz-remote-frame{display:block;width:100%;height:auto;aspect-ratio:11/8;object-fit:fill;touch-action:none;user-select:none;cursor:grab;background:#fff;border-radius:6px}.hz-remote-frame:active{cursor:grabbing}.hz-remote-frame.hz-remote-busy{cursor:progress}.hz-remote-frame:focus-visible{outline:2px solid var(--accent)}
