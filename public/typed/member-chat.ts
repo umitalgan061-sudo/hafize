@@ -19,7 +19,7 @@ function paintDeviceRequest(value){
 }
 async function refreshDevice(){
  if(!memberReady||deviceBusy||document.hidden)return;
- try{const response=await fetch('/api/account/device',{cache:'no-store',credentials:'same-origin'});if(!response.ok)throw Error('DEVICE_NOT_REGISTERED');
+ try{const response=await fetch('/api/account/device',{cache:'no-store',credentials:'same-origin'});if(!response.ok){if(response.status!==400&&response.status!==404)throw Error('DEVICE_NOT_REGISTERED');await post('/api/account/device-register',{});const retry=await fetch('/api/account/device',{cache:'no-store',credentials:'same-origin'});if(!retry.ok)throw Error('DEVICE_NOT_REGISTERED');const recovered=await retry.json();deviceReady=true;deviceCard.hidden=false;paintDeviceRequest(recovered.request);el('device-feedback').textContent='Bu cihaz kaydedildi.';return;}
  const result=await response.json();deviceReady=true;deviceCard.hidden=false;paintDeviceRequest(result.request);}
  catch{deviceReady=false;deviceCard.hidden=false;paintDeviceRequest(null);el('device-feedback').textContent='Bu tarayıcının cihaz kaydı doğrulanamadı. Google ile yeniden giriş yapabilirsin.';}
 }
