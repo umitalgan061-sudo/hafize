@@ -10,6 +10,7 @@ const hook = process.env.HAFIZE_RENDER_DEPLOY_HOOK || '';
 const force = String(process.env.FORCE || '').toLowerCase() === 'true';
 const summary = (line) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n'); console.log(line); };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const verifiedOutput = sha => { if(process.env.GITHUB_OUTPUT&&/^[a-f0-9]{40}$/.test(sha)) appendFileSync(process.env.GITHUB_OUTPUT,'verified_sha='+sha+'\n'); };
 
 async function github(path) {
   const response = await fetch('https://api.github.com/repos/' + repo + path, {
@@ -69,7 +70,14 @@ async function main() {
   const plan = planRelease({ head, live, quality, changedPaths: changed.paths, liveKnown: changed.known, force });
   summary(`Hafize Render: canlı ${live ? live.slice(0, 7) : 'bilinmiyor'}, main ${head.slice(0, 7)}, kalite ${quality}, karar ${plan.action} (${plan.reason}).`);
   if (plan.action === 'error') { process.exitCode = 1; return; }
-  if (plan.action !== 'deploy') return;
+  if (plan.action !== 'deploy') {
+    // Nightly runs can recheck an already live revision without deploying again.
+    if(plan.reason==='ALREADY_LIVE'&&quality==='success') {
+      const health=await fetch(RENDER_ORIGIN+'/api/health/live',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(60000)}).then(r=>r.ok?r.json():null).catch(()=>null);
+      if(health?.status==='ok'&&health.revision===head)verifiedOutput(head);
+    }
+    return;
+  }
 
   // Recheck the exact main commit, then verify activity immediately before
   // dispatch. Manual and force modes do not bypass active-task protection.
@@ -101,7 +109,7 @@ async function main() {
     await sleep(30000);
     if ((await liveCommit(1)) === head) {
       const live = await fetch(RENDER_ORIGIN + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) }).catch(() => null);
-      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); return; }
+      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); return; }
     }
   }
   console.error(`::error::Render 30 dk içinde ${head.slice(0, 7)} sürümünü yayınlamadı; Render panelindeki Deploys sayfasına bakın.`);
