@@ -7,7 +7,7 @@
 
 import {NIM_ASR_KEY,NIM_TTS_VOICE,nimVoiceStatus,NimRecognition,NimCaptureSession,type NimVoiceStatus} from './nim-voice.ts';
 import { createVoiceOrb, type OrbMood, type VoiceOrb } from './voice-orb.ts';
-import { PIPER_PREFIX, SPEAKER_KEY, downloadedKeys, loadCatalog, findVoice, isPiperVoice, synthesize } from './voice-library.ts';
+import { PIPER_PREFIX, SPEAKER_KEY, downloadedKeys, loadCatalog, findVoice, isPiperVoice, synthesize, downloadVoice, formatSize, type PiperVoice } from './voice-library.ts';
 import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
 
@@ -182,6 +182,8 @@ const TEMPLATE = `
 <section class="vm-settings" id="vmSettings" hidden aria-label="Ses ayarları">
   <label class="vm-field"><span>Konuşma hızı <output class="vm-rate-out">1.00×</output></span><input class="vm-rate" type="range" min="0.7" max="1.5" step="0.05" value="1"></label>
   <label class="vm-field"><span>Ses</span><select class="vm-voice"><option value="">Otomatik (en doğal Türkçe ses)</option></select></label>
+  <p class="vm-voice-hint" role="status" aria-live="polite"></p>
+  <button type="button" class="vm-sample vm-download" hidden>Sesi indir ve seç</button>
   <label class="vm-field vm-speaker-field" hidden><span>Türkçe konuşmacı</span><select class="vm-speaker" aria-label="Türkçe konuşmacı"></select></label>
   <label class="vm-field vm-asr-field" hidden><span>Türkçe ses tanıma</span><select class="vm-asr"><option value="browser">Tarayıcı (varsayılan)</option><option value="nim">NVIDIA NIM (ses sunucuya gönderilir)</option></select></label>
   <button type="button" class="vm-sample">▶ Örnek dinle</button>
@@ -248,6 +250,8 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const rateInput = $<HTMLInputElement>('.vm-rate');
   const rateOut = $<HTMLOutputElement>('.vm-rate-out');
   const voiceSelect = $<HTMLSelectElement>('.vm-voice');
+  const voiceHint=$<HTMLElement>('.vm-voice-hint'),voiceDownload=$<HTMLButtonElement>('.vm-download');
+  let voiceCatalog:PiperVoice[]=[],ownedVoices=new Set<string>(),voiceLoadGeneration=0,voiceDownloading:AbortController|null=null;
   const asrSelect=$<HTMLSelectElement>('.vm-asr');const asrField=$<HTMLElement>('.vm-asr-field');
   const sampleBtn = $<HTMLButtonElement>('.vm-sample');
   const speakerSelect = $<HTMLSelectElement>('.vm-speaker');
@@ -688,34 +692,40 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       await synthesize(voice,Number(read(SPEAKER_KEY))||0,'Merhaba.',Number(read(RATE_KEY))||1);
     }).catch(()=>undefined);
   };
+  const renderVoiceChoice=()=>{
+    const entry=voiceCatalog.find(v=>PIPER_PREFIX+v.key===voiceSelect.value);
+    const needsDownload=Boolean(entry&&!ownedVoices.has(entry.key));
+    voiceDownload.hidden=!needsDownload&&!voiceDownloading;
+    voiceDownload.textContent=voiceDownloading?'İndirmeyi iptal et':entry?'İndir ve seç · '+formatSize(entry.size):'Sesi indir ve seç';
+    sampleBtn.disabled=needsDownload||Boolean(voiceDownloading)||voiceSelect.value===NIM_TTS_VOICE&&!nimStatus.ttsLanguage;
+    renderSpeakers();
+  };
   const loadVoices = () => {
-    const synth = root.speechSynthesis;
-    const voices = (synth?.getVoices?.() || []).filter((v) => String(v.lang || '').toLowerCase().replace('_', '-').startsWith('tr'));
-    const saved = read(VOICE_KEY) || '';
-    while (voiceSelect.options.length > 1) voiceSelect.remove(1);
-    for (const v of voices) {
-      const option = documentRef.createElement('option');
-      option.value = v.voiceURI;
-      option.textContent = `${v.name.replace(/\s*-\s*Turkish.*$/i, '').replace(/^Microsoft\s+/i, '')}${v.localService ? '' : ' · çevrimiçi'}`;
-      voiceSelect.append(option);
-    }
-    if(nimStatus.ttsLanguage||saved===NIM_TTS_VOICE){const option=documentRef.createElement('option');option.value=NIM_TTS_VOICE;option.textContent='NVIDIA NIM Türkçe · sunucu'+(nimStatus.ttsLanguage?'':' · bağlantı yok');voiceSelect.append(option);}
-    voiceSelect.value = [...voiceSelect.options].some(v=>v.value===saved)?saved:'';
-    // Voices downloaded in Settings; the full library lives there, this is only the quick switch.
-    loadCatalog().then(async (catalog) => {
-      const owned = await downloadedKeys(catalog);
-      const current = read(VOICE_KEY) || '';
-      for (const entry of catalog.filter((voice) => owned.has(voice.key) || `${PIPER_PREFIX}${voice.key}` === current)) {
-        const value = `${PIPER_PREFIX}${entry.key}`;
-        if ([...voiceSelect.options].some((option) => option.value === value)) continue;
-        const option = documentRef.createElement('option');
-        option.value = value;
-        option.textContent = `${entry.name} · ${entry.langName} · indirilen ses`;
-        voiceSelect.append(option);
-      }
-      if ([...voiceSelect.options].some((option) => option.value === current)) voiceSelect.value = current;
-      renderSpeakers();
-    }).catch(() => { /* the catalog is optional here */ });
+    const generation=++voiceLoadGeneration;
+    let voices:SpeechSynthesisVoice[]=[];
+    try{voices=(root.speechSynthesis?.getVoices?.()||[]).filter(v=>/^tr(?:[-_]|$)/i.test(String(v.lang||'')));}catch{}
+    const saved=read(VOICE_KEY)||'';
+    const pending=voiceSelect.value!==saved&&voiceCatalog.some(v=>PIPER_PREFIX+v.key===voiceSelect.value&&!ownedVoices.has(v.key))?voiceSelect.value:'';
+    while(voiceSelect.options.length>1)voiceSelect.remove(1);
+    const add=(value:string,label:string,disabled=false)=>{if([...voiceSelect.options].some(v=>v.value===value))return;const option=documentRef.createElement('option');option.value=value;option.textContent=label;option.disabled=disabled;voiceSelect.append(option);};
+    for(const v of voices)add(v.voiceURI,v.name.replace(/\s*-\s*Turkish.*$/i,'').replace(/^Microsoft\s+/i,'')+(v.localService?'':' · çevrimiçi'));
+    if(nimStatus.ttsLanguage||saved===NIM_TTS_VOICE)add(NIM_TTS_VOICE,'Sunucu Türkçe sesi'+(nimStatus.ttsLanguage?'':' · bağlantı yok'),!nimStatus.ttsLanguage);
+    const appendLibrary=()=>{for(const entry of voiceCatalog)add(PIPER_PREFIX+entry.key,entry.name+' · '+(ownedVoices.has(entry.key)?'hazır':'indirilebilir · '+formatSize(entry.size)));};
+    appendLibrary();
+    if(saved&&!Array.from(voiceSelect.options).some(v=>v.value===saved))add(saved,'Önceki seçili ses · kontrol ediliyor',true);
+    voiceSelect.value=pending||saved||'';
+    if(!voiceDownloading)voiceHint.textContent=voices.length<=1?'Cihaz '+voices.length+' Türkçe ses sunuyor. Diğer sesleri aşağıdaki listeden indirip seçebilirsin.':'Cihaz sesleri ve indirilebilir Türkçe sesler.';
+    renderVoiceChoice();
+    void loadCatalog().then(async catalog=>{
+      const owned=await downloadedKeys(catalog).catch(()=>new Set<string>());
+      if(generation!==voiceLoadGeneration)return;
+      voiceCatalog=catalog;ownedVoices=owned;
+      const desired=voiceSelect.value||read(VOICE_KEY)||'';
+      for(const entry of catalog){const value=PIPER_PREFIX+entry.key;const option=[...voiceSelect.options].find(v=>v.value===value);const label=entry.name+' · '+(owned.has(entry.key)?'hazır':'indirilebilir · '+formatSize(entry.size));if(option){option.textContent=label;option.disabled=false;}else add(value,label);}
+      if([...voiceSelect.options].some(v=>v.value===desired))voiceSelect.value=desired;
+      if(!voiceDownloading)voiceHint.textContent=voices.length+' cihaz sesi · '+catalog.length+' indirilebilir ses paketi · '+owned.size+' hazır.';
+      renderVoiceChoice();
+    }).catch(()=>{if(generation===voiceLoadGeneration&&!voiceDownloading)voiceHint.textContent='Ses kütüphanesi yüklenemedi. İnternet bağlantını kontrol edip ayarları yeniden aç.';});
   };
   const renderRate = () => {
     const value = Number(read(RATE_KEY));
@@ -766,7 +776,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   };
   const close = () => {
     if (state === 'closed') return;
-    nimStatusAbort?.abort();nimStatusAbort=null;
+    nimStatusAbort?.abort();nimStatusAbort=null;voiceLoadGeneration++;voiceDownloading?.abort();
     documentRef.dispatchEvent(new Event('hafize:voice-camera-close'));
     clearTimers();
     stopFeeding();
@@ -951,7 +961,9 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     if (!settings.hidden) { loadVoices(); rateInput.focus(); }
   });
   on(rateInput, 'input', () => { write(RATE_KEY, rateInput.value); rateOut.textContent = `${Number(rateInput.value).toFixed(2)}×`; });
-  on(voiceSelect, 'change', () => { if (voiceSelect.value) {if(read(VOICE_KEY)!==voiceSelect.value)write(SPEAKER_KEY,'0');write(VOICE_KEY, voiceSelect.value);} else { try { storage?.removeItem(VOICE_KEY); } catch { /* ignore */ } } renderSpeakers(); warmSelected(); });
+  const selectVoice=(id:string)=>{if(id){if(read(VOICE_KEY)!==id)write(SPEAKER_KEY,'0');write(VOICE_KEY,id);}else{try{storage?.removeItem(VOICE_KEY);}catch{}}renderVoiceChoice();warmSelected();};
+  on(voiceSelect,'change',()=>{const entry=voiceCatalog.find(v=>PIPER_PREFIX+v.key===voiceSelect.value);if(entry&&!ownedVoices.has(entry.key)){voiceHint.textContent='Bu ses henüz indirilmedi. İndir ve seç düğmesine dokun.';renderVoiceChoice();return;}selectVoice(voiceSelect.value);});
+  on(voiceDownload,'click',()=>{if(voiceDownloading){voiceDownloading.abort();return;}const entry=voiceCatalog.find(v=>PIPER_PREFIX+v.key===voiceSelect.value);if(!entry||ownedVoices.has(entry.key))return;const controller=new AbortController();voiceDownloading=controller;voiceSelect.disabled=true;voiceHint.textContent='Ses indiriliyor…';renderVoiceChoice();void downloadVoice(entry,fraction=>{if(!controller.signal.aborted)voiceHint.textContent='İndiriliyor · %'+Math.round(Math.max(0,Math.min(1,fraction))*100);},controller.signal).then(()=>{if(controller.signal.aborted)return;ownedVoices.add(entry.key);selectVoice(PIPER_PREFIX+entry.key);voiceHint.textContent=entry.name+' hazır ve seçildi.';}).catch(error=>{voiceHint.textContent=controller.signal.aborted?'İndirme iptal edildi.':'Ses indirilemedi. Bağlantı ve cihaz depolamasını kontrol et.';}).finally(()=>{if(voiceDownloading===controller){voiceDownloading=null;voiceSelect.disabled=false;renderVoiceChoice();if(state!=='closed')loadVoices();}});});
   on(asrSelect,'change',()=>{write(NIM_ASR_KEY,String(asrSelect.value==='nim'&&Boolean(nimStatus.asrLanguage)));stopRecognition(true);nimCapture.close();listeningBlocked=false;if(!muted&&state!=='closed')listen();});
   on(speakerSelect,'change',()=>{write(SPEAKER_KEY,speakerSelect.value);warmSelected();});
   on(sampleBtn, 'click', () => {
@@ -962,7 +974,9 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   on(plusBtn, 'click', () => { close(); documentRef.querySelector<HTMLButtonElement>('#attachBtn')?.click(); });
   on(textInput, 'input', () => { sendBtn.hidden = !textInput.value.trim(); if (textInput.value){stopRecognition(true);nimCapture.close();} });
   on(form, 'submit', (event) => { event.preventDefault(); const text = textInput.value; textInput.value = ''; sendBtn.hidden = true; send(text); });
-  if (root.speechSynthesis) on(root.speechSynthesis, 'voiceschanged', () => { if (state !== 'closed') loadVoices(); });
+  if (root.speechSynthesis) on(root.speechSynthesis, 'voiceschanged', () => { if (state !== 'closed'&&!voiceDownloading) loadVoices(); });
+  on(documentRef,'visibilitychange',()=>{if(!documentRef.hidden&&state!=='closed'&&!voiceDownloading)loadVoices();});
+  on(root,'pageshow',()=>{if(state!=='closed'&&!voiceDownloading)loadVoices();});
   const Observer = root.MutationObserver;
   const observer = Observer ? new Observer(onInputMutation) : null;
   observer?.observe(input, { attributes: true, attributeFilter: ['disabled'] });
