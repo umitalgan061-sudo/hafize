@@ -1,0 +1,16 @@
+# Hafize gece bakım protokolü
+
+Sahip tarafından 8 Aralık 2026 tarihinde istenen günlük bakım. Türkiye saati 04.00 = 01.00 UTC. GitHub Actions zamanlaması Render'ın uyumasından bağımsızdır; GitHub yoğunluğu geciktirebilir. Yönetim merkezi → Gece bakımı gerçek iş akışı verilerini gösterir.
+
+## Denetim ve düzeltme
+- Önce HAFIZE_RULES.md, README, güncel main SHA, açık PR'lar, önceki bakım raporları ve aktif görevleri kontrol et. Yalnız Hafize deposu ve mevcut hafize-free Render servisi. Aynı işi yeniden yapma.
+- Kaynak envanterinde JavaScript/JSON/Python sözdizimi, ayrı TypeScript tip kontrolü, mevcut kapsamlı regresyonlar, iki Node sürümü, bağımlılık denetimi, üretim derlemesi ve temiz başlangıç testleri yürür. Atlanan dosya türlerini ve başarısız/ölçülmemiş alanları raporla. Envanter tüm davranışların ispatı değildir.
+- Her kanıtlanmış hata için kök neden ve regresyon testi belirle. Yorum/format/boş refactor gerçek düzeltme değildir. Hata yoksa commit üretme. Bağımsız model veya test kanıtı yoksa iddia etme.
+- Onarım ayrı özellik dalı ve PR üzerinden, tam head SHA için tüm gerekli CI başarılı olduğunda ve yalnız sahibin mevcut yetkisi kapsamında merge edilir. Ana dal CI sonucu ayrıca doğrulanır. Doğrudan main'e yazma; belirsiz write sonucunu salt okunur mutabakatla çöz.
+- Kimlik doğrulama, erişim izinleri, anahtarlar, ödeme, workflow ve bakımın kendi izin/kalite kapıları otomatik onarım kapsamı dışındadır. Kullanıcı verilerini silme. Ücretli kaynak açma.
+- Yayın yalnız mevcut Render mekanizmasıyla. Aktif görev ya da yayın rezervasyonu varsa ertele. Kesin main SHA için CI yeşil olmalı. Deploy isteğinin kabulü canlı yayın kanıtı değildir.
+- Yayın sonrası release.json ve /api/health/live değerini aynı SHA için doğrula; temiz checkout ile yeniden kaynak taraması, tip kontrolü ve regresyon testi yap. Aktif görevleri kesme. Yeni SHA'ya geçilmişse önceki sürümü yeniden doğrulanmış diye raporlama.
+- Gerçek durumu bildir: kaynak tarama, bulgu, dosya/PR, CI, merge, deploy ve yayın sonrası kontrol. Bilinmeyen veya engellenen aşamaları ayrı yaz. Bir gece tamamlanmazsa mevcut PR'ı koru.
+
+## Çalıştırma katmanları
+Yerleşik GitHub Actions denetimi ve yayın doğrulaması read-only taramalar kullanır. Hafize'nin mevcut sahibi tarafından başlatılan sohbet ajanı izinli geliştirme araçlarını kullanabilir. Genel kaynak kodu onarımı için günlük ChatGPT bakım görevi mevcut GitHub/Render bağlantılarıyla ayrı yürür; bu, Hafize'nin tek başına model çağırıp kodunu değiştirdiğinin kanıtı değildir. Tarayıcı kapalı olabilir. Bu görev kendi yetkisini değiştiremez; hatasız turda yeni yayın zorunlu değildir.
