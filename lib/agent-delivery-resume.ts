@@ -1,14 +1,17 @@
 import {createHash} from 'node:crypto';
-import {initialRequestedFileTarget,requestedFileList,retakePreflightPaths,verifiedCreatedFeatureBranch,type GitHubReceipt} from './github-run-evidence.ts';
+import {initialRequestedFileTarget,requestedFileList,retakePreflightPaths,naturalBroadDevelopmentRepository,verifiedCreatedFeatureBranch,type BroadDevelopmentPlan,type GitHubReceipt} from './github-run-evidence.ts';
 
+import {releasePathAllowed} from './github-agent-release.ts';
+const HAFIZE='umitalgan061-sudo/hafize';
 export type ResumeFile={path:string;blobSha:string;commitSha:string};
-type ResumePrior={status:string;pending:readonly unknown[];receipts:readonly GitHubReceipt[];taskDigest?:string;resumeFiles?:readonly ResumeFile[]};
+type ResumePrior={status:string;pending:readonly unknown[];receipts:readonly GitHubReceipt[];taskDigest?:string;resumeFiles?:readonly ResumeFile[];broadPlan?:BroadDevelopmentPlan};
 const SHA=/^[a-f0-9]{40}$/;
 export function developmentTaskDigest(request:unknown):string{
  if(typeof request!=='string'||request.length>64_000)return '';
  const scoped=Boolean(initialRequestedFileTarget(request,new Set())),broad=retakePreflightPaths(request,true).length>0;
- if(!scoped&&!broad)return '';
- return createHash('sha256').update(scoped?'hafize-scoped-development-v1\0':'hafize-retake-broad-v1\0').update(request).digest('hex');
+ const hafize=naturalBroadDevelopmentRepository(request)?.toLowerCase()===HAFIZE;
+ if(!scoped&&!broad&&!hafize)return '';
+ return createHash('sha256').update(scoped?'hafize-scoped-development-v1\0':broad?'hafize-retake-broad-v1\0':'hafize-self-broad-v1\0').update(request).digest('hex');
 }
 /** An expired remote lease alone is not authority. A fresh authenticated
  * continuation of the exact task with no pending mutation may claim it via
@@ -54,6 +57,25 @@ export function retakeBroadResumeCandidate(request:unknown,prior:ResumePrior|nul
  if(!branchReceipt||!writes.length||writes.some(r=>r.repository!==branch.repository||r.branch!==branch.branch||!r.path||!paths.includes(r.path)||!SHA.test(r.blobSha??'')||!SHA.test(r.commitSha??'')))return null;
  const files=[...new Map(writes.map(r=>[r.path!,r])).values()];
  return {...branch,paths,head:writes.at(-1)!.commitSha!,branchReceipt,files};
+}
+/** Server-created plan metadata, never a client resume token or write grant.
+ * Restrict this recovery lane to the existing self-release source scope. */
+export function validHafizeBroadPlan(value:unknown):value is BroadDevelopmentPlan{
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const p=value as BroadDevelopmentPlan;
+ return Object.keys(p).length===3&&p.repository===HAFIZE&&typeof p.branch==='string'&&/^hafize\/auto-[a-z0-9][a-z0-9._-]{0,100}$/.test(p.branch)&&!p.branch.includes('..')&&!p.branch.endsWith('.lock')&&Array.isArray(p.paths)&&p.paths.length>=2&&p.paths.length<=6&&new Set(p.paths).size===p.paths.length&&p.paths.every(path=>typeof path==='string'&&path.length<=400&&releasePathAllowed(HAFIZE,path));
+}
+export function hafizeBroadResumeCandidate(request:unknown,prior:ResumePrior|null|undefined,continuing:boolean,expiredLease=false){
+ const digest=developmentTaskDigest(request);
+ if(!continuing||!digest||naturalBroadDevelopmentRepository(request)?.toLowerCase()!==HAFIZE||!prior||prior.taskDigest!==digest||prior.pending.length||!validHafizeBroadPlan(prior.broadPlan)||!(['interrupted','incomplete'].includes(prior.status)||expiredLease&&prior.status==='running'))return null;
+ const plan=prior.broadPlan;
+ const branch=verifiedCreatedFeatureBranch(prior.receipts);
+ if(!branch||branch.repository!==plan.repository||branch.branch!==plan.branch||prior.receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||r.liveVerified))return null;
+ const branchReceipt=prior.receipts.find(r=>r.kind==='branch'&&r.repository===plan.repository&&r.branch===plan.branch);
+ const writes=prior.receipts.filter(r=>r.kind==='file');
+ if(!branchReceipt||!writes.length||writes.some(r=>r.repository!==plan.repository||r.branch!==plan.branch||!r.path||!plan.paths.includes(r.path)||!SHA.test(r.blobSha??'')||!SHA.test(r.commitSha??'')))return null;
+ const files=[...new Map(writes.map(r=>[r.path!,r])).values()];
+ return {...plan,head:writes.at(-1)!.commitSha!,branchReceipt,files};
 }
 export function verifiedBroadResumeReceipt(candidate:NonNullable<ReturnType<typeof retakeBroadResumeCandidate>>,file:GitHubReceipt,snapshot:{sha:string}|null):GitHubReceipt|null{
  if(!candidate.files.includes(file)||snapshot?.sha!==file.blobSha)return null;
