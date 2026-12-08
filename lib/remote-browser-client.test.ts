@@ -20,9 +20,18 @@ describe('authenticated worker proxy',()=>{
   expect(args[1].redirect).toBe('error');
   const headers=new Headers(args[1].headers);
   expect(headers.get('x-browser-scope')).toMatch(/^[a-f0-9]{64}$/);
+  expect(headers.get('x-browser-owner')).toMatch(/^[a-f0-9]{64}$/);
+  expect(headers.get('x-browser-owner')).not.toBe(headers.get('x-browser-scope'));
   expect(JSON.stringify(args)).not.toContain(owner.ownerId);
   expect(JSON.stringify(args)).not.toContain(owner.sessionId);
   f.mockResolvedValueOnce(Response.json({...frame,url:'https://evil.example/'}));
   await expect(client.execute(owner,{op:'frame',id:frame.id})).rejects.toMatchObject({code:'BROWSER_TARGET_CHANGED'});
  });
+});
+
+it('preserves worker-specific transient and occupancy errors without exposing raw details',async()=>{
+ for(const code of ['BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT']){
+  const f=vi.fn(async()=>Response.json({error:code,detail:'internal value'},{status:429}));
+  await expect(createRemoteBrowserClient(env,f).execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code,status:429});
+ }
 });

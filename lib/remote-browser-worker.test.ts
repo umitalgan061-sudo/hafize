@@ -44,7 +44,7 @@ describe('single isolated browser session',()=>{
   const first=await m.execute(a,{op:'open',url});
   expect(first).toMatchObject({mode:'remote-interactive',seq:1,width:1100,height:800,url});
   await expect(m.execute(b,{op:'frame',id:first.id})).rejects.toMatchObject({code:'BROWSER_SESSION_EXPIRED'});
-  await expect(m.execute(b,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_BUSY'});
+  await expect(m.execute(b,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_OCCUPIED'});
   const next=await m.execute(a,{op:'input',id:first.id,action:{kind:'drag',x:10,y:20,toX:100,toY:200}});
   expect(next.seq).toBe(2);
   expect(f.send).toHaveBeenCalledWith('Input.dispatchMouseEvent',expect.objectContaining({type:'mouseReleased',x:100,y:200}));
@@ -60,5 +60,51 @@ describe('single isolated browser session',()=>{
   f.page.evaluate.mockResolvedValueOnce('https://other.example/');
   await expect(m.execute(a,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_TARGET_CHANGED'});
   expect(f.close).toHaveBeenCalledTimes(2);
+ });
+});
+
+describe('recovery and bounded operation lifetime',()=>{
+ it('reuses retry of the same opening without duplicating Chromium, replaces an older same-owner session without sharing frames',async()=>{
+  const f=fake(),m=createSessionManager({browser:f.browser,pause:async()=>{}});
+  const owner='c'.repeat(64);
+  const first=await m.execute(a,{op:'open',url},owner);
+  const retry=await m.execute(a,{op:'open',url},owner);
+  expect(retry.id).toBe(first.id);
+  expect(f.browser.openPage).toHaveBeenCalledOnce();
+  const replaced=await m.execute(b,{op:'open',url},owner);
+  expect(replaced.id).not.toBe(first.id);
+  expect(f.close).toHaveBeenCalledOnce();
+  await expect(m.execute(a,{op:'frame',id:replaced.id},owner)).rejects.toMatchObject({code:'BROWSER_SESSION_EXPIRED'});
+  await expect(m.execute(a,{op:'close',id:replaced.id},owner)).resolves.toEqual({closed:true});
+  expect(f.close).toHaveBeenCalledOnce();
+ });
+ it('does not renew an idle lease through automatic frame polling',async()=>{
+  let time=0;const f=fake(),m=createSessionManager({browser:f.browser,now:()=>time,pause:async()=>{}});
+  const first=await m.execute(a,{op:'open',url});
+  time=IDLE_MS-10;await m.execute(a,{op:'frame',id:first.id});
+  time=IDLE_MS+1;await m.reap();
+  expect(f.close).toHaveBeenCalledOnce();
+  expect(m.snapshot().state).toBe('idle');
+ });
+ it('distinguishes starting from another owner and reports a stalled open instead of hanging forever',async()=>{
+  const browser={openPage:vi.fn(()=>new Promise(()=>{}))},onStall=vi.fn(),report=vi.fn();
+  const m=createSessionManager({browser,operationMs:15,onStall,report});
+  const first=m.execute(a,{op:'open',url});
+  await expect(m.execute(a,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_STARTING'});
+  await expect(m.execute(b,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_OCCUPIED'});
+  await expect(first).rejects.toMatchObject({code:'BROWSER_OPERATION_TIMEOUT'});
+  expect(onStall).toHaveBeenCalledOnce();
+  expect(m.snapshot().state).toBe('recovering');
+  await expect(m.execute(a,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_RECOVERING'});
+  expect(JSON.stringify(report.mock.calls)).not.toContain(a);
+ });
+ it('a failed input or frame clears its broken context and can be reopened',async()=>{
+  const f=fake(),m=createSessionManager({browser:f.browser,pause:async()=>{}});
+  const first=await m.execute(a,{op:'open',url});
+  f.page.evaluate.mockRejectedValueOnce(Error('disconnected'));
+  await expect(m.execute(a,{op:'frame',id:first.id})).rejects.toThrow('disconnected');
+  expect(f.close).toHaveBeenCalledOnce();
+  expect(m.snapshot().state).toBe('idle');
+  expect((await m.execute(a,{op:'open',url})).id).not.toBe(first.id);
  });
 });

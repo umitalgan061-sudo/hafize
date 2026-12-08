@@ -1,5 +1,5 @@
 import {it,expect,describe} from 'vitest';
-import {imagePoint,remoteBrowserTarget,validRemoteFrame} from './remote-browser-viewport.ts';
+import {imagePoint,remoteBrowserTarget,validRemoteFrame,remoteOpenRetryDelay} from './remote-browser-viewport.ts';
 describe('remote browser viewport',()=>{
  it('maps CSS-scaled coordinates to the remote screen and rejects outside pointer',()=>{
   const rect={left:20,top:10,width:550,height:400};
@@ -14,4 +14,11 @@ describe('remote browser viewport',()=>{
   expect(validRemoteFrame({...f,url:'https://evil.org/'})).toBe(false);
   expect(remoteBrowserTarget('https://kentrehberi.ankara.bel.tr.evil.com/')).toBe(false);
  });
+});
+
+it('retries only transient opens with a bounded delay, not cross-owner occupancy or denied URLs',()=>{
+ expect([0,1,2,3,4].map(i=>remoteOpenRetryDelay('BROWSER_STARTING',i))).toEqual([1500,3000,5000,8000,null]);
+ expect(remoteOpenRetryDelay('BROWSER_OCCUPIED',0)).toBeNull();
+ expect(remoteOpenRetryDelay('BROWSER_TARGET_NOT_ALLOWED',0)).toBeNull();
+ expect(remoteOpenRetryDelay('BROWSER_WORKER_UNREACHABLE',0)).toBe(1500);
 });
