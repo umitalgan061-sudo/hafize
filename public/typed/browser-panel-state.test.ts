@@ -14,6 +14,8 @@ describe('embedded browser policy',()=>{
   expect(externalBrowserRequested('Yeni sekmede aç '+kent)).toBe(true);
   expect(explicitBrowserOpen("Hafize'nin içinde aç "+kent)).toBe(kent);
   expect(explicitBrowserOpen('Kendi içerisinde aç '+kent)).toBe(kent);
+  expect(explicitBrowserOpen('Tarayıcını aç '+kent)).toBe(kent);
+  expect(explicitBrowserOpen('Bu linki kendi tarayıcında aç '+kent)).toBe(kent);
   expect(explicitBrowserOpen('Bu siteyi araştır '+kent)).toBeNull();
  });
 });

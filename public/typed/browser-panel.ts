@@ -81,11 +81,12 @@ export function createBrowserPanel(options:Options) {
     address.value=url;return true;
   }
   function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
-  function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);clearTimer(tab);cancelPreview(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';update();if(!tabs.length)address.focus();}
+  function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
   function close(){for(const tab of tabs){clearTimer(tab);cancelPreview(tab);tab.frame.remove();}tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
   async function requestPreview(){
     const tab=current();if(!tab||tab.preview)return;
     clearTimer(tab);
+    cancelPreview(tab);
     const revision=tab.revision;
     const abort=new AbortController();tab.preview=abort;
     setStatus(tab,'Sunucu anlık ekran görüntüsü hazırlıyor; bu işlem canlı tarayıcı kontrolü değildir.');update();
@@ -130,5 +131,5 @@ export function createBrowserPanel(options:Options) {
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }
-  return Object.freeze({open(url?:string){mount();if(url){const result=go(url,false);if(!result)return false;}else address.focus();return true;},close});
+  return Object.freeze({open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;},close});
 }

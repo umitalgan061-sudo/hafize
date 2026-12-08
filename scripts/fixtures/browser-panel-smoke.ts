@@ -1,0 +1,39 @@
+import {createBrowserPanel} from '../../public/typed/browser-panel.ts';
+
+const target='https://kentrehberi.ankara.bel.tr/';
+const other='https://example.com/';
+function assert(value:unknown,message:string){if(!value)throw Error(message);}
+const controls=()=>[...document.querySelectorAll<HTMLButtonElement>('.hz-browser-panel button')];
+function click(label:string){const btn=controls().find(b=>b.textContent===label||b.getAttribute('aria-label')===label);assert(btn,'missing control '+label);btn!.click();}
+function submit(url:string){const address=document.querySelector<HTMLInputElement>('.hz-browser-toolbar input')!;address.value=url;document.querySelector<HTMLFormElement>('.hz-browser-toolbar')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));}
+async function run(){
+ // Prevent all network requests while exercising the actual DOM and navigation
+ // controls. The cross-origin real-site smoke is a separate manual test.
+ Object.defineProperty(HTMLIFrameElement.prototype,'src',{configurable:true,get(){return this.dataset.testSrc||'';},set(value){this.dataset.testSrc=String(value);}});
+ let ask='',previewCalls=0;
+ const panel=createBrowserPanel({ask:url=>{ask=url;},preview:async()=>{previewCalls++;return {screenshotData:'not-a-png'};}});
+ assert(panel.open(target),'panel rejected known URL');
+ assert(document.querySelector('.hz-browser-panel'),'panel missing');
+ let frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;
+ assert(frame.src===target,'wrong first URL');
+ assert(frame.getAttribute('sandbox')==='allow-scripts','sandbox altered');
+ assert(frame.getAttribute('referrerpolicy')==='no-referrer','referrer exposed');
+ assert(frame.getAttribute('allow')?.includes("geolocation 'none'"),'device permission missing');
+ click('Hafize’ye sor');assert(ask===target,'wrong ask URL');
+ submit(other);frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;assert(frame.src===other,'address navigation failed');
+ click('Önceki girilen adres');assert(document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!.src===target,'back failed');
+ click('Sonraki girilen adres');assert(document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!.src===other,'forward failed');
+ click('Yeni sekme');submit(target);assert(document.querySelectorAll('.hz-browser-frame').length===2,'second tab missing');
+ click('Yeni sekme');submit(other);assert(document.querySelectorAll('.hz-browser-frame').length===3,'third tab missing');
+ assert(controls().find(b=>b.getAttribute('aria-label')==='Yeni sekme')?.disabled,'tab bound not enforced');
+ click('Sunucu önizlemesi');await Promise.resolve();await Promise.resolve();
+ assert(previewCalls===1,'preview not requested');
+ assert(document.querySelector('.hz-browser-status')?.textContent?.includes('alınamadı'),'invalid screenshot reported as success');
+ click('Büyüt');assert(document.querySelector('.hz-browser-expanded'),'expand failed');
+ click('Etkin sekmeyi kapat');assert(document.querySelectorAll('.hz-browser-frame').length===2,'tab close failed');
+ click('Tarayıcıyı kapat');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');
+ assert(panel.open(),'empty panel did not reopen');panel.close();
+ return 'BROWSER_PANEL_OK';
+}
+(globalThis as typeof globalThis&{__browserPanelSmoke?:string}).__browserPanelSmoke='PENDING';
+run().then(result=>{(globalThis as typeof globalThis&{__browserPanelSmoke?:string}).__browserPanelSmoke=result;},error=>{(globalThis as typeof globalThis&{__browserPanelSmoke?:string}).__browserPanelSmoke='FAILED: '+String(error);});

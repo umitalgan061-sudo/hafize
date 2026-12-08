@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Readable } from 'node:stream';
-import { readJson, requestJsonAcceptsSse, sendJson, startSse, writeSseEvent } from './http-runtime.ts';
+import { readJson, requestJsonAcceptsSse, sendJson, startSse, writeSseEvent, setSecurityHeaders } from './http-runtime.ts';
 
 function responseStub() {
   const headers = new Map<string, string>();
@@ -59,4 +59,17 @@ describe('http runtime', () => {
     const req = { headers: { accept: 'application/json, Text/Event-Stream' } } as import('node:http').IncomingMessage;
     expect(requestJsonAcceptsSse(req)).toBe(true);
   });
+});
+
+it('permits HTTPS frames only on the designated browser-panel shell without weakening other directives',()=>{
+ const normal=responseStub(),panel=responseStub();
+ setSecurityHeaders(normal);setSecurityHeaders(panel,false,false,true);
+ const normalCsp=normal.headers.get('Content-Security-Policy')!,panelCsp=panel.headers.get('Content-Security-Policy')!;
+ expect(panelCsp).toBe(normalCsp+'; frame-src https:');
+ expect(normalCsp).not.toContain('frame-src');
+ expect(panelCsp).toContain("frame-ancestors 'none'");
+ expect(panelCsp).toContain("form-action 'self'");
+ expect(panel.headers.get('X-Frame-Options')).toBe('DENY');
+ expect(panel.headers.get('Referrer-Policy')).toBe('no-referrer');
+ expect(panel.headers.get('Permissions-Policy')).toContain('geolocation=()');
 });
