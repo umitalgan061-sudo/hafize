@@ -8,6 +8,7 @@ const repo = process.env.GITHUB_REPOSITORY || 'umitalgan061-sudo/hafize';
 const token = process.env.GH_TOKEN || '';
 const hook = process.env.HAFIZE_RENDER_DEPLOY_HOOK || '';
 const force = String(process.env.FORCE || '').toLowerCase() === 'true';
+const expectedNightlySha=process.env.EXPECTED_NIGHTLY_SHA||'';
 const summary = (line) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n'); console.log(line); };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const verifiedOutput = sha => { if(process.env.GITHUB_OUTPUT&&/^[a-f0-9]{40}$/.test(sha)) appendFileSync(process.env.GITHUB_OUTPUT,'verified_sha='+sha+'\n'); };
@@ -47,6 +48,7 @@ function changedSince(live, head) {
 }
 
 async function main() {
+  if(expectedNightlySha&&!/^[a-f0-9]{40}$/.test(expectedNightlySha))throw Error('NIGHTLY_SHA_INVALID');
   if (!hook) {
     summary('::notice::HAFIZE_RENDER_DEPLOY_HOOK tanımlı değil; Render yüklemesi yapılmadı (bkz. docs/HAFIZE_RENDER_RELEASE.md).');
     return;
@@ -60,6 +62,7 @@ async function main() {
   const qualityDeadline = Date.now() + 25 * 60 * 1000;
   for (;;) {
     head = String((await github('/commits/main')).sha || '').toLowerCase();
+    if(expectedNightlySha&&head!==expectedNightlySha){summary('::notice::Gece taramasından sonra main değişti; taranmamış sürüm bu gece yayınlanmadı.');return;}
     const runs = (await github('/actions/runs?head_sha=' + head + '&event=push&per_page=50')).workflow_runs || [];
     quality = qualityVerdict(runs, head);
     if (quality === 'success' || quality === 'failure' || Date.now() > qualityDeadline) break;
