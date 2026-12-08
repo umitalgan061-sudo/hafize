@@ -109,6 +109,18 @@ try{
   assert.equal(row.deviceSummary.recent.find(r=>r.ref===current).lat,39.9);
   assert.equal(row.deviceSummary.recent.find(r=>r.ref===previous).lat,null);
   assert.equal((await ownDevice({action:'clear'})).status,200);
+  // Existing authenticated cookie without installation cookie can enroll current browser.
+  const legacyOwner=owner.split('; ').filter(x=>!x.startsWith('__Host-hafize_installation=')).join('; ');
+  assert.equal((await adminPost('/api/account/device-register',legacyOwner,'',{})).status,403);
+  const enrolled=await adminPost('/api/account/device-register',legacyOwner,ownerCsrf,{});
+  assert.equal(enrolled.status,200);
+  const installCookie=enrolled.headers.getSetCookie().find(x=>x.startsWith('__Host-hafize_installation=')).split(';')[0];
+  const migratedOwner=legacyOwner+'; '+installCookie;
+  assert.equal((await adminPost('/api/account/device-register',migratedOwner,ownerCsrf,{})).status,200);
+  const ownRows=(await(await req('/api/admin/directory?q=owner@gmail.com',owner)).json()).rows;
+  assert.equal(ownRows[0].deviceSummary.total,2);
+  assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'share',lat:39.9,lng:32.8,accuracy:15})).status,200);
+  assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'clear'})).status,200);
   assert.equal((await req('/api/admin/system',fresh)).status,403);
   assert.equal((await req('/api/admin/system',owner)).status,200);
   assert.equal((await adminPost('/api/admin/account-quota',fresh,memberCsrf,{sub:'101',limit:0})).status,403);
