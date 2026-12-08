@@ -30,6 +30,7 @@ import { externalBrowserRequested } from './browser-panel-state.ts';
 import { mountConversationSync } from './conversation-sync.ts';
 import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 import {taskDisplay,taskDisplayLabel,taskStatusStale,taskPollDue,type TaskDisplay} from './agent-task-progress.ts';
+import {TASK_ADMISSION_TEXT, checkpointStatusPath, checkpointSnapshot, createCheckpointPollSchedule, pollCheckpointBatch, wasAgentAdmissionRejected} from './agent-checkpoint-poll.ts';
 import { isDirectQuizTurn, isSimpleChatTurn, isExplicitProjectTask, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
@@ -155,9 +156,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
   let activeCheckpointPollAt=0;
   let activeCheckpointPolling=false;
   const taskDisplays=new Map<string,TaskDisplay>();
+  const checkpointSchedule=createCheckpointPollSchedule();
   // One transient 404 during startup/rolling deploy is not a terminal result.
   // Only poll the existing ID; never automatically replay an agent POST.
-  const checkpointMisses=new Map<string,number>();
   let conversations = loadConversations();
   // Entering the app always lands on a new chat; earlier ones wait in the sidebar. A tab the browser put to sleep
   // to save memory reloads when it is looked at again, and that is not an entry.
@@ -648,7 +649,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const stale=taskStatusStale(view,networkOnline,now);
       const delayed=Boolean(view?.progress&&now-view.progress.at>180_000);
       panel.dataset.state=stale||delayed||!row.agentCheckpointConfirmed?'stale':view?.queued?'queued':'running';
-      panel.querySelector('button').disabled=activeCheckpointPolling||checkpointPolling||!networkOnline;
+      panel.querySelector('button').disabled=activeCheckpointPolling||checkpointPolling||!networkOnline||(isStreaming&&row.agentCheckpoint!==activeAgentCheckpoint);
       const status=panel.querySelector('.agent-task-label');if(status.textContent!==label)status.textContent=label;
       const elapsed=panel.querySelector('.agent-task-elapsed');
       const start=view?.startedAt??Date.parse(row.at);
@@ -671,7 +672,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const details=document.createElement('div');details.className='agent-task-details';
     const progress=document.createElement('progress');progress.setAttribute('aria-label','Doğrulanan dosyalar');
     const count=document.createElement('div');count.className='agent-task-count';
-    const refresh=document.createElement('button');refresh.type='button';refresh.className='message-action';refresh.textContent='Durumu kontrol et';refresh.addEventListener('click',()=>void (isStreaming?refreshActiveCheckpoint(true):recoverAgentCheckpoints()));
+    const refresh=document.createElement('button');refresh.type='button';refresh.className='message-action';refresh.textContent='Durumu kontrol et';refresh.addEventListener('click',()=>void (isStreaming?refreshActiveCheckpoint(true):recoverAgentCheckpoints(message.id)));
     panel.append(line,details,progress,count,refresh);return panel;
   }
   function renderMessages() {
@@ -773,7 +774,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
         regenerate.title = message.id === messages.at(-1)?.id ? 'Bu yanıt için yeni bir varyant üret' : 'Yalnızca son yanıt yeniden üretilebilir';
         regenerate.addEventListener('click', () => regenerateAssistantMessage(message.id));
         actions.append(regenerate);
-        if(message.agentCheckpoint){
+        if(message.agentCheckpoint&&message.agentCheckpointConfirmed===true){
           const stop=document.createElement('button');
           stop.type='button';stop.className='message-action';stop.textContent='Görevi durdur';
           stop.addEventListener('click',async()=>{
@@ -1083,7 +1084,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
   function getRequestMessages(conversation = getActiveConversation()) {
     return (conversation?.messages ?? [])
-      .filter((message) => message.content && !isCloudWait(message.content))
+      .filter((message) => message.content && !message.agentCheckpoint && !isCloudWait(message.content))
       .map(({ role, content }) => ({ role, content }));
   }
 
@@ -1103,7 +1104,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     }
     if(event.type==='hafize-agent-checkpoint'){
       const row=getActiveConversation()?.messages.find(item=>item.id===assistantId);
-      if(row&&event.payload?.id===activeAgentCheckpoint&&event.payload?.status==='running'){row.agentCheckpoint=activeAgentCheckpoint;taskDisplays.set(row.agentCheckpoint,taskDisplay(event.payload,Date.now(),taskDisplays.get(row.agentCheckpoint)));row.agentCheckpointConfirmed=true;row.content='GitHub görev kaydı sunucu tarafından doğrulandı.';const token=recoveryCapsule(event.payload?.recoveryToken);if(token)row.agentRecoveryToken=token;saveConversations();refreshTaskPanels();}
+      if(row&&event.payload?.id===activeAgentCheckpoint&&event.payload?.status==='running'){row.agentCheckpoint=activeAgentCheckpoint;taskDisplays.set(row.agentCheckpoint,taskDisplay(event.payload,Date.now(),taskDisplays.get(row.agentCheckpoint)));row.agentCheckpointConfirmed=true;row.content=event.payload.queued===true?'GitHub görevi kalıcı kuyruğa alındı.':'GitHub görev kaydı sunucu tarafından doğrulandı.';const token=recoveryCapsule(event.payload?.recoveryToken);if(token)row.agentRecoveryToken=token;saveConversations();refreshTaskPanels();}
       return;
     }
     if (event.type === 'hafize-image-phase') {
@@ -1239,69 +1240,94 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if(!taskPollDue(view,activeCheckpointPollAt,now,force))return;
     activeCheckpointPollAt=now;activeCheckpointPolling=true;
     try{
-      const result=await hafizeApi.request(checkpointPath(id),{timeoutMs:12000,retry:0});
-      if(activeAgentCheckpoint!==id||getActiveConversation()?.id!==conversation.id||!isStreaming||result.id!==id||result.conversationId!==conversation.id)return;
-      if(result.status==='running')taskDisplays.set(id,taskDisplay(result,Date.now(),taskDisplays.get(id)));
+      const identity={id,conversationId:conversation.id};
+      const raw=await hafizeApi.request(checkpointStatusPath(identity),{timeoutMs:8000,retry:0});
+      const result=checkpointSnapshot(raw,identity);
+      if(activeAgentCheckpoint!==id||getActiveConversation()?.id!==conversation.id||!isStreaming)return;
+      if(result?.status==='running')taskDisplays.set(id,taskDisplay(result,Date.now(),taskDisplays.get(id)));
     }catch{/* SSE and the durable task remain authoritative. Never replay. */}
     finally{activeCheckpointPolling=false;refreshTaskPanels();}
   }
-  async function recoverAgentCheckpoints(){
+  async function recoverAgentCheckpoints(manualMessageId?:string){
     if(checkpointPolling||isStreaming||!networkOnline)return;
+    const auth=window.HafizeAuth?.state?.();
+    if(!manualMessageId&&auth?.required&&!auth.authenticated)return;
+    const pending=conversations.flatMap(conversation=>conversation.messages.flatMap(message=>message.agentCheckpoint?[{
+      conversationId:conversation.id, messageId:message.id, id:message.agentCheckpoint,
+      confirmed:message.agentCheckpointConfirmed===true, token:recoveryCapsule(message.agentRecoveryToken)
+    }]:[])).reverse();
+    const pendingIds=new Set(pending.map(target=>target.id));
+    for(const id of taskDisplays.keys())if(!pendingIds.has(id))taskDisplays.delete(id);
+    const targets=checkpointSchedule.select(pending,Date.now(),activeConversationId,manualMessageId);
+    if(!targets.length){refreshTaskPanels();return;}
     checkpointPolling=true;
+    refreshTaskPanels();
     let changed=false;
+    const findMessage=target=>conversations.find(c=>c.id===target.conversationId)?.messages
+      .find(m=>m.id===target.messageId&&m.agentCheckpoint===target.id);
+    const finish=message=>{
+      message.toolActivities=settleToolActivities(message.toolActivities);
+      taskDisplays.delete(message.agentCheckpoint);
+      delete message.agentCheckpoint;
+      delete message.agentCheckpointConfirmed;
+      delete message.agentCheckpointEvidence;
+      changed=true;
+    };
     try{
-      const pending=conversations.flatMap(conversation=>conversation.messages.filter(message=>message.agentCheckpoint).map(message=>({conversation,message}))).reverse().sort((a,b)=>Number(b.conversation.id===activeConversationId)-Number(a.conversation.id===activeConversationId)).slice(0,20);
-      const ids=new Set(pending.map(({message})=>message.agentCheckpoint));for(const id of taskDisplays.keys())if(!ids.has(id))taskDisplays.delete(id);
-      for(const {conversation,message} of pending){
+      await pollCheckpointBatch(targets,async target=>{
         try{
-          let result;
-          try{result=await hafizeApi.request(checkpointPath(message.agentCheckpoint),{timeoutMs:8000,retry:0});}
+          let raw;
+          try{raw=await hafizeApi.request(checkpointStatusPath(target),{timeoutMs:8000,retry:0});}
           catch(error){
-            const token=recoveryCapsule(message.agentRecoveryToken);
-            if(error?.status!==404)throw error;
-            result=await hafizeApi.request(checkpointPath(message.agentCheckpoint)+'/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId:conversation.id,...(token?{recoveryToken:token}:{})}),timeoutMs:12000,retry:0});
+            if(error?.status!==404||!target.token)throw error;
+            // A capsule is an existing encrypted receipt, never a job submission.
+            raw=await hafizeApi.request(checkpointPath(target.id)+'/recover',{method:'POST',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({conversationId:target.conversationId,recoveryToken:target.token}),timeoutMs:8000,retry:0});
           }
-          if(result.id!==message.agentCheckpoint||result.conversationId!==conversation.id)continue;
-          checkpointMisses.delete(message.agentCheckpoint);
-          const token=recoveryCapsule(result.recoveryToken);if(token&&token!==message.agentRecoveryToken){message.agentRecoveryToken=token;changed=true;}
+          const result=checkpointSnapshot(raw,target);
+          const message=findMessage(target);
+          if(!message)return;
+          if(!result){checkpointSchedule.record(target,'unavailable',Date.now());return;}
+          checkpointSchedule.record(target,'found',Date.now());
+          const token=recoveryCapsule(result.recoveryToken);
+          if(token&&token!==message.agentRecoveryToken){message.agentRecoveryToken=token;changed=true;}
           if(result.recovered===true){
             message.content=recoveredCheckpointAnswer(message.content,result,message.agentCheckpointEvidence);
-            message.toolActivities=settleToolActivities(message.toolActivities);
-            delete message.agentCheckpoint;delete message.agentCheckpointConfirmed;delete message.agentCheckpointEvidence;changed=true;continue;
+            finish(message);
+            return;
           }
+          const lines=Array.isArray(result.receipts)?result.receipts.slice(-30)
+            .flatMap(row=>typeof row?.line==='string'&&row.line?['- '+row.line.slice(0,900)]:[]).join('\n'):'';
           if(result.status==='running'){
-            taskDisplays.set(message.agentCheckpoint,taskDisplay(result,Date.now(),taskDisplays.get(message.agentCheckpoint)));
+            taskDisplays.set(target.id,taskDisplay(result,Date.now(),taskDisplays.get(target.id)));
             if(!message.agentCheckpointConfirmed){message.agentCheckpointConfirmed=true;changed=true;}
-            const lines=Array.isArray(result.receipts)?result.receipts.slice(-30).map(row=>'- '+String(row.line||'')).join('\n'):'';
             if(lines&&lines!==message.agentCheckpointEvidence){message.agentCheckpointEvidence=checkpointEvidence(lines);changed=true;}
-            const text=withCheckpointEvidence(result.queued===true?'GitHub görevi kalıcı kuyrukta. Sunucu değişiminden sonra aynı görev kimliği ile otomatik kurtarma bekleniyor; henüz yeni işlem doğrulanmadı.':'GitHub görevi sunucuda devam ediyor. Bağlantı kesilse bile mevcut görev kaydı izleniyor; yeni görev gönderilmedi.',message.agentCheckpointEvidence);
+            const text=withCheckpointEvidence(result.queued===true?'GitHub görevi kalıcı kuyrukta.':'GitHub görevi sunucuda devam ediyor.',message.agentCheckpointEvidence);
             if(message.content!==text){message.content=text;changed=true;}
-            continue;
+            return;
           }
-          if(!['answered','incomplete','interrupted','cancelled'].includes(result.status))continue;
-          const lines=Array.isArray(result.receipts)?result.receipts.slice(-30).map(row=>'- '+String(row.line||'')):[];
-          message.content=result.answer||'GitHub görevi kesildi; son doğrulanmış kayıtlar:\n\n'+(lines.join('\n')||'Henüz doğrulanmış işlem yok.');
+          const terminalLabels={answered:'GitHub görevinin son doğrulanmış kayıtları',incomplete:'GitHub görevi kısmen tamamlandı',interrupted:'GitHub görevi kesildi',cancelled:'GitHub görevi durduruldu'};
+          message.content=typeof result.answer==='string'&&result.answer.trim()?result.answer:terminalLabels[result.status]+'.\n\n'+(lines||'Henüz doğrulanmış işlem yok.');
           if(Array.isArray(result.pending)&&result.pending.length&&!message.content.includes('Sonucu belirsiz')){
-            message.content+='\n\nSonucu belirsiz yazma işlemleri var; tekrar çalıştırmadan önce gerçek GitHub durumunu kontrol et.';
+            message.content+='\n\nSonucu belirsiz yazma işlemleri var. Devam etmeden önce GitHub durumunu doğrula.';
           }
-          message.toolActivities=settleToolActivities(message.toolActivities);
-          delete message.agentCheckpoint;delete message.agentCheckpointConfirmed;delete message.agentCheckpointEvidence;changed=true;
+          finish(message);
         }catch(error){
-          if(error?.status===404){
-            const id=message.agentCheckpoint;
-            if(id){
-              const misses=(checkpointMisses.get(id)||0)+1;
-              checkpointMisses.set(id,misses);
-              if(misses<(message.agentCheckpointConfirmed===true?12:3))continue;
-              checkpointMisses.delete(id);
-            }
-            message.content=missingCheckpointAnswer(withCheckpointEvidence(message.content,message.agentCheckpointEvidence),message.agentCheckpointConfirmed===true);
-            message.toolActivities=settleToolActivities(message.toolActivities);
-            delete message.agentCheckpoint;delete message.agentCheckpointConfirmed;delete message.agentCheckpointEvidence;changed=true;
-          }
+          const outcome=error?.status===404?'missing':'unavailable';
+          const exhausted=checkpointSchedule.record(target,outcome,Date.now());
+          const message=findMessage(target);
+          if(!exhausted||!message)return;
+          message.content=missingCheckpointAnswer(message.content===TASK_ADMISSION_TEXT?'':withCheckpointEvidence(message.content,message.agentCheckpointEvidence),message.agentCheckpointConfirmed===true);
+          finish(message);
         }
-      }
-    }finally{checkpointPolling=false;if(changed){saveConversations();render();}refreshTaskPanels();}
+      });
+    }finally{
+      checkpointPolling=false;
+      // A background read may finish while a different chat is streaming.
+      // Preserve its DOM nodes; the next normal render shows stored results.
+      if(changed){saveConversations();if(!isStreaming)render();}
+      refreshTaskPanels();
+    }
   }
   async function consumeAssistantStream(
     endpoint: string,
@@ -1320,6 +1346,16 @@ interface JsonPayload { readonly [key: string]: unknown; }
     if (imageTurn) appendToolActivity(assistantId, { tool: 'image_generate', state: 'running', label: 'Görsel hazırlanıyor' });
     activeAgentCheckpoint=!imageTurn&&endpoint==='/api/agent/run'&&typeof payload.agentTurnId==='string'?payload.agentTurnId:'';
     activeCheckpointPollAt=0;
+    const assistantRow=getActiveConversation()?.messages.find(item=>item.id===assistantId);
+    const latestUser=requestRows.findLast(row=>row?.role==='user')?.content;
+    const draftAdmission=Boolean(assistantRow&&activeAgentCheckpoint&&isExplicitProjectTask(latestUser));
+    if(draftAdmission){
+      assistantRow.agentCheckpoint=activeAgentCheckpoint;
+      assistantRow.content=TASK_ADMISSION_TEXT;
+      saveConversations();
+      refreshTaskPanels();
+    }
+    let queuedAdmission=false;
     streamState.begin();
     renderStreamStatus();
     try {
@@ -1339,6 +1375,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
             updateMessage(assistantId, confirmedImage, {persist:true});
             return;
           }
+          if(activeAgentCheckpoint&&event.type==='hafize-agent-checkpoint'&&event.payload?.id===activeAgentCheckpoint&&
+              event.payload?.status==='running'&&event.payload?.queued===true)queuedAdmission=true;
           await handleAssistantStreamEvent(event, assistantId, (delta) => {
             content += delta;
             updateMessage(assistantId, content);
@@ -1346,7 +1384,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
           renderStreamStatus();
         }
       });
-      if (!stats.done) throw Object.assign(new Error('STREAM_INTERRUPTED'), {code:'STREAM_INTERRUPTED'});
+      if (!stats.done && !queuedAdmission) throw Object.assign(new Error('STREAM_INTERRUPTED'), {code:'STREAM_INTERRUPTED'});
       return stats;
       };
       let stats: HafizeSseStats;
@@ -1358,6 +1396,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
         if (stopper.signal.aborted) throw error;
         stats = await readStream();
       }
+      if(queuedAdmission){
+        streamState.reset();
+        renderStreamStatus();
+        return stats;
+      }
       streamState.complete({
         traceId: stats.traceId,
         bytesRead: stats.bytesRead,
@@ -1367,7 +1410,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
       });
       renderStreamStatus();
       const row=getActiveConversation()?.messages.find(item=>item.id===assistantId);
-      if(row){delete row.agentCheckpoint;delete row.agentCheckpointConfirmed;delete row.agentCheckpointEvidence;}
+      if(row){
+        if(row.agentCheckpoint)taskDisplays.delete(row.agentCheckpoint);
+        delete row.agentCheckpoint;delete row.agentCheckpointConfirmed;delete row.agentCheckpointEvidence;
+      }
       if (confirmedImage && !hasGeneratedImage(content)) content = confirmedImage;
       if (imageTurn && !hasGeneratedImage(content) && row) {
         const activity = getMessageToolActivities(row).find(item => item.tool === 'image_generate');
@@ -1408,10 +1454,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
         updateMessage(assistantId,busy.message,{persist:true});
         return {durationMs:0,done:false} as HafizeSseStats;
       }
-      if(message)message.toolActivities=settleToolActivities(message.toolActivities);
+      if(message){
+        if(draftAdmission&&!message.agentCheckpointConfirmed&&wasAgentAdmissionRejected(error))delete message.agentCheckpoint;
+        message.toolActivities=settleToolActivities(message.toolActivities);
+      }
       const imageActivity = message && getMessageToolActivities(message).find(item => item.tool === 'image_generate');
       const confirmedCheckpoint=message?.agentCheckpointConfirmed===true&&Boolean(message.agentCheckpoint);
-      const failure=imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : confirmedCheckpoint?agentStreamFailure(error,true):endpoint==='/api/agent/run'&&message?.toolActivities?.length?ORDINARY_STREAM_INTERRUPTED_TEXT:describeChatFailure(error);
+      const failure=imageTurn || imageActivity ? imageFailureText(imageActivity?.error || 'STREAM_INTERRUPTED') : message?.agentCheckpoint?agentStreamFailure(error,confirmedCheckpoint):endpoint==='/api/agent/run'&&message?.toolActivities?.length?ORDINARY_STREAM_INTERRUPTED_TEXT:describeChatFailure(error);
       updateMessage(assistantId,withCheckpointEvidence(content.trim()?content+'\n\n'+failure:failure,message?.agentCheckpointEvidence),{persist:true});
       return {durationMs:0,done:false} as HafizeSseStats;
     } finally {
