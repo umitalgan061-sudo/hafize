@@ -66,3 +66,44 @@ it('reuses only terminal same-task Retake broad evidence, and rejects different 
  expect(retakeBroadResumeCandidate(request,{...saved,receipts:[...rows,{tool:'github_release',kind:'pull',line:'PR'}]},true)).toBeNull();
  expect(retakeBroadResumeCandidate(request,{...saved,receipts:rows.map(r=>r.kind==='file'?{...r,branch:'main'}:r)},true)).toBeNull();
 });
+
+
+describe('Hafize broad task recovery from exact server-held plan',()=>{
+ const repository='umitalgan061-sudo/hafize',branch='hafize/auto-resume',paths=['public/typed/ui.ts','public/style.css'];
+ const request="Hafize'yi kapsamlı geliştir, merge et ve canlıya al.\nGitHub deposu: "+repository;
+ const broadPlan={repository,branch,paths};
+ const rows=[...githubReceipt('github_read_file',{ok:true,value:{repository,path:paths[0],ref:'main',sha:blobSha}}),...githubReceipt('github_develop',{ok:true,value:{action:'branch',repository,branch,fromSha:blobSha}}),...githubReceipt('github_develop',{ok:true,value:{action:'file',repository,branch,path:paths[0],verified:true,blobSha,commitSha}})];
+ const saved={status:'interrupted',taskDigest:developmentTaskDigest(request),pending:[],receipts:rows,broadPlan};
+ it('restores the original bounded plan, not an inferred set of incidental read paths',async()=>{
+  const {hafizeBroadResumeCandidate,verifiedBroadResumeReceipt}=await import('./agent-delivery-resume.ts');
+  expect(saved.taskDigest).toMatch(/^[a-f0-9]{64}$/);
+  const candidate=hafizeBroadResumeCandidate(request,saved,true)!;
+  expect(candidate).toMatchObject({...broadPlan,head:commitSha});
+  expect(verifiedBroadResumeReceipt(candidate,candidate.files[0]!,{sha:blobSha})?.resumed).toBe(true);
+  expect(verifiedBroadResumeReceipt(candidate,candidate.files[0]!,{sha:commitSha})).toBeNull();
+  expect(hafizeBroadResumeCandidate(request,{...saved,status:'running'},true)).toBeNull();
+  expect(hafizeBroadResumeCandidate(request,{...saved,status:'running'},true,true)).toMatchObject({head:commitSha});
+  expect(hafizeBroadResumeCandidate(request+' Farklı görev.',saved,true,true)).toBeNull();
+ });
+ it('rejects missing metadata, pending writes, past release decisions and changed scope',async()=>{
+  const {hafizeBroadResumeCandidate,validHafizeBroadPlan}=await import('./agent-delivery-resume.ts');
+  for(const invalid of [{...broadPlan,paths:['server.ts','public/style.css']},{...broadPlan,paths:[paths[0],paths[0]]},{...broadPlan,branch:'main'},{...broadPlan,paths:['public/../server.ts','public/style.css']}])expect(validHafizeBroadPlan(invalid)).toBe(false);
+  for(const record of [{...saved,broadPlan:undefined},{...saved,pending:[{}]},{...saved,status:'answered'},{...saved,status:'cancelled'},{...saved,receipts:[...rows,{tool:'github_release',kind:'pull' as const,line:'PR'}]},{...saved,receipts:rows.map(r=>r.kind==='file'?{...r,branch:'main'}:r)}])expect(hafizeBroadResumeCandidate(request,record,true,true)).toBeNull();
+  expect(hafizeBroadResumeCandidate(request,saved,false,true)).toBeNull();
+ });
+ it('retains bounded plan metadata in terminal checkpoints without including it in browser recovery',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+   const turns=createAgentTurnCheckpoints({db,cipherFor:()=>({encrypt:v=>v,decrypt:v=>v}),recoveryKey:Buffer.alloc(32,1)});
+   expect(turns.begin('owner','chat','turn',[],{taskDigest:saved.taskDigest,resumeFiles:[]}).accepted).toBe(true);
+   expect(turns.setBroadPlan('other','turn',broadPlan)).toBe(false);
+   expect(turns.setBroadPlan('owner','turn',broadPlan)).toBe(true);
+   expect(turns.setBroadPlan('owner','turn',{...broadPlan,paths:[...paths].reverse()})).toBe(false);
+   turns.checkpoint('owner','turn',rows,[]);
+   turns.finish('owner','turn','interrupted');
+   expect(turns.get('owner','turn')?.broadPlan).toEqual(broadPlan);
+   const capsule=turns.exportRecovery('owner','turn');
+   expect(turns.importRecovery('owner','chat',capsule)).not.toHaveProperty('broadPlan');
+  }finally{db.close();}
+ });
+});
