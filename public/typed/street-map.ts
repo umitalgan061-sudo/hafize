@@ -1,7 +1,8 @@
 // Only the administrator's explicitly browsed public map viewport controls tile URLs.
 import {isFreshSharedPoint} from './admin-map-selection.ts';
 const TILE=256,MAX_LAT=85.05112878;
-export const STREET_DEFAULT={lat:39,lng:35,zoom:6};
+// Fixed public city center, unrelated to any account or device record.
+export const STREET_DEFAULT={lat:39.92,lng:32.85,zoom:13};
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 export function worldPixel(lat:number,lng:number,z:number){
  const scale=TILE*2**z;
@@ -27,7 +28,7 @@ type Point={sub:string;email?:string;device?:string;lat:number;lng:number;loc_at
 let zoom=STREET_DEFAULT.zoom,center=worldPixel(STREET_DEFAULT.lat,STREET_DEFAULT.lng,zoom);
 let cleanup:(()=>void)|null=null;
 export function disposeStreetMap(){cleanup?.();cleanup=null;}
-export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,onSelect:(p:Point)=>void,ownPoint?:{lat:number;lng:number}|null){
+export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,onSelect:(p:Point)=>void,ownPoint?:{lat:number;lng:number;at:number}|null){
  disposeStreetMap();
  host.replaceChildren();host.dataset.mapReady='street-loading';
  const tileLayer=document.createElement('div');tileLayer.className='street-tiles';
@@ -71,7 +72,7 @@ export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,
  button('ANK','Ankara şehir merkezi',()=>{zoom=12;center=worldPixel(39.92,32.85,zoom);draw();});
  // Only the administrator's own explicitly shared point may be used to center a tile view,
  // and only after a separate informed click. Never center from other account coordinates.
- if(ownPoint)button('⌖','Kendi konumuma yaklaş',()=>{if(!confirm('Kendi konumunun çevresindeki harita alanı OpenStreetMap üzerinden yüklenecek. Devam edilsin mi?'))return;zoom=17;center=worldPixel(ownPoint.lat,ownPoint.lng,zoom);draw();});
+ if(ownPoint)button('⌖','Kendi konumuma yaklaş',()=>{if(Date.now()-ownPoint.at>15*60*1000)return;if(!confirm('Kendi konumunun çevresindeki harita alanı OpenStreetMap üzerinden yüklenecek. Devam edilsin mi?'))return;zoom=17;center=worldPixel(ownPoint.lat,ownPoint.lng,zoom);draw();});
  let drag:{id:number;x:number;y:number;cx:number;cy:number}|null=null;
  const start=(e:PointerEvent)=>{if(e.button!==0||(e.target as Element).closest('button,a'))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:center.x,cy:center.y};host.setPointerCapture(e.pointerId);};
  const move=(e:PointerEvent)=>{if(drag?.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;tileLayer.style.transform='translate('+dx+'px,'+dy+'px)';overlay.style.transform=tileLayer.style.transform;};
