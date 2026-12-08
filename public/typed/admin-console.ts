@@ -194,7 +194,7 @@ function accountDeviceSummary(row){
   const chips=document.createElement('div');chips.className='device-counts';
   for(const [key,name] of counts){const count=Math.max(0,Number(data[key])||0);const chip=document.createElement('span');chip.className='device-count';chip.textContent=name+': '+count;chips.append(chip);}
   wrap.append(chips);
-  if(total&&Array.isArray(data.recent)&&data.recent.length){const details=document.createElement('details');details.className='device-details';const summary=document.createElement('summary');summary.textContent='Giriş ayrıntıları';details.append(summary);const list=document.createElement('ul');for(const record of data.recent){list.append(deviceControls(row,record));}details.append(list);wrap.append(details);}
+  if(total&&Array.isArray(data.recent)&&data.recent.length){const details=document.createElement('details');details.className='device-details';details.open=true;const summary=document.createElement('summary');summary.textContent='Cihazlar · etiket ve konum';details.append(summary);const list=document.createElement('ul');for(const record of data.recent){list.append(deviceControls(row,record));}details.append(list);wrap.append(details);}
   else if(row.device){const note=document.createElement('small');note.textContent='Önceki son giriş: '+deviceLabel(row.device)+' · sayıya dahil değil';wrap.append(note);}
   return wrap;
 }
@@ -405,11 +405,23 @@ el('delete-form').onsubmit=async e=>{
   }catch(error){el('control-status').textContent=error.message;el('delete-dialog').close();}finally{button.disabled=false;}
 };
 el('delete-input').oninput=()=>el('delete-input').setCustomValidity('');
+let currentDeviceRegistration:Promise<boolean>|null=null;
+function registerCurrentDevice(){
+ return currentDeviceRegistration??=(async()=>{
+  try{const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
+   if(session.admin!==true||!session.csrf)return false;
+   const res=await fetch('/api/account/device-register',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:'{}'});
+   return res.ok;
+  }catch{return false;}
+ })();
+}
 async function load(){
   const ticket=++sequence;
   if(displayExpiry!==null){clearTimeout(displayExpiry);displayExpiry=null;}
   const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user,days:el('days').value,event:el('event').value,status:el('http-status').value});
   try{
+    const registered=await registerCurrentDevice();if(ticket!==sequence)return;
+    if(!registered)currentDeviceRegistration=null;
     const response=await fetch('/api/admin/directory?'+params,{cache:'no-store'});
     if(ticket!==sequence)return;
     if(!response.ok){
@@ -433,7 +445,7 @@ async function load(){
     if(isMap){el('title').textContent='Paylaşılan konumlar';el('status').textContent='Yalnızca son 15 dakikada açıkça paylaşılmış cihaz konumları gösterilir. Sürekli takip yapılmaz.';renderMap(data);return;}
     const users=view==='users';el('event-filters').hidden=users;
     el('title').textContent=users?'Kullanıcılar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
-    el('status').textContent=users?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Son 30 gün içindeki en son 50.000 etkinlik.';
+    el('status').textContent=users?(registered?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Bu tarayıcının cihaz kaydı doğrulanamadı; yenilemeyi dene.'):'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
     for(const h of users?['Gmail','Rol / durum','Etiketler','IP','Cihazlar · son 30 gün','Konum','Günlük kota','Son etkinlik (TSİ)','İşlemler']:['Gmail','Zaman (TSİ, saniye)','Olay','Cihaz (olay anı)','HTTP','Süre']){
       const th=document.createElement('th');th.textContent=h;tr.append(th);
@@ -469,7 +481,8 @@ async function ownLocationAction(clear){
       const {latitude,longitude,accuracy}=position.coords;
       body={lat:latitude,lng:longitude,accuracy};
     }
-    const response=await fetch('/api/account/location',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify(body)});
+    if(!(await registerCurrentDevice()))throw Error('Bu tarayıcının cihaz kaydı doğrulanamadı.');
+    const response=await fetch('/api/account/device',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify(clear?{action:'clear'}:{action:'share',...body})});
     if(!response.ok)throw Error('Konum işlemi tamamlanamadı (HTTP '+response.status+').');
     status.textContent=clear?'Kendi konum paylaşımın kaldırıldı.':'Kendi konumun tek seferlik paylaşıldı.';
     setOwnStreetPoint(clear?null:{lat:body.lat,lng:body.lng,at:Date.now()});
