@@ -33,6 +33,25 @@ async function run(){
  click('Etkin sekmeyi kapat');assert(document.querySelectorAll('.hz-browser-frame').length===2,'tab close failed');
  click('Tarayıcıyı kapat');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');
  assert(panel.open(),'empty panel did not reopen');panel.close();
+ let remoteCalls=0, fallbackPreviews=0;
+ const fallback=createBrowserPanel({ask:()=>{},preview:async url=>{
+  fallbackPreviews++;
+  assert(url===target,'automatic preview used a different URL');
+  return {screenshotData:'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC'};
+ },remote:async body=>{
+  remoteCalls++;
+  assert(body.op==='open','remote fallback issued an unexpected action');
+  throw Object.assign(Error('unavailable'),{code:'BROWSER_WORKER_NOT_CONFIGURED'});
+ }});
+ fallback.open(target);
+ await Promise.resolve();await Promise.resolve();await Promise.resolve();
+ const fallbackFrame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame');
+ assert(fallbackFrame?.src===target,'missing fallback iframe');
+ assert(fallbackFrame?.getAttribute('sandbox')==='allow-scripts','remote fallback changed iframe privileges');
+ assert(document.querySelector('.hz-browser-preview')?.getAttribute('src')?.startsWith('data:image/png;base64,'),'automatic preview missing');
+ assert(document.querySelector('.hz-browser-status')?.textContent?.includes('etkileşimli değil'),'fallback mode not labeled');
+ assert(remoteCalls===1&&fallbackPreviews===1,'fallback retried a request');
+ fallback.close();
  return 'BROWSER_PANEL_OK';
 }
 (globalThis as typeof globalThis&{__browserPanelSmoke?:string}).__browserPanelSmoke='PENDING';

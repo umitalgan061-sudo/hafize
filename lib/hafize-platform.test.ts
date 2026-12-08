@@ -64,6 +64,21 @@ describe('platform HTTP API', () => {
     expect(await (await call('/api/memory?confirm=all', { method: 'DELETE' })).json()).toEqual({ purged: 1 });
   });
 
+  it('reads checkpoints only for their exact authenticated owner and conversation', async () => {
+    const path='/api/task-results/agent-turn/scope-test-turn';
+    const checkpoint=platform.agentTurns.begin('u1','scope-test-chat','scope-test-turn',[]);
+    expect(checkpoint.accepted).toBe(true);
+    const current=await call(path+'?conversationId=scope-test-chat');
+    expect(current.status).toBe(200);
+    expect(current.headers.get('cache-control')).toBe('no-store');
+    expect(await current.json()).toMatchObject({id:'scope-test-turn',conversationId:'scope-test-chat',status:'running',queued:false});
+    expect((await call(path+'?conversationId=other-chat')).status).toBe(404);
+    expect((await call(path+'?conversationId=scope-test-chat',{owner:'u2'})).status).toBe(404);
+    expect((await call(path+'/cancel',{method:'POST',body:JSON.stringify({conversationId:'other-chat'})})).status).toBe(404);
+    platform.agentTurns.finish('u1','scope-test-turn','answered','Tamamlandı.');
+    expect(await (await call(path+'?conversationId=scope-test-chat')).json()).toMatchObject({status:'answered',answer:'Tamamlandı.'});
+  });
+
   it('protects specialist status and rejects unconfigured services',async()=>{
     expect((await call('/api/nim-specialists',{owner:''})).status).toBe(401);
     expect(await (await call('/api/nim-specialists')).json()).toMatchObject({asr:false,tts:false,parse:false,verified:false});

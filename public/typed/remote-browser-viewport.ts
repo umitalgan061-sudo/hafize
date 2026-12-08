@@ -15,7 +15,7 @@ export function validRemoteFrame(value:unknown):value is Frame{
 export const remoteErrorCode=(error:unknown)=>String((error as {code?:unknown})?.code||'');
 export function remoteOpenRetryDelay(code:string,attempt:number):number|null{
  if(attempt>=4)return null;
- return ['BROWSER_BUSY','BROWSER_STARTING','BROWSER_RECOVERING','BROWSER_WORKER_UNREACHABLE','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT'].includes(code)?[1500,3000,5000,8000][attempt]??null:null;
+ return ['BROWSER_BUSY','BROWSER_STARTING','BROWSER_RECOVERING','BROWSER_WORKER_UNREACHABLE','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','NETWORK_ERROR','TIMEOUT'].includes(code)?[1500,3000,5000,8000][attempt]??null:null;
 }
 const message=(error:unknown)=>{
  const code=remoteErrorCode(error);
@@ -28,7 +28,9 @@ const message=(error:unknown)=>{
  if(code==='BROWSER_TARGET_CHANGED')return 'Sayfa izinli adres dışına yönlendi; güvenlik nedeniyle oturum kapatıldı.';
  return 'Canlı tarayıcı görüntüsü alınamadı. Tekrar aç veya alternatif görüntüleme seçeneklerini dene.';
 };
-export function createRemoteViewport({doc,url,request,status}:{doc:Document;url:string;request:RemoteRequest;status:(text:string)=>void}){
+const canFallBack=(code:string)=>['BROWSER_WORKER_NOT_CONFIGURED','BROWSER_WORKER_UNREACHABLE','BROWSER_NAVIGATION_FAILED','NETWORK_ERROR','TIMEOUT'].includes(code);
+const transientFrame=(code:string)=>['BROWSER_BUSY','BROWSER_STARTING','BROWSER_WORKER_UNREACHABLE','NETWORK_ERROR','TIMEOUT'].includes(code);
+export function createRemoteViewport({doc,url,request,status,onUnavailable}:{doc:Document;url:string;request:RemoteRequest;status:(text:string)=>void;onUnavailable?:(code:string)=>void}){
  const root=doc.createElement('div');root.className='hz-remote-viewport';
  const bar=doc.createElement('div');bar.className='hz-remote-controls';
  const title=doc.createElement('span');title.textContent='Bağımsız Chromium · Kent Rehberi';
@@ -38,11 +40,11 @@ export function createRemoteViewport({doc,url,request,status}:{doc:Document;url:
  const info=doc.createElement('p');info.className='hz-browser-note';info.textContent='Harita üzerinde tıkla, sürükle veya fare tekerleğini kullan. Bu geçici oturumda metin girişi ve indirme desteklenmez.';
  const img=doc.createElement('img');img.className='hz-remote-frame';img.alt='Uzak Chromium tarayıcısının güncel ekranı';img.draggable=false;img.hidden=true;
  bar.append(title,reopen,refresh,stop);root.append(bar,info,img);
- let id='',seq=0,busy=false,disposed=false,generation=0,visible=true,controller:AbortController|undefined,timer:number|undefined,retryTimer:number|undefined,point:{x:number;y:number;pointerId:number}|undefined;
+ let id='',seq=0,busy=false,disposed=false,generation=0,visible=true,missedFrames=0,controller:AbortController|undefined,timer:number|undefined,retryTimer:number|undefined,point:{x:number;y:number;pointerId:number}|undefined;
  const buttons=()=>{reopen.disabled=busy||disposed;refresh.disabled=busy||!id||disposed;stop.disabled=disposed||(!busy&&!id&&retryTimer===undefined);img.classList.toggle('hz-remote-busy',busy);};
  function stopTimer(){if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}}
  function cancelRetry(){if(retryTimer!==undefined){window.clearTimeout(retryTimer);retryTimer=undefined;}}
- function schedule(){stopTimer();if(!disposed&&visible&&id&&!doc.hidden&&retryTimer===undefined)timer=window.setTimeout(()=>void run({op:'frame',id}),3500);}
+ function schedule(){stopTimer();if(!disposed&&visible&&id&&!doc.hidden&&retryTimer===undefined)timer=window.setTimeout(()=>void run({op:'frame',id}),3500*(missedFrames+1));}
  function closeId(value:string){if(value)void request({op:'close',id:value},AbortSignal.timeout(8000)).catch(()=>{});}
  async function run(body:Record<string,unknown>,retry=0){
   if(disposed||busy)return;
@@ -53,19 +55,18 @@ export function createRemoteViewport({doc,url,request,status}:{doc:Document;url:
    const result=await request(body,abort.signal);
    if(disposed||attempt!==generation||abort.signal.aborted){if(body.op==='open'&&validRemoteFrame(result))closeId(result.id);return;}
    if(!validRemoteFrame(result)||body.op!=='open'&&(result.id!==id||result.seq<=seq))throw Error('BROWSER_FRAME_INVALID');
-   id=result.id;seq=result.seq;img.src='data:image/jpeg;base64,'+result.image;img.hidden=false;
+   id=result.id;seq=result.seq;missedFrames=0;img.src='data:image/jpeg;base64,'+result.image;img.hidden=false;
    status('Bağımsız Chromium ekranı alındı. Harita üzerinde tıklayabilir, sürükleyebilir ve yakınlaştırabilirsin.');
   }catch(error){if(!disposed&&!abort.signal.aborted){
    const code=remoteErrorCode(error);
    const delay=body.op==='open'?remoteOpenRetryDelay(code,retry):null;
    if(delay!==null&&visible){status('Chromium önceki işlemini tamamlıyor veya yeniden başlatılıyor. Otomatik yeniden bağlanma '+(retry+1)+'/4…');retryTimer=window.setTimeout(()=>{retryTimer=undefined;void run({...body,fresh:false},retry+1);},delay);}
-   else if(body.op==='frame'&&['BROWSER_BUSY','BROWSER_STARTING'].includes(code)&&id){status('Görüntü güncellemesi sırada; mevcut ekran korunuyor.');}
-   else if(body.op==='input'&&['BROWSER_BUSY','BROWSER_STARTING'].includes(code)&&id){status('Önceki işlem devam ediyor. Hareketi tamamlandığında tekrar yap.');}
-   else{const old=id;id='';seq=0;img.hidden=true;img.removeAttribute('src');closeId(old);status(message(error));}
+   else if(id&&transientFrame(code)&&missedFrames<2){missedFrames++;status(body.op==='input'?'Harita hareketinin sonucu henüz doğrulanmadı. Son görüntü korunuyor; hareket otomatik tekrarlanmaz.':'Bağlantı kısa süreli kesildi. Son görüntü korunuyor.');}
+   else{const old=id;id='';seq=0;img.hidden=true;img.removeAttribute('src');closeId(old);status(message(error));if(body.op==='open'&&canFallBack(code))onUnavailable?.(code);}
   }}
   finally{if(controller===abort){controller=undefined;busy=false;buttons();schedule();}}
  }
- function start(fresh=false){if(disposed||busy)return;cancelRetry();id='';seq=0;img.hidden=true;img.removeAttribute('src');void run({op:'open',url,...(fresh?{fresh:true}:{})});}
+ function start(fresh=false){if(disposed||busy)return;cancelRetry();id='';seq=0;missedFrames=0;img.hidden=true;img.removeAttribute('src');void run({op:'open',url,...(fresh?{fresh:true}:{})});}
  function stopSession(){generation++;cancelRetry();stopTimer();const old=id;id='';seq=0;controller?.abort();controller=undefined;busy=false;img.hidden=true;img.removeAttribute('src');closeId(old);status('Tarayıcı oturumu kapatıldı. Tekrar aç ile yeni oturum başlatabilirsin.');buttons();}
  function action(a:RemoteAction){if(!id||busy||disposed)return;void run({op:'input',id,action:a});}
  img.addEventListener('error',()=>{if(!disposed){const old=id;id='';seq=0;stopTimer();img.hidden=true;closeId(old);status('Canlı tarayıcı ekranı çözülemedi. Tekrar aç.');buttons();}});

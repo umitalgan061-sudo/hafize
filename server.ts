@@ -1193,7 +1193,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   if(autoJob&&!internalResume&&SCOPED_WORKER_MODE==='web'&&checkpoint?.accepted){
     PLATFORM.agentTurns.finish(ownerId,requestedTurnId,'interrupted','Görev kalıcı yürütme kuyruğunda; ayrı yürütücü bekleniyor.',true);
     await persistAgentTurn();
-    if(streamResponse){startSse(res);writeSseEvent(res,'hafize-agent-checkpoint',{id:requestedTurnId,status:'running',recoveryToken:PLATFORM.agentTurns.exportRecovery(ownerId,requestedTurnId)});res.end();}
+    if(streamResponse){startSse(res);writeSseEvent(res,'hafize-agent-checkpoint',{id:requestedTurnId,status:'running',queued:true,recoveryToken:PLATFORM.agentTurns.exportRecovery(ownerId,requestedTurnId)});res.end();}
     else sendJson(res,202,{id:requestedTurnId,status:'running',queued:true});
     return;
   }
@@ -1225,7 +1225,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   if (promptVariant) res.setHeader('X-Hafize-Prompt-Variant', promptVariant.variant);
   // Acknowledge the accepted checkpoint before any asynchronous memory, vision
   // or context preparation. Recovery must survive a disconnect during setup.
-  if (emitEvent && durableId) emitEvent('hafize-agent-checkpoint',{id:durableId,status:'running',recoveryToken:PLATFORM.agentTurns.exportRecovery(ownerId,durableId)});
+  if (emitEvent && durableId) emitEvent('hafize-agent-checkpoint',{id:durableId,status:'running',queued:false,recoveryToken:PLATFORM.agentTurns.exportRecovery(ownerId,durableId)});
   if (streamResponse) {
     heartbeat=setInterval(()=>{if(res.headersSent&&!res.destroyed&&!res.writableEnded&&res.writable)res.write(': heartbeat\n\n');},15_000);
     heartbeat.unref?.();

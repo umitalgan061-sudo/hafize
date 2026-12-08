@@ -18,7 +18,7 @@ export function normalizeTaskProgress(v:unknown):TaskProgress|undefined{
 }
 export function taskDisplay(v:unknown,seenAt:number,previous?:TaskDisplay):TaskDisplay{
  const r=record(v),progress=normalizeTaskProgress(r.progress);
- const queued=r.queued===true;
+ const queued=typeof r.queued==='boolean'?r.queued:previous?.queued===true;
  const total=typeof r.totalFiles==='number'&&Number.isInteger(r.totalFiles)&&r.totalFiles>0&&r.totalFiles<=32?r.totalFiles:previous?.total;
  const completed=typeof r.completedFiles==='number'&&Number.isInteger(r.completedFiles)&&r.completedFiles>=0&&total!==undefined&&r.completedFiles<=total?r.completedFiles:previous?.completed;
  const chosen=queued?undefined:progress&&(!previous?.progress||progress.at>=previous.progress.at)?progress:previous?.queued?undefined:previous?.progress;
@@ -31,7 +31,11 @@ export function taskStatusStale(view:TaskDisplay|undefined,online:boolean,now:nu
 export function taskPollDue(view:TaskDisplay|undefined,lastPollAt:number,now:number,force=false){return now-lastPollAt>=(force?3000:TASK_POLL_INTERVAL)&&(force||!view||now-view.seenAt>=TASK_POLL_INTERVAL);}
 export function taskDisplayLabel(view:TaskDisplay|undefined,confirmed:boolean,online:boolean,now:number){
  if(!confirmed)return 'Sunucu onayı bekleniyor';
- if(taskStatusStale(view,online,now)||!view)return 'Son durum güncellenemedi · görev kaydı korunuyor';
+ if(taskStatusStale(view,online,now)||!view){
+  const last=view?.queued?'kalıcı kuyrukta':view?.progress?labels[view.progress.stage]:null;
+  return (online?'Son durum güncellenemedi':'Çevrimdışı · son durum güncellenemedi')+
+   (last?' · Son doğrulama: '+last:' · görev kaydı korunuyor');
+ }
  if(view.queued)return 'Kalıcı kuyrukta · yürütücü bekleniyor';
  if(view.progress&&now-view.progress.at>180_000)return 'Sunucuda kayıtlı · yeni işlem kanıtı bekleniyor';
  return view.progress?labels[view.progress.stage]:'Sunucu kaydı doğrulandı · işlem kanıtı bekleniyor';
