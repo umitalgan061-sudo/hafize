@@ -79,7 +79,7 @@ export function createBrowserPanel(options:Options) {
   function addTab(url:string) {
     if(tabs.length>=MAX_BROWSER_TABS)return false;
     const tab:Tab={id:++nextId,history:startBrowserHistory(url),frame:element('iframe'),status:INITIAL_STATUS,revision:0};
-    tabs.push(tab);active=tab.id;navigate(tab);return true;
+    const previous=current();if(previous)closeRemote(previous);tabs.push(tab);active=tab.id;navigate(tab);return true;
   }
   function go(raw:string, fresh=false):boolean{
     const url=embeddedBrowserUrl(raw,doc.location.origin);

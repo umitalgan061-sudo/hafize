@@ -48,7 +48,7 @@ export function createRemoteViewport({doc,url,request,status}:{doc:Document;url:
   }catch(error){if(!disposed&&!abort.signal.aborted){const old=id;id='';seq=0;img.hidden=true;img.removeAttribute('src');closeId(old);status(message(error));}}
   finally{if(controller===abort){controller=undefined;busy=false;buttons();schedule();}}
  }
- function start(){if(disposed||busy)return;const old=id;id='';seq=0;img.hidden=true;img.removeAttribute('src');if(old)closeId(old);void run({op:'open',url});}
+ function start(){if(disposed||busy)return;id='';seq=0;img.hidden=true;img.removeAttribute('src');void run({op:'open',url});}
  function action(a:RemoteAction){if(!id||busy||disposed)return;void run({op:'input',id,action:a});}
  img.addEventListener('error',()=>{if(!disposed){const old=id;id='';seq=0;stopTimer();img.hidden=true;closeId(old);status('Canlı tarayıcı ekranı çözülemedi. Tekrar aç.');buttons();}});
  img.addEventListener('pointerdown',event=>{if(!id||busy||event.button!==0)return;const p=imagePoint(img.getBoundingClientRect(),event.clientX,event.clientY);if(p){point={...p,pointerId:event.pointerId};img.setPointerCapture(event.pointerId);event.preventDefault();}});

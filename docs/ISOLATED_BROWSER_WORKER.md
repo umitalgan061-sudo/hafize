@@ -1,0 +1,13 @@
+# Separate browser worker (initial Kent Rehberi scope)
+
+The desktop-installed PWA is still a web application; framing a site can fail even if the app panel loads. The separate browser worker opens the exact approved HTTPS Kent Rehberi origin as a top-level Chromium page and sends JPEG frames to the existing panel. The panel supports explicit user clicks, drags, and wheel gestures; periodically refreshes the displayed frame while visible; and closes the session on navigation or tab close. This is low-frame-rate image interaction, not video, not a general browser or an AI click agent. No typing, uploads, downloads, authentication workflows, arbitrary URLs, or persistent cookies are provided.
+
+## Deployment boundary
+
+Deploy browser-worker/Dockerfile as a separate free Render web service named hafize-browser-worker (or approved suffix). The main service must only be configured with its exact HTTPS origin and a freshly generated 32-byte hex shared service token. Set the same token on the worker. Do not add Google, GitHub, NVIDIA or main-service credentials, database mounts, or OAuth secrets to the worker. The worker's public /health exposes only readiness; POST /v1/session requires the shared token. The main authenticated owner-only API binds sessions to a keyed hash of owner and browser session and retains CSRF. Never send the token to frontend clients or log it.
+
+One active session globally, 2-minute idle and 10-minute absolute lifetime, bounded input and image size. The worker uses a loopback CONNECT proxy allowing a limited set of map subresource domains and pinning verified public IPv4 at connect time; HTTPS only, no direct DNS resolution in Chromium, QUIC disabled, non-proxied WebRTC UDP disabled. Chromium child receives a minimal environment. Browser-level guard remains active. Chromium on Render uses --no-sandbox; this is not independent OS-level egress enforcement or a hardened general browsing platform. Do not expand the target allowlist or provision paid resources without a separate review. The isolated service may cold-start and may be insufficient under Render free memory or shared-hour limits. Other websites continue to use the original sandboxed frame and fallback.
+
+## Validation
+
+Tests cover scope isolation, target validation, DNS rejection before connect, bounded CDP gestures, expiry, proxy response checks and screen coordinate mapping. Real public target rendering, panning, zoom, and resource compatibility require separate live verification. If unavailable, the panel reports the failure and offers the existing preview or external browser. Rollback: remove worker configuration from the main service and revert the PR; suspend the dedicated worker only, never the main app.
