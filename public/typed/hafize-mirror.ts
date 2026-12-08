@@ -94,9 +94,10 @@ function install() {
 }
 
 let openDialog: HTMLDialogElement | null = null;
+let restoreStudioPreview: (()=>void)|null = null;
 
 async function openMirror() {
-  if (openDialog) { openDialog.showModal(); return; }
+  if (openDialog) { if (!openDialog.open) { openDialog.showModal(); restoreStudioPreview?.(); } return; }
   const portrait = stage();
   const dialog = make('dialog', 'hz-mirror');
   dialog.setAttribute('aria-labelledby', 'hzMirrorTitle');
@@ -107,7 +108,7 @@ async function openMirror() {
   close.type = 'button';
   close.setAttribute('aria-label', 'Kapat');
   top.append(title, close);
-  const intro = make('p', 'hz-mirror-intro', 'Burada Hafize nasıl görüneceğine kendisi karar verir: kendini hayal eder, kendi kodunu yazar, aynada kendine bakar, beğenmezse düzeltir ve beğendiğinde kendisi GitHub’a gönderip canlıya alır.');
+  const intro = make('p', 'hz-mirror-intro', 'Aynada deneysel tasarımlar oluşturulur ve kaydedilir. Ana sesli asistan kartındaki canlı hayvan animasyonu değişmez.');
   const live = make('p', 'hz-mirror-live');
   const body = make('div', 'hz-mirror-body');
   const stageBox = make('div', 'hz-mirror-stage');
@@ -170,14 +171,17 @@ async function openMirror() {
     const current = portrait?.current();
     live.textContent = current ? 'Aynada kayıtlı tasarım: “' + current.name + '” — ' + current.essence : 'Henüz Aynada kayıtlı bir tasarım yok.';
   };
+  let lastShown: Candidate|null = null;
   const show = (candidate: Candidate) => {
     if (!portrait) return { ok: false, log: 'STAGE_MISSING' };
+    lastShown = candidate;
     view?.dispose();
     placeholder.remove();
     view = portrait.mount(stageHost, candidate.glsl, { className: 'hz-mirror-gl' });
     view.setState(fixedState);
     return view;
   };
+  restoreStudioPreview = () => { if(lastShown&&!view) show(lastShown); };
   const showConcept = (c: Json) => {
     concept.replaceChildren();
     concept.hidden = false;
