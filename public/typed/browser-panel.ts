@@ -146,7 +146,7 @@ export function createBrowserPanel(options:Options) {
     actions.append(external,snapshot,ask);
     status=element('p','hz-browser-status');status.setAttribute('role','status');
     stage=element('div','hz-browser-stage');
-    const note=element('p','hz-browser-note');note.textContent='Kent Rehberi için etkileşimli görünüm, ayrı tarayıcı servisi erişilebildiğinde açılır. Gömülü görünüm siteye bağlıdır. Formlar, oturum açma ve indirme desteklenmez.';
+    const note=element('p','hz-browser-note');note.textContent='Kent Rehberi için ayrı tarayıcı servisi ve geçici oturum kullanılır. Pasif görüntü yenilemesi oturumu uzatmaz; kullanıcı hareketi veya Görüntüyü yenile uzatır. Gömülü görünüm siteye bağlıdır. Formlar, oturum açma ve indirme desteklenmez.';
     panel.append(heading,tabsRow,form,actions,status,stage,note);doc.body.append(panel);
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();

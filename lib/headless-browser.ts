@@ -24,7 +24,7 @@ export function findBrowser(): string | null {
   return CANDIDATES.find((path) => path && existsSync(path)) || null;
 }
 
-type Pending = { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void };
+type Pending = { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 type Listener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
 
 export interface PageSession {
@@ -53,17 +53,19 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let starting: Promise<void> | null = null;
   let openPages = 0;
+  let browserEpoch=0;
   const pending = new Map<number, Pending>();
   const listeners = new Set<Listener>();
 
   function shutdown(): void {
+    browserEpoch++;openPages=0;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     try { socket?.close(); } catch {}
     socket = null;
     if (child && child.exitCode === null) child.kill();
     child = null;
-    for (const entry of pending.values()) entry.reject(new Error('BROWSER_CLOSED'));
-    pending.clear();
+    for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(new Error('BROWSER_CLOSED')); }
+    pending.clear();listeners.clear();
     if (profile) { try { rmSync(profile, { recursive: true, force: true }); } catch {} profile = ''; }
   }
 
@@ -76,49 +78,64 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
   async function start(): Promise<void> {
     if (socket && socket.readyState === WebSocket.OPEN) return;
     if (starting) return starting;
+    // A disconnected CDP socket does not mean the previous Chrome process died.
+    // Never start a second process while retaining the first profile/process.
+    if(child||socket||profile)shutdown();
     starting = (async () => {
       const executable = findBrowser();
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
-      const isolatedArgs=isolatedProxy?['--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--disable-features=WebRtcHideLocalIpsWithMdns','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
+      const isolatedArgs=isolatedProxy?['--renderer-process-limit=2','--disable-extensions','--disable-default-apps','--disable-accelerated-video-decode','--disable-accelerated-video-encode','--disable-breakpad','--disable-crash-reporter','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,WebRtcHideLocalIpsWithMdns','--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
       child = spawn(executable, [...isolatedArgs,'--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(isolatedProxy?{env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8'}}:{}) });
       const wsUrl = await new Promise<string>((resolve, reject) => {
         let buffer = '';
         const timer = setTimeout(() => reject(Object.assign(new Error('BROWSER_START_TIMEOUT'), { code: 'BROWSER_START_TIMEOUT', status: 503 })), 15_000);
         child!.stderr!.on('data', (chunk: Buffer) => {
-          buffer += chunk.toString('utf8');
+          buffer = (buffer + chunk.toString('utf8')).slice(-8192);
           const match = buffer.match(/DevTools listening on (ws:\/\/\S+)/);
           if (match) { clearTimeout(timer); resolve(match[1]!); }
         });
-        child!.on('exit', () => { clearTimeout(timer); reject(Object.assign(new Error('BROWSER_EXITED'), { code: 'BROWSER_EXITED', status: 503 })); });
+        child!.once('error', () => { clearTimeout(timer); reject(Object.assign(new Error('BROWSER_START_FAILED'), {code:'BROWSER_START_FAILED',status:503})); });
+        child!.once('exit', () => { clearTimeout(timer); reject(Object.assign(new Error('BROWSER_EXITED'), { code: 'BROWSER_EXITED', status: 503 })); });
       });
-      socket = new WebSocket(wsUrl);
+      const connection = new WebSocket(wsUrl);
+      socket = connection;
       await new Promise<void>((resolve, reject) => {
-        socket!.addEventListener('open', () => resolve(), { once: true });
-        socket!.addEventListener('error', () => reject(new Error('BROWSER_CONNECT_FAILED')), { once: true });
+        const timer=setTimeout(()=>reject(new Error('BROWSER_CONNECT_TIMEOUT')),5000);
+        const finish=(error?:Error)=>{clearTimeout(timer);error?reject(error):resolve();};
+        connection.addEventListener('open', () => finish(), { once: true });
+        connection.addEventListener('error', () => finish(new Error('BROWSER_CONNECT_FAILED')), { once: true });
+        connection.addEventListener('close', () => finish(new Error('BROWSER_CLOSED')), { once: true });
       });
-      socket.addEventListener('message', (event) => {
-        const message = JSON.parse(String(event.data)) as { id?: number; result?: Record<string, unknown>; error?: { message?: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
+      connection.addEventListener('message', (event) => {
+        if(socket!==connection)return;
+        let parsed:unknown;try{parsed=JSON.parse(String(event.data));}catch{return;}
+        if(!parsed||typeof parsed!=='object')return;
+        const message = parsed as { id?: number; result?: Record<string, unknown>; error?: { message?: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
         if (message.id !== undefined && pending.has(message.id)) {
           const entry = pending.get(message.id)!;
           pending.delete(message.id);
+          clearTimeout(entry.timer);
           if (message.error) entry.reject(new Error(String(message.error.message || 'CDP_ERROR'))); else entry.resolve(message.result || {});
         } else if (message.method) {
           for (const listener of listeners) listener(message.method, message.params || {}, message.sessionId);
         }
       });
-      socket.addEventListener('close', () => { socket = null; });
+      connection.addEventListener('close', () => { if(socket!==connection)return; socket=null; for(const entry of pending.values()){clearTimeout(entry.timer);entry.reject(new Error('BROWSER_CLOSED'));} pending.clear(); });
     })();
     try { await starting; } catch (error) { shutdown(); throw error; } finally { starting = null; }
   }
 
   function rawSend(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<Record<string, unknown>> {
-    if (!socket) return Promise.reject(new Error('BROWSER_CLOSED'));
+    const connection=socket;
+    if (!connection||connection.readyState!==WebSocket.OPEN) return Promise.reject(new Error('BROWSER_CLOSED'));
     const id = ++nextId;
+    const limit=isolatedProxy?(method==='Page.navigate'?16000:method==='Target.disposeBrowserContext'?3000:8000):30000;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      socket!.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-      setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error('CDP_TIMEOUT')); } }, 30_000).unref?.();
+      const timer=setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(Object.assign(new Error('CDP_TIMEOUT'),{code:'BROWSER_COMMAND_TIMEOUT',status:504})); } },limit);timer.unref?.();
+      pending.set(id, { resolve, reject,timer });
+      try{connection.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));}
+      catch(error){clearTimeout(timer);pending.delete(id);reject(error);}
     });
   }
 
@@ -126,6 +143,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
   async function openPage({ guardNetwork = true, width = 1280, height = 900 }: { readonly guardNetwork?: boolean; readonly width?: number; readonly height?: number } = {}): Promise<PageSession> {
     await start();
     openPages += 1;
+    const pageEpoch=browserEpoch;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     let contextId:unknown;
     try {
@@ -133,10 +151,13 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
     contextId=browserContextId;
     const { targetId } = await rawSend('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await rawSend('Target.attachToTarget', { targetId, flatten: true }) as { sessionId: string };
-    const send = (method: string, params: Record<string, unknown> = {}) => rawSend(method, params, sessionId);
+    const connection=socket;
+    const send = (method: string, params: Record<string, unknown> = {}) => connection&&socket===connection?rawSend(method, params, sessionId):Promise.reject(new Error('BROWSER_CLOSED'));
     await send('Page.enable');
     await send('Runtime.enable');
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    // Retain the same CSS viewport and interaction coordinates. A smaller
+    // backing surface lowers screenshot and map texture pressure on the worker.
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy?0.8:1, mobile: false });
     let listener: Listener | null = null;
     if (guardNetwork) {
       await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
@@ -150,7 +171,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
             const parsed = new URL(url);
             allowed = parsed.protocol === 'data:' || parsed.protocol === 'blob:' || ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && (!parsed.port || ['80', '443'].includes(parsed.port)) && await hostIsPublic(parsed.hostname));
           } catch { allowed = false; }
-          await rawSend(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? { requestId } : { requestId, errorReason: 'BlockedByClient' }, sessionId).catch(() => {});
+          if(socket===connection)await rawSend(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? { requestId } : { requestId, errorReason: 'BlockedByClient' }, sessionId).catch(() => {});
         })();
       };
       listeners.add(listener);
@@ -178,14 +199,13 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
         if(closed)return;closed=true;
         for(const cancel of loadWaiters) cancel();
         if (listener) listeners.delete(listener);
-        await rawSend('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
-        openPages = Math.max(0, openPages - 1);
-        scheduleIdle();
+        if(socket===connection)await rawSend('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+        if(pageEpoch===browserEpoch){openPages = Math.max(0, openPages - 1);scheduleIdle();}
       }
     };
     } catch(error) {
-      if(contextId) await rawSend('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});
-      openPages=Math.max(0,openPages-1);scheduleIdle();throw error;
+      if(pageEpoch===browserEpoch){if(contextId) await rawSend('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});
+      openPages=Math.max(0,openPages-1);scheduleIdle();}throw error;
     }
   }
 
