@@ -109,7 +109,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
     if(queue[0])synthesize(piper,speaker,queue[0],rate).catch(()=>undefined);}).catch(fail);
    return;
   }
-  const utterance=new Utterance(text);const selected=voice();utterance.lang=selected?.lang||'tr-TR';utterance.rate=readRate(storage);utterance.pitch=1;if(selected)utterance.voice=selected;
+  const selected=voice();if(chosen&&selected?.voiceURI!==chosen){queue=[];speaking=false;forced=false;render();announce('Seçili ses bu cihazda bulunamadı. Ses ayarlarından hazır bir ses seç.');return;}const utterance=new Utterance(text);utterance.lang=selected?.lang||'tr-TR';utterance.rate=readRate(storage);utterance.pitch=1;if(selected)utterance.voice=selected;
   let started=false,finished=false;
   utterance.onstart=()=>{if(token!==generation||finished)return;started=true;progress(-1,0);};
   utterance.onboundary=(event:{name?:string;charIndex?:number;charLength?:number})=>{if(token!==generation||finished)return;if(event?.name&&event.name!=='word')return;const index=Number(event?.charIndex);if(!Number.isFinite(index)||index<0)return;const length=Number(event?.charLength)>0?Number(event.charLength):(text.slice(index).match(/^\S+/)?.[0].length||0);progress(index,length);};
