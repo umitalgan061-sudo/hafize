@@ -51,7 +51,7 @@ function apply(){
 }
 function status(message){if(controls)controls.status.textContent=message;}
 function saveMeta(){write(SYNC,{scope,revision,dirty});}
-function update(patch){if(stage.dataset.avatarLoad==='failed')selected='';if(hero.dataset.avatarLoad==='failed')delete hero.dataset.avatarLoad;if(controls?.preview.dataset.avatarLoad==='failed')previewId='';prefs=A.normalize({...prefs,...patch});dirty=true;epoch++;write(KEY,prefs);saveMeta();apply();status('Bu cihazda kaydedildi · eşitleme bekliyor');schedule(500);}
+function update(patch){if(stage.dataset.avatarLoad==='failed')selected='';if(hero.dataset.avatarLoad==='failed'){heroView?.dispose();heroView=null;delete hero.dataset.avatarLoad;}if(controls?.preview.dataset.avatarLoad==='failed')previewId='';prefs=A.normalize({...prefs,...patch});dirty=true;epoch++;write(KEY,prefs);saveMeta();apply();status('Bu cihazda kaydedildi · eşitleme bekliyor');schedule(500);}
 function schedule(delay=1500){clearTimeout(timer);timer=setTimeout(()=>void sync(),delay);}
 async function sync(){
  if(running){pending=true;return;}if(document.hidden||navigator.onLine===false)return;
@@ -118,7 +118,7 @@ function attach(){
 attach();
 const watcher=new MutationObserver(()=>{if(controls?.preview.isConnected)return;controls?.cleanup?.();previewView?.dispose();previewView=null;previewId='';controls=null;attach();});watcher.observe(document.documentElement,{childList:true,subtree:true});
 window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC){prefs=A.normalize(read(KEY));meta=read(SYNC)||{};dirty=meta.dirty===true;scope=meta.scope||'';revision=meta.revision||null;epoch++;apply();schedule();}});
-window.addEventListener('online',()=>{if(stage.dataset.avatarLoad==='failed')selected='';if(hero.dataset.avatarLoad==='failed')delete hero.dataset.avatarLoad;if(controls?.preview.dataset.avatarLoad==='failed')previewId='';apply();schedule(100);});window.addEventListener('pageshow',()=>{apply();schedule(100);});
+window.addEventListener('online',()=>{if(stage.dataset.avatarLoad==='failed')selected='';if(hero.dataset.avatarLoad==='failed'){heroView?.dispose();heroView=null;delete hero.dataset.avatarLoad;}if(controls?.preview.dataset.avatarLoad==='failed')previewId='';apply();schedule(100);});window.addEventListener('pageshow',()=>{apply();schedule(100);});
 setInterval(()=>{if(!document.hidden){apply();if(!running)schedule(100);}},45000);
 reduce.addEventListener?.('change',()=>apply());apply();schedule(500);
 })();
