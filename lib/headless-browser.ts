@@ -44,7 +44,8 @@ async function hostIsPublic(hostname: string): Promise<boolean> {
   } catch { return false; }
 }
 
-export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: number } = {}) {
+export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { readonly idleMs?: number; readonly isolatedProxy?: string } = {}) {
+  if(isolatedProxy && !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(isolatedProxy)) throw Error('BROWSER_PROXY_INVALID');
   let child: ChildProcess | null = null;
   let socket: WebSocket | null = null;
   let profile = '';
@@ -79,7 +80,8 @@ export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: n
       const executable = findBrowser();
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
-      child = spawn(executable, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+      const isolatedArgs=isolatedProxy?['--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--disable-features=WebRtcHideLocalIpsWithMdns','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
+      child = spawn(executable, [...isolatedArgs,'--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(isolatedProxy?{env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8'}}:{}) });
       const wsUrl = await new Promise<string>((resolve, reject) => {
         let buffer = '';
         const timer = setTimeout(() => reject(Object.assign(new Error('BROWSER_START_TIMEOUT'), { code: 'BROWSER_START_TIMEOUT', status: 503 })), 15_000);
@@ -125,7 +127,10 @@ export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: n
     await start();
     openPages += 1;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    let contextId:unknown;
+    try {
     const { browserContextId } = await rawSend('Target.createBrowserContext', { disposeOnDetach: true });
+    contextId=browserContextId;
     const { targetId } = await rawSend('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await rawSend('Target.attachToTarget', { targetId, flatten: true }) as { sessionId: string };
     const send = (method: string, params: Record<string, unknown> = {}) => rawSend(method, params, sessionId);
@@ -151,6 +156,7 @@ export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: n
       listeners.add(listener);
     }
     const loadWaiters = new Set<() => void>();
+    let closed=false;
     return {
       send,
       waitForLoad(timeoutMs: number): Promise<boolean> {
@@ -169,6 +175,7 @@ export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: n
         return result.result?.value as T;
       },
       async close() {
+        if(closed)return;closed=true;
         for(const cancel of loadWaiters) cancel();
         if (listener) listeners.delete(listener);
         await rawSend('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
@@ -176,6 +183,10 @@ export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: n
         scheduleIdle();
       }
     };
+    } catch(error) {
+      if(contextId) await rawSend('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});
+      openPages=Math.max(0,openPages-1);scheduleIdle();throw error;
+    }
   }
 
   /** Waits for Page.loadEventFired on the given session (or the timeout). */
