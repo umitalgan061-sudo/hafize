@@ -1,6 +1,7 @@
 import {createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes} from 'node:crypto';
 import type {AgentTurnCheckpoints} from './agent-turn-checkpoints.ts';
 import {jobMayResume,jobQueueScore,publicJobSnapshot,validScopedJob} from './agent-scoped-job.ts';
+import {validHafizeBroadPlan} from './agent-delivery-resume.ts';
 import {normalizeTaskProgress} from '../public/typed/agent-task-progress.ts';
 
 type Snapshot=NonNullable<ReturnType<AgentTurnCheckpoints['get']>>;
@@ -15,6 +16,7 @@ function validDeliveryMetadata(snapshot:Snapshot):boolean{
  if(snapshot.autoJob!==undefined&&!validScopedJob(snapshot.autoJob,snapshot.taskDigest))return false;
  if(snapshot.progress!==undefined&&!normalizeTaskProgress(snapshot.progress))return false;
  if(snapshot.taskDigest!==undefined&&!/^[a-f0-9]{64}$/.test(snapshot.taskDigest))return false;
+ if(snapshot.broadPlan!==undefined&&(!snapshot.taskDigest||!validHafizeBroadPlan(snapshot.broadPlan)))return false;
  if(snapshot.resumeFiles===undefined)return true;
  return Boolean(snapshot.taskDigest)&&Array.isArray(snapshot.resumeFiles)&&snapshot.resumeFiles.length<=32&&snapshot.resumeFiles.every(row=>row&&typeof row.path==='string'&&/^[A-Za-z0-9_.\/-]{1,400}$/.test(row.path)&&!row.path.split('/').some(p=>p==='.'||p==='..')&&typeof row.blobSha==='string'&&/^[a-f0-9]{40}$/.test(row.blobSha)&&typeof row.commitSha==='string'&&/^[a-f0-9]{40}$/.test(row.commitSha));
 }
