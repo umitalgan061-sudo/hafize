@@ -52,14 +52,14 @@ export function createBrowserPanel(options:Options) {
     tabBar.replaceChildren();
     for(const item of tabs){
       const selected=item===tab;
-      const control=button(new URL(browserAddress(item.history)).hostname,()=>{active=item.id;update();},'Sekme: '+new URL(browserAddress(item.history)).hostname);
+      const control=button(new URL(browserAddress(item.history)).hostname,()=>{active=item.id;delete address.dataset.newTab;address.value=browserAddress(item.history);update();},'Sekme: '+new URL(browserAddress(item.history)).hostname);
       control.setAttribute('aria-pressed',String(selected));
       control.className='hz-browser-tab';
       tabBar.append(control);
       item.frame.hidden=!selected||Boolean(item.image);
       if(item.image)item.image.hidden=!selected;
     }
-    if(doc.activeElement!==address)address.value=url;
+    if(doc.activeElement!==address&&address.dataset.newTab!=='true')address.value=url;
     status.textContent=tab?.status||'Bir HTTPS adresi girerek yeni sayfa aç.';
     back.disabled=!tab||tab.history.index===0;
     forward.disabled=!tab||tab.history.index>=tab.history.entries.length-1;
@@ -99,7 +99,7 @@ export function createBrowserPanel(options:Options) {
       img.src='data:image/png;base64,'+result.screenshotData;
       tab.image=img;stage.append(img);
       setStatus(tab,'Anlık sunucu görüntüsü (etkileşimli değil). Görüntünün içeriği doğrulanmadı. Yenile ile gömülü sayfaya dön.');
-    }catch(error){if(!abort.signal.aborted&&tabs.includes(tab)&&tab.revision===revision){const code=String((error as {code?:unknown})?.code||'');setStatus(tab,code==='BROWSER_PREVIEW_BUSY'?'Önizleme sunucusu meşgul. Biraz sonra elle yeniden dene.':'Sunucu önizlemesi alınamadı. Site erişimini veya harici tarayıcıyı kontrol et.');}}
+    }catch(error){if(!abort.signal.aborted&&tabs.includes(tab)&&tab.revision===revision){const code=String((error as {code?:unknown})?.code||'');setStatus(tab,code==='BROWSER_PREVIEW_BUSY'?'Önizleme sunucusu meşgul. Daha sonra elle yeniden dene.':code==='BROWSER_PREVIEW_HOST_NOT_ALLOWED'?'Bu site sunucu önizlemesi için izinli değil. Gömülü görünümü veya harici tarayıcıyı kullan.':'Sunucu önizlemesi alınamadı. Site erişimini veya harici tarayıcıyı kontrol et.');}}
     finally{if(tab.preview===abort)tab.preview=undefined;update();}
   }
   function mount(){
