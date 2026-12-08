@@ -10,10 +10,14 @@ name: Hafize Render — gated release
 on:
   schedule:
     - cron: '17 5,17 * * *'   # 08:17 and 20:17 Europe/Istanbul
-  workflow_run:
-    workflows: ['Hafize quality']
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      expected_sha:
+        type: string
+        required: true
+    secrets:
+      HAFIZE_RENDER_DEPLOY_HOOK:
+        required: false
   workflow_dispatch:
     inputs:
       force:
@@ -31,9 +35,6 @@ concurrency:
 
 jobs:
   release:
-    # workflow_run is accepted only for a successful scheduled main scan
-    # of this repository, never pull requests or fork-controlled input.
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main') }}
     outputs:
       verified_sha: ${{ steps.deploy.outputs.verified_sha }}
     runs-on: ubuntu-latest
@@ -55,11 +56,12 @@ jobs:
           HAFIZE_RENDER_DEPLOY_HOOK: ${{ secrets.HAFIZE_RENDER_DEPLOY_HOOK }}
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force || false }}
+          EXPECTED_NIGHTLY_SHA: ${{ inputs.expected_sha || '' }}
         run: node scripts/render-release.mjs
 
   post-release-audit:
     needs: release
-    if: ${{ needs.release.outputs.verified_sha != '' && github.event_name == 'workflow_run' }}
+    if: ${{ needs.release.outputs.verified_sha != '' && inputs.expected_sha != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
