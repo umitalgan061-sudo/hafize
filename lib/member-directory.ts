@@ -76,6 +76,12 @@ export function memberDirectory(dir:string){
     db.prepare('UPDATE accounts SET seen=? WHERE sub=?').run(Date.now(),sub);
     db.prepare('DELETE FROM activity WHERE time<? OR id <= (SELECT MAX(id)-50000 FROM activity)').run(Date.now()-30*86400000);
   }
+  function registerDevice(sub:string,id:string,device:string){
+    const row=db.prepare('SELECT installations FROM accounts WHERE sub=?').get(sub);if(!row)return 'NOT_FOUND';
+    let previous={};try{previous=JSON.parse(String(row.installations||'{}'));}catch{}
+    db.prepare('UPDATE accounts SET installations=? WHERE sub=?').run(JSON.stringify(recordDevice(previous,id,device)),sub);
+    return 'OK';
+  }
   function login(user:Identity,issuedAt=Date.now(),device='',installationId=''){
     if(!user.owner&&policy(user.sub).suspended)throw Error('ACCOUNT_SUSPENDED');
     const token=randomBytes(32).toString('hex'), csrf=randomBytes(24).toString('base64url'), now=Date.now();
@@ -212,5 +218,5 @@ export function memberDirectory(dir:string){
     const args=[sub,sub,search,search,Date.now()-filter.days*DAY,filter.category,filter.category*100,(filter.category+1)*100,filter.type,filter.type];
     return {view,total:db.prepare('SELECT count(*) n'+join).get(...args)?.n,rows:db.prepare('SELECT a.email,e.time,e.event,e.status,e.ms,e.device'+join+' ORDER BY e.id DESC LIMIT 50 OFFSET ?').all(...args,offset)};
   }
-  return {login,current,restoreOwnerSession,list,deviceAction,record,touch,locate,clearLocation,locationRequest,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
+  return {login,current,restoreOwnerSession,list,registerDevice,deviceAction,record,touch,locate,clearLocation,locationRequest,policy,control,setLabels,setQuota,consumeQuota,deleteAccount,close(){db.close();},city(sub:string,value:string){db.prepare('UPDATE accounts SET city=? WHERE sub=?').run(value,sub);record(sub,'location.update',200);},logout(header:string|undefined){db.prepare('DELETE FROM sessions WHERE key=?').run(key(header));return cookie('',0);}};
 }
