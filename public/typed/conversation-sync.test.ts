@@ -1,5 +1,5 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
-import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution,conflictContentFingerprint} from './conversation-sync.ts';
+import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution,conflictContentFingerprint,stableConflictConversation} from './conversation-sync.ts';
 const revision='a'.repeat(32),next='b'.repeat(32);
 const remote={id:'chat-1',revision,deleted:false},newRemote={...remote,revision:next};
 const known={revision,fingerprint:'old',deleted:false};
@@ -133,4 +133,14 @@ it('does not contact cloud storage or upload incomplete streaming data while bus
   await vi.advanceTimersByTimeAsync(250);expect(request).not.toHaveBeenCalled();
   busy=false;sync.notify();await vi.advanceTimersByTimeAsync(800);expect(request).toHaveBeenCalledTimes(1);
  }finally{sync.destroy();vi.useRealTimers();vi.unstubAllGlobals();}
+});
+
+it('derives one recovery ID across timestamp churn, preserving full titles and source lineage',async()=>{
+ const original={id:'original-1',title:'A very long conversation title that would otherwise be truncated in a recovery copy',messages:[{id:'m1',role:'user',content:'hello'}],updatedAt:'old'};
+ const first=await stableConflictConversation(original);
+ expect((await stableConflictConversation({...original,updatedAt:'new'})).id).toBe(first.id);
+ expect(await conflictContentFingerprint(first)).toBe(await conflictContentFingerprint(original));
+ expect((await stableConflictConversation(first)).id).toBe(first.id);
+ expect((await stableConflictConversation({...original,id:'original-2'})).id).not.toBe(first.id);
+ expect((await stableConflictConversation({...original,messages:[{id:'m1',role:'user',content:'edited'}]})).id).not.toBe(first.id);
 });

@@ -525,8 +525,8 @@ const CATALOG = new Map<string, ToolEntry>([
     permission: 'web.render',
     kind: 'web',
     timeoutMs: timeout(45000, 45000),
-    activity: {"running":"Sayfa tarayıcıda açılıyor","success":"Sayfa tarayıcıda açıldı","failure":"Sayfa açılamadı"},
-    definition: strictDefinition('web_page_render', "JavaScript ile yüklenen bir web sayfasını gerçek tarayıcıda açar ve görünen metnini (isteğe bağlı ekran görüntüsüyle) getirir. web_page_read boş/eksik içerik döndürürse kullan.", {"url":{"type":"string","maxLength":2048},"screenshot":{"type":"boolean"}}, ["url"]),
+    activity: {"running":"Sayfa arka planda inceleniyor","success":"Arka plan incelemesi tamamlandı","failure":"Arka plan incelemesi başarısız"},
+    definition: strictDefinition('web_page_render', "JavaScript sayfasını sunucuda görünmez bir tarayıcıda inceler; metin ve isteğe bağlı anlık ekran görüntüsü getirir. Görünür sekme açmaz, kullanıcıya canlı kontrol sağlamaz. Kullanıcının cihazında açıldı veya ekran görüntüsü doğrulandı deme. web_page_read boş/eksik içerik döndürürse kullan.", {"url":{"type":"string","maxLength":2048},"screenshot":{"type":"boolean"}}, ["url"]),
     available: (context) => typeof context.services?.webRender === 'function',
     execute: async (args, context) => context.services!.webRender!(args, context)
   }],
