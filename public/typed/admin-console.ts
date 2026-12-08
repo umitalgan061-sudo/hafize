@@ -324,6 +324,31 @@ el('quota-form').onsubmit=async e=>{
     el('quota-dialog').close();el('control-status').textContent='Kota güncellendi.';await load();
   }catch(error){el('control-status').textContent=error.message;el('quota-dialog').close();}finally{button.disabled=false;}
 };
+let nightlyRequest=0;
+async function nightlyStats(ticket){
+ const request=++nightlyRequest;
+ const current=()=>ticket===sequence&&request===nightlyRequest&&!el('panel').hidden;
+ const display=(key,item)=>{
+  const run=item?.run;
+  const states={success:'Başarılı',failure:'Başarısız',cancelled:'İptal',skipped:'Atlandı',timed_out:'Zaman aşımı'};
+  el('nightly-'+key).textContent=!item?.available?'Veri alınamadı':!run?'Henüz kayıt yok':run.status!=='completed'?'Devam ediyor / sırada':states[run.conclusion]||'Sonuç belirsiz';
+  el('nightly-'+key+'-date').textContent=run?date(run.startedAt)+' · '+String(run.sha).slice(0,12):'';
+  const link=el('nightly-'+key+'-link');
+  if(run&&Number.isSafeInteger(run.id)&&run.id>0)link.href='https://github.com/umitalgan061-sudo/hafize/actions/runs/'+run.id;
+  else link.href='https://github.com/umitalgan061-sudo/hafize/actions/workflows/'+'quality.yml';
+ };
+ try{
+  const r=await fetch('/api/admin/nightly-maintenance',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error('nightly');const d=await r.json();if(!current())return;
+  el('nightly-next').textContent='Sonraki planlanan denetim: '+date(d.nextRunAt)+' · Kanıt zamanı: '+date(d.observedAt);
+  display('audit',d.audit);display('release',d.release);display('postAudit',d.postAudit);
+  const pull=d.repair?.pull;
+  el('nightly-pr').textContent=!d.repair?.available?'Veri alınamadı':!pull?'Son 50 PR içinde bakım kaydı yok':pull.merged?'PR #'+pull.number+' · Birleştirildi':pull.state==='open'?'PR #'+pull.number+' · Açık':'PR #'+pull.number+' · Kapalı';
+  el('nightly-pr-date').textContent=pull?date(pull.updatedAt)+' · '+String(pull.sha).slice(0,12):'';
+  el('nightly-pr-link').href=pull&&Number.isSafeInteger(pull.number)&&pull.number>0?'https://github.com/umitalgan061-sudo/hafize/pull/'+pull.number:'https://github.com/umitalgan061-sudo/hafize/pulls';
+ }catch{if(current()){el('nightly-next').textContent='Bakım kaydı alınamadı; işlem başarısı doğrulanmadı.';display('audit',null);display('release',null);display('postAudit',null);el('nightly-pr').textContent='Veri alınamadı';el('nightly-pr-date').textContent='';el('nightly-pr-link').href='https://github.com/umitalgan061-sudo/hafize/pulls';}}
+}
+el('nightly-refresh').onclick=()=>void nightlyStats(sequence);
 async function modelStats(ticket){
   try{
     const r=await fetch('/api/health',{cache:'no-store',signal:AbortSignal.timeout(8000)});
@@ -379,7 +404,7 @@ async function load(){
     }
     const data=await response.json();if(ticket!==sequence)return;
     if(view==='map'||view==='users')scheduleDisplayExpiry(Array.isArray(data.rows)?data.rows:[]);
-    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
+    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void nightlyStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
     const isMap=view==='map';
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
     el('users').setAttribute('aria-pressed',String(view==='users'));el('events').setAttribute('aria-pressed',String(view==='events'));el('locations').setAttribute('aria-pressed',String(isMap));
