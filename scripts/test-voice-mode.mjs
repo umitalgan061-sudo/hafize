@@ -41,6 +41,12 @@ assert.equal(mode.installVoiceMode({ querySelector: () => null, body: {} }, {}),
 const source = readFileSync(new URL('../public/typed/voice-mode.ts', import.meta.url), 'utf8');
 assert.equal((source.match(/innerHTML\s*=/g) || []).length, 2, 'only the constant template and icons use innerHTML');
 assert.match(source, /hafize:voice-input-state/);
+assert.match(source, /class="vm-sample vm-download"/);
+assert.match(source, /for\(const entry of catalog\)/);
+assert.match(source, /downloadVoice\(entry,/);
+assert.match(source, /if\(generation!==voiceLoadGeneration\)return/);
+assert.match(source, /voiceDownloading\?\.abort\(\)/);
+assert.match(source, /visibilitychange/);
 assert.match(source, /hafize:voice-output-speak/);
 assert.doesNotMatch(source, /speechSynthesis\.speak\(/);
 assert.match(source, /addEventListener\(type, fn, options\)/);
