@@ -10,6 +10,10 @@ name: Hafize Render — gated release
 on:
   schedule:
     - cron: '17 5,17 * * *'   # 08:17 and 20:17 Europe/Istanbul
+  workflow_run:
+    workflows: ['Hafize quality']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       force:
@@ -27,6 +31,11 @@ concurrency:
 
 jobs:
   release:
+    # workflow_run is accepted only for a successful scheduled main scan
+    # of this repository, never pull requests or fork-controlled input.
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main') }}
+    outputs:
+      verified_sha: ${{ steps.deploy.outputs.verified_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -41,8 +50,46 @@ jobs:
       - name: Unit-test the release decisions
         run: node --test scripts/render-release-plan.test.mjs
       - name: Deploy the newest green main to Render and verify it
+        id: deploy
         env:
           HAFIZE_RENDER_DEPLOY_HOOK: ${{ secrets.HAFIZE_RENDER_DEPLOY_HOOK }}
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force || false }}
         run: node scripts/render-release.mjs
+
+  post-release-audit:
+    needs: release
+    if: ${{ needs.release.outputs.verified_sha != '' && github.event_name == 'workflow_run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.verified_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: Install dependencies without deployment credentials
+        run: npm install --no-audit --no-fund
+      - name: Install Python checker
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
+      - name: Repeat exact released source scan
+        run: node scripts/nightly-source-audit.mjs
+      - name: Repeat released type and regression checks
+        run: npm run typecheck && npm run test:modern
+      - name: Repeat live revision and health verification
+        env:
+          EXPECTED_SHA: ${{ needs.release.outputs.verified_sha }}
+        run: node scripts/nightly-live-verify.mjs
+      - name: Retain post-release source audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hafize-post-release-source-audit
+          path: hafize-nightly-source-audit.json
+          retention-days: 14
+          if-no-files-found: warn
