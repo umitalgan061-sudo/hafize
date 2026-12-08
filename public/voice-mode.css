@@ -353,3 +353,11 @@ html[data-reduced-motion="true"] .vm-orb-fallback { animation: none; }
 
 .vm-stage:has(.vm-camera-host) { position:relative; }
 .vm-camera-host .live-screen-chip { text-align:start; }
+
+/* Voice catalog remains reachable inside narrow standalone windows. */
+.vm-settings{max-height:calc(100dvh - 90px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;min-width:0}
+.vm-voice-hint{margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere;color:var(--vm-fg)}
+.vm-download{justify-self:stretch;min-height:44px;white-space:normal}
+.vm-download[hidden]{display:none!important}
+.vm-sample:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:680px){.vm-settings{right:max(12px,env(safe-area-inset-right,0px));width:min(360px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100dvh - 76px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}.vm-field select{font-size:16px;min-height:44px}}
