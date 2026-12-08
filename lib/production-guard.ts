@@ -214,12 +214,34 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,(result.view==='users'||result.view==='map')&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>{const clean=projectSharedLocation({...row,loc_src:row['loc_src'],loc_at:row['loc_at'],lat:row['lat'],lng:row['lng'],loc_acc:row['loc_acc']});return {...clean,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()};})}:result);}
         catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
       }
+      // Migrate an existing authenticated browser without forcing another OAuth login.
+      if(path==='/api/account/device-register'){
+        if(!member)return deny(res);
+        const own=auth?.authenticate(req.headers);
+        if(req.method!=='POST'||!(checkCsrf(req,member.csrf)||(admin&&own?.ok&&checkCsrf(req,own.csrf))))return send(res,403,{error:'CSRF_REQUIRED'});
+        const allowance=apiLimit.check('device-register:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        try{
+          const installation=installationAtLogin(req.headers.cookie,member.sub,secret);
+          const ref=deviceRef(installation.id);
+          const existing=await (audit?audit.deviceAction(member.sub,ref,'get',{}):directory().deviceAction(member.sub,ref,'get',{}));
+          if(existing.code==='NOT_FOUND'){
+            const device=requestGeo(req).device;
+            await audit?.record(member.sub,'device.register',200,0,'','',{device,installationId:installation.id});
+            if(directory().registerDevice(member.sub,installation.id,device)!=='OK')return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});
+          }else if(existing.code!=='OK')return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});
+          res.setHeader('Set-Cookie',installation.cookie);
+          res.setHeader('Cache-Control','no-store');
+          return send(res,200,{ok:true});
+        }catch{return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});}
+      }
       // Device-specific requests use a verified installation cookie, never a member-supplied target.
       if(path==='/api/admin/device'||path==='/api/account/device'){
         if(!member)return deny(res);
         const ownerRoute=path==='/api/admin/device',ownerSession=auth?.authenticate(req.headers);
         if(ownerRoute&&(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf)))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
-        if(!ownerRoute&&(admin||!['GET','POST'].includes(req.method||'')||(req.method==='POST'&&!checkCsrf(req,member.csrf))))return send(res,403,{error:'MEMBER_CSRF_REQUIRED'});
+        if(!ownerRoute&&(!['GET','POST'].includes(req.method||'')||(req.method==='POST'&&!(checkCsrf(req,member.csrf)||(admin&&ownerSession?.ok&&checkCsrf(req,ownerSession.csrf))))))return send(res,403,{error:'MEMBER_CSRF_REQUIRED'});
         const allowance=apiLimit.check('device-settings:'+member.sub);
         if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
         res.once('finish',allowance.release);res.once('close',allowance.release);
