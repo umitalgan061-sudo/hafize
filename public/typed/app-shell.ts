@@ -24,6 +24,7 @@ import { NOTICE_FOLLOW_MS, noticeTarget, shouldFollowNotice, type PlacedResult }
 import {compactToolActivities, githubActivityExplanation, normalizeToolActivity, settleToolActivities, recoverCloudWait, isCloudWait, CLOUD_WAIT_TEXT, INTERRUPTED_TEXT, ORDINARY_STREAM_INTERRUPTED_TEXT, missingCheckpointAnswer, agentStreamFailure, busyAgentTurn, checkpointEvidence, recoveryCapsule, recoveredCheckpointAnswer, withCheckpointEvidence, type ToolActivity} from './agent-turn-recovery.ts';
 import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standaloneStudioImage } from './image-generation-visual.ts';
 import { explicitImageIntent } from './image-intent.ts';
+import { explicitBrowserOpen, openVisibleBrowser, browserOpenAnswer } from './browser-open.ts';
 import { mountConversationSync } from './conversation-sync.ts';
 import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 import {taskDisplay,taskDisplayLabel,taskStatusStale,taskPollDue,type TaskDisplay} from './agent-task-progress.ts';
@@ -1623,6 +1624,19 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const clean = text.trim();
     if (!clean || isStreaming) return;
     if(getActiveConversation()?.messages.some(m=>m.agentCheckpoint)){showToast('Bu sohbette kayıtlı bir GitHub görevi var. Önce durumunu kontrol et.');void recoverAgentCheckpoints();return;}
+    // Direct navigation is a synchronous UI action, independent of model readiness.
+    const browserTarget = explicitBrowserOpen(clean);
+    if (browserTarget) {
+      if (editingMessageId) {
+        if (!replaceEditedTurn(editingMessageId, clean)) return;
+      } else addMessage('user', clean);
+      const result = openVisibleBrowser(browserTarget);
+      addMessage('assistant', browserOpenAnswer(browserTarget, result));
+      ui.messageInput.value = '';
+      autoResizeComposer();
+      chatScroll?.follow({ force: true });
+      return;
+    }
     if (!networkOnline) { showToast('İnternet bağlantısı yok. Bağlantı geri geldiğinde tekrar deneyebilirsin.'); return; }
     if (!ui.modelSelect.value) {
       showToast('Önce NVIDIA NIM bağlantısının hazır olması gerekiyor.');

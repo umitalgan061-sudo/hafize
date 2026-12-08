@@ -30,6 +30,7 @@ type Listener = (method: string, params: Record<string, unknown>, sessionId?: st
 export interface PageSession {
   send(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
   evaluate<T = unknown>(expression: string): Promise<T>;
+  waitForLoad(timeoutMs: number): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -149,14 +150,26 @@ export function createHeadlessBrowser({ idleMs = 60_000 }: { readonly idleMs?: n
       };
       listeners.add(listener);
     }
+    const loadWaiters = new Set<() => void>();
     return {
       send,
+      waitForLoad(timeoutMs: number): Promise<boolean> {
+        return new Promise(resolve => {
+          const finish = (observed: boolean) => { clearTimeout(timer); listeners.delete(onLoad); loadWaiters.delete(cancel); resolve(observed); };
+          const cancel = () => finish(false);
+          const onLoad: Listener = (method, _params, eventSession) => { if (method === 'Page.loadEventFired' && eventSession === sessionId) finish(true); };
+          const timer = setTimeout(cancel, timeoutMs);
+          loadWaiters.add(cancel);
+          listeners.add(onLoad);
+        });
+      },
       async evaluate<T>(expression: string): Promise<T> {
         const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }) as { result?: { value?: unknown }; exceptionDetails?: { exception?: { description?: string }; text?: string } };
         if (result.exceptionDetails) throw new Error(String(result.exceptionDetails.exception?.description || result.exceptionDetails.text || 'EVALUATION_FAILED').slice(0, 300));
         return result.result?.value as T;
       },
       async close() {
+        for(const cancel of loadWaiters) cancel();
         if (listener) listeners.delete(listener);
         await rawSend('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
         openPages = Math.max(0, openPages - 1);

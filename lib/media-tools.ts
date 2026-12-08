@@ -197,10 +197,10 @@ export function createMediaTools({ models, images, browser }: { readonly models:
     const target = parsePublicUrl(String(url || '')).toString();
     const page = await browser.openPage({ guardNetwork: true });
     try {
-      const loaded = browser.waitForLoad(20_000);
+      const loaded = page.waitForLoad(15_000);
       const navigation = await page.send('Page.navigate', { url: target }) as { errorText?: string };
       if (navigation.errorText) throw new MediaToolError('WEB_RENDER_FAILED', 502);
-      await loaded;
+      const loadEventObserved = await loaded;
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       const content = await page.evaluate<{ title: string; text: string; url: string }>(`({ title: document.title, text: (document.body ? document.body.innerText : '').slice(0, 60000), url: location.href })`);
       let shot: { url: string } | null = null;
@@ -209,7 +209,7 @@ export function createMediaTools({ models, images, browser }: { readonly models:
         if (capture.data) shot = await images.save({ ownerId, bytes: Buffer.from(capture.data, 'base64'), mime: 'image/png', model: 'web-render', prompt: target });
       }
       const text = redactPlaintextCredentials(content.text.replace(/\n{3,}/g, '\n\n').trim());
-      return { url: content.url, title: redactPlaintextCredentials(content.title).slice(0, 300), content: text.slice(0, 12_000), truncated: text.length > 12_000, ...(shot ? { screenshotUrl: shot.url, markdown: `![Ekran görüntüsü](${shot.url})` } : {}) };
+      return { url: content.url, title: redactPlaintextCredentials(content.title).slice(0, 300), content: text.slice(0, 12_000), truncated: text.length > 12_000, mode:'background_snapshot', interactive:false, loadEventObserved, screenshotCaptured:Boolean(shot), readable:Boolean(text), note:'Sunucuda alınan anlık incelemedir; görünür tarayıcı açılmadı ve ekran görüntüsünün içeriği doğrulanmadı.', ...(shot ? { screenshotUrl: shot.url, markdown: `![Ekran görüntüsü](${shot.url})` } : {}) };
     } finally {
       await page.close();
     }
