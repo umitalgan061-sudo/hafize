@@ -105,9 +105,19 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     if(!agentEnabled||!available()||now()<agentRetryAt||agentActive>=1||active>=maxConcurrent){agentSkipped++;return null;}
     active++;agentActive++;
     const started=now(),deadline=AbortSignal.timeout(probe?12_000:35_000),combined=AbortSignal.any([signal,deadline]);
-    let success=false,reason='transport';
+    let success=false,reason='transport',attempts=0;
     try{
-      const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});
+      // A Harmony parser may terminate with stop but neither visible content
+      // nor a tool proposal. Retry only that empty, undispatched completion,
+      // with a different reasoning budget, within the ORIGINAL deadline/slot.
+      // Never reconstruct a tool call from reasoning or accept an empty reply.
+      for(let attempt=0;attempt<2;attempt++){
+      combined.throwIfAborted();
+      if(!available())throw Error('DEDICATED_AGENT_EXPIRED');
+      attempts++;
+      reason='transport';
+      const request=attempt===0?body:{...body,reasoning_effort:'medium'};
+      const res=await fetchImpl(base+'/chat/completions',{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(request)});
       if(!res.ok||!res.headers.get('content-type')?.includes('application/json')){reason=!res.ok?'http_'+res.status:'content_type';await res.body?.cancel().catch(()=>{});throw Error('DEDICATED_AGENT_RESPONSE');}
       reason='protocol';
       const raw:unknown=await res.json();
@@ -118,10 +128,16 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
       if(parsed.toolCalls.length){
         if(parsed.finishReason!=='tool_calls'||body.tool_choice==='none'){reason='unexpected_tool_finish_'+parsed.finishReason;throw Error('DEDICATED_AGENT_FINISH');}
         for(const c of parsed.toolCalls)if(!names.has(c.name)||!record(JSON.parse(c.arguments))){reason='invalid_tool';throw Error('DEDICATED_AGENT_TOOL');}
-      }else if(parsed.finishReason!=='stop'||!parsed.content.trim()||body.tool_choice==='required'){reason='missing_content_'+parsed.finishReason;throw Error('DEDICATED_AGENT_INCOMPLETE');}
+      }else if(parsed.finishReason!=='stop'||!parsed.content.trim()||body.tool_choice==='required'){
+        reason='missing_content_'+parsed.finishReason;
+        if(attempt===0&&parsed.finishReason==='stop'&&!parsed.content.trim()&&!combined.aborted&&available())continue;
+        throw Error('DEDICATED_AGENT_INCOMPLETE');
+      }
       markCompletionOrigin(raw,MODEL);
       success=true;lastAgentError='';if(!probe){agentSuccess++;lastAgentAt=now();}
       return raw;
+      }
+      throw Error('DEDICATED_AGENT_INCOMPLETE');
     }catch(error){
       signal.throwIfAborted();
       if(reason==='protocol'&&error instanceof Error&&/^(?:INVALID_MODEL_[A-Z_]+|INCOMPLETE_MODEL_TOOL_CALLS|MODEL_CONTENT_TOO_LARGE)$/.test(error.message))reason=error.message.toLowerCase();
@@ -130,7 +146,7 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
       agentRetryAt=now()+(reason==='http_400'?5*60_000:30_000);probeOK=false;probeUntil=0;return null;
     }finally{
       agentActive--;active--;
-      if(!signal.aborted)console.info('hafize.dedicated_agent '+JSON.stringify({model:MODEL,probe,success,...(!success?{reason:lastAgentError}:{}),ms:Math.max(0,now()-started)}));
+      if(!signal.aborted)console.info('hafize.dedicated_agent '+JSON.stringify({model:MODEL,probe,success,attempts,...(!success?{reason:lastAgentError}:{}),ms:Math.max(0,now()-started)}));
     }
   }
   async function probeAgent(signal:AbortSignal):Promise<boolean>{
@@ -138,15 +154,18 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     if(probeOK&&now()<probeUntil)return true;
     if(probePromise)return false; // never hold user turns behind an in-flight probe
     const tool={type:'function',function:{name:'hafize_probe',description:'Synthetic verification only; no external action.',parameters:{type:'object',properties:{value:{type:'integer'}},required:['value'],additionalProperties:false}}};
-    const messages=[{role:'user',content:'Call hafize_probe with integer value 42. After the tool returns, output only its verification word.'}];
+    const messages=[{role:'system',content:'This is a synthetic tool protocol test. First produce one actual function call, not prose or a description of a call. After the tool result, return its verification word as visible final text.'},{role:'user',content:'Call hafize_probe with integer value 42. After the tool returns, output only its verification word.'}];
     const job=async()=>{
       try{
         const first=await agentRequest({model:MODEL,messages,tools:[tool],tool_choice:'auto',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:1024},signal,true);
-        if(!first)return false;
+        if(!first){console.info('hafize.dedicated_native_probe_phase '+JSON.stringify({phase:'call',success:false,reason:lastAgentError}));return false;}
         const result=normalizeNvidiaChatCompletion(first),call=result.toolCalls[0];
-        if(result.toolCalls.length!==1||call?.name!=='hafize_probe'||JSON.parse(call.arguments).value!==42)return false;
-        const follow=await agentRequest({model:MODEL,messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:call.name,arguments:call.arguments}}]},{role:'tool',tool_call_id:call.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:1024},signal,true);
-        return Boolean(follow&&normalizeNvidiaChatCompletion(follow).content.trim()==='KEHRIBAR-739');
+        if(result.toolCalls.length!==1||call?.name!=='hafize_probe'||JSON.parse(call.arguments).value!==42){console.info('hafize.dedicated_native_probe_phase '+JSON.stringify({phase:'call',success:false,reason:'probe_mismatch'}));return false;}
+        console.info('hafize.dedicated_native_probe_phase '+JSON.stringify({phase:'call',success:true}));
+        const follow=await agentRequest({model:MODEL,messages:[...messages,{role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:call.name,arguments:call.arguments}}]},{role:'tool',name:call.name,tool_call_id:call.id,content:'{"verification":"KEHRIBAR-739"}'}],tools:[tool],tool_choice:'none',parallel_tool_calls:false,stream:false,reasoning_effort:'low',max_tokens:1024},signal,true);
+        const verified=Boolean(follow&&normalizeNvidiaChatCompletion(follow).content.trim()==='KEHRIBAR-739');
+        console.info('hafize.dedicated_native_probe_phase '+JSON.stringify({phase:'followup',success:verified,...(!verified?{reason:lastAgentError||'probe_mismatch'}:{})}));
+        return verified;
       }catch{signal.throwIfAborted();return false;}
     };
     probePromise=job();
