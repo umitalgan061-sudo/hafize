@@ -235,8 +235,6 @@
   #composer .send-btn{background:var(--hz-solid);color:#fff;box-shadow:none}
   #composer .send-btn:not(:disabled):hover{background:var(--hz-solid-hover)}
   .main .calendar-card .calendar-day.selected{background:var(--hz-solid);color:#fff}
-  .main .voice-card .voice-orb{box-shadow:inset -12px -14px 28px rgb(0 0 0 / .22),0 0 30px color-mix(in srgb,var(--premium-orange) 30%,transparent)}
-  .main .voice-card.listening .voice-orb{box-shadow:0 0 54px color-mix(in srgb,var(--premium-orange) 60%,transparent)}
   @media(max-width:680px){
     .main>.topbar::after{background-size:27% 100%;opacity:.78}
   }
@@ -247,99 +245,6 @@
   html[data-reduced-motion="true"] :is(.edge-beam,.main>.topbar)::after{animation:none!important;transform:none!important}
 html[data-reduced-motion="true"] #composer>.hz-composer-pulse{animation:none!important}
 }
-
-/* Home rail voice assistant: a point-cloud signature that echoes the Hafize
-   hero portrait. This intentionally applies only to the compact rail orb;
-   the full voice-mode WebGL sphere remains unchanged. */
-@media not all and (forced-colors: active){
-  .main .voice-card .voice-orb{
-    --orb-dot:color-mix(in srgb,var(--premium-orange) 88%,#ffd6bd);
-    position:relative;isolation:isolate;display:grid;place-items:center;
-    width:108px;height:108px;overflow:visible;border-radius:50%;
-    background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--premium-orange) 11%,transparent),transparent 53%)!important;
-    box-shadow:0 0 24px color-mix(in srgb,var(--premium-orange) 18%,transparent)!important;
-    animation:hz-voice-orb-drift 7s ease-in-out infinite;
-  }
-  .main .voice-card .voice-orb::before,
-  .main .voice-card .voice-orb::after{content:"";position:absolute;pointer-events:none;border-radius:50%;z-index:-1}
-  .main .voice-card .voice-orb::before{
-    inset:-10px;border:1px solid color-mix(in srgb,var(--premium-orange) 22%,transparent);
-    box-shadow:0 0 0 5px color-mix(in srgb,var(--premium-orange) 4%,transparent),0 0 28px color-mix(in srgb,var(--premium-orange) 14%,transparent);
-  }
-  .main .voice-card .voice-orb::after{
-    inset:19px -17px 22px;border:1px solid color-mix(in srgb,var(--premium-orange) 48%,transparent);
-    transform:rotate(-18deg);animation:hz-voice-orbit 11s linear infinite;
-  }
-  .voice-orb-halo{position:absolute;inset:7px;border-radius:50%;z-index:-1;opacity:.7;
-    background:conic-gradient(from 15deg,transparent 0 10%,color-mix(in srgb,var(--premium-orange) 28%,transparent) 18%,transparent 29% 61%,color-mix(in srgb,var(--premium-orange) 20%,transparent) 74%,transparent 88%);
-    -webkit-mask:radial-gradient(transparent 59%,#000 61% 63%,transparent 65%);mask:radial-gradient(transparent 59%,#000 61% 63%,transparent 65%);
-    animation:hz-voice-orbit 16s linear infinite reverse;
-  }
-  .voice-orb-field{position:absolute;border-radius:50%;inset:13px;pointer-events:none;
-    background-image:radial-gradient(circle,var(--orb-dot) 0 1.15px,transparent 1.8px);
-    background-size:9px 9px;-webkit-mask:radial-gradient(circle at 47% 44%,#000 0 38%,rgba(0,0,0,.82) 55%,transparent 75%);mask:radial-gradient(circle at 47% 44%,#000 0 38%,rgba(0,0,0,.82) 55%,transparent 75%);
-  }
-  .voice-orb-field-back{inset:8px;opacity:.36;background-size:11px 11px;filter:blur(.15px);transform:scale(.96);animation:hz-voice-cloud-back 13s ease-in-out infinite;}
-  .voice-orb-field-front{opacity:.88;mix-blend-mode:screen;animation:hz-voice-cloud-front 8s ease-in-out infinite;}
-  .voice-orb-core{position:absolute;width:27px;height:27px;border-radius:50%;opacity:.9;
-    background:radial-gradient(circle at 38% 34%,#fff5eb 0 5%,#ffb184 8% 12%,color-mix(in srgb,var(--premium-orange) 64%,transparent) 15% 25%,transparent 65%);
-    box-shadow:0 0 17px color-mix(in srgb,var(--premium-orange) 48%,transparent);animation:hz-voice-core 4.6s ease-in-out infinite;
-  }
-  .voice-orb-spark{position:absolute;width:3px;height:3px;border-radius:50%;background:#ffe3d2;box-shadow:25px -17px 0 -1px color-mix(in srgb,var(--premium-orange) 85%,#fff),-31px 13px 0 -1px color-mix(in srgb,var(--premium-orange) 62%,transparent),19px 30px 0 -1px color-mix(in srgb,var(--premium-orange) 50%,transparent);animation:hz-voice-spark 5.8s ease-in-out infinite;}
-  .main .voice-card.listening .voice-orb,.main .voice-card.speaking .voice-orb{animation-duration:1.2s;box-shadow:0 0 34px color-mix(in srgb,var(--premium-orange) 46%,transparent)!important;}
-  .voice-card.listening .voice-orb-field-front,.voice-card.speaking .voice-orb-field-front{animation-duration:1.35s;}
-  .voice-card.listening .voice-orb-core,.voice-card.speaking .voice-orb-core{animation-duration:.82s;transform:scale(1.24);}
-  .voice-card.thinking .voice-orb-field-front{opacity:.56;animation-duration:2.5s;}
-  @keyframes hz-voice-orb-drift{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.025)}}
-  @keyframes hz-voice-orbit{to{transform:rotate(342deg)}}
-  @keyframes hz-voice-cloud-back{0%,100%{transform:scale(.96) rotate(0deg)}50%{transform:scale(1.03) rotate(18deg)}}
-  @keyframes hz-voice-cloud-front{0%,100%{transform:scale(1) rotate(0deg);filter:brightness(.92)}50%{transform:scale(1.08) rotate(-16deg);filter:brightness(1.23)}}
-  @keyframes hz-voice-core{0%,100%{transform:scale(.86);opacity:.62}50%{transform:scale(1.15);opacity:1}}
-  @keyframes hz-voice-spark{0%,100%{transform:rotate(0deg) scale(.8);opacity:.52}50%{transform:rotate(18deg) scale(1.25);opacity:1}}
-  @media (prefers-reduced-motion:reduce){
-    .main .voice-card .voice-orb,.main .voice-card .voice-orb::after,.voice-orb-halo,.voice-orb-field,.voice-orb-core,.voice-orb-spark{animation:none!important}
-  }
-html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::after,.voice-orb-halo,.voice-orb-field,.voice-orb-core,.voice-orb-spark){animation:none!important}
-}
-
-/* Premium upgrade: refraction glass, layered point matter and precision orbital
-   traces make the compact assistant feel like a responsive instrument rather
-   than a decorative gradient. The selectors remain rail-only by construction. */
-@media not all and (forced-colors: active){
-  .main .voice-card .voice-orb{
-    width:116px;height:116px;
-    background:
-      radial-gradient(circle at 50% 52%,color-mix(in srgb,var(--premium-orange) 34%,transparent) 0 8%,transparent 39%),
-      radial-gradient(circle at 36% 30%,color-mix(in srgb,#ffe7d7 35%,transparent),transparent 24%),
-      radial-gradient(circle at 54% 58%,#2d1d1c 0 38%,#171515 70%)!important;
-    box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 12%,transparent),inset -18px -21px 31px rgb(0 0 0 / .42),0 0 0 7px color-mix(in srgb,var(--premium-orange) 4%,transparent),0 16px 32px rgb(0 0 0 / .18),0 0 38px color-mix(in srgb,var(--premium-orange) 28%,transparent)!important;
-  }
-  .main .voice-card .voice-orb::before{inset:-15px;border-color:color-mix(in srgb,var(--premium-orange) 26%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,#fff 6%,transparent),0 0 0 8px color-mix(in srgb,var(--premium-orange) 4%,transparent),0 0 42px color-mix(in srgb,var(--premium-orange) 24%,transparent)}
-  .main .voice-card .voice-orb::after{inset:21px -23px 25px;border-color:color-mix(in srgb,#ffc7aa 63%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--premium-orange) 26%,transparent)}
-  .voice-orb-aura{position:absolute;inset:-31px;border-radius:50%;z-index:-3;opacity:.9;filter:blur(12px);background:radial-gradient(circle,color-mix(in srgb,var(--premium-orange) 31%,transparent),transparent 63%);animation:hz-premium-aura 5s ease-in-out infinite}
-  .voice-orb-refraction{position:absolute;inset:2px;border-radius:50%;z-index:4;pointer-events:none;opacity:.88;background:linear-gradient(135deg,rgb(255 240 228 / .31),transparent 24% 60%,rgb(255 255 255 / .10)),radial-gradient(ellipse at 32% 21%,rgb(255 255 255 / .38),transparent 22%);mix-blend-mode:screen;box-shadow:inset 1px 1px 1px rgb(255 255 255 / .2),inset -8px -10px 16px rgb(0 0 0 / .23)}
-  .voice-orb-orbit{position:absolute;z-index:5;pointer-events:none;border:1px solid color-mix(in srgb,var(--premium-orange) 45%,transparent);border-radius:50%;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--premium-orange) 38%,transparent))}
-  .voice-orb-orbit-a{inset:34px -19px 32px;transform:rotate(-26deg);animation:hz-premium-orbit-a 7s linear infinite}
-  .voice-orb-orbit-b{inset:15px 26px 12px;opacity:.62;border-color:color-mix(in srgb,#ffd9c5 56%,transparent);transform:rotate(58deg);animation:hz-premium-orbit-b 10s linear infinite}
-  .voice-orb-halo{inset:9px;opacity:.9;background:conic-gradient(from 50deg,transparent 0 8%,color-mix(in srgb,#ffd5bc 72%,transparent) 15%,transparent 20% 50%,color-mix(in srgb,var(--premium-orange) 48%,transparent) 59%,transparent 70% 100%);-webkit-mask:radial-gradient(transparent 57%,#000 59% 60%,transparent 63%);mask:radial-gradient(transparent 57%,#000 59% 60%,transparent 63%)}
-  .voice-orb-field{inset:11px;background-image:radial-gradient(circle at 1px 1px,#ffe1cd 0 1px,transparent 1.8px),radial-gradient(circle at 4px 6px,color-mix(in srgb,var(--premium-orange) 82%,#fff) 0 1.35px,transparent 2px);background-size:11px 11px,17px 17px;mix-blend-mode:screen}
-  .voice-orb-field-back{inset:7px;opacity:.56;background-size:13px 13px,21px 21px;filter:blur(.25px) brightness(.74)}
-  .voice-orb-field-front{opacity:.96;-webkit-mask:radial-gradient(circle at 42% 40%,#000 0 30%,rgb(0 0 0 / .9) 47%,transparent 74%);mask:radial-gradient(circle at 42% 40%,#000 0 30%,rgb(0 0 0 / .9) 47%,transparent 74%)}
-  .voice-orb-core{width:43px;height:43px;z-index:3;background:radial-gradient(circle at 35% 30%,#fff 0 3%,#ffe1c9 7%,#ff9366 17%,color-mix(in srgb,var(--premium-orange) 90%,#7f2e22) 31%,rgb(56 21 20 / .72) 57%,transparent 72%);box-shadow:0 0 7px #fff2e8,0 0 23px color-mix(in srgb,var(--premium-orange) 74%,transparent),0 0 46px color-mix(in srgb,var(--premium-orange) 27%,transparent)}
-  .voice-orb-core::after{content:"";position:absolute;inset:8px;border-radius:50%;background-image:radial-gradient(circle,#fff 0 1px,transparent 1.6px);background-size:5px 5px;opacity:.7;mix-blend-mode:screen}
-  .voice-orb-spark{z-index:6;width:4px;height:4px;background:#fff6ef;box-shadow:31px -24px 0 -1px #ffd3bb,-37px 7px 0 -1px #ff9a6a,17px 38px 0 -1px #ffc3a3,-22px -33px 0 -1px #fff0e5;filter:drop-shadow(0 0 4px #ffb28b)}
-  .voice-orb-satellite{position:absolute;z-index:6;width:7px;height:7px;border-radius:50%;background:#ffcfb5;box-shadow:0 0 0 3px rgb(255 161 111 / .18),0 0 11px #ff9564;animation:hz-premium-satellite 5.8s cubic-bezier(.42,0,.58,1) infinite}
-  .main .voice-card.listening .voice-orb,.main .voice-card.speaking .voice-orb{box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 18%,transparent),inset -18px -21px 31px rgb(0 0 0 / .35),0 0 0 9px color-mix(in srgb,var(--premium-orange) 9%,transparent),0 0 57px color-mix(in srgb,var(--premium-orange) 61%,transparent)!important}
-  .voice-card.listening .voice-orb-aura,.voice-card.speaking .voice-orb-aura{animation-duration:1.15s;opacity:1}
-  .voice-card.listening .voice-orb-satellite,.voice-card.speaking .voice-orb-satellite{animation-duration:1.35s}
-  @keyframes hz-premium-aura{0%,100%{transform:scale(.84);opacity:.48}50%{transform:scale(1.2);opacity:1}}
-  @keyframes hz-premium-orbit-a{to{transform:rotate(334deg)}}
-  @keyframes hz-premium-orbit-b{to{transform:rotate(418deg)}}
-  @keyframes hz-premium-satellite{0%{transform:translate(-34px,13px) scale(.65);opacity:.25}26%{transform:translate(30px,-23px) scale(1);opacity:1}52%{transform:translate(39px,19px) scale(.7);opacity:.5}76%{transform:translate(-18px,35px) scale(1);opacity:1}100%{transform:translate(-34px,13px) scale(.65);opacity:.25}}
-  @media (prefers-reduced-motion:reduce){.voice-orb-aura,.voice-orb-orbit,.voice-orb-satellite{animation:none!important}}
-  html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb-aura,.voice-orb-orbit,.voice-orb-satellite){animation:none!important}
-}
-
 
 /* The original Claude screen light is installed by theme-polish.ts.
    The earlier premium.css/polish.css edge beams own normal-state motion.
@@ -385,33 +290,6 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
 }
 @media(forced-colors:active){
   .hz-frame,.edge-beam,#composer>.hz-composer-pulse{display:none!important}
-}
-
-/* Hafize portrait stage: the home-rail image Hafize designs itself in its
-   mirror (WebGL portrait, 2D dot fallback), with the legacy CSS orb when
-   scripts or canvas are unavailable. */
-@media not all and (forced-colors: active) {
-  .main .utility-rail .voice-card .voice-orb[data-luminous-core="ready"] {
-    width: min(184px, 100%); height: 150px; border-radius: 0;
-    background: none !important; box-shadow: none !important;
-    animation: none !important; transform: none !important; opacity: 1;
-    border: 0; overflow: visible;
-  }
-  .main .utility-rail .voice-card .voice-orb[data-luminous-core="ready"]::before,
-  .main .utility-rail .voice-card .voice-orb[data-luminous-core="ready"]::after {
-    content: none !important; animation: none !important;
-  }
-  .main .utility-rail .voice-card .voice-orb[data-luminous-core="ready"] > span {
-    display: none !important; animation: none !important;
-  }
-  .main .utility-rail .voice-card .voice-orb > .hz-luminous-core {
-    display: block; width: 184px; max-width: 100%; height: 150px;
-    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    pointer-events: none; z-index: 1;
-  }
-}
-@media (forced-colors: active) {
-  .main .utility-rail .voice-card .hz-luminous-core { display: none; }
 }
 
 /* Hafize'nin Aynası: where Hafize designs, sees and ships its own look. */
@@ -472,55 +350,19 @@ html[data-reduced-motion="true"] .main .voice-card :is(.voice-orb,.voice-orb::af
   .hz-mirror-log { max-height: 180px; }
 }
 
-/* Butterfly Kinetic — transparent articulated geometry. */
-.main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap {
-  position:relative; display:block; width:100%; min-width:0; min-height:0;
-  height:clamp(170px,21vw,216px); padding:0; margin:8px 0 0;
-  background:transparent!important; border:0!important; border-radius:0;
-  box-shadow:none!important; overflow:visible;
+/* One transparent Living Rig stage; never decorate its host with a second orb. */
+.main .utility-rail .voice-card .hz-living-animal-wrap {
+  position:relative;display:block;width:100%;min-width:0;
+  height:clamp(170px,21vw,216px);padding:0;margin:8px 0 0;
+  background:transparent;overflow:hidden;
 }
-.main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::before,
-.main .utility-rail .voice-card.hz-ultra-voice .voice-orb-wrap::after,
-.main .utility-rail .voice-card.hz-ultra-voice .hz-aurel-host::before,
-.main .utility-rail .voice-card.hz-ultra-voice .hz-aurel-host::after {
-  content:none!important; display:none!important; animation:none!important;
+.main .utility-rail .voice-card .hz-living-animal-host {
+  position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;
 }
-.main .utility-rail .voice-card.hz-ultra-voice .voice-orb.hz-aurel-host {
-  position:relative; display:block; width:100%;height:100%;max-width:none;min-width:0;min-height:0;
-  margin:0;border:0;border-radius:0;background:none!important;
-  box-shadow:none!important;filter:none;animation:none!important;transform:none!important;overflow:hidden;
-}
-.main .utility-rail .voice-card.hz-ultra-voice .hz-aurel-host > .hz-luminous-core {
-  display:block;position:absolute;inset:0;width:100%;height:100%;max-width:none;
-  transform:none;visibility:hidden;pointer-events:none;
-}
-.main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-aurel-host > .hz-luminous-core {visibility:visible}
-/* Rigid projected vector surfaces, with a matching static vector fallback. */
-.main .utility-rail .voice-card .hz-butterfly-stage-inner {
- position:absolute;inset:0;pointer-events:none;display:block;overflow:hidden;isolation:isolate;
-}
-.main .utility-rail .voice-card .hz-butterfly-stage-inner > :is(svg,canvas) {
- position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;max-width:none;max-height:none;
-}
-.main .utility-rail .voice-card .hz-butterfly-live {visibility:hidden}
-.main .utility-rail .voice-card[data-butterfly-ready="true"]:not([data-cinematic-renderer="webgl"]) .hz-butterfly-live {visibility:visible}
-.main .utility-rail .voice-card[data-butterfly-ready="true"]:not([data-cinematic-renderer="webgl"]) .hz-butterfly-poster {visibility:hidden}
-.main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-butterfly-stage-inner {visibility:hidden}
-.main .utility-rail .voice-card[data-cinematic-renderer="webgl"] .hz-butterfly-stage-inner > * {visibility:hidden}
 .main .utility-rail .voice-card .hz-dialogue-copy {display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 0 15px;text-align:center}
 .main .utility-rail .voice-card .hz-dialogue-name {font-size:19px;line-height:1.15;font-weight:650;letter-spacing:-.045em;color:var(--ink)}
 .main .utility-rail .voice-card .hz-dialogue-status {font-size:11px;line-height:1.45;color:var(--muted);min-height:16px}
 .main .utility-rail .voice-card:not([data-dialogue-state="idle"]) .hz-dialogue-status {color:var(--premium-orange,#d9773f)}
-@media(prefers-reduced-motion:reduce){
- .main .utility-rail .voice-card .hz-butterfly-live {animation:none}
-}
-@media(forced-colors:active){
- .main .utility-rail .voice-card .hz-aurel-host > .hz-luminous-core{display:none!important}
- .main .utility-rail .voice-card .hz-butterfly-stage-inner{visibility:visible!important;forced-color-adjust:none}
- .main .utility-rail .voice-card .hz-butterfly-live{visibility:hidden!important}
- .main .utility-rail .voice-card .hz-butterfly-poster{visibility:visible!important}
-}
-
 /* Owner conversation sync: subtle, honest state, no extra panel. */
 .conversation-sync-status{display:flex;align-items:center;gap:7px;padding:3px 8px 6px;color:var(--premium-muted,var(--muted));font-size:11px;line-height:1.4;min-width:0}
 .conversation-sync-status::before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:currentColor;opacity:.7}
@@ -596,7 +438,7 @@ html[data-hafize-layout="classic"] .main:is(:not([data-workspace]),[data-workspa
 html[data-hafize-layout="classic"] .utility-card .utility-head{font-weight:650;font-size:13px;gap:8px}
 html[data-hafize-layout="classic"] .utility-card .calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 html[data-hafize-layout="classic"] .utility-card .calendar-day{min-width:0;max-width:100%}
-html[data-hafize-layout="classic"] .voice-card .voice-orb-wrap{max-inline-size:100%;overflow:hidden}
+html[data-hafize-layout="classic"] .voice-card .hz-living-animal-wrap{max-inline-size:100%;overflow:hidden}
 html[data-hafize-layout="classic"] .voice-card :is(.voice-proxy,.voice-output-toggle){max-width:100%;white-space:normal}
 html[data-hafize-layout="classic"] #sidebar{
   width:min(344px,calc(100vw - 24px));padding:14px 12px;gap:12px;border-radius:16px;

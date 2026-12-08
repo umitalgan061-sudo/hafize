@@ -17,8 +17,6 @@ type Stage = {
   test: (glsl: string) => { ok: boolean; log: string };
   sheet: (glsl: string) => Promise<{ ok: boolean; dataUrl?: string; log?: string; metrics?: Json }>;
   mount: (host: HTMLElement, glsl: string, options?: Json) => { ok: boolean; log: string; setState: (s: string | null) => void; dispose: () => void };
-  preview: (glsl: string) => { ok: boolean; log: string };
-  reset: () => void;
 };
 
 const PUBLISH_KEY = 'hafize.mirror.publish.v1';
@@ -96,9 +94,10 @@ function install() {
 }
 
 let openDialog: HTMLDialogElement | null = null;
+let restoreStudioPreview: (()=>void)|null = null;
 
 async function openMirror() {
-  if (openDialog) { openDialog.showModal(); return; }
+  if (openDialog) { if (!openDialog.open) { openDialog.showModal(); restoreStudioPreview?.(); } return; }
   const portrait = stage();
   const dialog = make('dialog', 'hz-mirror');
   dialog.setAttribute('aria-labelledby', 'hzMirrorTitle');
@@ -109,7 +108,7 @@ async function openMirror() {
   close.type = 'button';
   close.setAttribute('aria-label', 'Kapat');
   top.append(title, close);
-  const intro = make('p', 'hz-mirror-intro', 'Burada Hafize nasıl görüneceğine kendisi karar verir: kendini hayal eder, kendi kodunu yazar, aynada kendine bakar, beğenmezse düzeltir ve beğendiğinde kendisi GitHub’a gönderip canlıya alır.');
+  const intro = make('p', 'hz-mirror-intro', 'Aynada deneysel tasarımlar oluşturulur ve kaydedilir. Ana sesli asistan kartındaki canlı hayvan animasyonu değişmez.');
   const live = make('p', 'hz-mirror-live');
   const body = make('div', 'hz-mirror-body');
   const stageBox = make('div', 'hz-mirror-stage');
@@ -170,17 +169,19 @@ async function openMirror() {
   };
   const showLive = () => {
     const current = portrait?.current();
-    live.textContent = current ? 'Şu an yayında: “' + current.name + '” — ' + current.essence : 'Henüz Hafize’nin kendi seçtiği bir görünüş yayında değil.';
+    live.textContent = current ? 'Aynada kayıtlı tasarım: “' + current.name + '” — ' + current.essence : 'Henüz Aynada kayıtlı bir tasarım yok.';
   };
+  let lastShown: Candidate|null = null;
   const show = (candidate: Candidate) => {
     if (!portrait) return { ok: false, log: 'STAGE_MISSING' };
+    lastShown = candidate;
     view?.dispose();
     placeholder.remove();
     view = portrait.mount(stageHost, candidate.glsl, { className: 'hz-mirror-gl' });
     view.setState(fixedState);
-    portrait.preview(candidate.glsl);
     return view;
   };
+  restoreStudioPreview = () => { if(lastShown&&!view) show(lastShown); };
   const showConcept = (c: Json) => {
     concept.replaceChildren();
     concept.hidden = false;
@@ -349,7 +350,7 @@ async function openMirror() {
         const response = await fetch('/hafize-self-portrait.json', { cache: 'no-store' });
         const doc = response.ok ? await response.json() : null;
         if (doc?.id === portraitId) {
-          note('Canlıda! Hafize artık kendi seçtiği görünüşle. Sayfayı yenileyince ana ekranda görünecek.', 'ok');
+          note('Ayna tasarımı kaydedildi. Ana ekrandaki canlı hayvan animasyonu değişmedi.', 'ok');
           try { localStorage.removeItem(PUBLISH_KEY); } catch { /* storage may be unavailable */ }
           return;
         }
@@ -387,7 +388,7 @@ async function openMirror() {
   ship.addEventListener('click', () => { void publish(); });
   const closeMirror = () => { dialog.close(); };
   close.addEventListener('click', closeMirror);
-  dialog.addEventListener('close', () => { if (!busy) portrait?.reset(); });
+  dialog.addEventListener('close', () => { view?.dispose(); view = null; });
   dialog.addEventListener('click', (event) => { if (event.target === dialog) closeMirror(); });
 
   if (!portrait) note('Ayna sahnesi yüklenemedi.', 'error');

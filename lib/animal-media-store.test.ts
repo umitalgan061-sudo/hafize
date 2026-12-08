@@ -16,10 +16,10 @@ describe('real animal media catalog',()=>{
   expect(animalMediaUrl(animalMedia.british_cat!.photo)).toBe('https://upload.wikimedia.org/wikipedia/commons/6/67/British_Shorthair_golden_shaded_cat.jpg');
   expect(getAnimalMedia('__proto__')).toBeUndefined();
  });
- it('accepts old preference records and rejects invalid appearance fields',()=>{
+ it('migrates old preference records to Living Rig and rejects invalid appearance fields',()=>{
   const base={avatar:'tiger',rotation:'fixed',intensity:'normal',hero:false};
   expect(validateAvatarPreferences(base)).toEqual(base);
-  for(const appearance of ['photo','footage','3d'])expect(validateAvatarPreferences({...base,appearance})).toMatchObject({appearance});
+  for(const appearance of ['photo','footage','3d'])expect(validateAvatarPreferences({...base,appearance})).toMatchObject({appearance:'realistic'});
   expect(()=>validateAvatarPreferences({...base,appearance:'external-url'})).toThrow('AVATAR_PREFERENCES_INVALID');
  });
 });

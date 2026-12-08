@@ -49,13 +49,14 @@ describe('native avatar artwork',()=>{
   expect(a.active({...prefs,rotation:'daily'},new Date(2026,10,30))).not.toBe(a.active({...prefs,rotation:'daily'},new Date(2026,11,1)));
   expect(a.active({...prefs,rotation:'session'},new Date(),2)).toBe('tiger');
  });
- it('connects real dialogue states, preserves the existing butterfly and preloads offline assets',()=>{
+ it('connects real dialogue states to the single live animal engine and keeps the PWA shell current',()=>{
   const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../public/animal-avatar.css',import.meta.url),'utf8'),host=readFileSync(new URL('../public/home-voice-luminous-core.js',import.meta.url),'utf8'),sw=readFileSync(new URL('../public/sw-policy.ts',import.meta.url),'utf8');
   expect(html).toContain('/typed-build/animal-avatar-settings.js');
   expect(readFileSync(new URL('../public/typed/animal-avatar-settings.ts',import.meta.url),'utf8')).toContain("import * as A from './animal-avatar-art.ts'");
   for(const state of ['listening','thinking','speaking'])expect(css).toContain('data-dialogue-state='+state);
-  expect(css).toContain('prefers-reduced-motion');expect(css).toContain('data-paused=true');
-  expect(host).toContain('window.HafizeButterfly?.mount');expect(host).toContain("card.dataset.avatarSelection!=='butterfly'");
+  expect(css).toContain('prefers-reduced-motion');expect(css).toContain('display:none!important');
+  expect(host).not.toContain('HafizeButterfly');expect(host).toContain("hafize:voice-output-state");
+  expect(animalArt.normalize({...prefs,appearance:'classic'})).toMatchObject({avatar:'tiger',appearance:'realistic'});
   for(const file of ['typed-build/animal-avatar-settings.js','animal-avatar.css'])expect(sw).toContain('"/'+file+'"');
  });
 });

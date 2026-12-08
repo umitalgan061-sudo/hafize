@@ -1,6 +1,6 @@
 # Hafize'nin Aynası (self-portrait studio)
 
-Hafize designs the living image on the home "Sesli asistan" card itself.
+Hafize designs and previews experimental shader portraits in the separate Mirror dialog. The home "Sesli asistan" card uses only Living Rig 180; published portraits do not replace or overlay it.
 
 ## Flow
 
@@ -25,5 +25,5 @@ Jobs run on the server whether or not a window watches them. `GET /api/self-port
 - The browser never sends code. Publishing takes a candidate id, and the server commits only GLSL that its own model produced, validated and that the mirror rendered.
 - `releasePathAllowed` admits exactly `public/hafize-self-portrait.json` in addition to the existing source scopes. `lib/self-portrait.test.ts` validates the committed file in CI.
 - A fragment shader cannot reach the DOM, storage or network.
-- If the published portrait does not compile on a device, the card falls back to the original dot sphere.
+- If a shader does not compile, the Mirror reports the failure; no additional renderer starts on the home card.
 - The full-screen voice orb (`voice-orb.ts` / `voice-visual.ts`) is not affected.

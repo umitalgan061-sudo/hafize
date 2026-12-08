@@ -152,15 +152,8 @@ html[data-theme="light"] .theme-sun, html[data-theme="dark"] .theme-moon { backg
 .calendar-times { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
 .calendar-times span { border: 1px solid var(--premium-line); border-radius: 999px; padding: 4px 7px; font-size: 10px; color: var(--premium-muted); }
 
-.voice-orb-wrap { display: grid; place-items: center; padding: 2px 0 8px; }
-.voice-orb { position: relative; width: 104px; height: 104px; border-radius: 50%; background: var(--premium-orb); box-shadow: inset -12px -14px 28px rgba(0,0,0,.22), 0 0 34px color-mix(in srgb, var(--premium-orange) 35%, transparent); animation: orbFloat 4.6s ease-in-out infinite; }
-.voice-orb::before, .voice-orb::after { content: ""; position: absolute; inset: 45% -25%; border: 1px solid color-mix(in srgb, var(--premium-orange) 45%, transparent); border-radius: 50%; transform: rotate(-9deg); }
-.voice-orb::after { inset: -13%; border-radius: 50%; opacity: .25; animation: orbRing 3.2s ease-in-out infinite; }
-.voice-card.listening .voice-orb { animation-duration: 1s; box-shadow: 0 0 54px color-mix(in srgb, var(--premium-orange) 65%, transparent); }
 .voice-proxy { width: 100%; border: 1px solid var(--premium-line); border-radius: 14px; background: transparent; color: var(--premium-text); padding: 10px; }
 .voice-proxy:hover { border-color: color-mix(in srgb, var(--premium-orange) 42%, var(--premium-line)); }
-@keyframes orbFloat { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(3deg); } }
-@keyframes orbRing { 0%,100% { transform: scale(.94); opacity: .18; } 50% { transform: scale(1.05); opacity: .38; } }
 
 .toast { background: color-mix(in srgb, var(--premium-text) 88%, transparent); }
 
@@ -207,5 +200,5 @@ html[data-theme="light"] .theme-sun, html[data-theme="dark"] .theme-moon { backg
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .edge-beam::after, .voice-orb, .voice-orb::after { animation: none !important; }
+  .edge-beam::after { animation: none !important; }
 }

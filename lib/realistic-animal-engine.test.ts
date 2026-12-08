@@ -1,6 +1,6 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {REALISTIC_IDS,animalAddress,realisticMotion,CELL,LIFE_SECONDS} from '../public/typed/realistic-animal-engine.ts';
+import {REALISTIC_IDS,animalAddress,realisticMotion,CELL,LIFE_SECONDS,mountRealisticAnimal} from '../public/typed/realistic-animal-engine.ts';
 import {normalize} from '../public/typed/animal-avatar-art.ts';
 import {AVATAR_IDS,validateAvatarPreferences} from './avatar-preferences.ts';
 describe('original realistic avatar collection',()=>{
@@ -24,9 +24,13 @@ describe('original realistic avatar collection',()=>{
   expect(realisticMotion('fox',10,'speaking','normal',1).voice).toBe(1);
   expect(realisticMotion('fox',10,'idle','normal',1).voice).toBe(0);
  });
- it('migrates saved preferences without losing avatar and preserves explicit classic mode',()=>{
-  expect(normalize({avatar:'fox',appearance:'luminous'})).toMatchObject({avatar:'fox',appearance:'realistic'});
-  for(const appearance of ['realistic','classic'] as const){const prefs={avatar:'fox',rotation:'fixed',intensity:'normal',hero:false,appearance};expect(validateAvatarPreferences(prefs)).toEqual(prefs);expect(normalize(prefs).appearance).toBe(appearance);}
+ it('migrates every saved legacy style without losing the selected animal',()=>{
+  for(const appearance of ['photo','footage','3d','luminous','classic','realistic'] as const){
+   const prefs={avatar:'fox',rotation:'fixed',intensity:'normal',hero:false,appearance};
+   expect(validateAvatarPreferences(prefs)).toEqual({...prefs,appearance:'realistic'});
+   expect(normalize(prefs)).toMatchObject({avatar:'fox',appearance:'realistic'});
+  }
+
  });
 });
 
@@ -68,4 +72,30 @@ describe('180 second natural-life score',()=>{
    }
   }
  });
+});
+
+it('owns one canvas per host, disposes replacement exactly once and rejects stale disposal',()=>{
+ const nodes=new Set<unknown>();
+ const disconnected=vi.fn();
+ const documentMock=Object.assign(new EventTarget(),{documentElement:{dataset:{}},hidden:false,createElement:()=>Object.assign(new EventTarget(),{className:'',setAttribute:()=>{},getContext:()=>({}),remove(){nodes.delete(this);}})});
+ class Observer{observe(){} disconnect(){disconnected();}}
+ const host={dataset:{},append:(node:unknown)=>nodes.add(node),isConnected:true,hidden:false} as unknown as HTMLElement;
+ try{
+  vi.stubGlobal('document',documentMock);
+  vi.stubGlobal('window',new EventTarget());
+  vi.stubGlobal('ResizeObserver',Observer);
+  vi.stubGlobal('IntersectionObserver',Observer);
+  vi.stubGlobal('MutationObserver',Observer);
+  vi.stubGlobal('matchMedia',()=>Object.assign(new EventTarget(),{matches:false}));
+  const opts={state:()=> 'idle' as const,intensity:()=> 'normal' as const,pulse:()=>0};
+  const fail=vi.fn();
+  const first=mountRealisticAnimal(host,'tiger',opts,fail);
+  expect(nodes.size).toBe(1);
+  const second=mountRealisticAnimal(host,'fox',opts,fail);
+  expect(nodes.size).toBe(1);expect(disconnected).toHaveBeenCalledTimes(3);
+  first?.dispose();
+  expect(nodes.size).toBe(1);
+  second?.dispose();second?.dispose();
+  expect(nodes.size).toBe(0);expect(disconnected).toHaveBeenCalledTimes(6);expect(fail).not.toHaveBeenCalled();
+ }finally{vi.unstubAllGlobals();}
 });

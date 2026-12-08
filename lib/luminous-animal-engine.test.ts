@@ -29,13 +29,13 @@ describe('luminous atelier',()=>{
   expect(limbMotion(wing,{...pose,motion:0},0)).toEqual({angle:0,sx:1,sy:1,dx:0,dy:0});
   expect(advanceLight(lightPose(),'speaking',99,1,'still',1).phase).toBe(0);
  });
- it('migrates legacy media preferences to original realistic animation and retains classic option',()=>{
+ it('migrates legacy styles to Living Rig and never starts the archived luminous engine',()=>{
   const old={avatar:'tiger',rotation:'daily',intensity:'high',hero:true,framing:'full',quality:'ultra',scene:'cinematic'};
   for(const appearance of ['photo','footage','3d','luminous'])expect(normalize({...old,appearance})).toEqual({...old,appearance:'realistic'});
-  expect(normalize({...old,appearance:'classic'})).toEqual({...old,appearance:'classic'});
-  expect(validateAvatarPreferences({...old,appearance:'luminous'})).toEqual({...old,appearance:'luminous'});
+  expect(normalize({...old,appearance:'classic'})).toEqual({...old,appearance:'realistic'});
+  expect(validateAvatarPreferences({...old,appearance:'luminous'})).toEqual({...old,appearance:'realistic'});
   const settings=readFileSync(new URL('../public/typed/animal-avatar-settings.ts',import.meta.url),'utf8');
-  expect(settings).toContain('mountLuminousAnimal');expect(settings).toContain('mountRealisticAnimal');expect(settings).not.toContain('mountPhotographicAnimal');expect(settings).not.toContain('/api/preferences/animal-media');
+  expect(settings).not.toContain('mountLuminousAnimal');expect(settings).toContain('mountRealisticAnimal');expect(settings).not.toContain('mountPhotographicAnimal');expect(settings).not.toContain('/api/preferences/animal-media');
   const backend=readFileSync(new URL('../lib/hafize-platform.ts',import.meta.url),'utf8');expect(backend).not.toContain("segments[1]==='animal-media'");
  });
 });
