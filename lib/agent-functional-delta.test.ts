@@ -76,3 +76,12 @@ it('supports compact independent review with exactly the same decisions and find
  expect(parseReviewContract('REVIEW YES YES NO regression',true)).toEqual({verdict:'insufficient',findings:['regression']});
  for(const bad of ['REVIEW YES YES NO NONE','REVIEW YES YES YES regression','REVIEW YES NO YES unknown','REVIEW YES YES YES NONE\nextra','YES','REVIEW YES YES YES NONE,regression'])expect(parseReviewContract(bad,true).verdict).toBe('invalid');
 });
+
+it('rejects the repeated engine comment deletion and formatting-only source edits with regex and templates',()=>{
+ const before='/** mm:ss for the wait counter. */\n/** mm:ss for the wait counter. */\nexport function formatElapsed(seconds){return String(Math.floor(Number(seconds)/60));}\nconst x=/a+/g;\nconst y=`raw ${x}`;';
+ expect(commentOrFormattingOnly('src/engine.js',before,before.replace('/** mm:ss for the wait counter. */\n',''))).toBe(true);
+ expect(commentOrFormattingOnly('src/engine.js',before,before.replace('seconds)/60','seconds)/30'))).toBe(false);
+ expect(commentOrFormattingOnly('src/engine.js',before,before.replace('/a+/g','/a+/i'))).toBe(false);
+ expect(commentOrFormattingOnly('src/depth.js','const x=1n;\nconst y=`a`;','// documentation\nconst x = 1n;\nconst y = `a`;')).toBe(true);
+ expect(commentOrFormattingOnly('src/depth.js','const x=1n;','const x=2n;')).toBe(false);
+});
