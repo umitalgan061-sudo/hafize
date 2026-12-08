@@ -211,6 +211,20 @@ describe('live-compatible portable fallback probes',()=>{
   expect(request).not.toHaveProperty('tools');expect(request).not.toHaveProperty('tool_choice');
   expect(f).toHaveBeenCalledTimes(4);
  });
+ it('uses the verified read-only route, defers unsupported answers without cooling down, and counts only accepted proposals',async()=>{
+  const publicTask={messages:[{role:'user',content:'Ankara hava durumu'}],tools:[{type:'function',function:{name:'weather_forecast',parameters:{type:'object',properties:{location:{type:'string'}}}}},{type:'function',function:{name:'gmail_read',parameters:{type:'object',properties:{}}}}],tool_choice:'auto'};
+  const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('','length')).mockResolvedValueOnce(reply(probeCall)).mockResolvedValueOnce(reply(probeAnswer)).mockResolvedValueOnce(reply(JSON.stringify({type:'defer'}))).mockResolvedValueOnce(reply(JSON.stringify({type:'answer',content:'Unverified answer'}))).mockResolvedValueOnce(reply(JSON.stringify({type:'call',name:'weather_forecast',arguments:{location:'Ankara'}})));
+  const d=createDedicatedChat({env:amd,fetchImpl:f,now});
+  expect(await d.refreshAgent(sig())).toBe(true);
+  expect(await d.openAgent(publicTask,sig(),'read_only')).toBeNull();
+  expect(await d.openAgent(publicTask,sig(),'read_only')).toBeNull();
+  expect(d.status().agent.portable).toMatchObject({verified:true,deferred:2,failures:0,readOnlySuccesses:0});
+  const r:any=await d.openAgent(publicTask,sig(),'read_only');
+  expect(r.choices[0].message.tool_calls[0].function.name).toBe('weather_forecast');
+  expect(d.status().agent.portable).toMatchObject({verified:true,successes:1,readOnlySuccesses:1,deferred:2,failures:0,active:0});
+  expect(JSON.stringify(JSON.parse(String(f.mock.calls[5]?.[1]?.body)))).not.toContain('gmail_read');
+  expect(f).toHaveBeenCalledTimes(6);
+ });
  it('keeps a failed synthetic result unverified and does not send real tasks',async()=>{
   const f=vi.fn<typeof fetch>().mockResolvedValueOnce(reply('','length')).mockResolvedValueOnce(reply(probeCall)).mockResolvedValueOnce(reply(JSON.stringify({type:'answer',content:'wrong'})));
   const d=createDedicatedChat({env:amd,fetchImpl:f,now});
