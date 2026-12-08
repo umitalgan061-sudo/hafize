@@ -1,3 +1,20 @@
+/** A provider or adapter can ignore AbortSignal. Stop waiting locally, reject
+ * late receipts, and observe late rejections. This does NOT prove that a remote
+ * mutation stopped; callers must reconcile such writes instead of replaying. */
+export async function abortableAgentCall<T>(signal:AbortSignal,work:()=>Promise<T>):Promise<T>{
+ signal.throwIfAborted();
+ let onAbort:()=>void=()=>{};
+ const stopped=new Promise<never>((_,reject)=>{
+  onAbort=()=>reject(signal.reason);
+  signal.addEventListener('abort',onAbort,{once:true});
+ });
+ try{
+  const value=await Promise.race([Promise.resolve().then(()=>{signal.throwIfAborted();return work();}),stopped]);
+  signal.throwIfAborted();
+  return value;
+ }finally{signal.removeEventListener('abort',onAbort);}
+}
+
 /** Race no more than two distinct generation candidates. A winner is a
  * locally validated candidate, never a GitHub mutation. All writes remain
  * serial and independently reviewed. If neither validates, retain one
@@ -10,7 +27,7 @@ export async function raceCandidates<T>(models:readonly string[],signal:AbortSig
  const results:{model:string;result:T}[]=[];
  const tasks=selected.map(async model=>{
   try{
-   const result=await generate(model,combined);
+   const result=await abortableAgentCall(combined,()=>generate(model,combined));
    if(combined.aborted)throw Error('CANDIDATE_ABORTED');
    const row={model,result};results.push(row);
    if(!valid(result))throw Error('INVALID_CANDIDATE');
