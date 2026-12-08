@@ -245,7 +245,7 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
         if #subs==0 then return {} end
         return redis.call('HMGET',KEYS[2],unpack(subs))`;
       const raw=await cmd(['EVAL',mapScript,2,users,profiles]) as string[];
-      const rows=raw.filter(Boolean).map(s=>{const p=JSON.parse(s);return {sub:p.sub,email:p.email,city:p.city||'',country:p.country||'',country_name:p.country_name||'',device:p.device||'',lat:p.lat,lng:p.lng,loc_acc:p.loc_acc,loc_at:p.loc_at||0,loc_src:p.loc_src||'',seen:p.seen,labels:Array.isArray(p.labels)?p.labels:[]};});
+      const rows=raw.filter(Boolean).map(s=>{const p=JSON.parse(s);return {sub:p.sub,email:p.email,city:p.city||'',country:p.country||'',country_name:p.country_name||'',device:p.device||'',lat:p.lat,lng:p.lng,loc_acc:p.loc_acc,loc_at:p.loc_at||0,loc_src:p.loc_src||'',seen:p.seen,deviceSummary:deviceSummary(p.installations),labels:Array.isArray(p.labels)?p.labels:[]};});
       rows.sort((a,b)=>((b.loc_at>0?1:0)-(a.loc_at>0?1:0))||(b.seen-a.seen));
       return {view:'map',rows,asOf:Date.now(),storage:'redis'};
     }
