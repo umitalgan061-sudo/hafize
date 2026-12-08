@@ -1,4 +1,4 @@
-import {installationAtLogin} from './account-device-summary.ts';
+import {installationAtLogin,installationIdFromCookie,deviceRef,type DeviceAction} from './account-device-summary.ts';
 import {projectSharedLocation} from './shared-location-view.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
@@ -202,6 +202,28 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         res.once('finish',allowance.release);res.once('close',allowance.release);
         try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,(result.view==='users'||result.view==='map')&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>{const clean=projectSharedLocation({...row,loc_src:row['loc_src'],loc_at:row['loc_at'],lat:row['lat'],lng:row['lng'],loc_acc:row['loc_acc']});return {...clean,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()};})}:result);}
         catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
+      }
+      // Device-specific requests use a verified installation cookie, never a member-supplied target.
+      if(path==='/api/admin/device'||path==='/api/account/device'){
+        if(!member)return deny(res);
+        const ownerRoute=path==='/api/admin/device',ownerSession=auth?.authenticate(req.headers);
+        if(ownerRoute&&(!admin||req.method!=='POST'||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf)))return send(res,403,{error:'ADMIN_CSRF_REQUIRED'});
+        if(!ownerRoute&&(admin||!['GET','POST'].includes(req.method||'')||(req.method==='POST'&&!checkCsrf(req,member.csrf))))return send(res,403,{error:'MEMBER_CSRF_REQUIRED'});
+        const allowance=apiLimit.check('device-settings:'+member.sub);
+        if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
+        res.once('finish',allowance.release);res.once('close',allowance.release);
+        try{
+          const body=req.method==='POST'?await readBody(req,1024):{};
+          const sub=ownerRoute?body.sub:member.sub;
+          const id=ownerRoute?'':installationIdFromCookie(req.headers.cookie,member.sub,secret);
+          const ref=ownerRoute?body.ref:id?deviceRef(id):'';
+          const action=req.method==='GET'?'get':body.action;
+          if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof ref!=='string'||!/^[a-f0-9]{64}$/.test(ref))return send(res,400,{error:'DEVICE_NOT_REGISTERED'});
+          if(typeof action!=='string'||!(ownerRoute?['tag','request']:['get','enable','disable','decline','shared','share','clear']).includes(action))return send(res,403,{error:'DEVICE_ACTION_DENIED'});
+          if(ownerRoute&&action==='request'&&sub===member.sub)return send(res,403,{error:'OWNER_PROTECTED'});
+          const result=await (audit?audit.deviceAction(sub,ref,action as DeviceAction,body):directory().deviceAction(sub,ref,action as DeviceAction,body));
+          return send(res,result.code==='OK'?200:result.code==='NOT_FOUND'?404:409,result);
+        }catch{return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});}
       }
       if(path==='/api/admin/location-request'||path==='/api/account/location-request'){
         if(!member)return deny(res);
