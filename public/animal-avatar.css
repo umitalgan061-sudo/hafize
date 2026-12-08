@@ -1,20 +1,19 @@
 /* Living Rig stage and static animal placeholders. */
 .hz-animal-stage{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;overflow:hidden;color:var(--premium-orange,#dd7a52);--av-speed:1;--av-motion:1;--av-glow:.65}
 .hz-animal-stage[hidden],.hz-avatar-hero[hidden]{display:none!important}
-.hz-animal-svg{display:block;width:100%;height:100%;max-width:100%;overflow:visible;color:inherit}
-.hz-animal-svg .av-fine{fill:none;stroke-width:.85;opacity:.72}
-.hz-animal-svg .av-stripes{fill:currentColor;stroke-width:1.2;fill-opacity:.23}
-.hz-animal-svg .av-eye,.hz-animal-svg .av-solid{fill:currentColor;stroke:none}
-.hz-animal-svg .av-dark{fill:none;stroke:var(--panel,#262524);stroke-width:2}
-.hz-animal-svg .av-texture{opacity:.62;pointer-events:none}
-.hz-animal-svg mask .av-dark{stroke:white}
-.hz-animal-svg mask .av-eye,.hz-animal-svg mask .av-solid,.hz-animal-svg mask .av-stripes{fill:white}
-/* Loading/error poster: a single static silhouette, never a second animation. */
+/* No vector fallback: the first visible animal is a successfully painted Living Rig frame. */
 .voice-card[data-dialogue-state=listening] .hz-animal-stage,
 .voice-card[data-dialogue-state=speaking] .hz-animal-stage{color:var(--premium-orange-strong,#f0a071)}
 .voice-card[data-dialogue-state=thinking] .hz-animal-stage{color:var(--premium-orange,#dd7a52)}
-:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)>.hz-animal-svg,
-:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)>.hz-animal-svg *{animation:none!important;transition:none!important}
+:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-load=loading]::after,
+:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-load=failed]::after{
+ position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+ font-size:11px;color:var(--muted);text-align:center;animation:none;transition:none;
+}
+:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-load=loading]::after{content:"Hayvan hazırlanıyor…"}
+:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage)[data-avatar-load=failed]::after{content:"Hayvan yüklenemedi"}
+/* Defense in depth for an old cached client: never display the retired art. */
+:is(.hz-animal-stage,.hz-avatar-hero,.hz-avatar-preview-stage,.hz-avatar-thumbnail)>.hz-animal-svg{display:none!important}
 .hz-avatar-hero{width:min(210px,50vw);aspect-ratio:240/188;margin:0 auto 12px;color:var(--premium-orange,#dd7a52);--av-speed:.85;--av-motion:.8}
 .hz-avatar-hero-on .hz-hero,.hz-avatar-hero-on .hero-logo{display:none!important}
 @media(max-height:760px){.hz-avatar-hero{width:min(150px,40vw);margin-bottom:8px}}
@@ -38,7 +37,6 @@
 
 html[data-theme=light] :is(.hz-animal-stage,.hz-avatar-thumbnail,.hz-avatar-hero){color:#b65125}
 html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dialogue-state=speaking]) .hz-animal-stage{color:#c45d2a}
-.hz-animal-stage .av-texture{opacity:var(--av-glow,.65)}
 @media(forced-colors:active){:is(.hz-animal-stage,.hz-avatar-thumbnail,.hz-avatar-hero){color:CanvasText;forced-color-adjust:none}}
 
 .hz-avatar-hero,.hz-avatar-preview-stage{position:relative;isolation:isolate;overflow:hidden}
@@ -62,6 +60,5 @@ html[data-theme=light] .voice-card:is([data-dialogue-state=listening],[data-dial
 .hz-realistic-canvas,.hz-realistic-thumbnail{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;object-fit:contain}
 .hz-realistic-canvas{visibility:hidden;opacity:0}
 [data-realistic-ready=true]>.hz-realistic-canvas{visibility:visible;opacity:1}
-[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{display:none!important}
-[data-realistic-ready=true]>.hz-animal-svg *{animation:none!important}
-@media(forced-colors:active){[data-realistic-ready=true]>.hz-realistic-canvas,.hz-realistic-thumbnail{visibility:hidden!important}[data-realistic-ready=true]>.hz-animal-svg,[data-realistic-thumbnail=true]>.hz-animal-svg{display:block!important;visibility:visible!important}}
+/* Forced-colors mode uses the same renderer's reduced-motion still frame. */
+@media(forced-colors:active){.hz-realistic-canvas,.hz-realistic-thumbnail{forced-color-adjust:none}}
