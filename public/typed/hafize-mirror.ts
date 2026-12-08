@@ -17,8 +17,6 @@ type Stage = {
   test: (glsl: string) => { ok: boolean; log: string };
   sheet: (glsl: string) => Promise<{ ok: boolean; dataUrl?: string; log?: string; metrics?: Json }>;
   mount: (host: HTMLElement, glsl: string, options?: Json) => { ok: boolean; log: string; setState: (s: string | null) => void; dispose: () => void };
-  preview: (glsl: string) => { ok: boolean; log: string };
-  reset: () => void;
 };
 
 const PUBLISH_KEY = 'hafize.mirror.publish.v1';
