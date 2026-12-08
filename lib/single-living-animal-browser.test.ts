@@ -4,28 +4,43 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
+import {stripTypeScriptTypes} from 'node:module';
 const chrome=['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 const read=(path:string)=>readFileSync(new URL('../public/'+path,import.meta.url),'utf8');
-it.skipIf(!chrome)('keeps exactly one visible animal surface, static on failure, across voice states in Chromium',()=>{
+it.skipIf(!chrome)('never displays the retired owl during actual settings startup, slow loading, failure or voice state changes in Chromium',()=>{
  const folder=mkdtempSync(join(tmpdir(),'hafize-one-animal-'));
  try{
   const css=['styles.css','premium.css','voice-output.css','animal-avatar.css','design-system.css'].map(read).join('\n');
   const card=read('index.html').match(/<section class="utility-card voice-card"[^>]*>[\s\S]*?<\/section>/)?.[0];
   expect(card).toBeTruthy();
   const bridge=read('home-voice-luminous-core.js');
+  const art=stripTypeScriptTypes(read('typed/animal-avatar-art.ts'),{mode:'transform'}).replace(/^export /gm,'');
+  const settings=read('typed/animal-avatar-settings.ts').replace(/^import .*$/gm,'');
   const script=`
    window.fetch=async()=>new Response('{}',{status:404});
    `+bridge+`
+   localStorage.setItem('hafize.voice-avatar.v1',JSON.stringify({avatar:'owl',rotation:'fixed',appearance:'classic'}));
+   const A=(()=>{`+art+`\nreturn {ids,animals,defaults,normalize,active,art};})();
+   let finishFrame,failFrame;
+   function mountRealisticAnimal(host,id,options,onFailure){
+    if(id!=='owl')throw Error('saved owl selection lost');
+    const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';host.append(canvas);
+    finishFrame=()=>{canvas.getContext('2d').fillRect(0,0,10,10);host.dataset.realisticReady='true';host.dataset.avatarLoad='ready';};
+    failFrame=()=>{canvas.remove();delete host.dataset.realisticReady;onFailure();};
+    return {sync(){},dispose(){canvas.remove();delete host.dataset.realisticReady;}};
+   }
+   function drawRealisticThumbnail(){}
+   `+settings+`
    (async()=>{try{
     const card=document.querySelector('.voice-card'),host=card.querySelector('.hz-living-animal-host');
-    if(host.children.length)throw Error('legacy stage already mounted');
-    const stage=document.createElement('div');stage.className='hz-animal-stage';host.append(stage);
-    stage.innerHTML='<svg class="hz-animal-svg" viewBox="0 0 10 10"><circle class="av-body" cx="5" cy="5" r="3"/></svg><canvas class="hz-realistic-canvas"></canvas>';
-    const [poster,canvas]=stage.children;
+    const stage=host.querySelector('.hz-animal-stage'),canvas=stage.querySelector('canvas');
+    if(host.children.length!==1||stage.children.length!==1||card.dataset.avatarSelection!=='owl')throw Error('unexpected startup surface');
     const visible=el=>{const s=getComputedStyle(el);return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity)!==0;};
-    const only=(ready)=>{if(visible(poster)===visible(canvas)||visible(canvas)!==ready)throw Error('overlap or missing surface '+ready);};
+    const only=(ready)=>{if(stage.querySelector('svg')||visible(canvas)!==ready)throw Error('old artwork or unexpected live surface '+ready);};
     only(false);
-    stage.dataset.realisticReady='true';only(true);
+    if(stage.dataset.avatarLoad!=='loading')throw Error('missing loading state');
+    await new Promise(resolve=>setTimeout(resolve,350));only(false);
+    finishFrame();only(true);
     document.dispatchEvent(new CustomEvent('hafize:voice-input-state',{detail:{source:'voice-input',listening:true}}));
     if(card.dataset.dialogueState!=='listening')throw Error('listening');
     only(true);
@@ -37,8 +52,10 @@ it.skipIf(!chrome)('keeps exactly one visible animal surface, static on failure,
     if(card.dataset.dialogueState!=='speaking')throw Error('speaking');
     only(true);
     if(window.HafizePortrait.mount(host,'invalid').ok!==false||host.children.length!==1)throw Error('studio overlay');
-    delete stage.dataset.realisticReady;only(false);
-    if(poster.getAnimations({subtree:true}).length)throw Error('old animated fallback');
+    failFrame();
+    if(stage.children.length||stage.dataset.avatarLoad!=='failed')throw Error('failure resurrected visual');
+    const stale=document.createElementNS('http://www.w3.org/2000/svg','svg');stale.setAttribute('class','hz-animal-svg');stage.append(stale);
+    if(visible(stale))throw Error('cached old vector visible');stale.remove();
     document.dispatchEvent(new CustomEvent('hafize:voice-output-state',{detail:{source:'voice-output',speaking:false}}));
     if(card.dataset.dialogueState!=='idle')throw Error('idle');
     document.body.textContent='SINGLE_LIVING_ANIMAL_OK';
