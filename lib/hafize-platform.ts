@@ -736,7 +736,11 @@ export function createHafizePlatform(deps: PlatformDeps) {
         const turn=agentTurns.get(ownerId,segments[2]);
         if(method==='POST'&&segments.length===4&&segments[3]==='cancel'){
           const body=await readJson(req,4096);
-          const conversation=turn?.conversationId??(typeof body.conversationId==='string'?body.conversationId:'');
+          const requested = typeof body.conversationId === 'string' ? body.conversationId : '';
+          if (turn && requested && requested !== turn.conversationId) {
+            sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;
+          }
+          const conversation=turn?.conversationId??requested;
           let remoteCancelled=false;
           if(agentJournal&&isAgentTurnId(conversation)){
             try{remoteCancelled=await agentJournal.cancelJob(ownerId,conversation,segments[2]);}
@@ -746,21 +750,32 @@ export function createHafizePlatform(deps: PlatformDeps) {
           if(!turn&&!remoteCancelled){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
           sendJson(res,200,{cancelled:remoteCancelled||localCancelled});return true;
         }
-        if(!turn){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
-        if(method==='GET'&&segments.length===3){
-          if(agentJournal){
-            try{
-              const remote=await agentJournal.preview(ownerId,turn.conversationId,turn.id);
-              if(remote){
-                // Redis owns lifecycle and receipts. Only display metadata from the same
-                // live local execution may be fresher than its periodic journal save.
-                const liveProgress=remote.status==='running'&&!remote.queued&&turn.status==='running'&&turn.progress&&turn.progress.at>=(remote.progress?.at??0)?turn.progress:undefined;
-                sendJson(res,200,{...remote,...(liveProgress?{progress:liveProgress}:{}),recoveryToken:agentTurns.exportRecovery(ownerId,turn.id)});return true;
-              }
-            }catch{sendJson(res,503,{error:'AGENT_JOURNAL_UNAVAILABLE'});return true;}
+        if (method === 'GET' && segments.length === 3) {
+          const requested = url.searchParams.get('conversationId');
+          if (requested !== null && (!isAgentTurnId(requested) || (turn && requested !== turn.conversationId))) {
+            sendJson(res, 404, {error:'AGENT_TURN_NOT_FOUND'});
+            return true;
           }
-          sendJson(res,200,{...publicJobSnapshot(turn,false),recoveryToken:agentTurns.exportRecovery(ownerId,turn.id)});return true;
+          const conversation = requested ?? turn?.conversationId;
+          if (agentJournal && conversation) {
+            try {
+              const remote = await agentJournal.preview(ownerId, conversation, segments[2]);
+              if (remote) {
+                // Redis owns lifecycle and receipts; only this exact local run's
+                // display metadata can be newer than its journal entry.
+                const progress = remote.status === 'running' && !remote.queued && turn?.status === 'running' &&
+                  turn.progress && turn.progress.at >= (remote.progress?.at ?? 0) ? turn.progress : undefined;
+                sendJson(res, 200, {...remote, queued: remote.queued === true, ...(progress ? {progress} : {}),
+                  ...(turn ? {recoveryToken: agentTurns.exportRecovery(ownerId, turn.id)} : {})});
+                return true;
+              }
+            } catch { sendJson(res,503,{error:'AGENT_JOURNAL_UNAVAILABLE'});return true; }
+          }
+          if (!turn) {sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
+          sendJson(res, 200, {...publicJobSnapshot(turn,false), queued:false, recoveryToken:agentTurns.exportRecovery(ownerId,turn.id)});
+          return true;
         }
+        if(!turn){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
         sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
       }
       if (segments[0] === 'task-results') {
