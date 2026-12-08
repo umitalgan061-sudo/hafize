@@ -335,14 +335,18 @@ async function nightlyStats(ticket){
   el('nightly-'+key+'-date').textContent=run?date(run.startedAt)+' · '+String(run.sha).slice(0,12):'';
   const link=el('nightly-'+key+'-link');
   if(run&&Number.isSafeInteger(run.id)&&run.id>0)link.href='https://github.com/umitalgan061-sudo/hafize/actions/runs/'+run.id;
-  else link.href='https://github.com/umitalgan061-sudo/hafize/actions/workflows/'+(key==='audit'?'quality.yml':'hafize-render-release.yml');
+  else link.href='https://github.com/umitalgan061-sudo/hafize/actions/workflows/'+'quality.yml';
  };
  try{
   const r=await fetch('/api/admin/nightly-maintenance',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('nightly');const d=await r.json();if(!current())return;
   el('nightly-next').textContent='Sonraki planlanan denetim: '+date(d.nextRunAt)+' · Kanıt zamanı: '+date(d.observedAt);
-  display('audit',d.audit);display('release',d.release);
- }catch{if(current()){el('nightly-next').textContent='Bakım kaydı alınamadı; işlem başarısı doğrulanmadı.';display('audit',null);display('release',null);}}
+  display('audit',d.audit);display('release',d.release);display('postAudit',d.postAudit);
+  const pull=d.repair?.pull;
+  el('nightly-pr').textContent=!d.repair?.available?'Veri alınamadı':!pull?'Son 50 PR içinde bakım kaydı yok':pull.merged?'PR #'+pull.number+' · Birleştirildi':pull.state==='open'?'PR #'+pull.number+' · Açık':'PR #'+pull.number+' · Kapalı';
+  el('nightly-pr-date').textContent=pull?date(pull.updatedAt)+' · '+String(pull.sha).slice(0,12):'';
+  el('nightly-pr-link').href=pull&&Number.isSafeInteger(pull.number)&&pull.number>0?'https://github.com/umitalgan061-sudo/hafize/pull/'+pull.number:'https://github.com/umitalgan061-sudo/hafize/pulls';
+ }catch{if(current()){el('nightly-next').textContent='Bakım kaydı alınamadı; işlem başarısı doğrulanmadı.';display('audit',null);display('release',null);display('postAudit',null);el('nightly-pr').textContent='Veri alınamadı';el('nightly-pr-date').textContent='';el('nightly-pr-link').href='https://github.com/umitalgan061-sudo/hafize/pulls';}}
 }
 el('nightly-refresh').onclick=()=>void nightlyStats(sequence);
 async function modelStats(ticket){
