@@ -246,3 +246,68 @@ it('accepts a detached public read task before completion, denies other tools an
  expect(o.cancel(accepted.runId,'u')).toBe(true);release();await o.stopDetached();
  expect(o.get(accepted.runId,'u').status).toBe('aborted');db.close();
 });
+
+
+describe('agent reliability regression guards',()=>{
+ it('reuses pending read IDs in critic revisions and removes superseded state',async()=>{
+  const db=openHafizeDb(':memory:');let n=0;const calls:string[]=[];
+  try{
+   const o=createOrchestrator({db,models:{...fakeModels(),chatJson:async()=>++n===1?{decision:'revisePlan',newSteps:[{id:'b',tool:'web_search',args:{query:'revised'},dependsOn:['a']}]}:{decision:'continue'}}});
+   const result=await o.run({ownerId:'u',traceId:'revision',goal:'reads',tools,initialPlan:[{id:'a',tool:'web_search',args:{query:'first'}},{id:'b',tool:'web_search',dependsOn:['a']},{id:'c',tool:'web_search',dependsOn:['b']}],executeTool:async(_name,args)=>{calls.push(String(args.query));return {ok:true,value:'evidence'};}});
+   expect(result.status).toBe('succeeded');expect(calls).toEqual(['first','revised']);expect(Object.keys(result.steps)).toEqual(['a','b']);
+  }finally{db.close();}
+ });
+ it('rejects a critic revision that silently removes a requested pending mutation',async()=>{
+  const db=openHafizeDb(':memory:');let n=0;
+  try{
+   const o=createOrchestrator({db,models:{...fakeModels(),chatJson:async()=>++n===1?{decision:'revisePlan',newSteps:[{id:'c',tool:'reason'}]}:{decision:'continue'}}});
+   const result=await o.run({ownerId:'u',traceId:'pending-write',goal:'write',tools,initialPlan:[{id:'a',tool:'web_search'},{id:'b',tool:'shell_run',dependsOn:['a']}],executeTool:async()=>({ok:true,value:'evidence'})});
+   expect(result.status).toBe('awaiting_approval');expect(result.steps.b.status).toBe('awaiting_approval');
+   expect(o.events(result.runId,'u').some(e=>e.type==='plan.revision_rejected')).toBe(true);
+  }finally{db.close();}
+ });
+ it('propagates failed dependencies even in reverse-ordered chains',async()=>{
+  const db=openHafizeDb(':memory:');
+  try{
+   const o=createOrchestrator({db,models:fakeModels()});
+   const result=await o.run({ownerId:'u',traceId:'blocked',goal:'read',tools,initialPlan:[{id:'c',tool:'web_search',dependsOn:['b']},{id:'b',tool:'web_search',dependsOn:['a']},{id:'a',tool:'web_search',retryPolicy:{maxAttempts:1}}],executeTool:async()=>({ok:false,error:'unavailable'})});
+   expect(result.status).toBe('failed');expect(result.steps.b.error).toBe('DEPENDENCY_FAILED');expect(result.steps.c.error).toBe('DEPENDENCY_FAILED');
+  }finally{db.close();}
+ });
+ it('cancels a stuck read adapter without accepting late evidence',async()=>{
+  const db=openHafizeDb(':memory:');const c=new AbortController();
+  try{
+   const o=createOrchestrator({db,models:fakeModels()});
+   const result=await o.run({ownerId:'u',traceId:'stuck',goal:'read',tools,signal:c.signal,initialPlan:[{id:'a',tool:'web_search'}],executeTool:async()=>{c.abort();return new Promise<{ok:boolean}>(()=>{});}});
+   expect(result.status).toBe('aborted');expect(result.steps.a.status).not.toBe('succeeded');
+  }finally{db.close();}
+ });
+ it('marks cancelled dispatched mutations uncertain rather than retrying them',async()=>{
+  const db=openHafizeDb(':memory:');const c=new AbortController();let writes=0;
+  try{
+   const o=createOrchestrator({db,models:fakeModels()});
+   const result=await o.run({ownerId:'u',traceId:'stuck-write',goal:'write',tools,signal:c.signal,initialPlan:[{id:'a',tool:'shell_run'}],requestApproval:async()=>true,executeTool:async()=>{writes++;c.abort();return new Promise<{ok:boolean}>(()=>{});}});
+   expect(result.status).toBe('aborted');expect(result.steps.a.error).toBe('MUTATION_RESULT_UNCERTAIN');expect(writes).toBe(1);
+   const resumed=await o.resume({ownerId:'u',runId:result.runId,tools,executeTool:async()=>{writes++;return {ok:true};}});
+   expect(resumed.abortReason).toBe('mutation_reconciliation_required');expect(writes).toBe(1);
+  }finally{db.close();}
+ });
+});
+
+
+it('retains verified work when the UI subscriber throws or synthesis is empty',async()=>{
+ const db=openHafizeDb(':memory:');
+ try{
+  const o=createOrchestrator({db,models:{...fakeModels(),chatText:async()=>''}});
+  const result=await o.run({ownerId:'u',traceId:'ui-disconnect',goal:'read',tools,initialPlan:[{id:'a',tool:'web_search'}],emit:()=>{throw Error('disconnected');},executeTool:async()=>({ok:true,value:'verified result'})});
+  expect(result.status).toBe('succeeded');expect(result.finalAnswer).toContain('verified result');expect(o.events(result.runId,'u').some(e=>e.type==='run.succeeded')).toBe(true);
+ }finally{db.close();}
+});
+it('rejects invalid bound approval arguments before requesting approval or dispatching a mutation',async()=>{
+ const db=openHafizeDb(':memory:');let approvals=0,writes=0;
+ try{
+  const o=createOrchestrator({db,models:fakeModels()});
+  const result=await o.run({ownerId:'u',traceId:'approval-binding',goal:'write',tools,initialPlan:[{id:'a',tool:'web_search'},{id:'b',tool:'shell_run',args:{command:'{{a.missing}}'}}],requestApproval:async()=>{approvals++;return true;},executeTool:async(name)=>{if(name==='shell_run')writes++;return {ok:true,value:{found:true}};}});
+  expect(result.status).toBe('failed');expect(result.steps.b.error).toContain('PLAN_RESULT_PATH_MISSING');expect(approvals).toBe(0);expect(writes).toBe(0);
+ }finally{db.close();}
+});

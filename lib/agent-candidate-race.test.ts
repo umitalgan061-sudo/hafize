@@ -26,3 +26,15 @@ it('keeps all rejected candidates as repair data without promoting either to a w
  const result=await raceCandidates(['a','b'],new AbortController().signal,async model=>({valid:false,model}),x=>x.valid);
  expect(result.winner).toBeNull();expect(result.results.map(x=>x.model).sort()).toEqual(['a','b']);
 });
+
+
+it('terminates on abort even when all providers ignore the cancellation signal',async()=>{
+ const c=new AbortController();const pending=raceCandidates(['a','b'],c.signal,()=>new Promise<{valid:boolean}>(()=>{}),x=>x.valid);
+ await Promise.resolve();c.abort();const result=await pending;
+ expect(result.winner).toBeNull();expect(result.failures.sort()).toEqual(['a','b']);
+});
+it('does not dispatch a provider when the task was already cancelled',async()=>{
+ const c=new AbortController();c.abort();const generate=vi.fn(async()=>({valid:true}));
+ expect((await raceCandidates(['a'],c.signal,generate,x=>x.valid)).winner).toBeNull();
+ expect(generate).not.toHaveBeenCalled();
+});

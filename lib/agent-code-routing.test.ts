@@ -67,3 +67,18 @@ it('never removes the before or after source when limiting review context',()=>{
  expect(result.moduleInterfaces).toEqual(input.moduleInterfaces);
  expect(result.relatedSources).toEqual([]);expect(input.relatedSources.length).toBe(2);
 });
+
+
+it('keeps editor and reviewer evidence independent and selects a stronger complex reviewer',()=>{
+ const r=createCodeRouting();
+ const chain=[{model:'nvidia/lightning',ready:true},{model:'nvidia/ultra',ready:true},{model:'mistralai/mistral-large',ready:true}];
+ r.record('nvidia/ultra','timeout','editor');
+ expect(r.shouldAvoid('nvidia/ultra','editor')).toBe(true);
+ expect(r.shouldAvoid('nvidia/ultra','reviewer')).toBe(false);
+ expect(r.choose(chain,new Set(),'reviewer','complex')).toBe('nvidia/ultra');
+ r.record('nvidia/ultra','timeout','reviewer');
+ expect(r.shouldAvoid('nvidia/ultra','reviewer')).toBe(true);
+ expect(r.choose(chain,new Set(),'reviewer','complex')).toBe('mistralai/mistral-large');
+ r.record('nvidia/lightning','accepted','reviewer');
+ expect(r.shouldAvoid('nvidia/ultra','editor')).toBe(true);
+});
