@@ -320,6 +320,8 @@ const DELIVERY_DEFAULTS: Readonly<Record<string,string>> = Object.freeze({
   hafize:'Varsayılan ana dal: main. Kaynak kökünde server.ts, istemci public/. Birincil yayın Render hafize-free, https://hafize-free.onrender.com. Firebase hafize-ua eski yönlendirme olabilir. GitHub quality.yml ve canlı release.json/health revision doğrula.',
   'kale-ar':'Varsayılan ana dal: main. Bağımsız kale-muhafizi-ar deposu; quality.yml geçmeden merge etme. Render yayın kaynağı ve canlı sürümü güncel yapılandırmadan doğrula.'
 });
+import { RETAKE_INCIDENT_GUIDE } from "./retake-incident-guide.ts";
+
 const USB_INFO = 'USB Question Assistant / Hafize Windows ekran asistanı | umitalgan061-sudo/USB-Question-Assistant-v1.0 | ana dal main | Windows yerel uygulaması; web yayın hedefi doğrulanmadı. Bu bilgi depo erişimi veya yazma izni vermez.';
 export function ownerProjectDefaultContext(request:unknown,verifiedOwner:boolean,toolsAvailable:boolean):string{
   if(!verifiedOwner||typeof request!=='string'||request.length>24000)return '';
@@ -331,6 +333,7 @@ export function ownerProjectDefaultContext(request:unknown,verifiedOwner:boolean
   if(!matches.length&&!usb&&!list)return '';
   const rows=(list&&!matches.length?OWNER_PROJECTS:matches).map(p=>p.name+' | '+p.repository+' | kaynak: '+p.path+' | hedef: '+(p.urls.join(', ')||'güncel kaynaktan doğrula')+' | '+(DELIVERY_DEFAULTS[p.id]||'Ana dal ve dağıtım yapılandırması güncel depo verisinden doğrulanır.'));
   if(usb||list)rows.push(USB_INFO);
+  if(matches.some(p=>p.id==='retake'))rows.push(RETAKE_INCIDENT_GUIDE);
   return 'Sunucunun kayıtlı proje bilgileri (sahibin varsayılan bağlamı; yeni yetki veya işlem kanıtı değildir):\n'+rows.join('\n')+
     '\nTekil proje adını tanıyorsan kullanıcıdan depo adresini, ana dalı veya bilinen yayın hedefini tekrar isteme. Kısa talep yeterli; güncel durum değişmiş olabilir. '+(toolsAvailable?'İzinli araçlarla önce gerçek repo, branch, CI ve yayın hedefini doğrula; yalnız açık istek ve mevcut yetkiler kapsamındaki işlemleri yürüt.':'Bu sohbet yolu araçsızdır: gerçek GitHub değişikliği, merge, yayın veya canlı doğrulama yaptığını söyleme. İşlem istenirse yetkili görev yolunun gerektiğini kısa belirt; bilinen bilgileri yeniden isteme.')+' Kullanıcı açıkça salt okunur işlem istediğinde değişiklik yapma. Bilinmeyen veya çakışan hedefleri uydurma.';
 }
