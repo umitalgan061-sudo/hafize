@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'hafize-shell-';
-export const CURRENT_CACHE = `${CACHE_PREFIX}v262`;
+export const CURRENT_CACHE = `${CACHE_PREFIX}v263`;
 export const SHELL_ASSETS = Object.freeze([
   "/",
   "/index.html",
@@ -134,8 +134,6 @@ export const SHELL_ASSETS = Object.freeze([
   "/home-voice-luminous-core.js",
   "/typed-build/animal-avatar-settings.js",
   "/animal-avatar.css",
-  "/home-voice-ultra.js",
-  "/hafize-ultra-portrait.json",
   "/hafize-self-portrait.json",
   "/hero-donus.bin"
 ]);
