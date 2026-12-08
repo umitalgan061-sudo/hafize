@@ -3,18 +3,24 @@ import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,inputAction,validScope,validId
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const DEFAULT_OPERATION_MS=42000;
 function fail(code,status){return Object.assign(new Error(code),{code,status});}
-export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{}}){
- let session=null,operation=null,recovering=false;
+export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false})}){
+ let session=null,operation=null,recovering=false,memoryInterrupted=false;
  const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
  async function dispose(){const old=session;session=null;if(old)await old.page.close().catch(()=>{});}
  function expired(s){return now()-s.last>IDLE_MS||now()-s.started>SESSION_MS;}
  function snapshot(){return {state:recovering?'recovering':operation?'working':session?'active':'idle',operation:operation?.op??null};}
  async function reap(){if(!operation&&!recovering&&session&&expired(session)){operation={op:'reap',owner:session.owner};try{await dispose();publish('expired');}finally{operation=null;}}}
+ async function ensureMemory(){
+  if(memoryInterrupted||memoryCheck().pressure){await dispose();browser.shutdown?.();throw fail('BROWSER_MEMORY_PRESSURE',503);}
+ }
+ function interruptMemory(){if(recovering||memoryInterrupted)return;memoryInterrupted=true;publish('memory_pressure');browser.shutdown?.();if(!operation){session=null;memoryInterrupted=false;}}
  async function capture(s,renew=false){
+  await ensureMemory();
   const url=targetUrl(await s.page.evaluate('location.href'));
   if(!url){await dispose();throw fail('BROWSER_TARGET_CHANGED',403);}
   const shot=await s.page.send('Page.captureScreenshot',{format:'jpeg',quality:70,captureBeyondViewport:false});
   if(typeof shot.data!=='string'||shot.data.length>2000000||!/^\/9j\/[A-Za-z0-9+/=]+$/.test(shot.data))throw fail('BROWSER_FRAME_INVALID',502);
+  await ensureMemory();
   if(renew)s.last=now();
   s.seq++;
   return {id:s.id,url,width:WIDTH,height:HEIGHT,seq:s.seq,image:shot.data,mode:'remote-interactive'};
@@ -42,6 +48,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    // the same owner gets a fresh context, never the previous user's frames.
    if(session&&session.scope===scope&&session.requestedUrl===url&&body.fresh!==true)return capture(session,true);
    if(session){await dispose();publish('replaced');}
+   await ensureMemory();
    const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
    session={id:randomUUID(),owner,scope,page,requestedUrl:url,started:now(),last:now(),seq:0};
    try{
@@ -78,14 +85,14 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   if(recovering)throw fail('BROWSER_RECOVERING',503);
   if(operation)throw fail(operation.owner!==owner?'BROWSER_OCCUPIED':operation.op==='open'?'BROWSER_STARTING':'BROWSER_BUSY',429);
   const current={op,owner};
-  operation=current;const began=now();let timer;
+  memoryInterrupted=false;operation=current;const began=now();let timer;
   try{
    const job=perform(scope,owner,body);
    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{recovering=true;session=null;publish('operation_timeout',{op});try{onStall();}catch{}reject(fail('BROWSER_OPERATION_TIMEOUT',504));},operationMs);});
    const result=await Promise.race([job,deadline]);
    publish('operation',{op,ok:true,ms:Math.max(0,now()-began)});return result;
-  }catch(error){publish('operation',{op,ok:false,code:typeof error?.code==='string'&&/^BROWSER_[A-Z_]+$/.test(error.code)?error.code:'BROWSER_WORKER_FAILED',ms:Math.max(0,now()-began)});throw error;}
-  finally{clearTimeout(timer);if(operation===current)operation=null;}
+  }catch(error){if(memoryInterrupted){session=null;error=fail('BROWSER_MEMORY_PRESSURE',503);}publish('operation',{op,ok:false,code:typeof error?.code==='string'&&/^BROWSER_[A-Z_]+$/.test(error.code)?error.code:'BROWSER_WORKER_FAILED',ms:Math.max(0,now()-began)});throw error;}
+  finally{clearTimeout(timer);if(operation===current){operation=null;memoryInterrupted=false;}}
  }
- return {execute,reap,dispose,snapshot};
+ return {execute,reap,dispose,snapshot,interruptMemory};
 }

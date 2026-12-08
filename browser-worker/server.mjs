@@ -3,12 +3,13 @@ import {timingSafeEqual} from 'node:crypto';
 import {createHeadlessBrowser} from '../lib/headless-browser.ts';
 import {createEgressProxy} from './egress.mjs';
 import {createSessionManager} from './session.mjs';
+import {readMemoryPressure} from './memory.mjs';
 const token=process.env.HAFIZE_BROWSER_WORKER_TOKEN||'';
 if(!/^[a-f0-9]{64}$/.test(token))throw Error('BROWSER_WORKER_NOT_CONFIGURED');
 const proxy=createEgressProxy();
 const address=await proxy.start();
 const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:address});
-const manager=createSessionManager({browser,report:event=>console.log(JSON.stringify({component:'browser-worker',...event})),onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
+const manager=createSessionManager({browser,memoryCheck:readMemoryPressure,report:event=>console.log(JSON.stringify({component:'browser-worker',...event})),onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
 const json=(res,status,data)=>{if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}};
 const authorized=req=>{const header=req.headers.authorization||'';const expected=Buffer.from('Bearer '+token);if(typeof header!=='string'||header.length!==expected.length)return false;const actual=Buffer.from(header);return actual.length===expected.length&&timingSafeEqual(actual,expected);};
 async function body(req){
@@ -25,6 +26,8 @@ const server=http.createServer(async(req,res)=>{
 });
 server.requestTimeout=60000;server.headersTimeout=10000;server.maxConnections=24;
 const timer=setInterval(()=>void manager.reap(),15000);timer.unref();
+let pressureReported=false;
+const memoryTimer=setInterval(()=>{const memory=readMemoryPressure();if(memory.pressure){if(!pressureReported){pressureReported=true;console.log(JSON.stringify({component:'browser-worker',event:'memory_limit_near',usedMiB:memory.usedMiB,limitMiB:memory.limitMiB}));manager.interruptMemory();}}else pressureReported=false;},1500);memoryTimer.unref();
 server.listen(Number(process.env.PORT)||8080,'0.0.0.0',()=>console.log(JSON.stringify({component:'browser-worker',event:'ready',protocol:2})));
-function shutdown(){clearInterval(timer);void manager.dispose().finally(()=>{browser.shutdown();proxy.close();server.close();});}
+function shutdown(){clearInterval(timer);clearInterval(memoryTimer);void manager.dispose().finally(()=>{browser.shutdown();proxy.close();server.close();});}
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

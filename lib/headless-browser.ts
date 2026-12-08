@@ -53,10 +53,12 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let starting: Promise<void> | null = null;
   let openPages = 0;
+  let browserEpoch=0;
   const pending = new Map<number, Pending>();
   const listeners = new Set<Listener>();
 
   function shutdown(): void {
+    browserEpoch++;openPages=0;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     try { socket?.close(); } catch {}
     socket = null;
@@ -76,11 +78,14 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
   async function start(): Promise<void> {
     if (socket && socket.readyState === WebSocket.OPEN) return;
     if (starting) return starting;
+    // A disconnected CDP socket does not mean the previous Chrome process died.
+    // Never start a second process while retaining the first profile/process.
+    if(child||socket||profile)shutdown();
     starting = (async () => {
       const executable = findBrowser();
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
-      const isolatedArgs=isolatedProxy?['--renderer-process-limit=2','--disable-extensions','--disable-default-apps','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,WebRtcHideLocalIpsWithMdns','--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
+      const isolatedArgs=isolatedProxy?['--renderer-process-limit=2','--disable-extensions','--disable-default-apps','--disable-accelerated-video-decode','--disable-accelerated-video-encode','--disable-breakpad','--disable-crash-reporter','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,WebRtcHideLocalIpsWithMdns','--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
       child = spawn(executable, [...isolatedArgs,'--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(isolatedProxy?{env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8'}}:{}) });
       const wsUrl = await new Promise<string>((resolve, reject) => {
         let buffer = '';
@@ -138,6 +143,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
   async function openPage({ guardNetwork = true, width = 1280, height = 900 }: { readonly guardNetwork?: boolean; readonly width?: number; readonly height?: number } = {}): Promise<PageSession> {
     await start();
     openPages += 1;
+    const pageEpoch=browserEpoch;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     let contextId:unknown;
     try {
@@ -149,7 +155,9 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
     const send = (method: string, params: Record<string, unknown> = {}) => connection&&socket===connection?rawSend(method, params, sessionId):Promise.reject(new Error('BROWSER_CLOSED'));
     await send('Page.enable');
     await send('Runtime.enable');
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    // Retain the same CSS viewport and interaction coordinates. A smaller
+    // backing surface lowers screenshot and map texture pressure on the worker.
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy?0.8:1, mobile: false });
     let listener: Listener | null = null;
     if (guardNetwork) {
       await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
@@ -192,13 +200,12 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy }: { read
         for(const cancel of loadWaiters) cancel();
         if (listener) listeners.delete(listener);
         if(socket===connection)await rawSend('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
-        openPages = Math.max(0, openPages - 1);
-        scheduleIdle();
+        if(pageEpoch===browserEpoch){openPages = Math.max(0, openPages - 1);scheduleIdle();}
       }
     };
     } catch(error) {
-      if(contextId) await rawSend('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});
-      openPages=Math.max(0,openPages-1);scheduleIdle();throw error;
+      if(pageEpoch===browserEpoch){if(contextId) await rawSend('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});
+      openPages=Math.max(0,openPages-1);scheduleIdle();}throw error;
     }
   }
 
