@@ -23,6 +23,7 @@ function sleep(v:View){active.delete(v);if(!active.size&&raf){cancelAnimationFra
 export function drawRealisticThumbnail(host:HTMLElement,id:string,fallback?:()=>void){const a=animalAddress(id);if(!a){fallback?.();return;}void load(a.pack).then(img=>{if(!host.isConnected)return;const c=document.createElement('canvas');c.className='hz-realistic-thumbnail';c.width=c.height=CELL;const ctx=c.getContext('2d');if(!ctx){fallback?.();return;}ctx.drawImage(img,0,a.row*CELL,CELL,CELL,0,0,CELL,CELL);host.append(c);host.dataset.realisticThumbnail='true';}).catch(()=>fallback?.());}
 export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticOptions,onFailure:()=>void){
  mounted.get(host)?.();
+ host.dataset.avatarLoad='loading';
  const address=animalAddress(id);if(!address){onFailure();return null;}const a=address;
  const canvas=document.createElement('canvas');canvas.className='hz-realistic-canvas';canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d',{alpha:true});if(!ctx){onFailure();return null;}host.append(canvas);
@@ -39,7 +40,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),forced=matchMedia('(forced-colors: active)');
  const still=()=>reduce.matches||forced.matches||document.documentElement.dataset.reducedMotion==='true'||options.intensity()==='still';
  const paused=()=>disposed||!visible||lost||document.hidden||host.hidden||options.paused?.()===true||!image||!host.isConnected||w<2||h<2;
- function fit(){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;}}
+ function fit(){const b=host.getBoundingClientRect();hostLeft=b.left;hostTop=b.top;geometryDirty=false;const nw=Math.round(b.width),nh=Math.round(b.height),nd=Math.max(1,Math.min(options.quality?.()==='low'?1:2,devicePixelRatio||1));if(nw!==w||nh!==h||nd!==dpr){w=nw;h=nh;dpr=nd;canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));delete host.dataset.realisticReady;host.dataset.avatarLoad='loading';}}
  function fail(){if(disposed||failed)return;failed=true;dispose();onFailure();}
  function paint(){if(!image||w<2||h<2)return;
  const c=ctx!,isStill=still(),quality=options.quality?.()??'high',scene=options.scene?.()??'premium',close=options.framing?.()==='close';
@@ -77,6 +78,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  c.drawImage(drawn,x,y,s,s);
  if(host.dataset.realisticRig!==kind)host.dataset.realisticRig=kind;
  if(host.dataset.realisticReady!=='true')host.dataset.realisticReady='true';
+ if(host.dataset.avatarLoad!=='ready')host.dataset.avatarLoad='ready';
  }
  const view:View={tick(now){
   if(paused()||failed){timing.reset();return false;}if(still()){timing.reset();reaction.reset(0);motion=reaction.update(0,0,0,0,0,0,0);try{paint();}catch{fail();}return false;}
@@ -106,7 +108,7 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  };
  const leave=()=>{target=targetY=targetProximity=0;pointerAt=-Infinity;pointerPending=false;};document.addEventListener('pointermove',pointer,{passive:true});document.addEventListener('pointerleave',leave);window.addEventListener('blur',leave);document.addEventListener('pointercancel',leave);
  const markGeometry=()=>{geometryDirty=true;};window.addEventListener('scroll',markGeometry,{capture:true,passive:true});
- const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);timing.reset();delete host.dataset.realisticReady;};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
+ const contextLost=(e:Event)=>{e.preventDefault();lost=true;sleep(view);timing.reset();delete host.dataset.realisticReady;host.dataset.avatarLoad='loading';};const contextRestored=()=>{lost=false;sync();};canvas.addEventListener('contextlost',contextLost);canvas.addEventListener('contextrestored',contextRestored);
  reduce.addEventListener?.('change',sync);forced.addEventListener?.('change',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('resize',sync,{passive:true});
  // Heavy assets (the ~450 KB atlas, the 3D renderer) wait until the avatar is
  // actually on screen: a hidden rail (phones, the focused layout) costs nothing.
@@ -120,6 +122,9 @@ export function mountRealisticAnimal(host:HTMLElement,id:string,options:KineticO
  }
  function dispose(){if(disposed)return;disposed=true;if(mounted.get(host)===dispose)mounted.delete(host);modelAbort.abort();model3d?.dispose();model3d=null;sleep(view);ro?.disconnect();io?.disconnect();observer.disconnect();reduce.removeEventListener?.('change',sync);forced.removeEventListener?.('change',sync);document.removeEventListener('visibilitychange',sync);document.removeEventListener('pointermove',pointer);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',leave);document.removeEventListener('pointercancel',leave);window.removeEventListener('resize',sync);window.removeEventListener('scroll',markGeometry,true);canvas.removeEventListener('contextlost',contextLost);canvas.removeEventListener('contextrestored',contextRestored);renderer?.dispose();renderer=null;canvas.remove();delete host.dataset.realisticReady;delete host.dataset.realisticRig;}
  mounted.set(host,dispose);
- if(!io)startAssets();
+ // Start the selected atlas immediately for an already-visible surface, without
+ // waiting for the first IntersectionObserver callback. Hidden rails stay lazy.
+ const rect=host.getBoundingClientRect?.();
+ if(!io||(rect&&rect.width>1&&rect.height>1&&!document.hidden&&!host.hidden&&rect.bottom>0&&rect.right>0&&rect.top<window.innerHeight&&rect.left<window.innerWidth))startAssets();
  return {sync,dispose};
 }
