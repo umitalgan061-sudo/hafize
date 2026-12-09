@@ -47,7 +47,7 @@ export function waitForDevToolsEndpoint(process:ChildProcess,profile:string,time
     const finish=(error:Error|null,value?:string)=>{
       if(settled)return;settled=true;
       clearTimeout(timer);clearInterval(poll);
-      process.stderr?.off('data',onData);process.off('exit',onExit);
+      process.stderr?.off('data',onData);process.stderr?.resume();process.off('exit',onExit);
       // Keep the one-shot error listener until child exit to avoid an
       // unhandled late spawn error. Never print raw browser logs or paths.
       if(error)reject(error);else resolve(value!);

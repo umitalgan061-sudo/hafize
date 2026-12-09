@@ -111,6 +111,22 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  windows-local-browser:
+    name: Windows local Chromium startup
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: Verify installed Chromium with sandbox enabled
+        shell: pwsh
+        run: node browser-worker/local-companion.mjs --self-test
+
   nightly-release:
     needs: [quality, legacy-suite]
     if: ${{ github.event_name == 'schedule' }}
