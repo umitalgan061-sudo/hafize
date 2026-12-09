@@ -16,6 +16,7 @@ export function createBrowserPanel(options:Options) {
   let more:HTMLDetailsElement;
   let pairForm:HTMLFormElement,pairInput:HTMLInputElement,pairStatus:HTMLElement,localButton:HTMLButtonElement,cloudButton:HTMLButtonElement,pairSubmit:HTMLButtonElement;
   let back:HTMLButtonElement, forward:HTMLButtonElement, reload:HTMLButtonElement, external:HTMLButtonElement, snapshot:HTMLButtonElement, ask:HTMLButtonElement, add:HTMLButtonElement, closeTab:HTMLButtonElement, expand:HTMLButtonElement;
+  const syncToggle=(opened:boolean)=>{const trigger=doc.querySelector<HTMLElement>('#browserPanelBtn');if(trigger){const label=opened?'Tarayıcıyı kapat':'Tarayıcıyı aç';trigger.setAttribute('aria-expanded',String(opened));trigger.setAttribute('aria-label',label);trigger.title=label;}};
   const current=()=>tabs.find(t=>t.id===active);
   const element=<K extends keyof HTMLElementTagNameMap>(tag:K, cls?:string)=>{const node=doc.createElement(tag);if(cls)node.className=cls;return node;};
   function button(label:string, action:()=>void, description=label) {
@@ -112,7 +113,7 @@ export function createBrowserPanel(options:Options) {
   function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
   function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
   function releasePairing(){pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
-  function close(){releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
+  function close(){releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
     clearTimer(tab);
@@ -146,7 +147,7 @@ export function createBrowserPanel(options:Options) {
   function mount(){
     if(panel)return;
     lastFocus=doc.activeElement instanceof HTMLElement?doc.activeElement:null;
-    panel=element('section','hz-browser-panel');panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
+    panel=element('section','hz-browser-panel');panel.id='hafizeBrowserPanel';panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
     const heading=element('header','hz-browser-heading');const title=element('strong');title.textContent='Hafize · Tarayıcı';heading.append(title);
     expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));doc.documentElement.setAttribute('data-hz-browser-dock',full?'expanded':'open');});
     heading.append(expand,button('Kapat',close,'Tarayıcıyı kapat'));
@@ -178,7 +179,7 @@ export function createBrowserPanel(options:Options) {
     controls.append(pairInput,pairSubmit);pairForm.append(help,guide,controls,pairStatus);pairForm.addEventListener('submit',event=>{event.preventDefault();void pair();});syncEngine();
     status=element('p','hz-browser-status');status.setAttribute('role','status');
     stage=element('div','hz-browser-stage');
-    panel.append(heading,tabsRow,form,actions,pairForm,status,stage);doc.body.append(panel);
+    panel.append(heading,tabsRow,form,actions,pairForm,status,stage);doc.body.append(panel);syncToggle(true);
     const root=doc.documentElement,win=doc.defaultView;
     const topbar=doc.querySelector<HTMLElement>('.main > .topbar');
     const position=()=>{if(!panel)return;const bottom=topbar?.getBoundingClientRect().bottom??0;const top=Math.max(10,Math.ceil(bottom)+8);panel.style.setProperty('--hz-browser-top',top+'px');};
@@ -189,5 +190,6 @@ export function createBrowserPanel(options:Options) {
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }
-  return Object.freeze({open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;},close});
+  function open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
+  return Object.freeze({open,close,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel)});
 }

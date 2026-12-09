@@ -11,9 +11,11 @@ async function run(){
  // controls. The cross-origin real-site smoke is a separate manual test.
  Object.defineProperty(HTMLIFrameElement.prototype,'src',{configurable:true,get(){return this.dataset.testSrc||'';},set(value){this.dataset.testSrc=String(value);}});
  const header=document.createElement('header');header.className='topbar';header.style.cssText='height:74px;position:sticky;top:0;z-index:130';const main=document.createElement('main');main.className='main';main.append(header);document.body.append(main);
+ const toggle=document.createElement('button');toggle.id='browserPanelBtn';toggle.setAttribute('aria-expanded','false');header.append(toggle);
  let ask='',previewCalls=0;
  const panel=createBrowserPanel({ask:url=>{ask=url;},preview:async()=>{previewCalls++;return {screenshotData:'not-a-png'};}});
- assert(panel.open(target),'panel rejected known URL');
+ toggle.addEventListener('click',()=>panel.toggle());toggle.click();assert(panel.isOpen()&&toggle.getAttribute('aria-expanded')==='true','topbar did not open panel');toggle.click();assert(!panel.isOpen()&&toggle.getAttribute('aria-expanded')==='false','topbar did not close panel');
+ assert(panel.open(target),'panel rejected known URL');assert(toggle.getAttribute('aria-expanded')==='true','direct open did not update topbar');
  const dock=document.querySelector<HTMLElement>('.hz-browser-panel')!;assert(dock,'panel missing');
  const bounds=dock.getBoundingClientRect();assert(bounds.top>=header.getBoundingClientRect().bottom,'panel overlaps app header');assert(bounds.right<=innerWidth&&bounds.bottom<=innerHeight&&bounds.left>=0,'panel overflows viewport');
  if(innerWidth>=1000)assert(Math.abs(bounds.width-Math.min(840,Math.max(340,innerWidth*0.44)))<2,'desktop browser dock width regressed');
