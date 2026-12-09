@@ -50,3 +50,15 @@ html{--hz-browser-width:clamp(340px,44vw,840px);--hz-browser-gap:10px}
 .main>.topbar #browserPanelBtn svg{width:22px;height:22px;display:block;pointer-events:none}
 .main>.topbar #browserPanelBtn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent-strong);background:var(--panel)}
 .main>.topbar #browserPanelBtn:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+
+/* Move the dock between the two edges; never cover the app's header. */
+.hz-browser-move-side{font-size:16px!important;line-height:1}
+@media(min-width:1000px){
+ .hz-browser-panel[data-side="left"]:not(.hz-browser-expanded){left:max(var(--hz-browser-gap),env(safe-area-inset-left,0px));right:auto}
+ .hz-browser-panel[data-dragging="true"]:not(.hz-browser-expanded){left:var(--hz-browser-drag-left);right:auto;user-select:none}
+ .hz-browser-panel:not(.hz-browser-expanded) .hz-browser-drag-handle{cursor:grab;touch-action:none;user-select:none}
+ .hz-browser-panel[data-dragging="true"] .hz-browser-drag-handle{cursor:grabbing}
+ html[data-hafize-layout="focused"][data-hz-browser-dock="open"][data-hz-browser-side="left"] .main:is(:not([data-workspace]),[data-workspace="chat"])>.primary-column{justify-self:end;margin-inline:calc(var(--hz-browser-width) + 20px) auto}
+ html[data-hafize-layout="focused"][data-hz-browser-dock="open"][data-hz-browser-side="left"] .main .primary-column form#composer.composer{left:calc((100vw + var(--hz-browser-width) + 20px)/2)}
+}
+@media(max-width:999px){.hz-browser-move-side{display:none}}

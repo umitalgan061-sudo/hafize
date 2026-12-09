@@ -11,6 +11,7 @@ export function createBrowserPanel(options:Options) {
   const tabs:Tab[]=[];
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
   let releaseLayout:()=>void=()=>{};
+  let dockSide:'left'|'right'='right';
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
   let more:HTMLDetailsElement;
@@ -149,8 +150,17 @@ export function createBrowserPanel(options:Options) {
     lastFocus=doc.activeElement instanceof HTMLElement?doc.activeElement:null;
     panel=element('section','hz-browser-panel');panel.id='hafizeBrowserPanel';panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
     const heading=element('header','hz-browser-heading');const title=element('strong');title.textContent='Hafize · Tarayıcı';heading.append(title);
-    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));doc.documentElement.setAttribute('data-hz-browser-dock',full?'expanded':'open');});
-    heading.append(expand,button('Kapat',close,'Tarayıcıyı kapat'));
+    const moveSide=button('⇄',()=>setDockSide(dockSide==='right'?'left':'right'),'Tarayıcıyı diğer kenara taşı');moveSide.className='hz-browser-move-side';
+    function setDockSide(side:'left'|'right'){dockSide=side;if(panel){panel.dataset.side=side;doc.documentElement.dataset.hzBrowserSide=side;moveSide.title=side==='right'?'Tarayıcıyı sola taşı':'Tarayıcıyı sağa taşı';moveSide.setAttribute('aria-label',moveSide.title);}}
+    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));doc.documentElement.setAttribute('data-hz-browser-dock',full?'expanded':'open');moveSide.disabled=full;});
+    heading.append(moveSide,expand,button('Kapat',close,'Tarayıcıyı kapat'));
+    title.className='hz-browser-drag-handle';title.title='Sağa veya sola sürükle';
+    let drag:{id:number;start:number;left:number;min:number;max:number}|null=null;
+    const clearDrag=()=>{drag=null;if(panel){delete panel.dataset.dragging;panel.style.removeProperty('--hz-browser-drag-left');}};
+    title.addEventListener('pointerdown',event=>{if(!panel||event.button!==0||drag||panel.classList.contains('hz-browser-expanded')||(doc.defaultView?.innerWidth??0)<1000)return;const rect=panel.getBoundingClientRect();const viewport=doc.defaultView!.innerWidth;drag={id:event.pointerId,start:event.clientX,left:rect.left,min:10,max:Math.max(10,viewport-rect.width-10)};panel.dataset.dragging='true';panel.style.setProperty('--hz-browser-drag-left',rect.left+'px');try{title.setPointerCapture(event.pointerId);}catch{}event.preventDefault();});
+    title.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId||!panel)return;const left=Math.max(drag.min,Math.min(drag.max,drag.left+event.clientX-drag.start));panel.style.setProperty('--hz-browser-drag-left',left+'px');});
+    title.addEventListener('pointerup',event=>{if(!drag||drag.id!==event.pointerId)return;const left=Math.max(drag.min,Math.min(drag.max,drag.left+event.clientX-drag.start));const side=left<(drag.min+drag.max)/2?'left':'right';clearDrag();setDockSide(side);});
+    title.addEventListener('pointercancel',clearDrag);title.addEventListener('lostpointercapture',clearDrag);
     const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
     add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
     closeTab=button('×',removeTab,'Etkin sekmeyi kapat');tabsRow.append(tabBar,add,closeTab);
@@ -183,10 +193,10 @@ export function createBrowserPanel(options:Options) {
     const root=doc.documentElement,win=doc.defaultView;
     const topbar=doc.querySelector<HTMLElement>('.main > .topbar');
     const position=()=>{if(!panel)return;const bottom=topbar?.getBoundingClientRect().bottom??0;const top=Math.max(10,Math.ceil(bottom)+8);panel.style.setProperty('--hz-browser-top',top+'px');};
-    root.setAttribute('data-hz-browser-dock','open');position();
+    root.setAttribute('data-hz-browser-dock','open');setDockSide(dockSide);position();
     const observer=typeof ResizeObserver==='function'&&topbar?new ResizeObserver(position):null;if(topbar)observer?.observe(topbar);
     win?.addEventListener('resize',position);win?.addEventListener('scroll',position,{passive:true});win?.visualViewport?.addEventListener('resize',position);win?.visualViewport?.addEventListener('scroll',position);
-    releaseLayout=()=>{observer?.disconnect();win?.removeEventListener('resize',position);win?.removeEventListener('scroll',position);win?.visualViewport?.removeEventListener('resize',position);win?.visualViewport?.removeEventListener('scroll',position);root.removeAttribute('data-hz-browser-dock');};
+    releaseLayout=()=>{observer?.disconnect();win?.removeEventListener('resize',position);win?.removeEventListener('scroll',position);win?.visualViewport?.removeEventListener('resize',position);win?.visualViewport?.removeEventListener('scroll',position);root.removeAttribute('data-hz-browser-dock');root.removeAttribute('data-hz-browser-side');clearDrag();};
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }

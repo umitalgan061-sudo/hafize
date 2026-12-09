@@ -18,7 +18,15 @@ async function run(){
  assert(panel.open(target),'panel rejected known URL');assert(toggle.getAttribute('aria-expanded')==='true','direct open did not update topbar');
  const dock=document.querySelector<HTMLElement>('.hz-browser-panel')!;assert(dock,'panel missing');
  const bounds=dock.getBoundingClientRect();assert(bounds.top>=header.getBoundingClientRect().bottom,'panel overlaps app header');assert(bounds.right<=innerWidth&&bounds.bottom<=innerHeight&&bounds.left>=0,'panel overflows viewport');
- if(innerWidth>=1000)assert(Math.abs(bounds.width-Math.min(840,Math.max(340,innerWidth*0.44)))<2,'desktop browser dock width regressed');
+ if(innerWidth>=1000){
+   assert(Math.abs(bounds.width-Math.min(840,Math.max(340,innerWidth*0.44)))<2,'desktop browser dock width regressed');
+   click('Tarayıcıyı sola taşı');assert(dock.dataset.side==='left'&&dock.getBoundingClientRect().left<20,'left dock failed');
+   assert(document.documentElement.dataset.hzBrowserSide==='left','left layout state missing');
+   const handle=dock.querySelector<HTMLElement>('.hz-browser-drag-handle')!;
+   for(const [type,x] of [['pointerdown',30],['pointermove',innerWidth-20],['pointerup',innerWidth-20]] as const)handle.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,clientX:x,bubbles:true}));
+   assert(dock.dataset.side==='right'&&dock.getBoundingClientRect().right>innerWidth-20,'right drag failed');
+   assert(!dock.dataset.dragging,'drag state leaked');
+ }else assert(getComputedStyle(dock.querySelector('.hz-browser-move-side')!).display==='none','narrow viewport move control visible');
  assert(document.querySelector('.hz-browser-heading')!.getBoundingClientRect().top>=header.getBoundingClientRect().bottom,'panel controls clipped');
  assert(document.documentElement.getAttribute('data-hz-browser-dock')==='open','dock state missing');
  let frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;
