@@ -38,3 +38,25 @@ describe('local map and installed layouts',()=>{
     expect(map).toContain('rows.filter(r=>isFreshSharedPoint(r))');
     expect(map).toContain('b.disabled=!shared');
   });
+
+
+it('uses a targeted map lookup and a local selected-device view',()=>{
+ const admin=read('typed/admin-console.ts'),map=read('typed/private-device-map.ts');
+ expect(admin).toContain("change('map',String(row.sub||'').split(':')[0])");
+ expect(admin).toContain("controls.append(locationButton(devicePoint(row,record)))");
+ expect(admin).toContain('Konum isteği gönder');
+ expect(admin).toContain('Konumu göster');
+ expect(map).toContain("['/world-countries-110m.geojson','/map-places-50m.json']");
+ expect(map).not.toContain('tile.openstreetmap.org');
+ expect(read('admin.html')).toContain('id="geo-private-point"');
+});
+it('sets installed-only viewport and gesture protection while preserving normal browser zoom',()=>{
+ const init=read('theme-init.js'),css=read('pwa-layout.css');
+ expect(init).toContain('maximum-scale=1,user-scalable=no');
+ expect(init).toContain('navigator.standalone === true');
+ expect(init).toContain(' : original');
+ expect(init).toContain("['gesturestart','gesturechange','gestureend']");
+ expect(init).toContain('e.touches.length > 1');
+ expect(css).toContain('touch-action:pan-x pan-y');
+ expect(css).toContain('font-size:max(16px,1em)');
+});
