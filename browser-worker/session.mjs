@@ -55,7 +55,13 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
     await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});
     const load=page.waitForLoad(9000);
     const nav=await page.send('Page.navigate',{url});
-    if(nav.errorText)throw fail('BROWSER_NAVIGATION_FAILED',502);
+    if(nav.errorText){
+     const raw=String(nav.errorText);
+     const networkCode=/^net::ERR_[A-Z0-9_]{1,64}$/.test(raw)?raw:'NAVIGATION_ERROR';
+     publish('navigation_failed',{networkCode});
+     const code=raw==='net::ERR_BLOCKED_BY_CLIENT'?'BROWSER_NETWORK_BLOCKED':raw==='net::ERR_TUNNEL_CONNECTION_FAILED'?'BROWSER_NETWORK_TUNNEL_FAILED':raw.startsWith('net::ERR_CERT_')?'BROWSER_NETWORK_CERTIFICATE':raw==='net::ERR_NAME_NOT_RESOLVED'?'BROWSER_NETWORK_DNS':'BROWSER_NAVIGATION_FAILED';
+     throw fail(code,502);
+    }
     const loaded=await load;await pause(500);
     publish('navigation',{loadEventObserved:Boolean(loaded)});
     return await capture(session,true);

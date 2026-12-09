@@ -96,7 +96,8 @@ async function hostIsPublic(hostname: string): Promise<boolean> {
   } catch { return false; }
 }
 
-export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSandbox = false }: { readonly idleMs?: number; readonly isolatedProxy?: string; readonly localSandbox?: boolean } = {}) {
+export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSandbox = false, approvedPrivateMapOrigin }: { readonly idleMs?: number; readonly isolatedProxy?: string; readonly localSandbox?: boolean; readonly approvedPrivateMapOrigin?: 'https://kentrehberi.ankara.bel.tr' } = {}) {
+  if(approvedPrivateMapOrigin&&(!localSandbox||!isolatedProxy||approvedPrivateMapOrigin!=='https://kentrehberi.ankara.bel.tr'))throw Error('LOCAL_MAP_ORIGIN_INVALID');
   if(localSandbox&&!isolatedProxy)throw Error('LOCAL_BROWSER_PROXY_REQUIRED');
   if(isolatedProxy && !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(isolatedProxy)) throw Error('BROWSER_PROXY_INVALID');
   let child: ChildProcess | null = null;
@@ -212,7 +213,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
           let allowed = false;
           try {
             const parsed = new URL(url);
-            allowed = parsed.protocol === 'data:' || parsed.protocol === 'blob:' || ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && (!parsed.port || ['80', '443'].includes(parsed.port)) && await hostIsPublic(parsed.hostname));
+            allowed = parsed.protocol === 'data:' || parsed.protocol === 'blob:' || ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && (!parsed.port || ['80', '443'].includes(parsed.port)) && (Boolean(approvedPrivateMapOrigin&&parsed.origin===approvedPrivateMapOrigin&&!parsed.username&&!parsed.password)||await hostIsPublic(parsed.hostname)));
           } catch { allowed = false; }
           if(socket===connection)await rawSend(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? { requestId } : { requestId, errorReason: 'BlockedByClient' }, sessionId).catch(() => {});
         })();
