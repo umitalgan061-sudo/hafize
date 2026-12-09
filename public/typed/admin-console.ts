@@ -1,5 +1,5 @@
 import {startOwnerDevicePanel,refreshOwnerDevice,currentOwnerDeviceRef,openOwnerDevicePanel} from './owner-device-panel.ts';
-import {isFreshSharedPoint} from './admin-map-selection.ts';
+import {isFreshSharedPoint,isDisplayableSharedPoint} from './admin-map-selection.ts';
 import {renderPrivatePoint} from './private-device-map.ts';
 import {renderStreetMap,disposeStreetMap} from './street-map.ts';
 const el=id=>document.getElementById(id);
@@ -10,14 +10,14 @@ const deviceLabel=value=>{const raw=String(value||'').trim();if(!raw)return 'Bil
 let focusSubject='',geoScrollPending=false;
 let ownStreetPoint=null,ownStreetExpiry=null,displayExpiry=null;
 function devicePoint(row,record){return {...record,sub:row.sub+':'+record.ref,email:row.email,device:(record.tag?record.tag+' · ':'')+record.label};}
-function sharedDevicePoints(rows){return rows.flatMap(row=>(row.deviceSummary?.recent||[]).filter(record=>isFreshSharedPoint(record)).map(record=>devicePoint(row,record)));}
+function sharedDevicePoints(rows){return rows.flatMap(row=>(row.deviceSummary?.recent||[]).filter(record=>isDisplayableSharedPoint(record)).map(record=>devicePoint(row,record)));}
 function scheduleDisplayExpiry(rows){
   if(displayExpiry!==null)clearTimeout(displayExpiry);displayExpiry=null;
   const expiries=[...rows,...sharedDevicePoints(rows)].filter(r=>isFreshSharedPoint(r)).map(r=>Number(r.loc_at)+15*60*1000);
   if(expiries.length)displayExpiry=setTimeout(()=>{displayExpiry=null;disposeStreetMap();el('geo-map').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('geo-private-point').replaceChildren();el('rows').replaceChildren();void load();},Math.max(1,Math.min(...expiries)-Date.now()+1));
 }
 function openSharedMap(row){focusSubject=String(row.sub||'');geoScrollPending=true;change('map',String(row.sub||'').split(':')[0]);}
-function locationButton(row,onMissing?:(()=>void)){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent='Konumu göster';b.title=shared?'İzinle paylaşılan son konumu aç':'Konum durumunu incele';b.onclick=()=>{if(!isFreshSharedPoint(row)&&onMissing){onMissing();return;}openSharedMap(row);};return b;}
+function locationButton(row,onMissing?:(()=>void)){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isDisplayableSharedPoint(row);b.textContent='Konumu göster';b.title=shared?'İzinle paylaşılan son konumu aç':'Konum durumunu incele';b.onclick=()=>{if(!isDisplayableSharedPoint(row)&&onMissing){onMissing();return;}openSharedMap(row);};return b;}
 
 const requestStatusLabels={idle:'İstek alabilir',pending:'Yanıt bekleniyor',declined:'Reddedildi',shared:'Paylaşıldı',expired:'Süresi doldu',disabled:'Bildirim izni kapalı'};
 function locationRequestControls(row){
@@ -50,11 +50,11 @@ function renderMap(data){
   const rows=Array.isArray(data.rows)?data.rows:[];
   const pts=[...rows.filter(r=>isFreshSharedPoint(r)),...sharedDevicePoints(rows)];
   const focused=pts.find(r=>String(r.sub)===focusSubject);const detail=el('geo-selection');detail.replaceChildren();el('geo-private-point').replaceChildren();
-  if(focused){detail.textContent='Seçili izinli paylaşım · '+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen cihazın güncel izinli konumu yok. Hedef cihazda konum paylaşılmalı; tahmini nokta gösterilmez.';}else{detail.textContent='Güncel izinli konum noktalarını haritada inceleyebilirsin.';}
+  if(focused){detail.textContent=(isFreshSharedPoint(focused)?'Güncel izinli paylaşım · ':'Son bilinen konum (güncel değil) · ')+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen cihazın güncel izinli konumu yok. Hedef cihazda konum paylaşılmalı; tahmini nokta gösterilmez.';}else{detail.textContent='Güncel izinli konum noktalarını haritada inceleyebilirsin.';}
   if(focused)renderPrivatePoint(el('geo-private-point'),focused);
   else if(focusSubject){const back=document.createElement('button');back.type='button';back.textContent='Cihazlara dön';back.onclick=()=>change('users');detail.append(document.createElement('br'),back);}
   const pEl=el('geo-points');pEl.replaceChildren();
-  if(!pts.length)pEl.textContent='Son 15 dakika içinde izinli konum paylaşımı yok. Haritada tahmini nokta gösterilmez.';
+  if(!pts.length)pEl.textContent='Görüntülenebilir izinli konum paylaşımı yok. Haritada tahmini nokta gösterilmez.';
   else{
     const table=document.createElement('table'),head=table.createTHead().insertRow();
     for(const h of ['Gmail','Koordinat','Doğruluk','Cihaz','Konum paylaşım zamanı','Harita']){const th=document.createElement('th');th.textContent=h;head.append(th);}
@@ -64,7 +64,7 @@ function renderMap(data){
       const coord=tr.insertCell();coord.textContent=r.lat.toFixed(5)+', '+r.lng.toFixed(5);
       tr.insertCell().textContent=Number.isFinite(r.loc_acc)&&r.loc_acc>0?'± '+Math.round(r.loc_acc)+' m':'—';
       tr.insertCell().textContent=deviceLabel(r.device);
-      tr.insertCell().textContent=date(r.loc_at);
+      tr.insertCell().textContent=date(r.loc_at)+(isFreshSharedPoint(r)?' · Güncel':' · Son bilinen (eski)');
       const choose=document.createElement('button');choose.type='button';choose.textContent='Seç';choose.onclick=()=>{focusSubject=String(r.sub);renderMap(data);};tr.insertCell().append(choose);
     }
     pEl.append(table);
@@ -88,13 +88,13 @@ function deviceControls(row,record){
  const status=document.createElement('small');status.className='device-action-status';status.setAttribute('role','status');
  save.onclick=async()=>{save.disabled=true;try{await sendDeviceAction(row,record,'tag',input.value);title.textContent=(input.value.trim()?input.value.trim()+' · ':'')+deviceLabel(record.label);status.textContent='Etiket kaydedildi.';}catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
  item.append(title,time);const labelForm=document.createElement('div');labelForm.className='device-label-form';labelForm.append(input,save);item.append(labelForm);
- const shared=isFreshSharedPoint(record),request=record.locationRequest;
+ const shared=isDisplayableSharedPoint(record),request=record.locationRequest;
  item.dataset.locationState=shared?'shared':request?.state==='pending'?'pending':'unavailable';
  const controls=document.createElement('div');controls.className='device-location-actions';
  controls.append(locationButton(devicePoint(row,record),current?()=>void openOwnerDevicePanel():undefined));
  const button=document.createElement('button');button.type='button';button.className='location-request-button';button.textContent='Konum isteği gönder';
  const cooldown=Number(request?.at)>0&&Date.now()-Number(request.at)<86400000;
- const reason=current?'Bu cihaz: paylaşım ve izin ayarlarını aç.':shared?'Güncel paylaşım var.':row.suspended?'Hesap askıda.':request?.enabled!==true?(row.owner?'Hedef cihazda Hafize → Bu cihazın konum ayarları bölümünden bildirimleri etkinleştir.':'Hedef cihazda konum isteği bildirimleri kapalı.'):request.state==='pending'?'Cihazın yanıtı bekleniyor.':cooldown?'24 saatlik istek aralığı henüz dolmadı.':'';
+ const reason=current?'Bu cihaz: paylaşım ve izin ayarlarını aç.':shared&&isFreshSharedPoint(record)?'Güncel paylaşım var.':row.suspended?'Hesap askıda.':request?.enabled!==true?(row.owner?'Hedef cihazda Hafize → Bu cihazın konum ayarları bölümünden bildirimleri etkinleştir.':'Hedef cihazda konum isteği bildirimleri kapalı.'):request.state==='pending'?'Cihazın yanıtı bekleniyor.':cooldown?'24 saatlik istek aralığı henüz dolmadı.':'';
  button.title=reason||'Sadece bu kayıtlı tarayıcıya izinli konum paylaşma isteği gönder.';
  button.onclick=async()=>{
    if(current){await openOwnerDevicePanel();return;}
@@ -105,7 +105,7 @@ function deviceControls(row,record){
    finally{button.disabled=false;button.removeAttribute('aria-busy');}
  };
  controls.append(button);item.append(controls);
- status.textContent=shared?'Güncel izinli konum · '+(Number.isFinite(record.loc_acc)&&record.loc_acc>0?'± '+Math.round(record.loc_acc)+' m':'Doğruluk bilinmiyor')+' · '+date(record.loc_at):'Güncel konum yok · '+(reason||requestStatusLabels[request?.state]||'İstek gönderilebilir');
+ status.textContent=shared?(record.loc_persistent?(isFreshSharedPoint(record)?'Kalıcı paylaşım · Güncel konum · ':'Kalıcı paylaşım · Son bilinen konum (güncel değil) · '):'Güncel izinli konum · ')+(Number.isFinite(record.loc_acc)&&record.loc_acc>0?'± '+Math.round(record.loc_acc)+' m':'Doğruluk bilinmiyor')+' · '+date(record.loc_at):'Güncel konum yok · '+(reason||requestStatusLabels[request?.state]||'İstek gönderilebilir');
  item.append(status);return item;
 }
 function accountDeviceSummary(row){
@@ -358,7 +358,7 @@ async function load(){
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
     el('users').setAttribute('aria-pressed',String(view==='users'));el('events').setAttribute('aria-pressed',String(view==='events'));el('locations').setAttribute('aria-pressed',String(isMap));
     el('login-events').setAttribute('aria-pressed',String(view==='events'&&el('event').value==='login'));
-    if(isMap){el('title').textContent='Paylaşılan konumlar';el('status').textContent='Yalnızca son 15 dakikada açıkça paylaşılmış cihaz konumları gösterilir. Sürekli takip yapılmaz.';renderMap(data);return;}
+    if(isMap){el('title').textContent='Paylaşılan konumlar';el('status').textContent='Tek seferlik güncel konumlar ve izinli kalıcı paylaşımların son bilinen konumları gösterilir. Eski konum canlı konum değildir.';renderMap(data);return;}
     const users=view==='users';el('event-filters').hidden=users;
     el('title').textContent=users?'Kullanıcılar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
     el('status').textContent=users?(registered?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Bu tarayıcının cihaz kaydı doğrulanamadı; yenilemeyi dene.'):'Son 30 gün içindeki en son 50.000 etkinlik.';
@@ -388,8 +388,8 @@ async function load(){
       if(isFreshSharedPoint(r)){const legacy=document.createElement('p');legacy.className='muted';legacy.textContent='Eski hesap düzeyinde izinli paylaşım (cihaza bağlanmamış)';card.append(legacy,locationButton(r));}
     }
     filterCurrentDevicePage();
-    if(users){const devices=data.rows.flatMap(row=>Array.isArray(row.deviceSummary?.recent)?row.deviceSummary.recent:[]);const fresh=devices.filter(d=>isFreshSharedPoint(d)).length;const pending=devices.filter(d=>d.locationRequest?.state==='pending').length;
-    el('device-page-summary').textContent='Bu sayfadaki cihazlar: '+devices.length+' · Güncel paylaşım: '+fresh+' · Bekleyen istek: '+pending+' · Konumu paylaşılmamış: '+(devices.length-fresh);}
+    if(users){const devices=data.rows.flatMap(row=>Array.isArray(row.deviceSummary?.recent)?row.deviceSummary.recent:[]);const fresh=devices.filter(d=>isFreshSharedPoint(d)).length;const pending=devices.filter(d=>d.locationRequest?.state==='pending').length;const retained=devices.filter(d=>isDisplayableSharedPoint(d)&&!isFreshSharedPoint(d)).length;
+    el('device-page-summary').textContent='Bu sayfadaki cihazlar: '+devices.length+' · Güncel paylaşım: '+fresh+' · Bekleyen istek: '+pending+' · Son bilinen: '+retained+' · Konumu paylaşılmamış: '+(devices.length-fresh-retained);}
     nextOffset=Object.hasOwn(data,'nextOffset')?data.nextOffset:(offset+50<data.total?offset+50:null);
     el('page').textContent=data.storage==='redis'?('Sayfa '+(pages.length+1)+' · '+data.rows.length+' sonuç · '+data.total+' toplam kayıt'):data.total?(offset+1)+'–'+(offset+data.rows.length)+' / '+data.total:'Kayıt bulunamadı';
     el('prev').disabled=offset===0;el('next').disabled=nextOffset===null;
