@@ -144,7 +144,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     preview: (url, signal) => hafizeApi.request('/api/images/browser-preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url}), signal, retry:0, timeoutMs:55000}),
     ask: url => { const draft=ui.messageInput.value.trim(); if(draft){showToast('Önce mevcut taslağı tamamla; tarayıcı adresini değiştirmedim.');return;} ui.messageInput.value='Bu internet sayfasını incele:\n'+url; ui.messageInput.dispatchEvent(new Event('input',{bubbles:true})); ui.messageInput.focus(); showToast('İnceleme isteği hazır. Göndererek başlatabilirsin.'); }
   });
-  document.querySelector('#browserPanelBtn')?.addEventListener('click',()=>browserPanel.open());
+  document.querySelector('#browserPanelBtn')?.addEventListener('click',()=>browserPanel.toggle());
   let installPrompt = null;
   let persistenceWarningShown = false;
   let storageWarningShown = false;
