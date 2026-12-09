@@ -128,7 +128,7 @@ jobs:
         run: node browser-worker/local-companion.mjs --self-test
 
   nightly-release:
-    needs: [quality, legacy-suite]
+    needs: [quality, legacy-suite, windows-local-browser]
     if: ${{ github.event_name == 'schedule' }}
     uses: ./.github/workflows/hafize-render-release.yml
     permissions:

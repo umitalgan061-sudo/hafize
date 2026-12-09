@@ -65,6 +65,17 @@ export function waitForDevToolsEndpoint(process:ChildProcess,profile:string,time
   });
 }
 
+// Windows Chromium needs genuine Windows profile and system environment
+// locations to initialize sandbox/COM. The browser's actual browsing profile
+// remains the explicitly passed new --user-data-dir, not the user's profile.
+export function isolatedBrowserEnv(env:NodeJS.ProcessEnv,profile:string,platform:NodeJS.Platform):NodeJS.ProcessEnv{
+  if(platform!=='win32')return {PATH:env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8'};
+  const allowed=new Set(['path','pathext','systemroot','windir','systemdrive','comspec','temp','tmp','userprofile','localappdata','appdata','programfiles','programfiles(x86)','programw6432','programdata','commonprogramfiles','commonprogramfiles(x86)','commonprogramw6432','homedrive','homepath','username','userdomain','public','allusersprofile','number_of_processors','processor_architecture','processor_identifier','processor_level','processor_revision','os','sessionname','logonserver']);
+  const result:NodeJS.ProcessEnv={};
+  for(const [key,value] of Object.entries(env))if(allowed.has(key.toLowerCase())&&typeof value==='string')result[key]=value;
+  return result;
+}
+
 type Pending = { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 type Listener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
 
@@ -128,7 +139,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
       const isolatedArgs=isolatedProxy?['--renderer-process-limit=2','--disable-extensions','--disable-default-apps','--disable-accelerated-video-decode','--disable-accelerated-video-encode','--disable-breakpad','--disable-crash-reporter','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,WebRtcHideLocalIpsWithMdns','--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
-      child = spawn(executable, [...isolatedArgs,'--headless=new', ...(localSandbox?[]:['--no-sandbox']), '--disable-dev-shm-usage', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', ...(localSandbox&&process.platform==='win32'?['--enable-logging=stderr']:[]), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(isolatedProxy?{env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8',...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot||'C:\\Windows',WINDIR:process.env.WINDIR||'C:\\Windows',TEMP:tmpdir(),TMP:tmpdir(),USERPROFILE:profile,LOCALAPPDATA:profile,APPDATA:profile,...(process.env.ProgramFiles?{ProgramFiles:process.env.ProgramFiles}:{}),...(process.env['ProgramFiles(x86)']?{'ProgramFiles(x86)':process.env['ProgramFiles(x86)']}:{}),...(process.env.ProgramData?{ProgramData:process.env.ProgramData}:{})}: {})}}:{}) });
+      child = spawn(executable, [...isolatedArgs,'--headless=new', ...(localSandbox?[]:['--no-sandbox']), '--disable-dev-shm-usage', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', ...(localSandbox&&process.platform==='win32'?['--enable-logging=stderr']:[]), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(localSandbox&&process.platform==='win32'?{detached:true}:{}), ...(isolatedProxy?{env:isolatedBrowserEnv(process.env,profile,process.platform)}:{}) });
       const wsUrl = await waitForDevToolsEndpoint(child,profile,localSandbox?30000:15000);
       const connection = new WebSocket(wsUrl);
       socket = connection;

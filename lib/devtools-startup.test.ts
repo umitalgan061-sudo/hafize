@@ -5,7 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import type {ChildProcess} from 'node:child_process';
-import {parseDevToolsActivePort,parseDevToolsAnnouncement,waitForDevToolsEndpoint} from './headless-browser.ts';
+import {parseDevToolsActivePort,parseDevToolsAnnouncement,waitForDevToolsEndpoint,isolatedBrowserEnv} from './headless-browser.ts';
 const id='12345678-1234-1234-1234-123456789012';
 const url='ws://127.0.0.1:54321/devtools/browser/'+id;
 const fake=()=>Object.assign(new EventEmitter(),{stderr:new PassThrough(),exitCode:null,signalCode:null}) as unknown as ChildProcess;
@@ -27,4 +27,11 @@ describe('Chromium DevTools startup discovery',()=>{
    await expect(waitForDevToolsEndpoint(fake(),dir,25)).rejects.toMatchObject({code:'BROWSER_START_TIMEOUT'});
   }finally{rmSync(dir,{recursive:true,force:true});}
  });
+});
+
+it('retains actual Windows environment paths but not unrelated credentials',()=>{
+ const env={SystemRoot:'C:\\Windows',USERPROFILE:'C:\\Users\\runner',LOCALAPPDATA:'C:\\Users\\runner\\AppData\\Local',APPDATA:'C:\\Users\\runner\\AppData\\Roaming',Path:'C:\\Windows\\System32',API_KEY:'secret',GITHUB_TOKEN:'secret',NODE_OPTIONS:'--inspect'};
+ const result=isolatedBrowserEnv(env,'C:\\Temp\\fresh-profile','win32');
+ expect(result).toEqual({SystemRoot:env.SystemRoot,USERPROFILE:env.USERPROFILE,LOCALAPPDATA:env.LOCALAPPDATA,APPDATA:env.APPDATA,Path:env.Path});
+ expect(isolatedBrowserEnv(env,'/tmp/fresh','linux')).not.toHaveProperty('GITHUB_TOKEN');
 });
