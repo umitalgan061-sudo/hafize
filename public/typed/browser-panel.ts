@@ -161,7 +161,7 @@ export function createBrowserPanel(options:Options) {
     const actions=element('div','hz-browser-actions');
     more=element('details','hz-browser-more');const summary=element('summary');summary.textContent='⋯';summary.title='Diğer tarayıcı işlemleri';summary.setAttribute('aria-label','Diğer tarayıcı işlemleri');more.append(summary);
     const menu=element('div','hz-browser-menu');
-    external=button('Harici aç',()=>{const t=current();if(!t)return;const result=openVisibleBrowser(browserAddress(t.history));if(result!=='requested')setStatus(t,'Yeni sekme açılamadı; adresi kopyalayıp tarayıcında aç.');},'Cihaz tarayıcısında aç');
+    external=button('Tam tarayıcı (oturum aç)',()=>{const t=current();if(!t)return;const result=openVisibleBrowser(browserAddress(t.history));if(result!=='requested')setStatus(t,'Yeni sekme açılamadı; adresi kopyalayıp tarayıcında aç.');},'Cihaz tarayıcısında aç');
     snapshot=button('Sunucu önizlemesi',()=>void requestPreview());
     ask=button('Hafize’ye sor',()=>{const t=current();if(t)options.ask(browserAddress(t.history));});
     localButton=button('Yerel motoru bağla',()=>{pairForm.hidden=!pairForm.hidden;if(!pairForm.hidden)pairInput.focus();});

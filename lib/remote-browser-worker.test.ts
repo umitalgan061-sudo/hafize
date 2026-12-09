@@ -129,3 +129,24 @@ describe('explicit local map address pin',()=>{
   expect(JSON.stringify(report.mock.calls)).not.toContain(url);
  });
 });
+
+describe('local-only ordinary text and keyboard input',()=>{
+ it('rejects text and key commands by default and validates local payloads',()=>{
+  expect(inputAction({kind:'text',text:'Ankara'})).toBeNull();
+  expect(inputAction({kind:'key',key:'Enter'})).toBeNull();
+  expect(inputAction({kind:'text',text:'Çankaya'},true)).toEqual({kind:'text',text:'Çankaya'});
+  for(const action of [{kind:'text',text:'a'.repeat(513)},{kind:'text',text:'a\nb'},{kind:'key',key:'F12'},{kind:'key',key:'Enter',modifiers:4}])expect(inputAction(action,true)).toBeNull();
+ });
+ it('uses fixed focus checks and CDP insertion, denies sensitive fields and does not log text',async()=>{
+  const f=fake(),report=vi.fn(),m=createSessionManager({browser:f.browser,allowKeyboard:true,pause:async()=>{},report});
+  const frame=await m.execute(a,{op:'open',url});
+  f.page.evaluate.mockResolvedValueOnce('editable');
+  await m.execute(a,{op:'input',id:frame.id,action:{kind:'text',text:'Çankaya'}});
+  expect(f.send).toHaveBeenCalledWith('Input.insertText',{text:'Çankaya'});
+  f.page.evaluate.mockResolvedValueOnce('sensitive');
+  await expect(m.execute(a,{op:'input',id:frame.id,action:{kind:'text',text:'denied'}})).rejects.toMatchObject({code:'BROWSER_TEXT_FIELD_REQUIRED'});
+  expect(f.send).not.toHaveBeenCalledWith('Input.insertText',{text:'denied'});
+  expect(f.close).not.toHaveBeenCalled();
+  expect(JSON.stringify(report.mock.calls)).not.toContain('Çankaya');
+ });
+});
