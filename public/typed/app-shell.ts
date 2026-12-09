@@ -1684,7 +1684,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   async function submitMessage(text) {
     const clean = text.trim();
     if (!clean || isStreaming) return;
-    if(getActiveConversation()?.messages.some(m=>m.agentCheckpoint)){showToast('Bu sohbette kayıtlı bir GitHub görevi var. Önce durumunu kontrol et.');void recoverAgentCheckpoints();return;}
+    if(getActiveConversation()?.messages.some(m=>m.agentCheckpoint)){const target=explicitBrowserOpen(clean);if(target&&!externalBrowserRequested(clean)){browserPanel.open(target);showToast('Tarayıcı açma isteği işlendi; kayıtlı görev ve taslak korunuyor.');return;}showToast('Bu sohbette kayıtlı bir GitHub görevi var. Önce durumunu kontrol et.');void recoverAgentCheckpoints();return;}
     // Direct navigation is a synchronous UI action, independent of model readiness.
     const browserTarget = explicitBrowserOpen(clean);
     if (browserTarget) {
@@ -1695,7 +1695,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
         addMessage('assistant', browserOpenAnswer(browserTarget, openVisibleBrowser(browserTarget)));
       }else{
         const opened=browserPanel.open(browserTarget);
-        addMessage('assistant', opened?'Bağlantıyı Hafize içindeki tarayıcı paneline gönderdim. Kent Rehberi için bağımsız Chromium görüntüsü istenir; diğer sitelerde gömülü görünüm kullanılabilir. Panel gerçek durumu gösterir. Sayfanın görüntülendiğini henüz doğrulayamıyorum.':browserOpenAnswer(browserTarget,'failed'));
+        addMessage('assistant', opened?'Bağlantıyı Hafize tarayıcısında açılmak üzere gönderdim. Panel yüklenme durumunu gösterir.':browserOpenAnswer(browserTarget,'failed'));
       }
       ui.messageInput.value = '';
       autoResizeComposer();
