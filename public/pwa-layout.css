@@ -65,3 +65,10 @@ html[data-hafize-installed] :is(button,a,input,textarea,select,[contenteditable]
 .owner-device-actions{display:flex;flex-wrap:wrap;gap:8px}
 .owner-device-actions button:disabled{opacity:.55;cursor:not-allowed}
 html[data-theme=dark] .owner-device-dialog,html[data-theme=dark] .owner-device-entry,html[data-theme=dark] .owner-device-banner{background:var(--card,#292929);color:var(--text,#eee)}
+
+/* Sharing status remains visible outside navigation and general settings. */
+.owner-device-statusbar{display:flex;justify-content:flex-end;padding:0 12px;flex:none}
+.owner-device-statusbar:empty,.owner-device-statusbar:has(>.owner-device-entry[hidden]){display:none}
+.owner-device-statusbar .owner-device-entry{width:auto;max-width:100%;font-size:12px;line-height:1.3;min-height:32px;padding:6px 12px;border-radius:999px}
+.owner-device-entry[data-sharing=on]{border-color:#20835b;font-weight:600}
+@media(max-width:480px){.owner-device-statusbar{padding-inline:8px}.owner-device-statusbar .owner-device-entry{min-height:36px}}
