@@ -12,9 +12,9 @@ const address=await proxy.start();
 const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:address,localSandbox:true});
 if(!browser.available){proxy.close();throw Error('Chrome, Edge veya Chromium bulunamadi.');}
 console.log('Yerel Chromium sandbox, ekran ve tiklama testi yapiliyor...');
-const startupTimeout=setTimeout(()=>{browser.shutdown();proxy.close();console.error('Yerel Chromium testi zaman asimina ugradi.');process.exit(1);},45000);
+const startupTimeout=setTimeout(()=>{browser.shutdown();proxy.close();console.error('Yerel Chromium testi zaman asimina ugradi.');process.exit(1);},70000);
 try{await verifyLocalBrowser(browser);console.log('Yerel Chromium testi basarili.');}
-catch(error){proxy.close();console.error('Yerel Chromium acilamadi. Chrome/Edge, sandbox ve bos bellek durumunu kontrol edin.');process.exitCode=1;throw Error('LOCAL_CHROMIUM_SELF_TEST_FAILED');}
+catch(error){proxy.close();const candidate=String(error?.code||error?.message||'');const code=/^(?:BROWSER|LOCAL|CDP)_[A-Z_]+$/.test(candidate)?candidate:'LOCAL_CHROMIUM_SELF_TEST_FAILED';console.error('Yerel Chromium testi basarisiz: '+code+'. Chrome/Edge ve kurumsal tarayici politikalari kontrol edilmeli.');process.exitCode=1;throw Error(code);}
 finally{clearTimeout(startupTimeout);}
 if(process.argv.includes('--self-test')){proxy.close();process.exit(0);}
 const pairingCode=randomBytes(32).toString('hex');
