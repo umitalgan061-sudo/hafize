@@ -19,7 +19,7 @@ function paint(){
  entry.hidden=!state;banner.hidden=!state||state.request.state!=='pending';
  opt.checked=state?.request.enabled===true;opt.disabled=busy||!state;
  share.disabled=clear.disabled=persistentShare.disabled=busy||!state;
- sharingIndicator.hidden=!state?.persistent;entry.textContent=state?.persistent?'Bu cihazın konumu · Kalıcı paylaşım açık':'Bu cihazın konum ayarları';decline.hidden=state?.request.state!=='pending';decline.disabled=busy||!state;
+ sharingIndicator.hidden=!state?.persistent;entry.textContent=state?.persistent?'Konum paylaşımı açık · Yönet':'Konum paylaşımı kapalı · Etkinleştir';entry.setAttribute('aria-label',entry.textContent);entry.dataset.sharing=state?.persistent?'on':'off';decline.hidden=state?.request.state!=='pending';decline.disabled=busy||!state;
  if(!state&&dialog.open)dialog.close();
 }
 function adopt(result:any){
@@ -96,10 +96,10 @@ export function startOwnerDevicePanel(){
  const p=document.createElement('p');p.textContent='Tek seferlik paylaşım 15 dakika sürer. Kalıcı paylaşımı seçersen son konumun cihaz kaydı saklandığı sürece görünür (en fazla 30 günlük son konum; 30 gün etkin olmayan cihaz kaydı kaldırılır). Hafize görünürken ve tarayıcı iznin açıkken yaklaşık dakikada bir güncellenir. Kapalıyken canlı takip yapılmaz. İstediğin zaman paylaşımı kaldırabilirsin.';
  const label=document.createElement('label');opt=document.createElement('input');opt.type='checkbox';label.append(opt,' Bu cihazda konum isteği bildirimlerini etkinleştir');opt.onchange=()=>void act(opt.checked?'enable':'disable');
  status=document.createElement('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
- share=button('Bu cihazın konumunu paylaş',()=>void act('share'));persistentShare=button('Kalıcı konum paylaşımını etkinleştir',()=>void act('share_persistent'));sharingIndicator=document.createElement('p');sharingIndicator.setAttribute('role','status');sharingIndicator.textContent='Kalıcı paylaşım açık · Son konum saklanıyor. Uygulama kapalıyken konum yenilenmez.';clear=button('Paylaşımı kaldır',()=>void act('clear'));decline=button('İsteği reddet',()=>void act('decline'));
+ share=button('15 dakika paylaş',()=>void act('share'));persistentShare=button('Kalıcı konum paylaşımını etkinleştir',()=>void act('share_persistent'));sharingIndicator=document.createElement('p');sharingIndicator.setAttribute('role','status');sharingIndicator.textContent='Kalıcı paylaşım açık · Son konum saklanıyor. Uygulama kapalıyken konum yenilenmez.';clear=button('Paylaşımı kaldır',()=>void act('clear'));decline=button('İsteği reddet',()=>void act('decline'));
  const actions=document.createElement('div');actions.className='owner-device-actions';actions.append(persistentShare,share,clear,decline,button('Kapat',()=>dialog.close()));
  dialog.append(h,p,label,sharingIndicator,status,actions);document.body.append(dialog);
- entry=button('Bu cihazın konum ayarları',()=>void openOwnerDevicePanel());entry.className='owner-device-entry';
+ entry=button('Konum paylaşımını yönet',()=>void openOwnerDevicePanel());entry.className='owner-device-entry';
  const mount=document.getElementById('ownerDeviceSettings');if(mount)mount.append(entry);else entry.hidden=true;
  banner=button('Bu cihaz için konum paylaşımı isteği var · İncele',()=>void openOwnerDevicePanel());banner.className='owner-device-banner';document.body.append(banner);
  paint();void refreshOwnerDevice().then(()=>autoRefreshPosition());
