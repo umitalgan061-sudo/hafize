@@ -1,6 +1,6 @@
 /* Responsive browser dock: keep the application header and composer usable.
    Width is shared with the chat, not an unrelated overlay dimension. */
-html{--hz-browser-width:clamp(340px,44vw,840px);--hz-browser-gap:10px}
+html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--hz-browser-gap:10px}
 .hz-browser-panel{box-sizing:border-box;position:fixed;z-index:123;right:max(var(--hz-browser-gap),env(safe-area-inset-right,0px));top:var(--hz-browser-top,86px);bottom:max(var(--hz-browser-gap),env(safe-area-inset-bottom,0px),var(--keyboard-bottom,0px));width:var(--hz-browser-width);max-width:calc(100vw - 2 * var(--hz-browser-gap));min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);background:var(--surface,var(--card));color:var(--ink);overflow:hidden}
 .hz-browser-panel.hz-browser-expanded{width:auto;left:max(var(--hz-browser-gap),env(safe-area-inset-left,0px))}
 .hz-browser-heading,.hz-browser-tabs-row,.hz-browser-toolbar,.hz-browser-actions{display:flex;align-items:center;gap:5px;min-width:0;flex:none}
@@ -62,3 +62,14 @@ html{--hz-browser-width:clamp(340px,44vw,840px);--hz-browser-gap:10px}
  html[data-hafize-layout="focused"][data-hz-browser-dock="open"][data-hz-browser-side="left"] .main .primary-column form#composer.composer{left:calc((100vw + var(--hz-browser-width) + 20px)/2)}
 }
 @media(max-width:999px){.hz-browser-move-side{display:none}}
+
+/* A dedicated divider changes width, not the dock side. Keyboard and touch work too. */
+.hz-browser-resize-handle{display:none}
+@media(min-width:1000px){
+ .hz-browser-panel:not(.hz-browser-expanded)>.hz-browser-resize-handle{position:absolute;z-index:8;inset-block:0;inset-inline-start:0;width:9px;display:block;cursor:ew-resize;touch-action:none;outline:none}
+ .hz-browser-panel[data-side="left"]:not(.hz-browser-expanded)>.hz-browser-resize-handle{inset-inline-start:auto;inset-inline-end:0}
+ .hz-browser-resize-handle::after{content:"";position:absolute;inset-block-start:calc(50% - 24px);inset-inline-start:3px;width:3px;height:48px;border-radius:3px;background:var(--line)}
+ .hz-browser-resize-handle:is(:hover,:focus-visible)::after,.hz-browser-panel[data-resizing="true"] .hz-browser-resize-handle::after{background:var(--accent-strong,var(--accent));width:4px}
+ .hz-browser-panel[data-resizing="true"]{user-select:none}
+ .hz-browser-panel[data-resizing="true"] .hz-browser-stage{pointer-events:none}
+}

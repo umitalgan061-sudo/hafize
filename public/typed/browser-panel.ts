@@ -12,6 +12,8 @@ export function createBrowserPanel(options:Options) {
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
   let releaseLayout:()=>void=()=>{};
   let dockSide:'left'|'right'='right';
+  // Store a ratio, so the preferred width adapts to a resized window.
+  let dockRatio:number|null=null;
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
   let more:HTMLDetailsElement;
@@ -150,9 +152,10 @@ export function createBrowserPanel(options:Options) {
     lastFocus=doc.activeElement instanceof HTMLElement?doc.activeElement:null;
     panel=element('section','hz-browser-panel');panel.id='hafizeBrowserPanel';panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
     const heading=element('header','hz-browser-heading');const title=element('strong');title.textContent='Hafize · Tarayıcı';heading.append(title);
+    const resizeHandle=element('div','hz-browser-resize-handle');resizeHandle.tabIndex=0;resizeHandle.setAttribute('role','separator');resizeHandle.setAttribute('aria-orientation','vertical');resizeHandle.setAttribute('aria-label','Tarayıcı genişliği');resizeHandle.setAttribute('aria-controls','hafizeBrowserPanel');resizeHandle.title='Genişliği ayarlamak için sürükle; çift tıkla sıfırla';
     const moveSide=button('⇄',()=>setDockSide(dockSide==='right'?'left':'right'),'Tarayıcıyı diğer kenara taşı');moveSide.className='hz-browser-move-side';
     function setDockSide(side:'left'|'right'){dockSide=side;if(panel){panel.dataset.side=side;doc.documentElement.dataset.hzBrowserSide=side;moveSide.title=side==='right'?'Tarayıcıyı sola taşı':'Tarayıcıyı sağa taşı';moveSide.setAttribute('aria-label',moveSide.title);}}
-    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));doc.documentElement.setAttribute('data-hz-browser-dock',full?'expanded':'open');moveSide.disabled=full;});
+    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));doc.documentElement.setAttribute('data-hz-browser-dock',full?'expanded':'open');moveSide.disabled=full;resizeHandle.tabIndex=full?-1:0;syncWidth();});
     heading.append(moveSide,expand,button('Kapat',close,'Tarayıcıyı kapat'));
     title.className='hz-browser-drag-handle';title.title='Sağa veya sola sürükle';
     let drag:{id:number;start:number;left:number;min:number;max:number}|null=null;
@@ -189,14 +192,33 @@ export function createBrowserPanel(options:Options) {
     controls.append(pairInput,pairSubmit);pairForm.append(help,guide,controls,pairStatus);pairForm.addEventListener('submit',event=>{event.preventDefault();void pair();});syncEngine();
     status=element('p','hz-browser-status');status.setAttribute('role','status');
     stage=element('div','hz-browser-stage');
-    panel.append(heading,tabsRow,form,actions,pairForm,status,stage);doc.body.append(panel);syncToggle(true);
+    panel.append(resizeHandle,heading,tabsRow,form,actions,pairForm,status,stage);doc.body.append(panel);syncToggle(true);
     const root=doc.documentElement,win=doc.defaultView;
     const topbar=doc.querySelector<HTMLElement>('.main > .topbar');
-    const position=()=>{if(!panel)return;const bottom=topbar?.getBoundingClientRect().bottom??0;const top=Math.max(10,Math.ceil(bottom)+8);panel.style.setProperty('--hz-browser-top',top+'px');};
+    const widthBounds=()=>{const viewport=win?.innerWidth??0;return {viewport,min:340,max:Math.max(340,Math.min(Math.floor(viewport*0.75),viewport-320))};};
+    function syncWidth(){
+      if(!panel)return;
+      const {viewport,min,max}=widthBounds();
+      if(viewport<1000){root.style.removeProperty('--hz-browser-user-width');resizeHandle.tabIndex=-1;return;}
+      resizeHandle.tabIndex=panel.classList.contains('hz-browser-expanded')?-1:0;
+      const width=Math.round(Math.max(min,Math.min(max,dockRatio===null?Math.min(840,viewport*0.44):viewport*dockRatio)));
+      if(dockRatio===null)root.style.removeProperty('--hz-browser-user-width');else root.style.setProperty('--hz-browser-user-width',width+'px');
+      resizeHandle.setAttribute('aria-valuemin',String(min));resizeHandle.setAttribute('aria-valuemax',String(max));resizeHandle.setAttribute('aria-valuenow',String(width));resizeHandle.setAttribute('aria-valuetext',width+' piksel');
+    }
+    function setWidth(value:number){const {viewport,min,max}=widthBounds();if(viewport<1000||!Number.isFinite(value))return;dockRatio=Math.max(min,Math.min(max,value))/viewport;syncWidth();}
+    let resizing:{id:number;start:number;width:number;side:'left'|'right'}|null=null;
+    const finishResize=()=>{resizing=null;if(panel)delete panel.dataset.resizing;};
+    resizeHandle.addEventListener('pointerdown',event=>{if(!panel||event.button!==0||resizing||drag||panel.classList.contains('hz-browser-expanded')||widthBounds().viewport<1000)return;resizing={id:event.pointerId,start:event.clientX,width:panel.getBoundingClientRect().width,side:dockSide};panel.dataset.resizing='true';try{resizeHandle.setPointerCapture(event.pointerId);}catch{}event.preventDefault();});
+    resizeHandle.addEventListener('pointermove',event=>{if(resizing&&event.pointerId===resizing.id)setWidth(resizing.width+(event.clientX-resizing.start)*(resizing.side==='left'?1:-1));});
+    resizeHandle.addEventListener('pointerup',event=>{if(!resizing||event.pointerId!==resizing.id)return;setWidth(resizing.width+(event.clientX-resizing.start)*(resizing.side==='left'?1:-1));finishResize();});
+    resizeHandle.addEventListener('pointercancel',finishResize);resizeHandle.addEventListener('lostpointercapture',finishResize);
+    resizeHandle.addEventListener('dblclick',()=>{dockRatio=null;syncWidth();});
+    resizeHandle.addEventListener('keydown',event=>{if(!panel||panel.classList.contains('hz-browser-expanded')||widthBounds().viewport<1000)return;const {min,max}=widthBounds();const current=panel.getBoundingClientRect().width;const step=event.shiftKey?80:24;const delta=(dockSide==='left'?1:-1)*step;if(event.key==='ArrowRight')setWidth(current+delta);else if(event.key==='ArrowLeft')setWidth(current-delta);else if(event.key==='Home')setWidth(min);else if(event.key==='End')setWidth(max);else return;event.preventDefault();event.stopPropagation();});
+    const position=()=>{if(!panel)return;const bottom=topbar?.getBoundingClientRect().bottom??0;const top=Math.max(10,Math.ceil(bottom)+8);panel.style.setProperty('--hz-browser-top',top+'px');syncWidth();};
     root.setAttribute('data-hz-browser-dock','open');setDockSide(dockSide);position();
     const observer=typeof ResizeObserver==='function'&&topbar?new ResizeObserver(position):null;if(topbar)observer?.observe(topbar);
     win?.addEventListener('resize',position);win?.addEventListener('scroll',position,{passive:true});win?.visualViewport?.addEventListener('resize',position);win?.visualViewport?.addEventListener('scroll',position);
-    releaseLayout=()=>{observer?.disconnect();win?.removeEventListener('resize',position);win?.removeEventListener('scroll',position);win?.visualViewport?.removeEventListener('resize',position);win?.visualViewport?.removeEventListener('scroll',position);root.removeAttribute('data-hz-browser-dock');root.removeAttribute('data-hz-browser-side');clearDrag();};
+    releaseLayout=()=>{observer?.disconnect();win?.removeEventListener('resize',position);win?.removeEventListener('scroll',position);win?.visualViewport?.removeEventListener('resize',position);win?.visualViewport?.removeEventListener('scroll',position);root.removeAttribute('data-hz-browser-dock');root.removeAttribute('data-hz-browser-side');root.style.removeProperty('--hz-browser-user-width');finishResize();clearDrag();};
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }

@@ -26,7 +26,18 @@ async function run(){
    for(const [type,x] of [['pointerdown',30],['pointermove',innerWidth-20],['pointerup',innerWidth-20]] as const)handle.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,clientX:x,bubbles:true}));
    assert(dock.dataset.side==='right'&&dock.getBoundingClientRect().right>innerWidth-20,'right drag failed');
    assert(!dock.dataset.dragging,'drag state leaked');
- }else assert(getComputedStyle(dock.querySelector('.hz-browser-move-side')!).display==='none','narrow viewport move control visible');
+   const divider=dock.querySelector<HTMLElement>('.hz-browser-resize-handle')!;
+   const original=dock.getBoundingClientRect().width;
+   function resizeBy(delta:number){const x=dock.dataset.side==='right'?dock.getBoundingClientRect().left:dock.getBoundingClientRect().right;for(const [type,position] of [['pointerdown',x],['pointermove',x+delta],['pointerup',x+delta]] as const)divider.dispatchEvent(new PointerEvent(type,{pointerId:3,button:0,clientX:position,bubbles:true}));}
+   resizeBy(-100);assert(Math.abs(dock.getBoundingClientRect().width-original-100)<2,'right dock enlargement failed');
+   resizeBy(60);assert(Math.abs(dock.getBoundingClientRect().width-original-40)<2,'right dock narrowing failed');
+   click('Tarayıcıyı sola taşı');resizeBy(70);assert(Math.abs(dock.getBoundingClientRect().width-original-110)<2,'left dock enlargement failed');
+   resizeBy(-5000);assert(Math.abs(dock.getBoundingClientRect().width-340)<2,'minimum width not enforced');
+   resizeBy(5000);assert(dock.getBoundingClientRect().width<=Math.min(innerWidth*.75,innerWidth-320)+1,'maximum width not enforced');
+   divider.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));assert(Math.abs(dock.getBoundingClientRect().width-340)<2,'keyboard resize failed');
+   divider.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));assert(Math.abs(dock.getBoundingClientRect().width-original)<2,'reset width failed');
+   click('Tarayıcıyı sağa taşı');assert(!dock.dataset.resizing,'resize state leaked');
+ }else{assert(getComputedStyle(dock.querySelector('.hz-browser-move-side')!).display==='none','narrow viewport move control visible');assert(getComputedStyle(dock.querySelector('.hz-browser-resize-handle')!).display==='none','narrow viewport resize handle visible');}
  assert(document.querySelector('.hz-browser-heading')!.getBoundingClientRect().top>=header.getBoundingClientRect().bottom,'panel controls clipped');
  assert(document.documentElement.getAttribute('data-hz-browser-dock')==='open','dock state missing');
  let frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;
