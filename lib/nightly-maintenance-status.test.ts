@@ -32,3 +32,12 @@ it('coalesces refreshes and reports unavailable jobs and repairs without false s
  expect(a).toEqual(b);expect(send).toHaveBeenCalledTimes(3);
  expect(a.audit.run?.conclusion).toBe('success');expect(a.postAudit.run?.conclusion).toBe('skipped');expect(a.repair).toEqual({available:false,pull:null});expect(a.nativeRepair).toBe(false);
 });
+
+it('retains prior evidence without marking failed refresh successful and retries promptly',async()=>{
+ let clock=Date.parse('2026-12-08T02:00:00Z');let offline=false;
+ const send=vi.fn<typeof fetch>().mockImplementation(async url=>offline?new Response(null,{status:503}):String(url).includes('quality.yml')?Response.json({workflow_runs:[row]}):String(url).includes('/jobs?')?Response.json({jobs}):Response.json([]));
+ const status=createNightlyMaintenanceStatus(send,()=>clock);
+ const first=await status();expect(first.lastVerified?.audit.run?.id).toBe(42);
+ offline=true;clock+=300001;const failed=await status();expect(failed.audit.available).toBe(false);expect(failed.lastVerified?.observedAt).toBe(first.observedAt);
+ offline=false;clock+=15001;const recovered=await status();expect(recovered.audit.run?.id).toBe(42);expect(recovered.lastVerified?.observedAt).toBe(recovered.observedAt);
+});
