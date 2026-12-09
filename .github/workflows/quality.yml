@@ -126,6 +126,13 @@ jobs:
       - name: Verify installed Chromium with sandbox enabled
         shell: pwsh
         run: node browser-worker/local-companion.mjs --self-test
+      - name: Check Windows background manager syntax and safe status
+        shell: powershell
+        run: |
+          $tokens = $null; $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/hafize-local-browser-background.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count) { throw ($errors | Out-String) }
+          & ./scripts/hafize-local-browser-background.ps1 -Action Status
 
   nightly-release:
     needs: [quality, legacy-suite, windows-local-browser]
