@@ -1,5 +1,5 @@
 // Only the administrator's explicitly browsed public map viewport controls tile URLs.
-import {isFreshSharedPoint} from './admin-map-selection.ts';
+import {isDisplayableSharedPoint} from './admin-map-selection.ts';
 const TILE=256,MAX_LAT=85.05112878;
 // Fixed public city center, unrelated to any account or device record.
 export const STREET_DEFAULT={lat:39.92,lng:32.85,zoom:13};
@@ -24,7 +24,7 @@ export function visibleTiles(center:{x:number;y:number},width:number,height:numb
  }
  return tiles;
 }
-type Point={sub:string;email?:string;device?:string;lat:number;lng:number;loc_at:number;loc_src:string;loc_acc?:number};
+type Point={sub:string;email?:string;device?:string;lat:number;lng:number;loc_at:number;loc_src:string;loc_acc?:number;loc_persistent?:boolean};
 let zoom=STREET_DEFAULT.zoom,center=worldPixel(STREET_DEFAULT.lat,STREET_DEFAULT.lng,zoom);
 let cleanup:(()=>void)|null=null;
 export function disposeStreetMap(){cleanup?.();cleanup=null;}
@@ -54,7 +54,7 @@ export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,
   overlay.replaceChildren();
   // Coordinates stay in this layer. They never become tile URL inputs.
   for(const point of points){
-   if(!isFreshSharedPoint(point))continue;
+   if(!isDisplayableSharedPoint(point))continue;
    const p=worldPixel(point.lat,point.lng,zoom);
    let dx=p.x-center.x;if(dx>scale/2)dx-=scale;if(dx<-scale/2)dx+=scale;
    const x=dx+w/2,y=p.y-center.y+h/2;
