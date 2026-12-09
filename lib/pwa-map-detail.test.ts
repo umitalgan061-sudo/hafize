@@ -113,6 +113,7 @@ it('keeps location controls out of navigation while exposing active sharing and 
  const sidebar=index.slice(index.indexOf('<aside class="sidebar"'),index.indexOf('</aside>'));
  expect(sidebar).not.toContain('ownerDeviceSettings');
  expect(index).toContain('id="ownerDeviceSettings" class="owner-device-statusbar"');
+ expect(index.slice(index.indexOf('<header class="topbar"'),index.indexOf('</header>'))).toContain('id="ownerDeviceSettings"');
  expect(admin.slice(admin.indexOf('id="geo-panel"'))).toContain('id="ownerDeviceSettings"');
  expect(panel).toContain('Konum paylaşımı açık · Yönet');
  expect(panel).toContain("button('Paylaşımı kaldır',()=>void act('clear'))");
