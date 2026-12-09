@@ -1,5 +1,11 @@
 # Hafize
 
+## Lisans / License
+
+Hafize'nin proje sahibinin lisanslama hakkına sahip olduğu özgün kaynak kodu **GNU Affero General Public License v3.0 only (AGPL-3.0-only)** kapsamında sunulur. Tam lisans metni: [LICENSE](LICENSE). Üçüncü taraf bileşenleri, varlıkları ve modelleri kendi lisanslarına tabidir; mevcut telif ve lisans bildirimleri korunur: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Bu lisans harici API'lere, hizmetlere, kullanıcı verilerine veya üçüncü taraf model ağırlıklarına ek kullanım hakkı vermez.
+
+Hafize's original source code that the project owner has authority to license is licensed under **AGPL-3.0-only**. Third-party code, assets, and models retain their respective licenses. Network deployments must provide access to the corresponding source as required by the license, including applicable third-party notices and source obligations. See the [source repository](https://github.com/umitalgan061-sudo/hafize) and [license](LICENSE).
+
 Hafize, NVIDIA NIM destekli kişisel yapay zekâ çalışma alanıdır. Uygulama Claude-benzeri bir sohbet deneyimi, agent registry/delegation, tool-calling, context compaction, kişisel memory, scheduled tasks, Redis lease, PWA, ses özellikleri ve kullanıcı izinli GitHub / Google / Gmail / Canva bağlantıları için backend runtime içerir.
 
 ## Yetenekler
