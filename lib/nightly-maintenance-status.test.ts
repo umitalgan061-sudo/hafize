@@ -41,3 +41,12 @@ it('retains prior evidence without marking failed refresh successful and retries
  offline=true;clock+=300001;const failed=await status();expect(failed.audit.available).toBe(false);expect(failed.lastVerified?.observedAt).toBe(first.observedAt);
  offline=false;clock+=15001;const recovered=await status();expect(recovered.audit.run?.id).toBe(42);expect(recovered.lastVerified?.observedAt).toBe(recovered.observedAt);
 });
+
+it('retains audit evidence even when PR endpoint is unavailable from the first refresh',async()=>{
+ let clock=Date.parse('2026-12-08T02:00:00Z');let offline=false;
+ const send=vi.fn<typeof fetch>().mockImplementation(async url=>offline?new Response(null,{status:503}):String(url).includes('quality.yml')?Response.json({workflow_runs:[row]}):String(url).includes('/jobs?')?Response.json({jobs}):new Response(null,{status:403}));
+ const status=createNightlyMaintenanceStatus(send,()=>clock);
+ expect((await status()).lastVerified?.audit.run?.id).toBe(42);
+ offline=true;clock+=15001;
+ const failed=await status();expect(failed.audit.available).toBe(false);expect(failed.lastVerified?.audit.run?.id).toBe(42);expect(failed.lastVerified?.repair.available).toBe(false);
+});
