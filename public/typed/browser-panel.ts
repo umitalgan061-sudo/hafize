@@ -5,13 +5,14 @@ import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClie
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
 type Preview = { screenshotData?:string; loadEventObserved?:boolean };
 type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document };
-const INITIAL_STATUS='Sayfanın gömülü görünümü isteniyor. Site çerçeveye izin vermezse alternatifleri kullan.';
+const INITIAL_STATUS='Yükleniyor…';
 export function createBrowserPanel(options:Options) {
   const doc=options.document??document;
   const tabs:Tab[]=[];
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
+  let more:HTMLDetailsElement;
   let pairForm:HTMLFormElement,pairInput:HTMLInputElement,pairStatus:HTMLElement,localButton:HTMLButtonElement,cloudButton:HTMLButtonElement,pairSubmit:HTMLButtonElement;
   let back:HTMLButtonElement, forward:HTMLButtonElement, reload:HTMLButtonElement, external:HTMLButtonElement, snapshot:HTMLButtonElement, ask:HTMLButtonElement, add:HTMLButtonElement, closeTab:HTMLButtonElement, expand:HTMLButtonElement;
   const current=()=>tabs.find(t=>t.id===active);
@@ -19,7 +20,7 @@ export function createBrowserPanel(options:Options) {
   function button(label:string, action:()=>void, description=label) {
     const b=element('button');b.type='button';b.textContent=label;b.title=description;b.setAttribute('aria-label',description);b.addEventListener('click',action);return b;
   }
-  function setStatus(tab:Tab,message:string){tab.status=message;if(current()===tab&&panel)status.textContent=message;}
+  function setStatus(tab:Tab,message:string){tab.status=message;if(current()===tab&&panel){status.textContent=message;status.hidden=!message;}}
   function cancelPreview(tab:Tab){tab.preview?.abort();tab.preview=undefined;tab.image?.remove();tab.image=undefined;}
   function closeRemote(tab:Tab){tab.remote?.dispose();tab.remote=undefined;}
   function clearTimer(tab:Tab){if(tab.timer!==undefined){window.clearTimeout(tab.timer);tab.timer=undefined;}}
@@ -64,7 +65,7 @@ export function createBrowserPanel(options:Options) {
     frame.addEventListener('load',()=>{
       if(!tabs.includes(tab)||tab.revision!==revision||tab.preview||tab.image)return;
       clearTimer(tab);
-      setStatus(tab,(fallback?'Bağımsız tarayıcı erişilemedi. ':'')+'Gömülü görünüm isteği tamamlandı. Sayfa görünmüyorsa Sunucu önizlemesi veya Harici aç seçeneğini kullan.');
+      setStatus(tab,fallback?'Gömülü görünüm; etkileşim doğrulanmadı.':'');
     });
     frame.addEventListener('error',()=>{if(tabs.includes(tab)&&tab.revision===revision&&!tab.preview&&!tab.image){clearTimer(tab);setStatus(tab,'Gömülü görüntü yüklenemedi. Sunucu önizlemesini veya harici tarayıcıyı kullan.');}});
     frame.src=url;
@@ -87,7 +88,7 @@ export function createBrowserPanel(options:Options) {
       if(item.image)item.image.hidden=!selected;
     }
     if(doc.activeElement!==address&&address.dataset.newTab!=='true')address.value=url;
-    status.textContent=tab?.status||'Bir HTTPS adresi girerek yeni sayfa aç.';
+    status.textContent=tab?tab.status:'Adres gir';status.hidden=!status.textContent;
     back.disabled=!tab||tab.history.index===0;
     forward.disabled=!tab||tab.history.index>=tab.history.entries.length-1;
     reload.disabled=external.disabled=ask.disabled=closeTab.disabled=!tab;
@@ -131,7 +132,7 @@ export function createBrowserPanel(options:Options) {
     }catch(error){if(!abort.signal.aborted&&tabs.includes(tab)&&tab.revision===revision){const code=String((error as {code?:unknown})?.code||'');setStatus(tab,code==='BROWSER_PREVIEW_BUSY'?'Önizleme sunucusu meşgul. Daha sonra elle yeniden dene.':code==='BROWSER_PREVIEW_HOST_NOT_ALLOWED'?'Bu site sunucu önizlemesi için izinli değil. Gömülü görünümü veya harici tarayıcıyı kullan.':'Sunucu önizlemesi alınamadı. Site erişimini veya harici tarayıcıyı kontrol et.');}}
     finally{if(tab.preview===abort)tab.preview=undefined;update();}
   }
-  function syncEngine(){localButton.textContent=localClient?'Yerel motor bağlı':'Yerel motoru bağla';cloudButton.disabled=!localClient;}
+  function syncEngine(){localButton.textContent=localClient?'Yerel ✓':'Yerel motoru bağla';localButton.title=localClient?'Yerel motor bağlı — eşleştirmeyi değiştir':'Yerel motoru bağla';cloudButton.disabled=!localClient;}
   async function pair(){
     const code=normalizeLocalPairingCode(pairInput.value);pairInput.value='';
     if(!code){pairStatus.textContent='Yardımcı uygulamanın gösterdiği 64 karakterlik eşleştirme kodunu gir.';return;}
@@ -158,14 +159,16 @@ export function createBrowserPanel(options:Options) {
     form.append(back,forward,reload,address,submit);
     form.addEventListener('submit',e=>{e.preventDefault();const fresh=address.dataset.newTab==='true';if(go(address.value,fresh))delete address.dataset.newTab;});
     const actions=element('div','hz-browser-actions');
+    more=element('details','hz-browser-more');const summary=element('summary');summary.textContent='⋯';summary.title='Diğer tarayıcı işlemleri';summary.setAttribute('aria-label','Diğer tarayıcı işlemleri');more.append(summary);
+    const menu=element('div','hz-browser-menu');
     external=button('Harici aç',()=>{const t=current();if(!t)return;const result=openVisibleBrowser(browserAddress(t.history));if(result!=='requested')setStatus(t,'Yeni sekme açılamadı; adresi kopyalayıp tarayıcında aç.');},'Cihaz tarayıcısında aç');
     snapshot=button('Sunucu önizlemesi',()=>void requestPreview());
     ask=button('Hafize’ye sor',()=>{const t=current();if(t)options.ask(browserAddress(t.history));});
     localButton=button('Yerel motoru bağla',()=>{pairForm.hidden=!pairForm.hidden;if(!pairForm.hidden)pairInput.focus();});
     cloudButton=button('Bulut motoruna geç',()=>{releasePairing();syncEngine();pairForm.hidden=true;const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);});
-    actions.append(external,snapshot,ask,localButton,cloudButton);
+    menu.append(external,snapshot,ask,cloudButton);more.append(menu);menu.addEventListener('click',event=>{if((event.target as HTMLElement).closest('button'))more.open=false;});actions.append(localButton,more);
     pairForm=element('form','hz-browser-pairing');pairForm.hidden=true;
-    const help=element('p','hz-browser-note');help.textContent='Windows yardımcı uygulamasını çalıştır. Terminaldeki eşleştirme kodunu yalnızca buraya gir; sohbete yazma. Yerel ağ izni istenirse onayla.';
+    const help=element('p','hz-browser-note');help.textContent='Terminaldeki kodu yalnızca buraya gir. Sohbette paylaşma.';
     const guide=element('a');guide.href='https://github.com/umitalgan061-sudo/hafize/blob/main/docs/LOCAL_BROWSER_COMPANION.md';guide.textContent='Kurulum talimatı';guide.target='_blank';guide.rel='noopener noreferrer';
     const controls=element('div','hz-browser-pair-controls');
     pairInput=element('input');pairInput.type='password';pairInput.autocomplete='off';pairInput.spellcheck=false;pairInput.maxLength=64;pairInput.placeholder='64 karakterlik eşleştirme kodu';pairInput.setAttribute('aria-label','Yerel tarayıcı eşleştirme kodu');
@@ -174,8 +177,7 @@ export function createBrowserPanel(options:Options) {
     controls.append(pairInput,pairSubmit);pairForm.append(help,guide,controls,pairStatus);pairForm.addEventListener('submit',event=>{event.preventDefault();void pair();});syncEngine();
     status=element('p','hz-browser-status');status.setAttribute('role','status');
     stage=element('div','hz-browser-stage');
-    const note=element('p','hz-browser-note');note.textContent='Kent Rehberi için yerel motor (eşleştirilmişse) veya ayrı bulut tarayıcısı ve geçici oturum kullanılır. Pasif görüntü yenilemesi oturumu uzatmaz; kullanıcı hareketi veya Görüntüyü yenile uzatır. Gömülü görünüm siteye bağlıdır. Formlar, oturum açma ve indirme desteklenmez.';
-    panel.append(heading,tabsRow,form,actions,pairForm,status,stage,note);doc.body.append(panel);
+    panel.append(heading,tabsRow,form,actions,pairForm,status,stage);doc.body.append(panel);
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }

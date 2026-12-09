@@ -25,6 +25,11 @@ const message=(error:unknown)=>{
  if(code==='BROWSER_RECOVERING'||code==='BROWSER_OPERATION_TIMEOUT'||code==='BROWSER_COMMAND_TIMEOUT')return 'Chromium zaman aşımından kurtarılıyor. Tekrar aç ile yeniden bağlanabilirsin.';
  if(code==='BROWSER_WORKER_NOT_CONFIGURED'||code==='BROWSER_WORKER_UNREACHABLE')return 'Bağımsız tarayıcı servisi henüz erişilebilir değil. Sunucu önizlemesi veya Harici aç seçeneklerini kullan.';
  if(code==='BROWSER_SESSION_EXPIRED')return 'Tarayıcı oturumu sona erdi. Tekrar aç düğmesini kullan.';
+ if(code==='BROWSER_NETWORK_BLOCKED')return 'Ağ güvenlik kuralı hedefi engelledi. Kurum BT onaylı yerel motor yapılandırmasını kontrol et.';
+ if(code==='BROWSER_NETWORK_TUNNEL_FAILED')return 'Hedefe güvenli ağ bağlantısı kurulamadı.';
+ if(code==='BROWSER_NETWORK_CERTIFICATE')return 'Hedefin TLS sertifikası doğrulanamadı.';
+ if(code==='BROWSER_NETWORK_DNS')return 'Hedefin DNS adresi çözümlenemedi.';
+ if(code==='BROWSER_NAVIGATION_FAILED')return 'Sayfa yüklenemedi. Yerel motor kayıtlarını kontrol et.';
  if(code==='BROWSER_TARGET_CHANGED')return 'Sayfa izinli adres dışına yönlendi; güvenlik nedeniyle oturum kapatıldı.';
  return 'Canlı tarayıcı görüntüsü alınamadı. Tekrar aç veya alternatif görüntüleme seçeneklerini dene.';
 };
@@ -33,15 +38,14 @@ const transientFrame=(code:string)=>['BROWSER_BUSY','BROWSER_STARTING','BROWSER_
 export function createRemoteViewport({doc,url,request,status,onUnavailable,engine='cloud'}:{doc:Document;url:string;request:RemoteRequest;status:(text:string)=>void;onUnavailable?:(code:string)=>void;engine?:'cloud'|'local'}){
  const root=doc.createElement('div');root.className='hz-remote-viewport';
  const bar=doc.createElement('div');bar.className='hz-remote-controls';
- const title=doc.createElement('span');title.textContent=(engine==='local'?'Yerel Chromium · Bu bilgisayar':'Bulut Chromium')+' · Kent Rehberi';
+ const title=doc.createElement('span');title.textContent=engine==='local'?'Yerel':'Bulut';
  const reopen=doc.createElement('button');reopen.type='button';reopen.textContent='Tekrar aç';
  const refresh=doc.createElement('button');refresh.type='button';refresh.textContent='Görüntüyü yenile';
  const stop=doc.createElement('button');stop.type='button';stop.textContent='Oturumu kapat';
- const info=doc.createElement('p');info.className='hz-browser-note';info.textContent='Harita üzerinde tıkla, sürükle veya fare tekerleğini kullan. Bu geçici oturumda metin girişi ve indirme desteklenmez.';
  const img=doc.createElement('img');img.className='hz-remote-frame';img.alt='Uzak Chromium tarayıcısının güncel ekranı';img.draggable=false;img.hidden=true;
- bar.append(title,reopen,refresh,stop);root.append(bar,info,img);
+ reopen.setAttribute('aria-label','Tekrar aç');refresh.setAttribute('aria-label','Görüntüyü yenile');stop.setAttribute('aria-label','Oturumu kapat');reopen.title='Tekrar aç';refresh.title='Görüntüyü yenile';stop.title='Oturumu kapat';refresh.textContent='↻';stop.textContent='×';bar.append(title,reopen,refresh,stop);root.append(bar,img);
  let id='',seq=0,busy=false,disposed=false,generation=0,visible=true,missedFrames=0,controller:AbortController|undefined,timer:number|undefined,retryTimer:number|undefined,point:{x:number;y:number;pointerId:number}|undefined;
- const buttons=()=>{reopen.disabled=busy||disposed;refresh.disabled=busy||!id||disposed;stop.disabled=disposed||(!busy&&!id&&retryTimer===undefined);img.classList.toggle('hz-remote-busy',busy);};
+ const buttons=()=>{reopen.disabled=busy||disposed;refresh.disabled=busy||!id||disposed;stop.disabled=disposed||(!busy&&!id&&retryTimer===undefined);img.classList.toggle('hz-remote-busy',busy);bar.hidden=Boolean(id)&&!img.hidden;reopen.hidden=Boolean(id)||busy;refresh.hidden=!id;stop.hidden=!busy&&!id&&retryTimer===undefined;};
  function stopTimer(){if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}}
  function cancelRetry(){if(retryTimer!==undefined){window.clearTimeout(retryTimer);retryTimer=undefined;}}
  function schedule(){stopTimer();if(!disposed&&visible&&id&&!doc.hidden&&retryTimer===undefined)timer=window.setTimeout(()=>void run({op:'frame',id}),3500*(missedFrames+1));}
@@ -50,13 +54,13 @@ export function createRemoteViewport({doc,url,request,status,onUnavailable,engin
   if(disposed||busy)return;
   cancelRetry();busy=true;stopTimer();buttons();
   const attempt=++generation;const abort=new AbortController();controller=abort;
-  if(body.op==='open')status(retry?'Chromium oturumu yeniden bağlanıyor…':engine==='local'?'Bu bilgisayardaki Chromium Kent Rehberi’ni açıyor…':'Bulut Chromium Kent Rehberi’ni açıyor…');
+  if(body.op==='open')status(retry?'Yeniden bağlanıyor…':'Yükleniyor…');
   try{
    const result=await request(body,abort.signal);
    if(disposed||attempt!==generation||abort.signal.aborted){if(body.op==='open'&&validRemoteFrame(result))closeId(result.id);return;}
    if(!validRemoteFrame(result)||body.op!=='open'&&(result.id!==id||result.seq<=seq))throw Error('BROWSER_FRAME_INVALID');
    id=result.id;seq=result.seq;missedFrames=0;img.src='data:image/jpeg;base64,'+result.image;img.hidden=false;
-   status((engine==='local'?'Yerel Chromium':'Bulut Chromium')+' ekranı alındı. Harita üzerinde tıklayabilir, sürükleyebilir ve yakınlaştırabilirsin.');
+   status('');
   }catch(error){if(!disposed&&!abort.signal.aborted){
    const code=remoteErrorCode(error);
    const delay=body.op==='open'?remoteOpenRetryDelay(code,retry):null;

@@ -19,6 +19,9 @@ async function run(){
  assert(frame.getAttribute('sandbox')==='allow-scripts','sandbox altered');
  assert(frame.getAttribute('referrerpolicy')==='no-referrer','referrer exposed');
  assert(frame.getAttribute('allow')?.includes("geolocation 'none'"),'device permission missing');
+ assert(document.querySelector('.hz-browser-more:not([open])'),'secondary controls should be collapsed');
+ assert(!document.querySelector('.hz-browser-panel > .hz-browser-note'),'persistent footer removed');
+ document.querySelector<HTMLDetailsElement>('.hz-browser-more')!.open=true;
  click('Hafize’ye sor');assert(ask===target,'wrong ask URL');
  submit(other);frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;assert(frame.src===other,'address navigation failed');
  click('Önceki girilen adres');assert(document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!.src===target,'back failed');
@@ -26,6 +29,7 @@ async function run(){
  click('Yeni sekme');submit(target);assert(document.querySelectorAll('.hz-browser-frame').length===2,'second tab missing');
  click('Yeni sekme');submit(other);assert(document.querySelectorAll('.hz-browser-frame').length===3,'third tab missing');
  assert(controls().find(b=>b.getAttribute('aria-label')==='Yeni sekme')?.disabled,'tab bound not enforced');
+ document.querySelector<HTMLDetailsElement>('.hz-browser-more')!.open=true;
  click('Sunucu önizlemesi');await Promise.resolve();await Promise.resolve();
  assert(previewCalls===1,'preview not requested');
  assert(document.querySelector('.hz-browser-status')?.textContent?.includes('alınamadı'),'invalid screenshot reported as success');

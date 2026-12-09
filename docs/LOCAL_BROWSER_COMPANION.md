@@ -22,3 +22,6 @@ Sadece 127.0.0.1:18787 adresine bağlanır; tam Host/Origin doğrulaması, dar C
 - Görüntü yoksa gerçek hedefin ağ erişimini doğrula. Bu ilk sürümün gerçek Windows/PWA ve harita doğrulaması kurulu bilgisayarda yapılmalıdır.
 
 - `BROWSER_START_TIMEOUT`: yeni geçici profilin `DevToolsActivePort` dosyası ve stderr bildirimi 30 saniye boyunca kontrol edilir. Chrome uzaktan hata ayıklamayı kurumsal ilkeyle kapatmış olabilir. Kuralları değiştirmeden, izin veriliyorsa kurulu Edge'i `HAFIZE_CHROME_PATH` ile seçerek bağımsız `--self-test` çalıştır. Güvenlik korumasını kapatma.
+
+## Kurum BT onaylı sabit Kent Rehberi adresi
+Varsayılan public-IP koruması aynen sürer. Kurum BT bir RFC1918 IPv4 adresinin Kent Rehberi HTTPS servisi için kullanılmasını açıkça onayladıysa yerel yardımcıyı `node browser-worker/local-companion.mjs --approved-map-ip=ONAYLI_IP` ile başlat. IP'yi kurum BT'den doğrula; otomatik olarak DNS sonucunu yetkilendirme. Yalnızca tam Kent Rehberi alan adı, HTTPS/443 ve tek onaylı IP; DNS değişirse veya karışık yanıt dönerse bağlantı reddedilir. Loopback, link-local, metadata, diğer özel adresler, CIDR, başka alan adları, TLS hatalarını yok sayma ve bulut üzerinden kurum ağına erişim desteklenmez. Eşleştirme kodu yalnızca yerel panelde kullanılmalı. Haritayı açma yetkisi veya ağ politikası onayı bu yazılım tarafından verilmez.

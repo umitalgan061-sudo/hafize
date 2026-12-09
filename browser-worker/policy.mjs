@@ -12,6 +12,23 @@ export function allowedIp(address){
  // Only pinned public IPv4 connections; no IPv6 translation or metadata endpoints.
  return net.isIP(address)===4&&isPublicAddress(address)&&!/^192\.0\.0\.|^192\.88\.99\.|^198\.18\.|^198\.19\./.test(address);
 }
+// Optional, process-local exception. Only an independently approved exact
+// RFC1918 IPv4 for the fixed map hostname is supported, never a CIDR or wildcard.
+export function privateMapPin(value){
+ if(typeof value!=='string'||net.isIP(value)!==4)return null;
+ const [a,b]=value.split('.').map(Number);
+ return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)?value:null;
+}
+export function privateMapUrl(url){
+ return url instanceof URL&&url.protocol==='https:'&&url.hostname===TARGET&&!url.port&&!url.username&&!url.password;
+}
+export function approvedMapAddress(host,records,pin){
+ if(!Array.isArray(records)||!records.length)return null;
+ // When explicitly configured, require the DNS answers to remain exactly
+ // the approved address. Mixed answers or changed DNS fail closed.
+ if(host===TARGET&&pin)return privateMapPin(pin)===pin&&records.every(r=>r.family===4&&r.address===pin)?pin:null;
+ return records.every(r=>r.family===4&&allowedIp(r.address))?records[0].address:null;
+}
 export function targetUrl(value){
  if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f\\]/.test(value))return null;
  try{const u=new URL(value);return u.protocol==='https:'&&u.hostname===TARGET&&!u.port&&!u.username&&!u.password?u.href:null;}catch{return null;}
