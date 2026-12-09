@@ -141,3 +141,5 @@ describe('verified owner project defaults',()=>{
    expect(ownerProjectDefaultContext('Projelerim',true,false)).toContain('retake06-ua.web.app');
  });
 });
+
+it('reports implemented hybrid memory without claiming configured access or release',()=>{const snapshot=capabilitySnapshot([{name:'memory_search',state:'available'},{name:'github_release',state:'unavailable'}],null,1,null,null,{memory:{hybridImplemented:true,embeddingsConfigured:false,observation:'untested',indexed:0,total:2},voice:{nimAsrConfigured:false,nimTtsConfigured:false}});const answer=formatCapabilityAnswer(snapshot);expect(answer).toContain('BM25 hibrit arama');expect(answer).toContain('indeksli kayıt: 0/2');expect(answer).toContain('github_release bu oturumda sunulmuyor');expect(answer).toContain('NIM ASR yapılandırılmamış');});

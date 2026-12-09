@@ -44,7 +44,13 @@ export interface GitHubConnectionStatus {
   readonly interactiveApproval: boolean;
 }
 
-export function capabilitySnapshot(inventory: readonly ToolInventoryEntry[], budget: RuntimeBudget | null, agentCount: number, github: GitHubConnectionStatus | null = null, writeGate: Readonly<Record<string, boolean>> | null = null) {
+export interface FeatureEvidence {
+  readonly memory?: {readonly hybridImplemented:boolean;readonly embeddingsConfigured:boolean;readonly observation:string;readonly indexed?:number;readonly total?:number};
+  readonly voice?: {readonly nimAsrConfigured:boolean;readonly nimTtsConfigured:boolean};
+  readonly observability?: boolean;
+  readonly releaseActions?: readonly string[];
+}
+export function capabilitySnapshot(inventory: readonly ToolInventoryEntry[], budget: RuntimeBudget | null, agentCount: number, github: GitHubConnectionStatus | null = null, writeGate: Readonly<Record<string, boolean>> | null = null, features:FeatureEvidence|null=null) {
   const availableTools = inventory.filter(item => item.state === 'available').map(item => item.name);
   return {
     catalogSize: inventory.length,
@@ -59,6 +65,7 @@ export function capabilitySnapshot(inventory: readonly ToolInventoryEntry[], bud
     // means github_develop/github_release are offered; any false field names the
     // exact reason they are not, so a blocked owner is never left guessing.
     ...(writeGate ? { writeGate: { ...writeGate, writable: Object.values(writeGate).every(Boolean) } } : {}),
+    features,
     availabilityIsNotExecutionProof: true
   };
 }
@@ -79,9 +86,28 @@ export function projectDiscoveryInstruction(github: GitHubConnectionStatus | nul
     'İlk GitHub incelemesi için github_inspect action=project, repository ve kaynak path kullan; bu tek çağrı kök ve proje dizini, ana dal, güncel commit, açık PR sonuçlarını getirir. CI kuyruğu beklerken github_inspect wait_checks ile aynı tam SHA için sonuçları izle; sonucu tamamlanmadan merge etme. Kullanıcı bir PR numarası verdiyse önce github_inspect action=project, repository, number ve path ile PR head SHA üzerinde incele; ref ve number birlikte verilmez. PR numarası repo kapsamındadır. Kale Muhafızı AR yeni bağımsız depoda PR #1; eski #1151 yalnız umitalgan061-sudo/hafize deposunda tarihî kaynak. Taşıma isteğinde iki deponun ayrı yetkileri gerekir; yalnız salt-okunur sonucu aktarım sayma. Aynı veriyi yeniden isteme; directory için kök path boş veya nokta olabilir. 404 durumunda önce dizin sonucundan gerçek yolu seç; 403 erişim veya koruma sınırını dolanma. INVALID_GITHUB_BRANCH durumunda kullanıcıya dal adı sorma: branch işlemini branch alanı olmadan çağır, sunucunun ürettiği güvenli dalı file/pull çağrılarında kullan. Borsa projesinin fiyat API kaynakları borsa-worker/, istemci borsa-gunlugu/ içindedir; worker yapılandırmasını da araştır. github_develop aktif değilse değişiklik yapamadığını somut kapsamla açıkla. Salt okunur incelemeyi hemen başlat; erişilemedi ile bulunamadı ayrıdır. Birden fazla aynı isimli projede kaynak veya hedef kanıtı olmadan değişiklik/merge/deploy yapma. Ortak Firebase hedeflerinde gerçek release kaynağını doğrula. URL yapılandırması canlı sağlık kanıtı değildir; project_health aracı varsa gerçek HTTP/marker/CORS kanıtını al, oturumlu işlev ve backend sürüm kanıtını ayrı tut. Var olan güvenlik ve onay sınırları geçerlidir. Kullanıcı yalnız "şu projeyi geliştir/güncelle" gibi kısa bir komut verdiğinde ek talimat bekleme: projeyi kendin incele, somut hataları/eksikleri/iyileştirmeleri kendin bul, uygula, PR aç, CI yeşilse merge et ve yetkin varsa canlıya al — tam döngüyü kendin tamamla. Kullanıcıya SADE ve KISA Türkçe ile sonucu bildir: hangi projede ne geliştirdin, GitHub\'da yayınlandı mı, canlıya alındı mı — birkaç cümle yeter. Blob SHA, CI numarası gibi teknik dökümleri ve uzun açıklamaları kullanıcıya yazma; kullanıcı bunları anlamıyor.';
 }
 
+/** Existing implementation and current permission are different dimensions.
+ * No claim of a live probe or permission expansion is generated here. */
+export function featureEvidenceAnswer(snapshot:CapabilitySnapshot):string {
+ const available=new Set(snapshot.availableTools),f=snapshot.features;
+ const tool=(name:string)=>available.has(name)?'bu oturumda sunuluyor':(snapshot.unavailableTools.find(t=>t.name===name)?.state==='approval_required'?'onay gerekli':'bu oturumda sunulmuyor');
+ const release=available.has('github_release')?(f?.releaseActions?.join(', ')||'kapsam ayrıca doğrulanmalı'):'bu oturumda sunulmuyor';
+ return [
+ '1. GitHub geliştirme / yayın: github_develop '+tool('github_develop')+'; github_release '+release+'. Mevcut CI, merge ve Render yayın doğrulaması ayrı aşamalar. Workflow, anahtar ve yetki değişikliği otomatik bakım kapsamında değil.',
+ '2. Hafıza: şifreli vektör + BM25 hibrit arama kaynak kodunda var. '+(f?.memory?'Embedding yapılandırması: '+(f.memory.embeddingsConfigured?'var':'yok')+'; son gözlem: '+f.memory.observation+(f.memory.total===undefined?'':'; bu hesaptaki indeksli kayıt: '+f.memory.indexed+'/'+f.memory.total):'Çalışma zamanı embedding durumu bilinmiyor')+'. memory_search '+tool('memory_search')+'.',
+ '3. Ses: istemci sesli sohbet ve ayrı NIM ASR/TTS uç noktaları mevcut. '+(f?.voice?'NIM ASR '+(f.voice.nimAsrConfigured?'yapılandırılmış':'yapılandırılmamış')+', TTS '+(f.voice.nimTtsConfigured?'yapılandırılmış':'yapılandırılmamış')+'. ':'')+'Gerçek mikrofon, Türkçe ses ve cihaz testi ayrı doğrulanmalı.',
+ '4. Cihaz testi: Chromium masaüstü/dar ekran otomasyonu var; gerçek cihaz laboratuvarı doğrulanmadı.',
+ '5. Kod refaktörü: github_inspect '+tool('github_inspect')+', test_run '+tool('test_run')+', project_health '+tool('project_health')+'. Test çalıştırma, uzak CI ve yayın kanıtı birbirinin yerine geçmez.',
+ '6. Gece bakımı: 04.00 Türkiye saati CI denetimi mevcut; rule_create '+tool('rule_create')+'. Yerleşik otomatik onarım kanıtlanmış değil; izinler korunur.',
+ '7. Çok modlu: vision_analyze '+tool('vision_analyze')+'; tek modelde ses+görsel+metin erişimi doğrulanmadı.',
+ '8. Ortak IDE: GitHub/dosya/diff araçları var; gerçek zamanlı ortak IDE entegrasyonu doğrulanmadı.',
+ '9. Ölçüm: yerel gecikme, hata, token ve geri bildirim altyapısı var. '+(f?.observability?'Bu sunucuda ölçüm servisi bağlı. ':'')+'Maliyet ve canlı örnek kapsamı ayrıca doğrulanmalı.',
+ '10. Gizlilik: mevcut kimlik, sahip kapsamı, şifreleme, araç izinleri ve sandbox korunur; biçimsel taint tracking veya ispatlı genel sandbox iddiası yok.'
+ ].join('\n');
+}
 export function capabilityInstruction(snapshot: CapabilitySnapshot, request?: unknown): string {
   return 'SUNUCU TARAFINDAN DOĞRULANAN BU OTURUMUN YETENEKLERİ (model tahmini değil): ' +
-    JSON.stringify(snapshot) +
+    JSON.stringify(snapshot) + '\nYetenek envanteri (kodda mevcut, oturumda sunulan ve gerçekten ölçülen durumları karıştırma):\n'+featureEvidenceAnswer(snapshot)+ '\nKullanıcı yeni yetenek önerisi istediğinde önce bu envanteri kullan; var olan hafıza, ses veya telemetry sistemini yok diye anlatma. Yalnız gerçekten eksik veya yapılandırılmamış işlevi öner. '+
     '\nAraç türü, araç turu ve tekil çağrı farklıdır. Kullanıcı kapasiteyi sorarsa bu gerçek değerleri kullan; sınırsız çalışma iddia etme. ' +
     'Katalogdaki ama kullanılabilir olmayan araçları aktif diye sunma. runtime_status güncel sayaçları döndürür. ' +
     'Bir aracın kullanılabilir olması her işlemi yapabileceği, onaysız yazabileceği veya görevin tamamlandığı anlamına gelmez. ' +
@@ -112,6 +138,7 @@ export function formatCapabilityAnswer(snapshot: CapabilitySnapshot): string {
     `- **Uzman ajan:** ${snapshot.specialistCount} (ana asistan dahil toplam ${snapshot.agentCount}).`,
     '',
     '**Aktif araçlar:** ' + (snapshot.availableTools.join(', ') || 'yok'),
+    '', '**Yeteneklerin gerçek durumu:**',featureEvidenceAnswer(snapshot),
     '',
     ...(snapshot.github ? [
       '**GitHub bağlantısı:** ' + ({ app: 'GitHub App yapılandırılmış (canlı erişim ayrıca doğrulanmalı)', configured_credential: 'okuma kimliği yapılandırılmış', public_read_only: 'izinli açık depoları salt-okunur okuyabilir', not_configured: 'okuma bağlantısı yapılandırılmamış' }[snapshot.github.readMode]),

@@ -2,7 +2,7 @@ import {it,expect,vi} from 'vitest';
 import {createNightlyMaintenanceStatus,maintenanceRun,nextMaintenanceAt,maintenanceJobResults,maintenancePull} from './nightly-maintenance-status.ts';
 const row={id:42,head_sha:'a'.repeat(40),head_branch:'main',status:'completed',conclusion:'success',created_at:'2026-12-08T01:00:00Z',updated_at:'2026-12-08T01:10:00Z',event:'schedule'};
 const job=(name:string,conclusion='success')=>({name,status:'completed',conclusion,started_at:row.created_at});
-const jobs=[job('Node 24.21.0'),job('Node 26.10.0'),job('Full regression suite'),job('nightly-release / release'),job('nightly-release / post-release-audit','skipped')];
+const jobs=[job('Node 24.21.0'),job('Node 26.10.0'),job('Full regression suite'),job('Windows local Chromium startup'),job('nightly-release / release'),job('nightly-release / post-release-audit','skipped')];
 it('calculates 04:00 Istanbul independent of server timezone',()=>{
  expect(nextMaintenanceAt(Date.parse('2026-12-08T00:59:59Z'))).toBe('2026-12-08T01:00:00.000Z');
  expect(nextMaintenanceAt(Date.parse('2026-12-08T01:00:00Z'))).toBe('2026-12-09T01:00:00.000Z');
@@ -17,7 +17,7 @@ it('separates CI, release and post-audit; never infers post-audit success from t
  expect(result.release.run?.conclusion).toBe('success');
  expect(result.postAudit.run?.conclusion).toBe('skipped');
  expect(maintenanceJobResults(maintenanceRun(row)!,[]).postAudit.run).toBeNull();
- expect(maintenanceJobResults(maintenanceRun(row)!,[...jobs.slice(0,2),job('Full regression suite','failure')]).audit.run?.conclusion).toBe('failure');
+ expect(maintenanceJobResults(maintenanceRun(row)!,[...jobs.slice(0,2),job('Full regression suite','failure'),job('Windows local Chromium startup')]).audit.run?.conclusion).toBe('failure');
 });
 it('accepts only first-party nightly PRs, not general development or untrusted links',()=>{
  const p={number:2,head:{ref:'hafize/nightly-20261209-fix',sha:'b'.repeat(40),repo:{full_name:'umitalgan061-sudo/hafize'}},base:{ref:'main'},state:'closed',merged_at:row.created_at,merge_commit_sha:'c'.repeat(40)};
@@ -32,3 +32,5 @@ it('coalesces refreshes and reports unavailable jobs and repairs without false s
  expect(a).toEqual(b);expect(send).toHaveBeenCalledTimes(3);
  expect(a.audit.run?.conclusion).toBe('success');expect(a.postAudit.run?.conclusion).toBe('skipped');expect(a.repair).toEqual({available:false,pull:null});expect(a.nativeRepair).toBe(false);
 });
+
+it('does not report a complete audit if the Windows check is missing or failed',()=>{const run=maintenanceRun(row)!;expect(maintenanceJobResults(run,jobs.filter(j=>j.name!=='Windows local Chromium startup')).audit.run).toBeNull();expect(maintenanceJobResults(run,jobs.map(j=>j.name==='Windows local Chromium startup'?job(j.name,'failure'):j)).audit.run?.conclusion).toBe('failure');});
