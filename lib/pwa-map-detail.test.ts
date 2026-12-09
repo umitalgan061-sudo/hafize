@@ -42,15 +42,20 @@ describe('local map and installed layouts',()=>{
   });
 
 
-it('uses a targeted map lookup and a local selected-device view',()=>{
- const admin=read('typed/admin-console.ts'),map=read('typed/private-device-map.ts');
+it('uses a targeted map lookup and exactly one selected-device street map',()=>{
+ const admin=read('typed/admin-console.ts'),map=read('typed/street-map.ts');
  expect(admin).toContain("change('map',String(row.sub||'').split(':')[0])");
  expect(admin).toContain("controls.append(locationButton(devicePoint(row,record),current?");
  expect(admin).toContain('Konum isteği gönder');
  expect(admin).toContain('Konumu göster');
- expect(map).toContain("['/world-countries-110m.geojson','/map-places-50m.json']");
- expect(map).not.toContain('tile.openstreetmap.org');
- expect(read('admin.html')).toContain('id="geo-private-point"');
+ expect(map).toContain('publicSelectionViewport(target,center,w,h,zoom)');
+ expect(map).toContain('visibleTiles(center,w,h,zoom)');
+ expect(admin).not.toContain('renderPrivatePoint');
+ expect(admin).not.toContain('geo-private-point');
+ expect(read('admin.html')).not.toContain('geo-private-point');
+ expect(read('admin.html').match(/id="geo-map"/g)).toHaveLength(1);
+ expect(admin).toContain("focusMapPending=true;geoScrollPending=true;renderMap(data)");
+ expect(map).toContain('ownSelected?points.find');
 });
 it('sets installed-only viewport and gesture protection while preserving normal browser zoom',()=>{
  const init=read('theme-init.js'),css=read('pwa-layout.css');
