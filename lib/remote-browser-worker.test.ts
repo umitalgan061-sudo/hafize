@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {allowedHost,allowedIp,connectTarget,targetUrl,inputAction,IDLE_MS} from '../browser-worker/policy.mjs';
+import {allowedHost,allowedIp,connectTarget,targetUrl,inputAction,IDLE_MS,privateMapPin,approvedMapAddress} from '../browser-worker/policy.mjs';
 import {createSessionManager} from '../browser-worker/session.mjs';
 import {createEgressProxy} from '../browser-worker/egress.mjs';
 import net from 'node:net';
@@ -106,5 +106,26 @@ describe('recovery and bounded operation lifetime',()=>{
   expect(f.close).toHaveBeenCalledOnce();
   expect(m.snapshot().state).toBe('idle');
   expect((await m.execute(a,{op:'open',url})).id).not.toBe(first.id);
+ });
+});
+
+describe('explicit local map address pin',()=>{
+ it('allows only a single independently approved RFC1918 IPv4 at the exact hostname',()=>{
+  const host='kentrehberi.ankara.bel.tr',pin='10.20.30.40',rec=(address:string)=>({address,family:4});
+  for(const x of ['127.0.0.1','169.254.169.254','100.64.0.1','192.0.0.1','8.8.8.8','10.0.0.0/8','::1'])expect(privateMapPin(x)).toBeNull();
+  expect(privateMapPin(pin)).toBe(pin);
+  expect(approvedMapAddress(host,[rec(pin)],'')).toBeNull();
+  expect(approvedMapAddress(host,[rec(pin)],pin)).toBe(pin);
+  expect(approvedMapAddress(host,[rec('10.20.30.41')],pin)).toBeNull();
+  expect(approvedMapAddress(host,[rec(pin),rec('8.8.8.8')],pin)).toBeNull();
+  expect(approvedMapAddress('other.ankara.bel.tr',[rec(pin)],pin)).toBeNull();
+  expect(approvedMapAddress('services.arcgisonline.com',[rec('8.8.8.8')],pin)).toBe('8.8.8.8');
+ });
+ it('classifies Chromium network failures without logging URLs or raw error details',async()=>{
+  const f=fake(),report=vi.fn(),manager=createSessionManager({browser:f.browser,report,pause:async()=>{}});
+  f.send.mockImplementation(async(method:string)=>method==='Page.navigate'?{errorText:'net::ERR_BLOCKED_BY_CLIENT'}:{});
+  await expect(manager.execute(a,{op:'open',url})).rejects.toMatchObject({code:'BROWSER_NETWORK_BLOCKED'});
+  expect(report).toHaveBeenCalledWith({event:'navigation_failed',networkCode:'net::ERR_BLOCKED_BY_CLIENT'});
+  expect(JSON.stringify(report.mock.calls)).not.toContain(url);
  });
 });
