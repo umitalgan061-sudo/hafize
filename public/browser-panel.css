@@ -1,6 +1,6 @@
 /* Responsive browser dock: keep the application header and composer usable.
    Width is shared with the chat, not an unrelated overlay dimension. */
-html{--hz-browser-width:clamp(340px,38vw,720px);--hz-browser-gap:10px}
+html{--hz-browser-width:clamp(340px,44vw,840px);--hz-browser-gap:10px}
 .hz-browser-panel{box-sizing:border-box;position:fixed;z-index:123;right:max(var(--hz-browser-gap),env(safe-area-inset-right,0px));top:var(--hz-browser-top,86px);bottom:max(var(--hz-browser-gap),env(safe-area-inset-bottom,0px),var(--keyboard-bottom,0px));width:var(--hz-browser-width);max-width:calc(100vw - 2 * var(--hz-browser-gap));min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);background:var(--surface,var(--card));color:var(--ink);overflow:hidden}
 .hz-browser-panel.hz-browser-expanded{width:auto;left:max(var(--hz-browser-gap),env(safe-area-inset-left,0px))}
 .hz-browser-heading,.hz-browser-tabs-row,.hz-browser-toolbar,.hz-browser-actions{display:flex;align-items:center;gap:5px;min-width:0;flex:none}

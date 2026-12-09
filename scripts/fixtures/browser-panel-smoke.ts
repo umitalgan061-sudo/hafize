@@ -16,6 +16,7 @@ async function run(){
  assert(panel.open(target),'panel rejected known URL');
  const dock=document.querySelector<HTMLElement>('.hz-browser-panel')!;assert(dock,'panel missing');
  const bounds=dock.getBoundingClientRect();assert(bounds.top>=header.getBoundingClientRect().bottom,'panel overlaps app header');assert(bounds.right<=innerWidth&&bounds.bottom<=innerHeight&&bounds.left>=0,'panel overflows viewport');
+ if(innerWidth>=1000)assert(Math.abs(bounds.width-Math.min(840,Math.max(340,innerWidth*0.44)))<2,'desktop browser dock width regressed');
  assert(document.querySelector('.hz-browser-heading')!.getBoundingClientRect().top>=header.getBoundingClientRect().bottom,'panel controls clipped');
  assert(document.documentElement.getAttribute('data-hz-browser-dock')==='open','dock state missing');
  let frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;
