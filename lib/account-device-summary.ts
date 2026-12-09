@@ -58,7 +58,13 @@ export function changeDevice(value:unknown,ref:string,action:DeviceAction,body:R
  else if(action==='share'){
   const {lat,lng,accuracy}=body;
   if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180||typeof accuracy!=='number'||!Number.isFinite(accuracy)||accuracy<0)return {code:'INVALID_LOCATION',records,request:null};
+  const requested=Object.hasOwn(body,'at');
+  if(requested){
+   const current=locationRequestState(row,now);
+   if(suspended||!current.enabled||current.state!=='pending'||!Number.isSafeInteger(body.at)||body.at!==current.at)return {code:'REQUEST_NOT_PENDING',records,request:current};
+  }
   Object.assign(row,{lat,lng,loc_acc:Math.min(accuracy,1000000),loc_at:now,loc_src:'precise'});
+  if(requested)row.location_request_state='shared';
  }else{
   const result=nextLocationRequest({...row,suspended},action,Number(body.at)||0,now);
   if(result.code!=='OK')return {code:result.code,records,request:result.request};
