@@ -94,7 +94,6 @@
       <div class="brand-row"><div><strong>Hafize</strong><span>kişisel yapay zekâ</span></div></div>
       <button class="new-chat" id="newChatBtn" type="button">＋ Yeni sohbet</button>
       <a id="accountAdminLink" class="account-admin-link" href="/admin.html" hidden aria-label="Yönetim merkezini aç"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4 3.1 7.1 7.5 9.5 4.4-2.4 7.5-5.5 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg><span>Yönetim merkezi</span></a>
-      <div id="ownerDeviceSettings"></div>
       <a id="accountGoogleLink" class="account-admin-link" href="/api/auth/google/start" hidden aria-label="Google ile giriş yap"><span aria-hidden="true">↪</span><span id="accountGoogleLabel">Google ile giriş yap</span></a>
       <nav class="nav-list" aria-label="Ana menü">
         <button class="nav-item active" type="button">✦ Sohbet</button>
@@ -126,6 +125,7 @@
         <label class="model-wrap agent-compact" for="agentSelect"><span>Ajan</span><select id="agentSelect" aria-label="Hafize ajanı" disabled><option value="">Ajanlar yükleniyor…</option></select></label>
         <button id="browserPanelBtn" type="button" aria-label="Tarayıcıyı aç" title="Tarayıcıyı aç" aria-expanded="false" aria-controls="hafizeBrowserPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></button>
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Gündüz/gece temasını değiştir" aria-pressed="false"><span class="theme-sun">☀</span><span class="theme-moon">☾</span></button>
+        <div id="ownerDeviceSettings" class="owner-device-statusbar" aria-label="Bu cihazın konum paylaşımı"></div>
       </header>
 
       <div class="primary-column">

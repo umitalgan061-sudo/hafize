@@ -107,3 +107,15 @@ it('keeps owner-device requests scoped to the current installation and location 
  expect(panel).toContain('if(!document.hidden)');
  expect(panel).toContain('session.admin!==true');
 });
+
+it('keeps location controls out of navigation while exposing active sharing and local revocation',()=>{
+ const index=read('index.html'),admin=read('admin.html'),panel=read('typed/owner-device-panel.ts');
+ const sidebar=index.slice(index.indexOf('<aside class="sidebar"'),index.indexOf('</aside>'));
+ expect(sidebar).not.toContain('ownerDeviceSettings');
+ expect(index).toContain('id="ownerDeviceSettings" class="owner-device-statusbar"');
+ expect(index.slice(index.indexOf('<header class="topbar"'),index.indexOf('</header>'))).toContain('id="ownerDeviceSettings"');
+ expect(admin.slice(admin.indexOf('id="geo-panel"'))).toContain('id="ownerDeviceSettings"');
+ expect(panel).toContain('Konum paylaşımı açık · Yönet');
+ expect(panel).toContain("button('Paylaşımı kaldır',()=>void act('clear'))");
+ expect(read('typed/admin-console.ts')).toContain("{action:'share_persistent',...body");
+});
