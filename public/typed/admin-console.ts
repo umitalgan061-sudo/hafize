@@ -250,10 +250,11 @@ let nightlyRequest=0;
 async function nightlyStats(ticket){
  const request=++nightlyRequest;
  const current=()=>ticket===sequence&&request===nightlyRequest&&!el('panel').hidden;
- const display=(key,item)=>{
-  const run=item?.run;
+ const display=(key,item,previous=null)=>{
+  const stale=!item?.available&&!!previous?.run;
+  const run=stale?previous.run:item?.run;
   const states={success:'Başarılı',failure:'Başarısız',cancelled:'İptal',skipped:'Atlandı',timed_out:'Zaman aşımı'};
-  el('nightly-'+key).textContent=!item?.available?'Veri alınamadı':!run?'Henüz kayıt yok':run.status!=='completed'?'Devam ediyor / sırada':states[run.conclusion]||'Sonuç belirsiz';
+  el('nightly-'+key).textContent=stale?'Son kayıt · güncel veri alınamadı':!item?.available?'Veri alınamadı':!run?'Henüz kayıt yok':run.status!=='completed'?'Devam ediyor / sırada':states[run.conclusion]||'Sonuç belirsiz';
   el('nightly-'+key+'-date').textContent=run?date(run.startedAt)+' · '+String(run.sha).slice(0,12):'';
   const link=el('nightly-'+key+'-link');
   if(run&&Number.isSafeInteger(run.id)&&run.id>0)link.href='https://github.com/umitalgan061-sudo/hafize/actions/runs/'+run.id;
@@ -263,9 +264,10 @@ async function nightlyStats(ticket){
   const r=await fetch('/api/admin/nightly-maintenance',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('nightly');const d=await r.json();if(!current())return;
   el('nightly-next').textContent='Sonraki planlanan denetim: '+date(d.nextRunAt)+' · Kanıt zamanı: '+date(d.observedAt);
-  display('audit',d.audit);display('release',d.release);display('postAudit',d.postAudit);
-  const pull=d.repair?.pull;
-  el('nightly-pr').textContent=!d.repair?.available?'Veri alınamadı':!pull?'Son 50 PR içinde bakım kaydı yok':pull.merged?'PR #'+pull.number+' · Birleştirildi':pull.state==='open'?'PR #'+pull.number+' · Açık':'PR #'+pull.number+' · Kapalı';
+  display('audit',d.audit,d.lastVerified?.audit);display('release',d.release,d.lastVerified?.release);display('postAudit',d.postAudit,d.lastVerified?.postAudit);
+  const stalePull=!d.repair?.available&&!!d.lastVerified?.repair?.pull;
+  const pull=stalePull?d.lastVerified.repair.pull:d.repair?.pull;
+  el('nightly-pr').textContent=stalePull?'Son kayıt · PR #'+pull.number+' · güncel veri alınamadı':!d.repair?.available?'Veri alınamadı':!pull?'Son 50 PR içinde bakım kaydı yok':pull.merged?'PR #'+pull.number+' · Birleştirildi':pull.state==='open'?'PR #'+pull.number+' · Açık':'PR #'+pull.number+' · Kapalı';
   el('nightly-pr-date').textContent=pull?date(pull.updatedAt)+' · '+String(pull.sha).slice(0,12):'';
   el('nightly-pr-link').href=pull&&Number.isSafeInteger(pull.number)&&pull.number>0?'https://github.com/umitalgan061-sudo/hafize/pull/'+pull.number:'https://github.com/umitalgan061-sudo/hafize/pulls';
  }catch{if(current()){el('nightly-next').textContent='Bakım kaydı alınamadı; işlem başarısı doğrulanmadı.';display('audit',null);display('release',null);display('postAudit',null);el('nightly-pr').textContent='Veri alınamadı';el('nightly-pr-date').textContent='';el('nightly-pr-link').href='https://github.com/umitalgan061-sudo/hafize/pulls';}}
