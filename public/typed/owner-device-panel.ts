@@ -19,7 +19,7 @@ function paint(){
  entry.hidden=!state;banner.hidden=!state||state.request.state!=='pending';
  opt.checked=state?.request.enabled===true;opt.disabled=busy||!state;
  share.disabled=clear.disabled=persistentShare.disabled=busy||!state;
- sharingIndicator.hidden=!state?.persistent;entry.textContent=state?.persistent?'Konum paylaşımı açık · Yönet':'Konum paylaşımı kapalı · Etkinleştir';entry.setAttribute('aria-label',entry.textContent);entry.dataset.sharing=state?.persistent?'on':'off';decline.hidden=state?.request.state!=='pending';decline.disabled=busy||!state;
+ sharingIndicator.hidden=!state?.persistent;entry.textContent=state?.persistent?'Konum açık':'Konum kapalı';entry.title=state?.persistent?'Konum paylaşımı açık · Yönet':'Konum paylaşımı kapalı · Etkinleştir';entry.setAttribute('aria-label',entry.title);entry.dataset.sharing=state?.persistent?'on':'off';decline.hidden=state?.request.state!=='pending';decline.disabled=busy||!state;
  if(!state&&dialog.open)dialog.close();
 }
 function adopt(result:any){
