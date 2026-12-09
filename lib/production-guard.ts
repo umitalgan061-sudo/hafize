@@ -253,9 +253,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           const action=req.method==='GET'?'get':body.action;
           if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof ref!=='string'||!/^[a-f0-9]{64}$/.test(ref))return send(res,400,{error:'DEVICE_NOT_REGISTERED'});
           if(typeof action!=='string'||!(ownerRoute?['tag','request']:['get','enable','disable','decline','shared','share','clear']).includes(action))return send(res,403,{error:'DEVICE_ACTION_DENIED'});
-          if(ownerRoute&&action==='request'&&sub===member.sub)return send(res,403,{error:'OWNER_PROTECTED'});
+          // The administrator may request a one-time share from their own opted-in installation.
+          // The device-side opt-in, request cooldown, CSRF and explicit share remain mandatory.
           const result=await (audit?audit.deviceAction(sub,ref,action as DeviceAction,body):directory().deviceAction(sub,ref,action as DeviceAction,body));
-          return send(res,result.code==='OK'?200:result.code==='NOT_FOUND'?404:409,result);
+          return send(res,result.code==='OK'?200:result.code==='NOT_FOUND'?404:409,!ownerRoute&&result.code==='OK'?{...result,ref}:result);
         }catch{return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});}
       }
       if(path==='/api/admin/location-request'||path==='/api/account/location-request'){

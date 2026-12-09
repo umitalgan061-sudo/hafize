@@ -37,14 +37,15 @@ describe('local map and installed layouts',()=>{
     expect(map).not.toContain('countryCounts');
     expect(map).not.toContain('focusCountry');
     expect(map).toContain('rows.filter(r=>isFreshSharedPoint(r))');
-    expect(map).toContain('b.disabled=!shared');
+    expect(map).toContain('if(!isFreshSharedPoint(row)&&onMissing)');
+    expect(map).not.toContain('b.disabled=!shared');
   });
 
 
 it('uses a targeted map lookup and a local selected-device view',()=>{
  const admin=read('typed/admin-console.ts'),map=read('typed/private-device-map.ts');
  expect(admin).toContain("change('map',String(row.sub||'').split(':')[0])");
- expect(admin).toContain("controls.append(locationButton(devicePoint(row,record)))");
+ expect(admin).toContain("controls.append(locationButton(devicePoint(row,record),current?");
  expect(admin).toContain('Konum isteği gönder');
  expect(admin).toContain('Konumu göster');
  expect(map).toContain("['/world-countries-110m.geojson','/map-places-50m.json']");
@@ -82,4 +83,19 @@ it('blocks pinch and zoom shortcuts only in installed mode without blocking sing
  modes.matches=false;winHandlers.get('mode')?.();
  expect(viewport.content).toBe(original);
  expect(blocked('touchmove',{touches:[{},{}]})).toBe(false);
+});
+
+it('keeps owner-device requests scoped to the current installation and location opt-in',()=>{
+ const panel=read('typed/owner-device-panel.ts'),admin=read('typed/admin-console.ts');
+ expect(read('index.html')).toContain('id="ownerDeviceSettings"');
+ expect(read('admin.html')).toContain('id="ownerDeviceSettings"');
+ expect(read('typed/auth.ts')).toContain('startOwnerDevicePanel');
+ expect(admin).toContain('record.ref===currentOwnerDeviceRef()');
+ expect(admin).toContain('if(current){await openOwnerDevicePanel();return;}');
+ expect(panel).toContain("if(action==='share')");
+ expect(panel.match(/navigator\.geolocation\.getCurrentPosition/g)).toHaveLength(1);
+ expect(panel).not.toContain('watchPosition');
+ expect(panel).toContain("original.request.state==='pending'?{at:original.request.at}");
+ expect(panel).toContain('if(!document.hidden)');
+ expect(panel).toContain('session.admin!==true');
 });

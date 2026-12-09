@@ -119,6 +119,27 @@ try{
   assert.equal((await adminPost('/api/account/device-register',migratedOwner,ownerCsrf,{})).status,200);
   const ownRows=(await(await req('/api/admin/directory?q=owner@gmail.com',owner)).json()).rows;
   assert.equal(ownRows[0].deviceSummary.total,2);
+  // Owner installations have distinct references and retain target-side opt-in.
+  const originalDevice=(await(await req('/api/account/device',owner)).json());
+  const migratedDevice=(await(await req('/api/account/device',migratedOwner)).json());
+  assert.match(originalDevice.ref,/^[a-f0-9]{64}$/);
+  assert.match(migratedDevice.ref,/^[a-f0-9]{64}$/);
+  assert.notEqual(originalDevice.ref,migratedDevice.ref);
+  assert.equal((await devicePost(owner,ownerCsrf,{sub:'100',ref:migratedDevice.ref,action:'request'})).status,409);
+  assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'enable',ref:originalDevice.ref})).status,200);
+  assert.equal((await devicePost(owner,'',{sub:'100',ref:migratedDevice.ref,action:'request'})).status,403);
+  assert.equal((await devicePost(owner,ownerCsrf,{sub:'100',ref:migratedDevice.ref,action:'request'})).status,200);
+  const ownerPending=(await(await req('/api/account/device',migratedOwner)).json()).request;
+  assert.equal(ownerPending.state,'pending');
+  assert.notEqual((await(await req('/api/account/device',owner)).json()).request.state,'pending');
+  assert.equal((await devicePost(owner,ownerCsrf,{sub:'100',ref:migratedDevice.ref,action:'share',lat:1,lng:2,accuracy:5})).status,403);
+  assert.equal((await adminPost('/api/account/device',owner,ownerCsrf,{action:'share',lat:1,lng:2,accuracy:5,at:ownerPending.at})).status,409);
+  assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'share',lat:39.9,lng:32.8,accuracy:15,at:ownerPending.at})).status,200);
+  const ownerMap=(await(await req('/api/admin/directory?view=map&user=100',owner)).json()).rows[0];
+  assert.equal(ownerMap.deviceSummary.recent.find(d=>d.ref===migratedDevice.ref).lat,39.9);
+  assert.equal(ownerMap.deviceSummary.recent.find(d=>d.ref===originalDevice.ref).lat,null);
+  assert.equal((await(await req('/api/account/device',migratedOwner)).json()).request.state,'shared');
+
   assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'share',lat:39.9,lng:32.8,accuracy:15})).status,200);
   assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'clear'})).status,200);
   assert.equal((await req('/api/admin/system',fresh)).status,403);
