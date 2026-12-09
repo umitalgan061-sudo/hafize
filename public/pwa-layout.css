@@ -44,3 +44,11 @@ html[data-theme] { background:var(--bg,#202122); }
   body.admin-v2 :is(input:not([type=checkbox]),select,textarea),body.member-v2 :is(input:not([type=checkbox]),select,textarea),body.hafize-tool-page :is(input,select,textarea) { font-size:16px; }
 }
 @media (prefers-reduced-motion:reduce) { body.admin-v2 .geo-country-shape { transition:none; } }
+
+/* pan-x pan-y deliberately excludes pinch and double-tap page zoom.
+ * Existing map/canvas pointer handlers and explicit map zoom buttons remain. */
+html[data-hafize-installed],html[data-hafize-installed] body { touch-action:pan-x pan-y; }
+html[data-hafize-installed] :is(button,a,input,textarea,select,[contenteditable]) { touch-action:pan-x pan-y; }
+@media (pointer:coarse) {
+  html[data-hafize-installed] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select,[contenteditable="true"]) { font-size:max(16px,1em)!important; }
+}
