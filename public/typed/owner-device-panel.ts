@@ -9,7 +9,7 @@ export function currentOwnerDeviceRef(){return state?.ref||'';}
 async function request(path:string,body?:Record<string,unknown>){
  const response=await fetch(path,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000),...(body?{method:'POST',headers:{'Content-Type':'application/json','X-Hafize-CSRF':csrf},body:JSON.stringify(body)}:{})});
  const result=await response.json().catch(()=>({}));
- if(!response.ok)throw Error(({REQUEST_NOT_PENDING:'İstek artık geçerli değil; konum gönderilmedi.',NOT_FOUND:'Cihaz kaydı bulunamadı.',REQUESTS_DISABLED:'Konum isteği bildirimi kapalı.'} as Record<string,string>)[result.code]||'İşlem tamamlanamadı (HTTP '+response.status+').');
+ if(!response.ok)throw Object.assign(Error(({REQUEST_NOT_PENDING:'İstek artık geçerli değil; konum gönderilmedi.',NOT_FOUND:'Cihaz kaydı bulunamadı.',REQUESTS_DISABLED:'Konum isteği bildirimi kapalı.'} as Record<string,string>)[result.code]||'İşlem tamamlanamadı (HTTP '+response.status+').'),{httpStatus:response.status});
  return result;
 }
 function paint(){
@@ -35,13 +35,15 @@ export function refreshOwnerDevice():Promise<DeviceState|null>{
    // on another device or collect its location through this path.
    let result;
    try{result=await request('/api/account/device');}
-   catch{await request('/api/account/device-register',{});result=await request('/api/account/device');}
+   catch(e){if(![400,404].includes(Number((e as {httpStatus?:number}).httpStatus)))throw e;await request('/api/account/device-register',{});result=await request('/api/account/device');}
    return adopt(result);
   }catch{state=null;csrf='';paint();return null;}
  })().finally(()=>{refreshing=null;});
  return refreshing;
 }
 async function act(action:string){
+ if(busy||!state)return;
+ if(refreshing)await refreshing;
  if(busy||!state)return;
  busy=true;paint();const original=state;
  try{
