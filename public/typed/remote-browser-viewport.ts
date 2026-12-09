@@ -1,6 +1,6 @@
 export const REMOTE_TARGET_HOST='kentrehberi.ankara.bel.tr';
 export function remoteBrowserTarget(url:string):boolean{try{const u=new URL(url);return u.protocol==='https:'&&u.hostname===REMOTE_TARGET_HOST&&!u.port&&!u.username&&!u.password;}catch{return false;}}
-export type RemoteAction={kind:'click';x:number;y:number}|{kind:'wheel';x:number;y:number;delta:number}|{kind:'drag';x:number;y:number;toX:number;toY:number};
+export type RemoteAction={kind:'click';x:number;y:number}|{kind:'wheel';x:number;y:number;delta:number}|{kind:'drag';x:number;y:number;toX:number;toY:number}|{kind:'text';text:string}|{kind:'key';key:string};
 type Frame={id:string;url:string;width:number;height:number;seq:number;image:string;mode:'remote-interactive'};
 export type RemoteRequest=(body:Record<string,unknown>,signal:AbortSignal)=>Promise<unknown>;
 export function imagePoint(rect:Pick<DOMRect,'left'|'top'|'width'|'height'>,x:number,y:number,width=1100,height=800){
@@ -42,10 +42,21 @@ export function createRemoteViewport({doc,url,request,status,onUnavailable,engin
  const reopen=doc.createElement('button');reopen.type='button';reopen.textContent='Tekrar aç';
  const refresh=doc.createElement('button');refresh.type='button';refresh.textContent='Görüntüyü yenile';
  const stop=doc.createElement('button');stop.type='button';stop.textContent='Oturumu kapat';
+ const keyboard=doc.createElement('button');keyboard.type='button';keyboard.textContent='⌨';keyboard.title='Metin ve klavye';keyboard.setAttribute('aria-label','Metin ve klavye');keyboard.hidden=true;
+ const textForm=doc.createElement('form');textForm.className='hz-browser-pairing';textForm.hidden=true;
+ const hint=doc.createElement('p');hint.className='hz-browser-note';hint.textContent='Sayfadaki metin alanını seç. Parola, doğrulama kodu ve ödeme bilgileri için tam tarayıcı kullan.';
+ const textRow=doc.createElement('div');textRow.className='hz-browser-pair-controls';
+ const textInput=doc.createElement('input');textInput.type='text';textInput.autocomplete='off';textInput.spellcheck=false;textInput.maxLength=512;textInput.placeholder='Metin yaz';textInput.setAttribute('aria-label','Sayfaya yazılacak metin');
+ const sendText=doc.createElement('button');sendText.type='submit';sendText.textContent='Yaz';textRow.append(textInput,sendText);
+ const keyRow=doc.createElement('div');keyRow.className='hz-remote-controls';
+ const keys=['Tab','Enter','Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape'];const keyButtons=keys.map(key=>{const b=doc.createElement('button');b.type='button';b.textContent=({'ArrowLeft':'←','ArrowRight':'→','ArrowUp':'↑','ArrowDown':'↓'} as Record<string,string>)[key]||key;b.addEventListener('click',()=>action({kind:'key',key}));keyRow.append(b);return b;});
+ textForm.append(hint,textRow,keyRow);
+ keyboard.addEventListener('click',()=>{textForm.hidden=!textForm.hidden;if(textForm.hidden)textInput.value='';else textInput.focus();});
+ textForm.addEventListener('submit',event=>{event.preventDefault();if(!id||busy||disposed||!textInput.value)return;const value=textInput.value;textInput.value='';action({kind:'text',text:value});});
  const img=doc.createElement('img');img.className='hz-remote-frame';img.alt='Uzak Chromium tarayıcısının güncel ekranı';img.draggable=false;img.hidden=true;
- reopen.setAttribute('aria-label','Tekrar aç');refresh.setAttribute('aria-label','Görüntüyü yenile');stop.setAttribute('aria-label','Oturumu kapat');reopen.title='Tekrar aç';refresh.title='Görüntüyü yenile';stop.title='Oturumu kapat';refresh.textContent='↻';stop.textContent='×';bar.append(title,reopen,refresh,stop);root.append(bar,img);
+ reopen.setAttribute('aria-label','Tekrar aç');refresh.setAttribute('aria-label','Görüntüyü yenile');stop.setAttribute('aria-label','Oturumu kapat');reopen.title='Tekrar aç';refresh.title='Görüntüyü yenile';stop.title='Oturumu kapat';refresh.textContent='↻';stop.textContent='×';bar.append(title,reopen,refresh,stop,keyboard);root.append(bar,textForm,img);
  let id='',seq=0,busy=false,disposed=false,generation=0,visible=true,missedFrames=0,controller:AbortController|undefined,timer:number|undefined,retryTimer:number|undefined,point:{x:number;y:number;pointerId:number}|undefined;
- const buttons=()=>{reopen.disabled=busy||disposed;refresh.disabled=busy||!id||disposed;stop.disabled=disposed||(!busy&&!id&&retryTimer===undefined);img.classList.toggle('hz-remote-busy',busy);bar.hidden=Boolean(id)&&!img.hidden;reopen.hidden=Boolean(id)||busy;refresh.hidden=!id;stop.hidden=!busy&&!id&&retryTimer===undefined;};
+ const buttons=()=>{reopen.disabled=busy||disposed;refresh.disabled=busy||!id||disposed;stop.disabled=disposed||(!busy&&!id&&retryTimer===undefined);img.classList.toggle('hz-remote-busy',busy);bar.hidden=Boolean(id)&&!img.hidden&&engine!=='local';keyboard.hidden=engine!=='local'||!id;keyboard.disabled=busy||disposed;sendText.disabled=busy||!id;for(const b of keyButtons)b.disabled=busy||!id;if(!id){textForm.hidden=true;textInput.value='';}reopen.hidden=Boolean(id)||busy;refresh.hidden=!id;stop.hidden=!busy&&!id&&retryTimer===undefined;};
  function stopTimer(){if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}}
  function cancelRetry(){if(retryTimer!==undefined){window.clearTimeout(retryTimer);retryTimer=undefined;}}
  function schedule(){stopTimer();if(!disposed&&visible&&id&&!doc.hidden&&retryTimer===undefined)timer=window.setTimeout(()=>void run({op:'frame',id}),3500*(missedFrames+1));}
@@ -65,6 +76,7 @@ export function createRemoteViewport({doc,url,request,status,onUnavailable,engin
    const code=remoteErrorCode(error);
    const delay=body.op==='open'?remoteOpenRetryDelay(code,retry):null;
    if(delay!==null&&visible){status('Chromium önceki işlemini tamamlıyor veya yeniden başlatılıyor. Otomatik yeniden bağlanma '+(retry+1)+'/4…');retryTimer=window.setTimeout(()=>{retryTimer=undefined;void run({...body,fresh:false},retry+1);},delay);}
+   else if(id&&code==='BROWSER_TEXT_FIELD_REQUIRED'){status('Önce sayfada normal bir metin alanı seç. Hassas alanlar için tam tarayıcı kullan.');}
    else if(id&&transientFrame(code)&&missedFrames<2){missedFrames++;status(body.op==='input'?'Harita hareketinin sonucu henüz doğrulanmadı. Son görüntü korunuyor; hareket otomatik tekrarlanmaz.':'Bağlantı kısa süreli kesildi. Son görüntü korunuyor.');}
    else{const old=id;id='';seq=0;img.hidden=true;img.removeAttribute('src');closeId(old);const detail=engine==='local'&&code==='LOCAL_BROWSER_UNREACHABLE'?'Yerel yardımcı uygulamaya ulaşılamadı. Açık olduğundan ve yerel ağ erişimi izninin verildiğinden emin ol; yeniden eşleştir.':engine==='local'&&code==='LOCAL_PAIRING_REQUIRED'?'Yerel eşleştirme sona erdi. Yeni kodla yeniden bağlan.':engine==='local'&&code==='BROWSER_MEMORY_PRESSURE'?'Bilgisayarda yeterli boş bellek yok. Yerel tarayıcı güvenli şekilde kapatıldı.':message(error);status(detail);if(body.op==='open'&&(canFallBack(code)||code==='BROWSER_MEMORY_PRESSURE'))onUnavailable?.(code);}
   }}
@@ -72,7 +84,7 @@ export function createRemoteViewport({doc,url,request,status,onUnavailable,engin
  }
  function start(fresh=false){if(disposed||busy)return;cancelRetry();id='';seq=0;missedFrames=0;img.hidden=true;img.removeAttribute('src');void run({op:'open',url,...(fresh?{fresh:true}:{})});}
  function stopSession(){generation++;cancelRetry();stopTimer();const old=id;id='';seq=0;controller?.abort();controller=undefined;busy=false;img.hidden=true;img.removeAttribute('src');closeId(old);status('Tarayıcı oturumu kapatıldı. Tekrar aç ile yeni oturum başlatabilirsin.');buttons();}
- function action(a:RemoteAction){if(!id||busy||disposed)return;void run({op:'input',id,action:a});}
+ function action(a:RemoteAction){if(!id||busy||disposed||((a.kind==='text'||a.kind==='key')&&engine!=='local'))return;void run({op:'input',id,action:a});}
  img.addEventListener('error',()=>{if(!disposed){const old=id;id='';seq=0;stopTimer();img.hidden=true;closeId(old);status('Canlı tarayıcı ekranı çözülemedi. Tekrar aç.');buttons();}});
  img.addEventListener('pointerdown',event=>{if(!id||busy||event.button!==0)return;const p=imagePoint(img.getBoundingClientRect(),event.clientX,event.clientY);if(p){point={...p,pointerId:event.pointerId};img.setPointerCapture(event.pointerId);event.preventDefault();}});
  img.addEventListener('pointerup',event=>{const first=point;point=undefined;if(!first||first.pointerId!==event.pointerId)return;const end=imagePoint(img.getBoundingClientRect(),event.clientX,event.clientY);if(!end)return;const drag=Math.hypot(end.x-first.x,end.y-first.y)>6;action(drag?{kind:'drag',x:first.x,y:first.y,toX:end.x,toY:end.y}:{kind:'click',x:first.x,y:first.y});event.preventDefault();});

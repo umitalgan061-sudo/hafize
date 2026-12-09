@@ -1,9 +1,9 @@
 import {randomUUID} from 'node:crypto';
-import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,inputAction,validScope,validId} from './policy.mjs';
+import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,inputAction,validScope,validId,LOCAL_TEXT_KEYS} from './policy.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const DEFAULT_OPERATION_MS=42000;
 function fail(code,status){return Object.assign(new Error(code),{code,status});}
-export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false})}){
+export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false}){
  let session=null,operation=null,recovering=false,memoryInterrupted=false;
  const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
  async function dispose(){const old=session;session=null;if(old)await old.page.close().catch(()=>{});}
@@ -26,7 +26,20 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   return {id:s.id,url,width:WIDTH,height:HEIGHT,seq:s.seq,image:shot.data,mode:'remote-interactive'};
  }
  async function input(s,action){
-  const a=inputAction(action);if(!a)throw fail('BROWSER_INPUT_INVALID',400);
+  const a=inputAction(action,allowKeyboard);if(!a)throw fail('BROWSER_INPUT_INVALID',400);
+  if(a.kind==='text'||a.kind==='key'){
+   // Fixed expression only; never evaluate user-supplied text. Best-effort
+   // sensitive-field detection; this feature is not for credentials.
+   const focus=await s.page.evaluate(`(()=>{const e=document.activeElement;if(!e)return 'other';const tag=e.tagName;const hint=[e.getAttribute('autocomplete'),e.getAttribute('name'),e.getAttribute('id'),e.getAttribute('aria-label')].join(' ').toLowerCase();if(tag==='IFRAME'||e.shadowRoot||tag==='INPUT'&&e.type==='password'||/password|passcode|one-time-code|otp|cc-|credit.card|pin.code|secret/.test(hint))return 'sensitive';if(e.isContentEditable||tag==='TEXTAREA'||tag==='INPUT'&&['text','search','email','url','tel','number'].includes(e.type))return e.disabled||e.readOnly?'other':'editable';return 'other';})()`);
+   if(focus==='sensitive'||a.kind==='text'&&focus!=='editable')throw fail('BROWSER_TEXT_FIELD_REQUIRED',400);
+   if(a.kind==='text')await s.page.send('Input.insertText',{text:a.text});
+   else{
+    const params={key:a.key,code:a.key,windowsVirtualKeyCode:LOCAL_TEXT_KEYS[a.key],nativeVirtualKeyCode:LOCAL_TEXT_KEYS[a.key]};
+    await s.page.send('Input.dispatchKeyEvent',{type:'rawKeyDown',...params});
+    await s.page.send('Input.dispatchKeyEvent',{type:'keyUp',...params});
+   }
+   await pause(200);return;
+  }
   const send=(type,params)=>s.page.send('Input.dispatchMouseEvent',{type,...params});
   if(a.kind==='wheel'){await send('mouseWheel',{x:a.x,y:a.y,deltaX:0,deltaY:a.delta});}
   else{
@@ -72,9 +85,9 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   if(!validId(body.id)||!session||session.id!==body.id||session.scope!==scope)throw fail('BROWSER_SESSION_EXPIRED',404);
   if(op==='close'){await dispose();return {closed:true};}
   if(op==='input'){
-   if(!inputAction(body.action))throw fail('BROWSER_INPUT_INVALID',400);
+   if(!inputAction(body.action,allowKeyboard))throw fail('BROWSER_INPUT_INVALID',400);
    try{await input(session,body.action);return await capture(session,true);}
-   catch(error){await dispose();throw error;}
+   catch(error){if(error?.code!=='BROWSER_TEXT_FIELD_REQUIRED')await dispose();throw error;}
   }
   // Automatic frame refresh is observation, not human activity. Do not keep
   // an abandoned tab alive indefinitely or monopolize the free worker.

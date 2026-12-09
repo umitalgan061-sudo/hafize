@@ -94,7 +94,7 @@ switch ($Action) {
         try {
             Clear-Code
             Assert-PortFree
-            $nodeArgs = @((Join-Path $Root 'browser-worker\local-companion.mjs'))
+            $nodeArgs = @((Join-Path $Root 'browser-worker\local-companion.mjs'),'--quiet')
             if ($ApprovedMapIp) { $nodeArgs += "--approved-map-ip=$ApprovedMapIp" }
             # Do not save a transcript or print the secret. DPAPI is bound to
             # this Windows user; the browser still requires explicit pairing.

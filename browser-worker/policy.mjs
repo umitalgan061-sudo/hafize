@@ -38,8 +38,11 @@ export function connectTarget(value){
  const host=value.slice(0,-4).toLowerCase();return allowedHost(host)?host:null;
 }
 const exact=(o,keys)=>Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
-export function inputAction(o){
+export const LOCAL_TEXT_KEYS=Object.freeze({Tab:9,Enter:13,Backspace:8,Delete:46,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Home:36,End:35,Escape:27});
+export function inputAction(o,allowKeyboard=false){
  if(!o||typeof o!=='object'||Array.isArray(o))return null;
+ if(allowKeyboard&&o.kind==='text'&&exact(o,['kind','text'])&&typeof o.text==='string'&&o.text.length>0&&o.text.length<=512&&!/[\u0000-\u001f\u007f]/.test(o.text))return o;
+ if(allowKeyboard&&o.kind==='key'&&exact(o,['kind','key'])&&typeof o.key==='string'&&Object.hasOwn(LOCAL_TEXT_KEYS,o.key))return o;
  const point=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<WIDTH&&y>=0&&y<HEIGHT;
  if(o.kind==='click'&&exact(o,['kind','x','y'])&&point(o.x,o.y))return o;
  if(o.kind==='wheel'&&exact(o,['kind','x','y','delta'])&&point(o.x,o.y)&&Number.isFinite(o.delta)&&Math.abs(o.delta)<=1200&&o.delta!==0)return o;

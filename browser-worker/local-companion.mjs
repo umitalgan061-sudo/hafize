@@ -10,10 +10,11 @@ import {createLocalBrowserServer,LOCAL_BROWSER_PORT} from './local-server.mjs';
 
 if(Number(process.versions.node.split('.')[0])<24)throw Error('Node.js 24 veya daha yeni surum gerekli.');
 const pinArg=process.argv.slice(2).filter(x=>x.startsWith('--approved-map-ip='));
-if(pinArg.length>1||process.argv.slice(2).some(x=>x!=='--self-test'&&!x.startsWith('--approved-map-ip=')))throw Error('LOCAL_BROWSER_ARGUMENT_INVALID');
+if(pinArg.length>1||process.argv.slice(2).some(x=>x!=='--self-test'&&x!=='--quiet'&&!x.startsWith('--approved-map-ip=')))throw Error('LOCAL_BROWSER_ARGUMENT_INVALID');
 const pin=pinArg[0]?.slice('--approved-map-ip='.length)||'';
 if(pinArg.length&&!privateMapPin(pin))throw Error('LOCAL_MAP_PIN_INVALID');
-const report=event=>console.log(JSON.stringify({component:'local-browser',...event}));
+const quiet=process.argv.includes('--quiet');
+const report=event=>{if(!quiet)console.log(JSON.stringify({component:'local-browser',...event}));};
 if(pin){
  let matches=false;
  try{matches=approvedMapAddress(TARGET,await lookup(TARGET,{all:true,family:4}),pin)===pin;}catch{}
@@ -35,7 +36,7 @@ finally{clearTimeout(startupTimeout);}
 if(process.argv.includes('--self-test')){proxy.close();process.exit(0);}
 const pairingCode=randomBytes(32).toString('hex');
 const memoryCheck=()=>({pressure:freemem()<768*1024*1024});
-const manager=createSessionManager({browser,memoryCheck,report,onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
+const manager=createSessionManager({browser,memoryCheck,report,allowKeyboard:true,onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
 const local=createLocalBrowserServer({manager,pairingCode,available:()=>browser.available,port:LOCAL_BROWSER_PORT});
 try{await local.start();}catch(error){browser.shutdown();proxy.close();throw error;}
 console.log('Hafize Yerel Tarayici hazir. Sadece 127.0.0.1:'+LOCAL_BROWSER_PORT+' dinleniyor.');
