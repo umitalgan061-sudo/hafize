@@ -45,6 +45,7 @@ export function maintenancePull(value:unknown){
 }
 export function createNightlyMaintenanceStatus(send:typeof fetch=fetch,now=Date.now){
  let cached:{expires:number;value:Awaited<ReturnType<typeof load>>}|null=null;
+ let lastGood:Awaited<ReturnType<typeof load>>|null=null;
  let pending:Promise<Awaited<ReturnType<typeof load>>>|null=null;
  async function read(path:string){
   try{
@@ -63,9 +64,13 @@ export function createNightlyMaintenanceStatus(send:typeof fetch=fetch,now=Date.
  }
  return async function status(){
   if(!cached||cached.expires<=now()){
-   if(!pending)pending=load().then(value=>{cached={expires:now()+300000,value};return value;}).finally(()=>{pending=null;});
+   if(!pending)pending=load().then(value=>{const complete=value.audit.available&&value.release.available&&value.postAudit.available&&value.repair.available;
+    if(complete)lastGood=value;
+    cached={expires:now()+(complete?300000:15000),value};
+    return value;}).finally(()=>{pending=null;});
    await pending;
   }
-  return {...cached!.value,nextRunAt:nextMaintenanceAt(now())};
+  const value=cached!.value;
+  return {...value,lastVerified:lastGood, nextRunAt:nextMaintenanceAt(now())};
  };
 }
