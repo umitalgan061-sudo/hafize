@@ -142,6 +142,20 @@ try{
 
   assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'share',lat:39.9,lng:32.8,accuracy:15})).status,200);
   assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'clear'})).status,200);
+  const persistentFix={lat:39.9,lng:32.8,accuracy:15};
+  assert.equal((await adminPost('/api/account/device',fresh,memberCsrf,{action:'share_persistent',...persistentFix})).status,403);
+  assert.equal((await devicePost(owner,ownerCsrf,{sub:'100',ref:migratedDevice.ref,action:'share_persistent',...persistentFix})).status,403);
+  const persistentResponse=await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'share_persistent',...persistentFix});
+  assert.equal(persistentResponse.status,200);
+  const persistent=await persistentResponse.json();assert.equal(persistent.persistent,true);assert.match(persistent.consent,/^[a-f0-9]{32}$/);
+  assert.equal((await adminPost('/api/account/device',owner,ownerCsrf,{action:'refresh_persistent',consent:persistent.consent,...persistentFix})).status,409);
+  assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'refresh_persistent',consent:persistent.consent,...persistentFix,lat:40})).status,200);
+  const persistentMap=await(await req('/api/admin/directory?view=map&user=100',owner)).json();
+  assert.equal(persistentMap.rows[0].deviceSummary.recent.find(d=>d.ref===migratedDevice.ref).lat,40);
+  assert.equal(persistentMap.rows[0].deviceSummary.recent.find(d=>d.ref===migratedDevice.ref).loc_persistent,true);
+  assert.ok(!JSON.stringify(persistentMap).includes(persistent.consent));
+  assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'clear'})).status,200);
+  assert.equal((await adminPost('/api/account/device',migratedOwner,ownerCsrf,{action:'refresh_persistent',consent:persistent.consent,...persistentFix})).status,409);
   assert.equal((await req('/api/admin/system',fresh)).status,403);
   assert.equal((await req('/api/admin/system',owner)).status,200);
   assert.equal((await adminPost('/api/admin/account-quota',fresh,memberCsrf,{sub:'101',limit:0})).status,403);

@@ -84,9 +84,9 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       const raw=await cmd(['EVAL',"return redis.call('HGET',KEYS[1],ARGV[1]) or ''",1,profiles,sub]) as string;
       if(!raw)return {code:'NOT_FOUND',request:null};
       const p=JSON.parse(raw),result=changeDevice(p.installations,ref,action,body,Date.now(),p.suspended===true);
-      if(action==='get'||result.code!=='OK')return {code:result.code,request:result.request};
+      if(action==='get'||result.code!=='OK')return {code:result.code,request:result.request,persistent:result.persistent===true,consent:result.consent||''};
       const script="local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw or raw~=ARGV[2] then return 0 end; local p=cjson.decode(raw); p.installations=cjson.decode(ARGV[3]); redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p)); return 1";
-      if(await cmd(['EVAL',script,1,profiles,sub,raw,JSON.stringify(result.records)])===1)return {code:result.code,request:result.request};
+      if(await cmd(['EVAL',script,1,profiles,sub,raw,JSON.stringify(result.records)])===1)return {code:result.code,request:result.request,persistent:result.persistent===true,consent:result.consent||''};
     }
     throw Error('DEVICE_CONFLICT');
   }

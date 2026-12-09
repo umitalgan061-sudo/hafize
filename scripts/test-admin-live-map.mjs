@@ -13,7 +13,7 @@ assert.match(html,/id="geo-map"[^>]*role="region"/);
 assert.match(map,/OpenStreetMap katkıcıları/);
 assert.match(map,/img\.referrerPolicy='origin'/);
 assert.match(map,/visibleTiles\(center,w,h,zoom\)/);
-assert.match(map,/if\(!isFreshSharedPoint\(point\)\)continue/);
+assert.match(map,/if\(!isDisplayableSharedPoint\(point\)\)continue/);
 assert.match(map,/if\(ownPoint\)button/);
 assert.match(map,/if\(!confirm\(/);
 assert.equal(tileUrl(19,-1,0),'https://tile.openstreetmap.org/19/524287/0.png');

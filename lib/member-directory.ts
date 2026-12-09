@@ -41,7 +41,7 @@ export function memberDirectory(dir:string){
     try{const p=db.prepare('SELECT installations FROM accounts WHERE sub=?').get(sub);if(!p){db.exec('COMMIT');return {code:'NOT_FOUND',request:null};}
     const result=changeDevice(JSON.parse(String(p.installations||'{}')),ref,action,body,Date.now(),policy(sub).suspended);
     if(result.code==='OK'&&action!=='get')db.prepare('UPDATE accounts SET installations=? WHERE sub=?').run(JSON.stringify(result.records),sub);
-    db.exec('COMMIT');return {code:result.code,request:result.request};
+    db.exec('COMMIT');return {code:result.code,request:result.request,persistent:result.persistent===true,consent:result.consent||''};
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
   function locationRequest(sub:string,action:LocationRequestAction,at=0){

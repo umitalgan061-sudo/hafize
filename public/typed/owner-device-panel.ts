@@ -1,8 +1,10 @@
 // Shared owner-only UI on the main app and management centre. No background
-// location collection: geolocation is called only by the local Share button.
+// Location updates require explicit local persistent opt-in and a granted browser permission.
 type DeviceRequest={enabled:boolean;state:string;at:number};
-type DeviceState={ref:string;request:DeviceRequest};
+type DeviceState={ref:string;request:DeviceRequest;persistent:boolean;consent:string};
 let state:DeviceState|null=null,csrf='',busy=false,initialized=false,refreshing:Promise<DeviceState|null>|null=null;
+let persistentShare:HTMLButtonElement,sharingIndicator:HTMLParagraphElement;
+let autoInFlight=false,lastAutoAttempt=0;
 let dialog:HTMLDialogElement,entry:HTMLButtonElement,banner:HTMLButtonElement,status:HTMLElement,opt:HTMLInputElement,share:HTMLButtonElement,clear:HTMLButtonElement,decline:HTMLButtonElement;
 const errorText=(e:any)=>e?.code===1?'Konum izni verilmedi. Koordinat gönderilmedi.':e?.code===2?'Cihaz konum sağlayamadı.':e?.code===3?'Konum isteği zaman aşımına uğradı.':e instanceof Error?e.message:'İşlem tamamlanamadı.';
 export function currentOwnerDeviceRef(){return state?.ref||'';}
@@ -16,12 +18,13 @@ function paint(){
  if(!initialized)return;
  entry.hidden=!state;banner.hidden=!state||state.request.state!=='pending';
  opt.checked=state?.request.enabled===true;opt.disabled=busy||!state;
- share.disabled=clear.disabled=busy||!state;decline.hidden=state?.request.state!=='pending';decline.disabled=busy||!state;
+ share.disabled=clear.disabled=persistentShare.disabled=busy||!state;
+ sharingIndicator.hidden=!state?.persistent;entry.textContent=state?.persistent?'Bu cihazın konumu · Kalıcı paylaşım açık':'Bu cihazın konum ayarları';decline.hidden=state?.request.state!=='pending';decline.disabled=busy||!state;
  if(!state&&dialog.open)dialog.close();
 }
 function adopt(result:any){
  if(typeof result?.ref!=='string'||! /^[a-f0-9]{64}$/.test(result.ref)||!result.request)throw Error('Cihaz kaydı doğrulanamadı.');
- state={ref:result.ref,request:result.request};paint();return state;
+ state={ref:result.ref,request:result.request,persistent:result.persistent===true,consent:typeof result.consent==='string'?result.consent:''};paint();return state;
 }
 export function refreshOwnerDevice():Promise<DeviceState|null>{
  if(busy)return Promise.resolve(state);
@@ -48,7 +51,7 @@ async function act(action:string){
  busy=true;paint();const original=state;
  try{
   let body:Record<string,unknown>={action};
-  if(action==='share'){
+  if(action==='share'||action==='share_persistent'){
    if(!window.isSecureContext||!navigator.geolocation)throw Error('Bu cihazda güvenli konum paylaşımı desteklenmiyor.');
    status.textContent='Bu cihazın konum izni bekleniyor…';
    const p=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
@@ -56,10 +59,26 @@ async function act(action:string){
   }else if(action==='decline')body.at=original.request.at;
   const result=await request('/api/account/device',body);
   adopt(result);
-  status.textContent=action==='share'?'Bu cihazın konumu 15 dakika için paylaşıldı.':action==='clear'?'Bu cihazın konumu kaldırıldı.':action==='decline'?'İstek reddedildi.':action==='enable'?'Bu cihaz konum isteği bildirimlerini alabilir.':'Bu cihazın istek bildirimleri kapalı.';
+  status.textContent=action==='share_persistent'||action==='share'&&state?.persistent?'Kalıcı paylaşım açık. Son konum saklanır; uygulama açıkken izin varsa güncellenir.':action==='share'?'Bu cihazın konumu 15 dakika için paylaşıldı.':action==='clear'?'Bu cihazın konumu kaldırıldı.':action==='decline'?'İstek reddedildi.':action==='enable'?'Bu cihaz konum isteği bildirimlerini alabilir.':'Bu cihazın istek bildirimleri kapalı.';
   window.dispatchEvent(new Event('hafize:owner-device-changed'));
  }catch(e){status.textContent=errorText(e);}
  finally{busy=false;paint();}
+}
+// Only visible, authenticated owner installations that explicitly opted in.
+async function autoRefreshPosition(){
+ const original=state;
+ if(!original?.persistent||!original.consent||busy||autoInFlight||document.hidden||!window.isSecureContext||!navigator.geolocation||!navigator.permissions||Date.now()-lastAutoAttempt<60000)return;
+ autoInFlight=true;lastAutoAttempt=Date.now();
+ const eligible=()=>!busy&&!document.hidden&&state?.persistent===true&&state.ref===original.ref&&state.consent===original.consent;
+ try{
+  const permission=await navigator.permissions.query({name:'geolocation'});
+  if(permission.state!=='granted'||!eligible())return;
+  const p=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+  if(!eligible())return;
+  const result=await request('/api/account/device',{action:'refresh_persistent',consent:original.consent,lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy});
+  if(eligible())adopt(result);
+ }catch{/* Last known point is retained and visibly dated; no permission prompt or silent fallback. */}
+ finally{autoInFlight=false;}
 }
 export async function openOwnerDevicePanel(){
  if(!initialized)return;
@@ -74,17 +93,17 @@ export function startOwnerDevicePanel(){
  initialized=true;
  dialog=document.createElement('dialog');dialog.className='owner-device-dialog';
  const h=document.createElement('h2');h.textContent='Bu cihazın konumu';
- const p=document.createElement('p');p.textContent='Konum yalnız sen paylaş düğmesine bastığında alınır, 15 dakika gösterilir. Bildirimleri açmak konum izni vermek değildir. Arka planda takip yapılmaz.';
+ const p=document.createElement('p');p.textContent='Tek seferlik paylaşım 15 dakika sürer. Kalıcı paylaşımı seçersen son konumun cihaz kaydı saklandığı sürece görünür (en fazla 30 günlük son konum; 30 gün etkin olmayan cihaz kaydı kaldırılır). Hafize görünürken ve tarayıcı iznin açıkken yaklaşık dakikada bir güncellenir. Kapalıyken canlı takip yapılmaz. İstediğin zaman paylaşımı kaldırabilirsin.';
  const label=document.createElement('label');opt=document.createElement('input');opt.type='checkbox';label.append(opt,' Bu cihazda konum isteği bildirimlerini etkinleştir');opt.onchange=()=>void act(opt.checked?'enable':'disable');
  status=document.createElement('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
- share=button('Bu cihazın konumunu paylaş',()=>void act('share'));clear=button('Paylaşımı kaldır',()=>void act('clear'));decline=button('İsteği reddet',()=>void act('decline'));
- const actions=document.createElement('div');actions.className='owner-device-actions';actions.append(share,clear,decline,button('Kapat',()=>dialog.close()));
- dialog.append(h,p,label,status,actions);document.body.append(dialog);
+ share=button('Bu cihazın konumunu paylaş',()=>void act('share'));persistentShare=button('Kalıcı konum paylaşımını etkinleştir',()=>void act('share_persistent'));sharingIndicator=document.createElement('p');sharingIndicator.setAttribute('role','status');sharingIndicator.textContent='Kalıcı paylaşım açık · Son konum saklanıyor. Uygulama kapalıyken konum yenilenmez.';clear=button('Paylaşımı kaldır',()=>void act('clear'));decline=button('İsteği reddet',()=>void act('decline'));
+ const actions=document.createElement('div');actions.className='owner-device-actions';actions.append(persistentShare,share,clear,decline,button('Kapat',()=>dialog.close()));
+ dialog.append(h,p,label,sharingIndicator,status,actions);document.body.append(dialog);
  entry=button('Bu cihazın konum ayarları',()=>void openOwnerDevicePanel());entry.className='owner-device-entry';
  const mount=document.getElementById('ownerDeviceSettings');if(mount)mount.append(entry);else entry.hidden=true;
  banner=button('Bu cihaz için konum paylaşımı isteği var · İncele',()=>void openOwnerDevicePanel());banner.className='owner-device-banner';document.body.append(banner);
- paint();void refreshOwnerDevice();
- const visibleRefresh=()=>{if(!document.hidden)void refreshOwnerDevice();};
+ paint();void refreshOwnerDevice().then(()=>autoRefreshPosition());
+ const visibleRefresh=()=>{if(!document.hidden)void refreshOwnerDevice().then(()=>autoRefreshPosition());};
  window.addEventListener('pageshow',visibleRefresh);document.addEventListener('visibilitychange',visibleRefresh);
  window.setInterval(visibleRefresh,30000);
 }

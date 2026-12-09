@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {isFreshSharedPoint,centeredGeoViewport,GEO_FRESH_MS} from './admin-map-selection.ts';
+import {isDisplayableSharedPoint,isFreshSharedPoint,centeredGeoViewport,GEO_FRESH_MS} from './admin-map-selection.ts';
 describe('admin map shared location',()=>{
   const now=1800000000000;
   const point={loc_src:'precise',lat:39.9,lng:32.8,loc_at:now-5000};
@@ -21,4 +21,14 @@ describe('admin map shared location',()=>{
     expect(centeredGeoViewport(180,90,.25)).toEqual({x:359.75,y:0,w:.25,h:.125});
     expect(centeredGeoViewport(0,0,999)).toEqual({x:0,y:0,w:360,h:180});
   });
+});
+
+it('renders stale persistent points without labeling them fresh',()=>{
+ const now=1800000000000,point={loc_src:'precise',lat:39.9,lng:32.8,loc_at:now-900001};
+ expect(isFreshSharedPoint(point,now)).toBe(false);
+ expect(isDisplayableSharedPoint(point,now)).toBe(false);
+ expect(isDisplayableSharedPoint({...point,loc_persistent:true},now)).toBe(true);
+ expect(isDisplayableSharedPoint({...point,loc_persistent:true,loc_at:now-30*86400000-1},now)).toBe(false);
+ expect(isDisplayableSharedPoint({...point,loc_persistent:true,loc_at:now+1},now)).toBe(false);
+ expect(isDisplayableSharedPoint({...point,loc_persistent:true,loc_src:'ip'},now)).toBe(false);
 });

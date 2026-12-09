@@ -37,7 +37,7 @@ describe('local map and installed layouts',()=>{
     expect(map).not.toContain('countryCounts');
     expect(map).not.toContain('focusCountry');
     expect(map).toContain('rows.filter(r=>isFreshSharedPoint(r))');
-    expect(map).toContain('if(!isFreshSharedPoint(row)&&onMissing)');
+    expect(map).toContain('if(!isDisplayableSharedPoint(row)&&onMissing)');
     expect(map).not.toContain('b.disabled=!shared');
   });
 
@@ -92,9 +92,12 @@ it('keeps owner-device requests scoped to the current installation and location 
  expect(read('typed/auth.ts')).toContain('startOwnerDevicePanel');
  expect(admin).toContain('record.ref===currentOwnerDeviceRef()');
  expect(admin).toContain('if(current){await openOwnerDevicePanel();return;}');
- expect(panel).toContain("if(action==='share')");
- expect(panel.match(/navigator\.geolocation\.getCurrentPosition/g)).toHaveLength(1);
+ expect(panel).toContain("if(action==='share'||action==='share_persistent')");
+ expect(panel.match(/navigator\.geolocation\.getCurrentPosition/g)).toHaveLength(2);
  expect(panel).not.toContain('watchPosition');
+ expect(panel).toContain("permission.state!=='granted'||!eligible()");
+ expect(panel).toContain("action:'refresh_persistent',consent:original.consent");
+ expect(panel).toContain('!document.hidden');
  expect(panel).toContain("original.request.state==='pending'?{at:original.request.at}");
  expect(panel).toContain('if(!document.hidden)');
  expect(panel).toContain('session.admin!==true');
