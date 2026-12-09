@@ -65,7 +65,14 @@ export function createNightlyMaintenanceStatus(send:typeof fetch=fetch,now=Date.
  return async function status(){
   if(!cached||cached.expires<=now()){
    if(!pending)pending=load().then(value=>{const complete=value.audit.available&&value.release.available&&value.postAudit.available&&value.repair.available;
-    if(complete)lastGood=value;
+    if(value.audit.available||value.release.available||value.postAudit.available||value.repair.available){
+     const previous=lastGood;
+     lastGood={...value,
+      audit:value.audit.available?value.audit:previous?.audit??value.audit,
+      release:value.release.available?value.release:previous?.release??value.release,
+      postAudit:value.postAudit.available?value.postAudit:previous?.postAudit??value.postAudit,
+      repair:value.repair.available?value.repair:previous?.repair??value.repair};
+    }
     cached={expires:now()+(complete?300000:15000),value};
     return value;}).finally(()=>{pending=null;});
    await pending;
