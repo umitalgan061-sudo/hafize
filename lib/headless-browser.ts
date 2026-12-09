@@ -3,7 +3,7 @@
 // shut down when idle. When guardNetwork is on, every request the page makes is intercepted and
 // only public internet addresses are allowed, so a page cannot reach the LAN or this machine.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { isPublicAddress } from './web-tools.ts';
 
 const CANDIDATES = [
   process.env.HAFIZE_CHROME_PATH || '',
+  ...(process.platform==='win32'&&process.env.LOCALAPPDATA?[join(process.env.LOCALAPPDATA,'Google','Chrome','Application','chrome.exe')]:[]),
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -22,6 +23,57 @@ const CANDIDATES = [
 
 export function findBrowser(): string | null {
   return CANDIDATES.find((path) => path && existsSync(path)) || null;
+}
+
+/** Chrome on Windows is a GUI executable and may not print a DevTools
+ * announcement to the inherited stderr pipe. Its fresh profile's
+ * DevToolsActivePort file is the authoritative alternative. */
+export function parseDevToolsActivePort(value: string): string | null {
+  const parts=value.trim().split(/\r?\n/);
+  if(parts.length!==2||!/^\d{1,5}$/.test(parts[0]!)||!/^\/devtools\/browser\/[a-f0-9-]{36}$/i.test(parts[1]!))return null;
+  const port=Number(parts[0]);
+  return port>0&&port<=65535?'ws://127.0.0.1:'+port+parts[1]:null;
+}
+export function parseDevToolsAnnouncement(value:string):string|null{
+  const match=value.match(/DevTools listening on (ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}\/devtools\/browser\/[a-f0-9-]{36})(?:\s|$)/i);
+  if(!match)return null;
+  try{const url=new URL(match[1]!);return Number(url.port)>0&&Number(url.port)<=65535?url.href:null;}catch{return null;}
+}
+export function waitForDevToolsEndpoint(process:ChildProcess,profile:string,timeoutMs=15000):Promise<string>{
+  return new Promise((resolve,reject)=>{
+    let buffer='',settled=false;
+    let timer:ReturnType<typeof setTimeout>|undefined,poll:ReturnType<typeof setInterval>|undefined;
+    const failure=(code:string)=>Object.assign(Error(code),{code,status:503});
+    const finish=(error:Error|null,value?:string)=>{
+      if(settled)return;settled=true;
+      clearTimeout(timer);clearInterval(poll);
+      process.stderr?.off('data',onData);process.stderr?.resume();process.off('exit',onExit);
+      // Keep the one-shot error listener until child exit to avoid an
+      // unhandled late spawn error. Never print raw browser logs or paths.
+      if(error)reject(error);else resolve(value!);
+    };
+    const inspect=()=>{try{const value=parseDevToolsActivePort(readFileSync(join(profile,'DevToolsActivePort'),'utf8'));if(value)finish(null,value);}catch{/* File may not exist or be fully written yet. */}};
+    const onData=(chunk:Buffer)=>{buffer=(buffer+chunk.toString('utf8')).slice(-8192);const value=parseDevToolsAnnouncement(buffer);if(value)finish(null,value);};
+    const onExit=()=>finish(failure('BROWSER_EXITED'));
+    process.stderr?.on('data',onData);
+    process.once('error',()=>finish(failure('BROWSER_START_FAILED')));
+    process.once('exit',onExit);
+    timer=setTimeout(()=>finish(failure('BROWSER_START_TIMEOUT')),timeoutMs);
+    poll=setInterval(inspect,150);
+    inspect();
+    if(process.exitCode!==null||process.signalCode!==null)onExit();
+  });
+}
+
+// Windows Chromium needs genuine Windows profile and system environment
+// locations to initialize sandbox/COM. The browser's actual browsing profile
+// remains the explicitly passed new --user-data-dir, not the user's profile.
+export function isolatedBrowserEnv(env:NodeJS.ProcessEnv,profile:string,platform:NodeJS.Platform):NodeJS.ProcessEnv{
+  if(platform!=='win32')return {PATH:env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8'};
+  const allowed=new Set(['path','pathext','systemroot','windir','systemdrive','comspec','temp','tmp','userprofile','localappdata','appdata','programfiles','programfiles(x86)','programw6432','programdata','commonprogramfiles','commonprogramfiles(x86)','commonprogramw6432','homedrive','homepath','username','userdomain','public','allusersprofile','number_of_processors','processor_architecture','processor_identifier','processor_level','processor_revision','os','sessionname','logonserver']);
+  const result:NodeJS.ProcessEnv={};
+  for(const [key,value] of Object.entries(env))if(allowed.has(key.toLowerCase())&&typeof value==='string')result[key]=value;
+  return result;
 }
 
 type Pending = { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
@@ -87,18 +139,8 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
       const isolatedArgs=isolatedProxy?['--renderer-process-limit=2','--disable-extensions','--disable-default-apps','--disable-accelerated-video-decode','--disable-accelerated-video-encode','--disable-breakpad','--disable-crash-reporter','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,WebRtcHideLocalIpsWithMdns','--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
-      child = spawn(executable, [...isolatedArgs,'--headless=new', ...(localSandbox?[]:['--no-sandbox']), '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(isolatedProxy?{env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:profile,TMPDIR:tmpdir(),LANG:'C.UTF-8',...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot||'C:\\Windows',WINDIR:process.env.WINDIR||'C:\\Windows',TEMP:tmpdir(),TMP:tmpdir(),USERPROFILE:profile,LOCALAPPDATA:profile}: {})}}:{}) });
-      const wsUrl = await new Promise<string>((resolve, reject) => {
-        let buffer = '';
-        const timer = setTimeout(() => reject(Object.assign(new Error('BROWSER_START_TIMEOUT'), { code: 'BROWSER_START_TIMEOUT', status: 503 })), 15_000);
-        child!.stderr!.on('data', (chunk: Buffer) => {
-          buffer = (buffer + chunk.toString('utf8')).slice(-8192);
-          const match = buffer.match(/DevTools listening on (ws:\/\/\S+)/);
-          if (match) { clearTimeout(timer); resolve(match[1]!); }
-        });
-        child!.once('error', () => { clearTimeout(timer); reject(Object.assign(new Error('BROWSER_START_FAILED'), {code:'BROWSER_START_FAILED',status:503})); });
-        child!.once('exit', () => { clearTimeout(timer); reject(Object.assign(new Error('BROWSER_EXITED'), { code: 'BROWSER_EXITED', status: 503 })); });
-      });
+      child = spawn(executable, [...isolatedArgs,'--headless=new', ...(localSandbox?[]:['--no-sandbox']), '--disable-dev-shm-usage', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', ...(localSandbox&&process.platform==='win32'?['--enable-logging=stderr']:[]), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(localSandbox&&process.platform==='win32'?{detached:true}:{}), ...(isolatedProxy?{env:isolatedBrowserEnv(process.env,profile,process.platform)}:{}) });
+      const wsUrl = await waitForDevToolsEndpoint(child,profile,localSandbox?30000:15000);
       const connection = new WebSocket(wsUrl);
       socket = connection;
       await new Promise<void>((resolve, reject) => {

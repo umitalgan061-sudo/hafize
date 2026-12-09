@@ -20,3 +20,5 @@ Sadece 127.0.0.1:18787 adresine bağlanır; tam Host/Origin doğrulaması, dar C
 - Yerel ağ erişimi reddedildi: Hafize origin'inin tarayıcı izinlerini kontrol et. Güvenlik bayraklarını kapatma veya tarayıcıyı güvensiz modda çalıştırma.
 - Bulut bağlantısına dönmek için Bulut motoruna geç düğmesi; yerel istekler sessizce buluta taşınmaz.
 - Görüntü yoksa gerçek hedefin ağ erişimini doğrula. Bu ilk sürümün gerçek Windows/PWA ve harita doğrulaması kurulu bilgisayarda yapılmalıdır.
+
+- `BROWSER_START_TIMEOUT`: yeni geçici profilin `DevToolsActivePort` dosyası ve stderr bildirimi 30 saniye boyunca kontrol edilir. Chrome uzaktan hata ayıklamayı kurumsal ilkeyle kapatmış olabilir. Kuralları değiştirmeden, izin veriliyorsa kurulu Edge'i `HAFIZE_CHROME_PATH` ile seçerek bağımsız `--self-test` çalıştır. Güvenlik korumasını kapatma.
