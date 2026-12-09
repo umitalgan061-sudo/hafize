@@ -32,12 +32,7 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
 .hz-browser-more summary::-webkit-details-marker{display:none}
 .hz-browser-menu{position:absolute;right:0;top:100%;z-index:5;display:grid;gap:4px;min-width:150px;padding:6px;background:var(--surface,var(--card));border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
 .hz-browser-more:not([open]) .hz-browser-menu{display:none}
-/* Reserve browser space only in the focused chat; classic workspace panels
-   stay independent, and narrow screens use a contained overlay. */
-@media(min-width:1000px){
- html[data-hafize-layout="focused"][data-hz-browser-dock="open"] .main:is(:not([data-workspace]),[data-workspace="chat"])>.primary-column{width:min(900px,calc(100% - var(--hz-browser-width) - 20px));justify-self:start;margin-inline:auto calc(var(--hz-browser-width) + 20px)}
- html[data-hafize-layout="focused"][data-hz-browser-dock="open"] .main .primary-column form#composer.composer{left:calc((100vw - var(--hz-browser-width) - 20px)/2);width:min(790px,calc(100vw - var(--hz-browser-width) - 56px))}
-}
+/* Desktop split layout is defined below using measured viewport geometry. */
 @media(max-width:999px){
  .hz-browser-panel,.hz-browser-panel.hz-browser-expanded{left:max(var(--hz-browser-gap),env(safe-area-inset-left,0px));width:auto;max-width:none}
  .hz-browser-panel button,.hz-browser-toolbar input{min-height:40px}
@@ -58,8 +53,6 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
  .hz-browser-panel[data-dragging="true"]:not(.hz-browser-expanded){left:var(--hz-browser-drag-left);right:auto;user-select:none}
  .hz-browser-panel:not(.hz-browser-expanded) .hz-browser-drag-handle{cursor:grab;touch-action:none;user-select:none}
  .hz-browser-panel[data-dragging="true"] .hz-browser-drag-handle{cursor:grabbing}
- html[data-hafize-layout="focused"][data-hz-browser-dock="open"][data-hz-browser-side="left"] .main:is(:not([data-workspace]),[data-workspace="chat"])>.primary-column{justify-self:end;margin-inline:calc(var(--hz-browser-width) + 20px) auto}
- html[data-hafize-layout="focused"][data-hz-browser-dock="open"][data-hz-browser-side="left"] .main .primary-column form#composer.composer{left:calc((100vw + var(--hz-browser-width) + 20px)/2)}
 }
 @media(max-width:999px){.hz-browser-move-side{display:none}}
 
@@ -72,4 +65,25 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
  .hz-browser-resize-handle:is(:hover,:focus-visible)::after,.hz-browser-panel[data-resizing="true"] .hz-browser-resize-handle::after{background:var(--accent-strong,var(--accent));width:4px}
  .hz-browser-panel[data-resizing="true"]{user-select:none}
  .hz-browser-panel[data-resizing="true"] .hz-browser-stage{pointer-events:none}
+}
+
+/* This is a temporary, scoped split view for both focused and classic chat.
+   Do not change the stored workspace mode. Header stays full-width. The
+   fixed composer uses exactly the same measured space as the chat column. */
+@media(min-width:1000px){
+ html[data-hz-browser-dock="open"] .main:is(:not([data-workspace]),[data-workspace="chat"]){grid-template-columns:minmax(0,1fr)!important}
+ html[data-hz-browser-dock="open"] .main:is(:not([data-workspace]),[data-workspace="chat"])>.utility-rail{display:none!important}
+ html[data-hz-browser-dock="open"] .main:is(:not([data-workspace]),[data-workspace="chat"])>.primary-column{
+   grid-column:1/-1;grid-row:2;box-sizing:border-box;width:min(900px,var(--hz-chat-width,50vw))!important;max-width:100%!important;min-width:0;justify-self:start!important;
+   margin-inline-start:calc(var(--hz-chat-offset,0px) + max(0px,(var(--hz-chat-width,50vw) - 900px)/2))!important;margin-inline-end:0!important;
+ }
+ html[data-hz-browser-dock="open"] .main:is(:not([data-workspace]),[data-workspace="chat"]) .primary-column form#composer.composer{
+   box-sizing:border-box;position:fixed!important;left:calc(var(--hz-chat-left,0px) + var(--hz-chat-width,50vw)/2)!important;right:auto!important;
+   width:min(790px,max(0px,calc(var(--hz-chat-width,50vw) - 16px)))!important;max-width:none!important;min-width:0!important;
+   transform:translateX(-50%)!important;margin-inline:0!important;overflow:visible;
+ }
+ html[data-hz-browser-dock="open"] .main .primary-column #composer .composer-row{min-width:0;display:flex;flex-wrap:wrap;gap:6px}
+ html[data-hz-browser-dock="open"] .main .primary-column #composer .composer-tools{min-width:0;max-width:100%;display:flex;flex-wrap:wrap;overflow:visible;mask:none;-webkit-mask:none;padding:0;margin:0}
+ html[data-hz-browser-dock="open"] .main .primary-column #composer .composer-actions{min-width:0;max-width:100%;flex-wrap:wrap}
+ html[data-hz-browser-dock="open"] .main .primary-column #composer textarea#messageInput{box-sizing:border-box;width:100%;min-width:0}
 }

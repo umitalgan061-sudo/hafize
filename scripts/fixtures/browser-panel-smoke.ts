@@ -1,3 +1,4 @@
+import {explicitBrowserOpen} from '../../public/typed/browser-open.ts';
 import {createBrowserPanel} from '../../public/typed/browser-panel.ts';
 
 const target='https://kentrehberi.ankara.bel.tr/';
@@ -11,6 +12,8 @@ async function run(){
  // controls. The cross-origin real-site smoke is a separate manual test.
  Object.defineProperty(HTMLIFrameElement.prototype,'src',{configurable:true,get(){return this.dataset.testSrc||'';},set(value){this.dataset.testSrc=String(value);}});
  const header=document.createElement('header');header.className='topbar';header.style.cssText='height:74px;position:sticky;top:0;z-index:130';const main=document.createElement('main');main.className='main';main.append(header);document.body.append(main);
+ const root=document.documentElement;root.dataset.hafizeLayout='focused';const primary=document.createElement('div');primary.className='primary-column';const chat=document.createElement('section');chat.className='chat-stage';chat.textContent='Sohbet';const composer=document.createElement('form');composer.id='composer';composer.className='composer';const input=document.createElement('textarea');input.id='messageInput';const row=document.createElement('div');row.className='composer-row';const send=document.createElement('button');send.className='send-btn';send.textContent='Gönder';row.append(send);composer.append(input,row);primary.append(chat,composer);main.append(primary);
+ const direct=explicitBrowserOpen('Tarayıcında bu linki aç;\nhttps://biletinial.com/tr-tr/tiyatro/kan-kardesler-dt');assert(direct==='https://biletinial.com/tr-tr/tiyatro/kan-kardesler-dt','browser-first Turkish command missed');
  const toggle=document.createElement('button');toggle.id='browserPanelBtn';toggle.setAttribute('aria-expanded','false');header.append(toggle);
  let ask='',previewCalls=0;
  const panel=createBrowserPanel({ask:url=>{ask=url;},preview:async()=>{previewCalls++;return {screenshotData:'not-a-png'};}});
@@ -26,14 +29,16 @@ async function run(){
    for(const [type,x] of [['pointerdown',30],['pointermove',innerWidth-20],['pointerup',innerWidth-20]] as const)handle.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,clientX:x,bubbles:true}));
    assert(dock.dataset.side==='right'&&dock.getBoundingClientRect().right>innerWidth-20,'right drag failed');
    assert(!dock.dataset.dragging,'drag state leaked');
+   function assertChatFits(){const p=dock.getBoundingClientRect(),c=composer.getBoundingClientRect(),col=primary.getBoundingClientRect(),sendRect=send.getBoundingClientRect();assert(c.width>200&&c.left>=0&&c.right<=innerWidth,'composer outside viewport');assert(dock.dataset.side==='right'?c.right<=p.left-1&&col.right<=p.left: c.left>=p.right+1&&col.left>=p.right,'chat or composer overlaps browser');assert(sendRect.right<=c.right+1&&sendRect.left>=c.left-1,'send control clipped');}
+   assertChatFits();
    const divider=dock.querySelector<HTMLElement>('.hz-browser-resize-handle')!;
    const original=dock.getBoundingClientRect().width;
    function resizeBy(delta:number){const x=dock.dataset.side==='right'?dock.getBoundingClientRect().left:dock.getBoundingClientRect().right;for(const [type,position] of [['pointerdown',x],['pointermove',x+delta],['pointerup',x+delta]] as const)divider.dispatchEvent(new PointerEvent(type,{pointerId:3,button:0,clientX:position,bubbles:true}));}
-   resizeBy(-100);assert(Math.abs(dock.getBoundingClientRect().width-original-100)<2,'right dock enlargement failed');
+   resizeBy(-100);assert(Math.abs(dock.getBoundingClientRect().width-original-100)<2,'right dock enlargement failed');assertChatFits();
    resizeBy(60);assert(Math.abs(dock.getBoundingClientRect().width-original-40)<2,'right dock narrowing failed');
-   click('Tarayıcıyı sola taşı');resizeBy(70);assert(Math.abs(dock.getBoundingClientRect().width-original-110)<2,'left dock enlargement failed');
+   click('Tarayıcıyı sola taşı');resizeBy(70);assert(Math.abs(dock.getBoundingClientRect().width-original-110)<2,'left dock enlargement failed');assertChatFits();
    resizeBy(-5000);assert(Math.abs(dock.getBoundingClientRect().width-340)<2,'minimum width not enforced');
-   resizeBy(5000);assert(dock.getBoundingClientRect().width<=Math.min(innerWidth*.75,innerWidth-320)+1,'maximum width not enforced');
+   resizeBy(5000);assert(dock.getBoundingClientRect().width<=Math.min(innerWidth*.75,innerWidth-320)+1,'maximum width not enforced');assertChatFits();root.dataset.hafizeLayout='classic';window.dispatchEvent(new Event('hafize:layout-changed'));assertChatFits();root.dataset.hafizeLayout='focused';window.dispatchEvent(new Event('hafize:layout-changed'));assertChatFits();
    divider.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));assert(Math.abs(dock.getBoundingClientRect().width-340)<2,'keyboard resize failed');
    divider.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));assert(Math.abs(dock.getBoundingClientRect().width-original)<2,'reset width failed');
    click('Tarayıcıyı sağa taşı');assert(!dock.dataset.resizing,'resize state leaked');
@@ -61,7 +66,7 @@ async function run(){
  assert(document.querySelector('.hz-browser-status')?.textContent?.includes('alınamadı'),'invalid screenshot reported as success');
  click('Büyüt');assert(document.querySelector('.hz-browser-expanded'),'expand failed');assert(document.documentElement.getAttribute('data-hz-browser-dock')==='expanded','expanded dock state missing');
  click('Etkin sekmeyi kapat');assert(document.querySelectorAll('.hz-browser-frame').length===2,'tab close failed');
- click('Tarayıcıyı kapat');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');assert(!document.documentElement.hasAttribute('data-hz-browser-dock'),'dock state not cleared');
+ click('Tarayıcıyı kapat');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');assert(!document.documentElement.hasAttribute('data-hz-browser-dock'),'dock state not cleared');assert(!root.style.getPropertyValue('--hz-chat-width'),'split geometry not cleared');
  assert(panel.open(),'empty panel did not reopen');panel.close();
  let remoteCalls=0, fallbackPreviews=0;
  const fallback=createBrowserPanel({ask:()=>{},preview:async url=>{
