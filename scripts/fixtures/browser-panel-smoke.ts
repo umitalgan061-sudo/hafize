@@ -10,10 +10,14 @@ async function run(){
  // Prevent all network requests while exercising the actual DOM and navigation
  // controls. The cross-origin real-site smoke is a separate manual test.
  Object.defineProperty(HTMLIFrameElement.prototype,'src',{configurable:true,get(){return this.dataset.testSrc||'';},set(value){this.dataset.testSrc=String(value);}});
+ const header=document.createElement('header');header.className='topbar';header.style.cssText='height:74px;position:sticky;top:0;z-index:130';const main=document.createElement('main');main.className='main';main.append(header);document.body.append(main);
  let ask='',previewCalls=0;
  const panel=createBrowserPanel({ask:url=>{ask=url;},preview:async()=>{previewCalls++;return {screenshotData:'not-a-png'};}});
  assert(panel.open(target),'panel rejected known URL');
- assert(document.querySelector('.hz-browser-panel'),'panel missing');
+ const dock=document.querySelector<HTMLElement>('.hz-browser-panel')!;assert(dock,'panel missing');
+ const bounds=dock.getBoundingClientRect();assert(bounds.top>=header.getBoundingClientRect().bottom,'panel overlaps app header');assert(bounds.right<=innerWidth&&bounds.bottom<=innerHeight&&bounds.left>=0,'panel overflows viewport');
+ assert(document.querySelector('.hz-browser-heading')!.getBoundingClientRect().top>=header.getBoundingClientRect().bottom,'panel controls clipped');
+ assert(document.documentElement.getAttribute('data-hz-browser-dock')==='open','dock state missing');
  let frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;
  assert(frame.src===target,'wrong first URL');
  assert(frame.getAttribute('sandbox')==='allow-scripts','sandbox altered');
@@ -33,9 +37,9 @@ async function run(){
  click('Sunucu önizlemesi');await Promise.resolve();await Promise.resolve();
  assert(previewCalls===1,'preview not requested');
  assert(document.querySelector('.hz-browser-status')?.textContent?.includes('alınamadı'),'invalid screenshot reported as success');
- click('Büyüt');assert(document.querySelector('.hz-browser-expanded'),'expand failed');
+ click('Büyüt');assert(document.querySelector('.hz-browser-expanded'),'expand failed');assert(document.documentElement.getAttribute('data-hz-browser-dock')==='expanded','expanded dock state missing');
  click('Etkin sekmeyi kapat');assert(document.querySelectorAll('.hz-browser-frame').length===2,'tab close failed');
- click('Tarayıcıyı kapat');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');
+ click('Tarayıcıyı kapat');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');assert(!document.documentElement.hasAttribute('data-hz-browser-dock'),'dock state not cleared');
  assert(panel.open(),'empty panel did not reopen');panel.close();
  let remoteCalls=0, fallbackPreviews=0;
  const fallback=createBrowserPanel({ask:()=>{},preview:async url=>{

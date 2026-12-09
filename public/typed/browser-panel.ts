@@ -10,6 +10,7 @@ export function createBrowserPanel(options:Options) {
   const doc=options.document??document;
   const tabs:Tab[]=[];
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
+  let releaseLayout:()=>void=()=>{};
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
   let more:HTMLDetailsElement;
@@ -111,7 +112,7 @@ export function createBrowserPanel(options:Options) {
   function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
   function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
   function releasePairing(){pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
-  function close(){for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
+  function close(){releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
     clearTimer(tab);
@@ -147,7 +148,7 @@ export function createBrowserPanel(options:Options) {
     lastFocus=doc.activeElement instanceof HTMLElement?doc.activeElement:null;
     panel=element('section','hz-browser-panel');panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
     const heading=element('header','hz-browser-heading');const title=element('strong');title.textContent='Hafize · Tarayıcı';heading.append(title);
-    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));});
+    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));doc.documentElement.setAttribute('data-hz-browser-dock',full?'expanded':'open');});
     heading.append(expand,button('Kapat',close,'Tarayıcıyı kapat'));
     const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
     add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
@@ -178,6 +179,13 @@ export function createBrowserPanel(options:Options) {
     status=element('p','hz-browser-status');status.setAttribute('role','status');
     stage=element('div','hz-browser-stage');
     panel.append(heading,tabsRow,form,actions,pairForm,status,stage);doc.body.append(panel);
+    const root=doc.documentElement,win=doc.defaultView;
+    const topbar=doc.querySelector<HTMLElement>('.main > .topbar');
+    const position=()=>{if(!panel)return;const bottom=topbar?.getBoundingClientRect().bottom??0;const top=Math.max(10,Math.ceil(bottom)+8);panel.style.setProperty('--hz-browser-top',top+'px');};
+    root.setAttribute('data-hz-browser-dock','open');position();
+    const observer=typeof ResizeObserver==='function'&&topbar?new ResizeObserver(position):null;if(topbar)observer?.observe(topbar);
+    win?.addEventListener('resize',position);win?.addEventListener('scroll',position,{passive:true});win?.visualViewport?.addEventListener('resize',position);win?.visualViewport?.addEventListener('scroll',position);
+    releaseLayout=()=>{observer?.disconnect();win?.removeEventListener('resize',position);win?.removeEventListener('scroll',position);win?.visualViewport?.removeEventListener('resize',position);win?.visualViewport?.removeEventListener('scroll',position);root.removeAttribute('data-hz-browser-dock');};
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }
