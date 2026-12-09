@@ -13,8 +13,9 @@ function devicePoint(row,record){return {...record,sub:row.sub+':'+record.ref,em
 function sharedDevicePoints(rows){return rows.flatMap(row=>(row.deviceSummary?.recent||[]).filter(record=>isDisplayableSharedPoint(record)).map(record=>devicePoint(row,record)));}
 function scheduleDisplayExpiry(rows){
   if(displayExpiry!==null)clearTimeout(displayExpiry);displayExpiry=null;
-  const expiries=[...rows,...sharedDevicePoints(rows)].filter(r=>isFreshSharedPoint(r)).map(r=>Number(r.loc_at)+15*60*1000);
-  if(expiries.length)displayExpiry=setTimeout(()=>{displayExpiry=null;disposeStreetMap();el('geo-map').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('geo-private-point').replaceChildren();el('rows').replaceChildren();void load();},Math.max(1,Math.min(...expiries)-Date.now()+1));
+  const points=[...rows.filter(r=>isFreshSharedPoint(r)),...sharedDevicePoints(rows)];
+  const expiries=points.flatMap(r=>[...(isFreshSharedPoint(r)?[Number(r.loc_at)+15*60*1000]:[]),...(r.loc_persistent===true?[Math.min(Number(r.loc_at)+30*86400000,Number(r.seen||r.loc_at)+30*86400000)]:[])]).filter(t=>Number.isFinite(t)&&t>=Date.now());
+  if(expiries.length)displayExpiry=setTimeout(()=>{displayExpiry=null;disposeStreetMap();el('geo-map').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('geo-private-point').replaceChildren();el('rows').replaceChildren();void load();},Math.min(2147483647,Math.max(1,Math.min(...expiries)-Date.now()+1)));
 }
 function openSharedMap(row){focusSubject=String(row.sub||'');geoScrollPending=true;change('map',String(row.sub||'').split(':')[0]);}
 function locationButton(row,onMissing?:(()=>void)){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isDisplayableSharedPoint(row);b.textContent='Konumu göster';b.title=shared?'İzinle paylaşılan son konumu aç':'Konum durumunu incele';b.onclick=()=>{if(!isDisplayableSharedPoint(row)&&onMissing){onMissing();return;}openSharedMap(row);};return b;}
