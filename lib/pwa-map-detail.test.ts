@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
 import {classifyRequest,SHELL_ASSETS} from '../public/sw-policy.ts';
 const read=(name:string)=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8');
@@ -38,3 +39,47 @@ describe('local map and installed layouts',()=>{
     expect(map).toContain('rows.filter(r=>isFreshSharedPoint(r))');
     expect(map).toContain('b.disabled=!shared');
   });
+
+
+it('uses a targeted map lookup and a local selected-device view',()=>{
+ const admin=read('typed/admin-console.ts'),map=read('typed/private-device-map.ts');
+ expect(admin).toContain("change('map',String(row.sub||'').split(':')[0])");
+ expect(admin).toContain("controls.append(locationButton(devicePoint(row,record)))");
+ expect(admin).toContain('Konum isteği gönder');
+ expect(admin).toContain('Konumu göster');
+ expect(map).toContain("['/world-countries-110m.geojson','/map-places-50m.json']");
+ expect(map).not.toContain('tile.openstreetmap.org');
+ expect(read('admin.html')).toContain('id="geo-private-point"');
+});
+it('sets installed-only viewport and gesture protection while preserving normal browser zoom',()=>{
+ const init=read('theme-init.js'),css=read('pwa-layout.css');
+ expect(init).toContain('maximum-scale=1,user-scalable=no');
+ expect(init).toContain('navigator.standalone === true');
+ expect(init).toContain(' : original');
+ expect(init).toContain("['gesturestart','gesturechange','gestureend']");
+ expect(init).toContain('e.touches.length > 1');
+ expect(css).toContain('touch-action:pan-x pan-y');
+ expect(css).toContain('font-size:max(16px,1em)');
+});
+
+it('blocks pinch and zoom shortcuts only in installed mode without blocking single-finger gestures',()=>{
+ const handlers=new Map<string,(e:any)=>void>(),winHandlers=new Map<string,()=>void>();
+ const modes={matches:true,addEventListener:(_name:string,fn:()=>void)=>winHandlers.set('mode',fn)};
+ const original='width=device-width,initial-scale=1,viewport-fit=cover',viewport={content:original};
+ const root={dataset:{},toggleAttribute:()=>{}};
+ runInNewContext(read('theme-init.js'),{location:{hostname:'hafize.example'},localStorage:{getItem:()=>null},navigator:{},matchMedia:()=>modes,window:{matchMedia:()=>modes,addEventListener:(name:string,fn:()=>void)=>winHandlers.set(name,fn)},document:{documentElement:root,querySelector:()=>viewport,addEventListener:(name:string,fn:(e:any)=>void)=>handlers.set(name,fn)}});
+ expect(viewport.content).toContain('maximum-scale=1');
+ function blocked(name:string,fields:Record<string,unknown>={}){
+  let prevented=false;handlers.get(name)?.({cancelable:true,preventDefault:()=>{prevented=true},...fields});return prevented;
+ }
+ expect(blocked('touchstart',{touches:[{}]})).toBe(false);
+ expect(blocked('touchmove',{touches:[{},{}]})).toBe(true);
+ expect(blocked('gesturestart')).toBe(true);
+ expect(blocked('wheel',{ctrlKey:true})).toBe(true);
+ expect(blocked('wheel',{ctrlKey:false})).toBe(false);
+ expect(blocked('keydown',{ctrlKey:true,key:'+'})).toBe(true);
+ expect(blocked('keydown',{ctrlKey:false,key:'+'})).toBe(false);
+ modes.matches=false;winHandlers.get('mode')?.();
+ expect(viewport.content).toBe(original);
+ expect(blocked('touchmove',{touches:[{},{}]})).toBe(false);
+});
