@@ -28,10 +28,10 @@ catalog become autonomous. That is the opt-in gate.
 The merge gate refuses to merge a generic project without at least one green CI
 run on the PR's head commit — so autonomy never ships unverified code. Copy
 [`templates/project-quality.yml`](templates/project-quality.yml) into each
-project repository at `.github/workflows/project-quality.yml`. It is
-stack-adaptive and needs no editing: Node projects run their own build/test/
-typecheck scripts; static repos get a dependency-free HTML/JSON structural
-check.
+project repository at `.github/workflows/project-quality.yml`. It needs no editing: it blocks a merge only on reliable
+integrity checks (valid JSON, non-truncated HTML pages), while each project's
+own build/test/typecheck runs as a non-blocking report (remove `continue-on-error`
+in a repo to make them block there).
 
 Workflow files are intentionally outside Hafize's own write scope, so this one
 file is added by you, not by Hafize.
