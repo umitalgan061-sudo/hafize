@@ -1,5 +1,5 @@
 // Only the administrator's explicitly browsed public map viewport controls tile URLs.
-import {isDisplayableSharedPoint} from './admin-map-selection.ts';
+import {isDisplayableSharedPoint,isFreshSharedPoint} from './admin-map-selection.ts';
 const TILE=256,MAX_LAT=85.05112878;
 // Fixed public city center, unrelated to any account or device record.
 export const STREET_DEFAULT={lat:39.92,lng:32.85,zoom:13};
@@ -60,7 +60,7 @@ export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,
    const x=dx+w/2,y=p.y-center.y+h/2;
    if(x<0||x>w||y<0||y>h)continue;
    const marker=document.createElement('button');marker.type='button';marker.className='street-marker'+(point.sub===selected?' selected':'');marker.style.left=x+'px';marker.style.top=y+'px';
-   marker.title=point.device||'Paylaşılan cihaz konumu';marker.setAttribute('aria-label',marker.title);marker.onclick=()=>onSelect(point);overlay.append(marker);
+   marker.title=(point.device||'Paylaşılan cihaz konumu')+(isFreshSharedPoint(point)?' · Güncel':' · Son bilinen (eski)');marker.setAttribute('aria-label',marker.title);marker.onclick=()=>onSelect(point);overlay.append(marker);
   }
   if(!failed)status.textContent='Sokak haritası · Yakınlık '+zoom+'/19';
  }
