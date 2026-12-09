@@ -33,15 +33,16 @@ async function deviceAction(action){
    feedback.textContent='Cihazın konum izni bekleniyor…';
    const position=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
    const {latitude,longitude,accuracy}=position.coords;
-   const result=await post('/api/account/device',{action:'share',lat:latitude,lng:longitude,accuracy});
-   if(deviceRequest?.state==='pending'){try{const done=await post('/api/account/device',{action:'shared',at});paintDeviceRequest(done.request);}catch{paintDeviceRequest(result.request);}}
-   else paintDeviceRequest(result.request);
-   feedback.textContent='Bu cihazın konumu bir kez paylaşıldı.';
+   // Pending request completion is atomic with the coordinate write; a stale,
+   // declined or disabled request must not leave a location behind.
+   const result=await post('/api/account/device',{action:'share',lat:latitude,lng:longitude,accuracy,...(deviceRequest?.state==='pending'?{at}:{})});
+   paintDeviceRequest(result.request);
+   feedback.textContent='Bu cihazın konumu bir kez paylaşıldı · '+(accuracy>0?'± '+Math.round(accuracy)+' m':'doğruluk bilinmiyor')+'.';
   }else{
    const result=await post('/api/account/device',{action,at});paintDeviceRequest(result.request);
    feedback.textContent=action==='clear'?'Bu cihazın konum paylaşımı kaldırıldı.':action==='decline'?'İstek reddedildi.':action==='enable'?'Bu cihazda istek bildirimleri açık.':'Bu cihazda istek bildirimleri kapalı.';
   }
- }catch(error){feedback.textContent=error?.code===1?'Konum izni verilmedi; konum gönderilmedi.':error?.message||'İşlem tamamlanamadı.';}
+ }catch(error){feedback.textContent=error?.code===1?'Konum izni verilmedi; konum gönderilmedi.':error?.code===2?'Cihaz konum sağlayamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error?.message||'İşlem tamamlanamadı.';}
  finally{deviceBusy=false;paintDeviceRequest(deviceRequest);}
 }
 el('device-opt-in').onchange=e=>void deviceAction(e.target.checked?'enable':'disable');
