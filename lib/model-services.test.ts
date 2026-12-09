@@ -64,3 +64,5 @@ describe('image provider response bounds and provenance',()=>{
     expect((await models.generateImage({prompt:'test',seed:42})).seed).toBe(0);
   });
 });
+
+it('distinguishes absent configuration from observed embedding success',async()=>{const missing=createModelServices({apiKey:'',chat:async()=>({})});expect(missing.embeddingsAvailable).toBe(false);expect(missing.embeddingStatus).toMatchObject({configured:false,state:'untested'});expect(await missing.embed(['x'])).toBeNull();expect(missing.embeddingStatus.state).toBe('unavailable');const service=createModelServices({apiKey:'test',chat:async()=>({}),fetchImpl:async()=>Response.json({data:[{index:0,embedding:[1,2]}]})});expect(service.embeddingStatus.state).toBe('untested');await service.embed(['x']);expect(service.embeddingStatus).toMatchObject({state:'success',configured:true,model:'nvidia/nemotron-3-embed-1b'});});

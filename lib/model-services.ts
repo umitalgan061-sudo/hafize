@@ -110,6 +110,8 @@ export function createModelServices(config: ModelServicesConfig) {
   const embedCache = new Map<string, number[]>();
   const embedDimensions = new Map<string, number>();
   let embeddingsBroken = false;
+  let embeddingEvidence:{state:'untested'|'success'|'unavailable';model:string|null;checkedAt:string|null}={state:'untested',model:null,checkedAt:null};
+  function observedEmbedding(state:'success'|'unavailable',model:string|null){embeddingEvidence={state,model,checkedAt:new Date().toISOString()};}
   let lastProvider: 'nvidia' | 'local' = 'nvidia';
 
   const authHeaders = () => ({ Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' });
@@ -229,14 +231,14 @@ export function createModelServices(config: ModelServicesConfig) {
       return {vectors:found.map(vector=>vector!.slice()),model};
     }
     if(config.apiKey&&!embeddingsBroken){
-      try{return await collect(embedModel,batch=>nvidiaEmbed(batch,kind,signal));}
+      try{const result=await collect(embedModel,batch=>nvidiaEmbed(batch,kind,signal));observedEmbedding('success',result.model);return result;}
       catch(error){if(signal?.aborted)throw error;if((error as ModelServiceError)?.code==='EMBED_MODEL_UNAVAILABLE')embeddingsBroken=true;}
     }
     if(local?.embedModel){
-      try{return await collect('local:'+local.embedModel,batch=>localEmbed(batch,signal));}
+      try{const result=await collect('local:'+local.embedModel,batch=>localEmbed(batch,signal));observedEmbedding('success',result.model);return result;}
       catch(error){if(signal?.aborted)throw error;}
     }
-    return null;
+    observedEmbedding('unavailable',null);return null;
   }
 
   /** Opt-in hosted reranking; relevance scores are not probabilities or factual verification. */
@@ -361,7 +363,8 @@ export function createModelServices(config: ModelServicesConfig) {
   return Object.freeze({
     complete, chatText, chatJson, embed, rerank, vision, generateImage, safetyCheck,
     get lastProvider() { return lastProvider; },
-    get embeddingsAvailable() { return !embeddingsBroken || Boolean(local?.embedModel); },
+    get embeddingsAvailable() { return Boolean(config.apiKey&&!embeddingsBroken||local?.embedModel); },
+    get embeddingStatus(){return {...embeddingEvidence,configured:Boolean(config.apiKey||local?.embedModel),candidateAvailable:Boolean(config.apiKey&&!embeddingsBroken||local?.embedModel),liveProbe:false as const};},
     models: Object.freeze({ fastModel, embedModel, visionModels, imageModel, safetyModel })
   });
 }

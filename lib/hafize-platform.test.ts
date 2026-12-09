@@ -127,7 +127,7 @@ describe('platform HTTP API', () => {
 
   it('serves capabilities, observability, experts and prompts', async () => {
     const caps = await (await call('/api/capabilities')).json() as Record<string, any>;
-    expect(caps.memory.encryptedAtRest).toBe(true);
+    expect(caps.memory.encryptedAtRest).toBe(true);expect(caps.memory.hybridImplemented).toBe(true);expect(caps.memory.embeddings).toBe(false);expect(caps.memory.embeddingStatus.configured).toBe(false);expect(caps.memory.coverage).toEqual({total:0,indexed:0,pending:0});expect(caps.voice.nimAsrConfigured).toBe(false);
     expect(caps.experts).toBeGreaterThan(5);
     expect((await call('/api/observability/summary')).status).toBe(200);
     expect(await (await call('/api/observability/metrics')).text()).toContain('hafize_feedback_total');

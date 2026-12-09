@@ -129,3 +129,5 @@ it('ignores stale embedding completion after a newer edit',async()=>{
  expect(Array.from(crypto.forOwner('u1').decryptVector(row.embedding_enc))).toEqual([0,1]);
  expect(backend.get('u1','note-1')?.content).toBe('new text');db.close();
 });
+
+it('reports only active private memory coverage for the requested owner',async()=>{const {backend,db}=setup();await backend.put({ownerId:'alice',content:'Ankara harita'});await backend.put({ownerId:'bob',content:'İstanbul harita'});await backend.put({ownerId:'alice',content:'Ortak harita',namespace:'shared',consentScope:'shared'});expect(backend.coverage('alice')).toEqual({total:1,indexed:1,pending:0});expect(backend.coverage('bob')).toEqual({total:1,indexed:1,pending:0});expect(backend.coverage('nobody')).toEqual({total:0,indexed:0,pending:0});db.close();});

@@ -19,7 +19,7 @@ export function maintenanceJobResults(run:Run,raw:unknown):{audit:Result;release
  if(!Array.isArray(raw))return {audit:unavailable,release:unavailable,postAudit:unavailable};
  const rows=raw.map(record);
  const job=(name:string)=>rows.find(r=>r.name===name||r.name==='nightly-release / '+name);
- const quality=['Node 24.21.0','Node 26.10.0','Full regression suite'].map(job);
+ const quality=['Node 24.21.0','Node 26.10.0','Full regression suite','Windows local Chromium startup'].map(job);
  const state=(jobs:(Record<string,unknown>|undefined)[],complete=false):Result=>{
   if(jobs.some(j=>!j))return {available:true,run:run.status==='completed'?null:{...run,status:'queued',conclusion:null}};
   const present=jobs as Record<string,unknown>[];
