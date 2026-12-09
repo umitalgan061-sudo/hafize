@@ -1,4 +1,4 @@
-import {isDisplayableSharedPoint} from './admin-map-selection.ts';
+import {isDisplayableSharedPoint,isFreshSharedPoint} from './admin-map-selection.ts';
 type Point={lat:number;lng:number;loc_at:number;loc_src:string;loc_acc?:number;loc_persistent?:boolean};
 const NS='http://www.w3.org/2000/svg';
 const wrap=(v:number)=>((v+180)%360+360)%360-180;
@@ -16,7 +16,7 @@ export function renderPrivatePoint(host:HTMLElement,point:Point){
  host.replaceChildren();
  if(!isDisplayableSharedPoint(point))return;
  const figure=document.createElement('figure');figure.className='private-device-map';
- const caption=document.createElement('figcaption');caption.textContent='Seçilen konum · '+point.lat.toFixed(6)+', '+point.lng.toFixed(6)+' · '+(Number.isFinite(point.loc_acc)&&point.loc_acc!>0?'± '+Math.round(point.loc_acc!)+' m':'Doğruluk bilinmiyor')+' · Yerel bölge haritası (sokak haritası değildir).';
+ const caption=document.createElement('figcaption');caption.textContent=(isFreshSharedPoint(point)?'Güncel konum · ':'Son bilinen konum (güncel değil) · ')+new Date(point.loc_at).toLocaleString('tr-TR')+' · '+point.lat.toFixed(6)+', '+point.lng.toFixed(6)+' · '+(Number.isFinite(point.loc_acc)&&point.loc_acc!>0?'± '+Math.round(point.loc_acc!)+' m':'Doğruluk bilinmiyor')+' · Yerel bölge haritası (sokak haritası değildir).';
  const map=svg('svg',{viewBox:'0 0 360 220',role:'img','aria-label':'Paylaşılan konumun yerel bölge haritası'});
  const base=svg('g',{}),overlay=svg('g',{});
  map.append(svg('rect',{width:360,height:220,fill:'#dceaf4'}),base,overlay);
