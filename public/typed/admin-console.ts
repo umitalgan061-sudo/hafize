@@ -1,3 +1,4 @@
+import {startOwnerDevicePanel,refreshOwnerDevice,currentOwnerDeviceRef,openOwnerDevicePanel} from './owner-device-panel.ts';
 import {isFreshSharedPoint} from './admin-map-selection.ts';
 import {renderPrivatePoint} from './private-device-map.ts';
 import {renderStreetMap,disposeStreetMap} from './street-map.ts';
@@ -16,7 +17,7 @@ function scheduleDisplayExpiry(rows){
   if(expiries.length)displayExpiry=setTimeout(()=>{displayExpiry=null;disposeStreetMap();el('geo-map').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('geo-private-point').replaceChildren();el('rows').replaceChildren();void load();},Math.max(1,Math.min(...expiries)-Date.now()+1));
 }
 function openSharedMap(row){focusSubject=String(row.sub||'');geoScrollPending=true;change('map',String(row.sub||'').split(':')[0]);}
-function locationButton(row){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent='Konumu göster';b.title=shared?'İzinle paylaşılan son konumu aç':'Güncel izinli konum yok';b.disabled=!shared;b.onclick=()=>openSharedMap(row);return b;}
+function locationButton(row,onMissing?:(()=>void)){const b=document.createElement('button');b.type='button';b.className='geo-open-button';const shared=isFreshSharedPoint(row);b.textContent='Konumu göster';b.title=shared?'İzinle paylaşılan son konumu aç':'Konum durumunu incele';b.onclick=()=>{if(!isFreshSharedPoint(row)&&onMissing){onMissing();return;}openSharedMap(row);};return b;}
 
 const requestStatusLabels={idle:'İstek alabilir',pending:'Yanıt bekleniyor',declined:'Reddedildi',shared:'Paylaşıldı',expired:'Süresi doldu',disabled:'Bildirim izni kapalı'};
 function locationRequestControls(row){
@@ -49,8 +50,9 @@ function renderMap(data){
   const rows=Array.isArray(data.rows)?data.rows:[];
   const pts=[...rows.filter(r=>isFreshSharedPoint(r)),...sharedDevicePoints(rows)];
   const focused=pts.find(r=>String(r.sub)===focusSubject);const detail=el('geo-selection');detail.replaceChildren();el('geo-private-point').replaceChildren();
-  if(focused){detail.textContent='Seçili izinli paylaşım · '+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen paylaşım artık güncel değil veya kaldırıldı. Nokta gösterilmedi.';}else{detail.textContent='Güncel izinli konum noktalarını haritada inceleyebilirsin.';}
+  if(focused){detail.textContent='Seçili izinli paylaşım · '+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen cihazın güncel izinli konumu yok. Hedef cihazda konum paylaşılmalı; tahmini nokta gösterilmez.';}else{detail.textContent='Güncel izinli konum noktalarını haritada inceleyebilirsin.';}
   if(focused)renderPrivatePoint(el('geo-private-point'),focused);
+  else if(focusSubject){const back=document.createElement('button');back.type='button';back.textContent='Cihazlara dön';back.onclick=()=>change('users');detail.append(document.createElement('br'),back);}
   const pEl=el('geo-points');pEl.replaceChildren();
   if(!pts.length)pEl.textContent='Son 15 dakika içinde izinli konum paylaşımı yok. Haritada tahmini nokta gösterilmez.';
   else{
@@ -78,7 +80,8 @@ async function sendDeviceAction(row,record,action,tag=''){
 function deviceControls(row,record){
  const item=document.createElement('li');item.className='account-device-item';
  const title=document.createElement('strong');title.textContent=(record.tag?record.tag+' · ':'')+deviceLabel(record.label);
- const time=document.createElement('small');time.textContent='Son giriş: '+date(record.seen);
+ const current=row.owner&&record.ref===currentOwnerDeviceRef();
+ const time=document.createElement('small');time.textContent=(current?'Bu cihaz · ':'')+'Son kayıt: '+date(record.seen);
  const input=document.createElement('input');input.type='text';input.maxLength=60;input.value=record.tag||'';input.placeholder='Cihaz etiketi';input.setAttribute('aria-label','Cihaz etiketi');
  const save=document.createElement('button');save.type='button';save.textContent='Etiketi kaydet';
  const status=document.createElement('small');status.setAttribute('role','status');
@@ -86,12 +89,19 @@ function deviceControls(row,record){
  item.append(title,time);const labelForm=document.createElement('div');labelForm.className='device-label-form';labelForm.append(input,save);item.append(labelForm);
  const shared=isFreshSharedPoint(record),request=record.locationRequest;
  const controls=document.createElement('div');controls.className='device-location-actions';
- controls.append(locationButton(devicePoint(row,record)));
+ controls.append(locationButton(devicePoint(row,record),current?()=>void openOwnerDevicePanel():undefined));
  const button=document.createElement('button');button.type='button';button.className='location-request-button';button.textContent='Konum isteği gönder';
  const cooldown=Number(request?.at)>0&&Date.now()-Number(request.at)<86400000;
- const reason=shared?'Güncel paylaşım var.':row.owner?'Kendi cihazından konumu açıkça paylaş.':row.suspended?'Hesap askıda.':request?.enabled!==true?'Bu cihaz konum isteği bildirimlerini etkinleştirmedi.':request.state==='pending'?'Cihazın yanıtı bekleniyor.':cooldown?'24 saatlik istek aralığı henüz dolmadı.':'';
- button.disabled=Boolean(reason);button.title=reason||'Sadece bu kayıtlı tarayıcıya izinli konum paylaşma isteği gönder.';
- button.onclick=async()=>{button.disabled=true;try{await sendDeviceAction(row,record,'request');status.textContent='İstek kaydedildi. Cihazda Hafize açıkken gösterilecek; henüz konum alınmadı.';void load();}catch(e){status.textContent=e instanceof Error?e.message:'İstek gönderilemedi.';button.disabled=false;}};
+ const reason=current?'Bu cihaz: paylaşım ve izin ayarlarını aç.':shared?'Güncel paylaşım var.':row.suspended?'Hesap askıda.':request?.enabled!==true?(row.owner?'Hedef cihazda Hafize → Bu cihazın konum ayarları bölümünden bildirimleri etkinleştir.':'Hedef cihazda konum isteği bildirimleri kapalı.'):request.state==='pending'?'Cihazın yanıtı bekleniyor.':cooldown?'24 saatlik istek aralığı henüz dolmadı.':'';
+ button.title=reason||'Sadece bu kayıtlı tarayıcıya izinli konum paylaşma isteği gönder.';
+ button.onclick=async()=>{
+   if(current){await openOwnerDevicePanel();return;}
+   if(reason){status.textContent=reason;el('control-status').textContent=reason;return;}
+   button.disabled=true;button.setAttribute('aria-busy','true');
+   try{await sendDeviceAction(row,record,'request');el('control-status').textContent='İstek kaydedildi. Hedef cihazda Hafize açıkken gösterilecek; henüz konum alınmadı.';await load();}
+   catch(e){status.textContent=e instanceof Error?e.message:'İstek gönderilemedi.';}
+   finally{button.disabled=false;button.removeAttribute('aria-busy');}
+ };
  controls.append(button);item.append(controls);
  status.textContent=shared?'Güncel izinli konum · '+(Number.isFinite(record.loc_acc)&&record.loc_acc>0?'± '+Math.round(record.loc_acc)+' m':'Doğruluk bilinmiyor')+' · '+date(record.loc_at):'Güncel konum yok · '+(reason||requestStatusLabels[request?.state]||'İstek gönderilebilir');
  item.append(status);return item;
@@ -316,24 +326,15 @@ el('delete-form').onsubmit=async e=>{
   }catch(error){el('control-status').textContent=error.message;el('delete-dialog').close();}finally{button.disabled=false;}
 };
 el('delete-input').oninput=()=>el('delete-input').setCustomValidity('');
-let currentDeviceRegistration:Promise<boolean>|null=null;
-function registerCurrentDevice(){
- return currentDeviceRegistration??=(async()=>{
-  try{const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
-   if(session.admin!==true||!session.csrf)return false;
-   const res=await fetch('/api/account/device-register',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:'{}'});
-   return res.ok;
-  }catch{return false;}
- })();
-}
+async function registerCurrentDevice(){return Boolean(await refreshOwnerDevice());}
 async function load(){
   const ticket=++sequence;
-  if(displayExpiry!==null){clearTimeout(displayExpiry);displayExpiry=null;}
+  el('refresh').disabled=true;el('refresh').textContent='Yenileniyor…';
+  // Keep the old expiration timer armed while the network request is pending.
   const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user,days:el('days').value,event:el('event').value,status:el('http-status').value});
   try{
     const registered=await registerCurrentDevice();if(ticket!==sequence)return;
-    if(!registered)currentDeviceRegistration=null;
-    const response=await fetch('/api/admin/directory?'+params,{cache:'no-store'});
+    const response=await fetch('/api/admin/directory?'+params,{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(ticket!==sequence)return;
     if(!response.ok){
       disposeStreetMap();el('geo-private-point').replaceChildren();el('geo-points').replaceChildren();el('rows').replaceChildren();
@@ -348,7 +349,7 @@ async function load(){
       return;
     }
     const data=await response.json();if(ticket!==sequence)return;
-    if(view==='map'||view==='users')scheduleDisplayExpiry(Array.isArray(data.rows)?data.rows:[]);
+    scheduleDisplayExpiry(view==='map'||view==='users'?(Array.isArray(data.rows)?data.rows:[]):[]);
     el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void nightlyStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
     const isMap=view==='map';if(!isMap){disposeStreetMap();el('geo-private-point').replaceChildren();}
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
@@ -387,7 +388,8 @@ async function load(){
     nextOffset=Object.hasOwn(data,'nextOffset')?data.nextOffset:(offset+50<data.total?offset+50:null);
     el('page').textContent=data.storage==='redis'?('Sayfa '+(pages.length+1)+' · '+data.rows.length+' sonuç · '+data.total+' toplam kayıt'):data.total?(offset+1)+'–'+(offset+data.rows.length)+' / '+data.total:'Kayıt bulunamadı';
     el('prev').disabled=offset===0;el('next').disabled=nextOffset===null;
-  }catch{if(ticket===sequence){el('panel').hidden=true;el('status').textContent='Kayıtlar yüklenemedi. Sayfayı yenileyerek tekrar deneyebilirsin.';}}
+  }catch{if(ticket===sequence){disposeStreetMap();el('geo-private-point').replaceChildren();el('geo-points').replaceChildren();el('geo-selection').replaceChildren();el('rows').replaceChildren();el('panel').hidden=true;el('status').textContent='Kayıtlar yüklenemedi. Sayfayı yenileyerek tekrar deneyebilirsin.';}}
+  finally{if(ticket===sequence){el('refresh').disabled=false;el('refresh').textContent='Yenile';}}
 }
 let selfLocationBusy=false;
 async function ownLocationAction(clear){
@@ -408,13 +410,13 @@ async function ownLocationAction(clear){
       const {latitude,longitude,accuracy}=position.coords;
       body={lat:latitude,lng:longitude,accuracy};
     }
-    if(!(await registerCurrentDevice()))throw Error('Bu tarayıcının cihaz kaydı doğrulanamadı.');
-    const response=await fetch('/api/account/device',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify(clear?{action:'clear'}:{action:'share',...body})});
+    const device=await refreshOwnerDevice();if(!device)throw Error('Bu tarayıcının cihaz kaydı doğrulanamadı.');
+    const response=await fetch('/api/account/device',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify(clear?{action:'clear'}:{action:'share',...body,...(device.request.state==='pending'?{at:device.request.at}:{})})});
     if(!response.ok)throw Error('Konum işlemi tamamlanamadı (HTTP '+response.status+').');
     status.textContent=clear?'Kendi konum paylaşımın kaldırıldı.':'Kendi konumun tek seferlik paylaşıldı.';
     setOwnStreetPoint(clear?null:{lat:body.lat,lng:body.lng,at:Date.now()});
     if(!clear)focusSubject='';
-    if(view==='map')await load();
+    await refreshOwnerDevice();await load();
   }catch(error){status.textContent=error?.code===1?'Konum izni verilmedi. Herhangi bir koordinat gönderilmedi.':error?.code===2?'Cihaz konumu alınamadı.':error?.code===3?'Konum isteği zaman aşımına uğradı.':error instanceof Error?error.message:'Konum işlemi tamamlanamadı.';}
   finally{selfLocationBusy=false;share.disabled=false;remove.disabled=false;}
 }
@@ -441,4 +443,7 @@ el('users').onclick=()=>change('users');el('events').onclick=()=>change('events'
 el('device-filter').onchange=filterCurrentDevicePage;
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
+startOwnerDevicePanel();
+window.addEventListener('hafize:owner-device-changed',()=>void load());
+window.addEventListener('hafize:owner-device-unavailable',()=>{el('control-status').textContent='Bu cihaz doğrulanamadı. İnternet bağlantısını kontrol edip tekrar giriş yap.';});
 load();
