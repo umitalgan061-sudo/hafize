@@ -22,3 +22,31 @@ if (location.hostname === 'hafize-ua.web.app' || location.hostname === 'hafize-u
   } catch (e) {}
   document.documentElement.dataset.hafizeLayout = layout;
 })();
+
+/* Installed Hafize: suppress accidental page zoom, not scrolling, typing or
+ * OS accessibility magnification. Browser tabs keep normal accessibility zoom. */
+(function () {
+  var modes = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: window-controls-overlay)');
+  function installed() { return modes.matches || navigator.standalone === true; }
+  var viewport = document.querySelector('meta[name="viewport"]');
+  var original = viewport && viewport.content;
+  function sync() {
+    document.documentElement.toggleAttribute('data-hafize-installed', installed());
+    if (viewport) viewport.content = installed() ? 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover' : original;
+  }
+  sync();
+  if (modes.addEventListener) modes.addEventListener('change', sync);
+  else if (modes.addListener) modes.addListener(sync);
+  window.addEventListener('pageshow', sync);
+  function stop(e) { if (installed() && e.cancelable) e.preventDefault(); }
+  function multi(e) { if (e.touches && e.touches.length > 1) stop(e); }
+  document.addEventListener('touchstart', multi, {capture:true,passive:false});
+  document.addEventListener('touchmove', multi, {capture:true,passive:false});
+  ['gesturestart','gesturechange','gestureend'].forEach(function (name) {
+    document.addEventListener(name, stop, {capture:true,passive:false});
+  });
+  document.addEventListener('wheel', function (e) { if (e.ctrlKey || e.metaKey) stop(e); }, {capture:true,passive:false});
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && ['+','=','-','0','Add','Subtract'].includes(e.key)) stop(e);
+  }, true);
+})();
