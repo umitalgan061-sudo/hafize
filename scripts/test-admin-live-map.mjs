@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {STREET_DEFAULT,worldPixel,tileUrl,visibleTiles,publicSelectionViewport} from '../public/typed/street-map.ts';
+import {STREET_DEFAULT,worldPixel,tileUrl,visibleTiles,publicSelectionViewport,publicOverviewViewport} from '../public/typed/street-map.ts';
 const source=readFileSync(new URL('../public/typed/admin-console.ts',import.meta.url),'utf8');
 const map=readFileSync(new URL('../public/typed/street-map.ts',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../public/account-console.css',import.meta.url),'utf8');
@@ -38,3 +38,15 @@ const compact=publicSelectionViewport({lat:84,lng:179},current,320,280,13);
 assert.equal(compact.zoom,0);
 assert.deepEqual(compact.center,worldPixel(0,0,0));
 console.log('Street map: visible tiles, local private overlay, explicit self-focus, attribution and card layout verified');
+
+const now=Date.parse('2026-12-10T08:00:00Z');
+const sample=(lat,lng)=>({sub:'fixture',lat,lng,loc_at:now,loc_src:'precise'});
+const regional=publicOverviewViewport([sample(39.90,32.84),sample(39.94,32.86)],1024,512,now);
+assert(regional.zoom>=10);assert.deepEqual(regional.center,worldPixel(STREET_DEFAULT.lat,STREET_DEFAULT.lng,regional.zoom));
+const global=publicOverviewViewport([sample(39,32),sample(-34,151),sample(60,-120)],320,280,now);
+assert.equal(global.zoom,0);assert.deepEqual(global.center,worldPixel(0,0,0));
+assert.deepEqual(publicOverviewViewport([{...sample(-34,151),loc_at:now-86400000}],320,280,now),publicOverviewViewport([],320,280,now));
+assert(visibleTiles({x:1000.24,y:1000.79},801,401,4).every(t=>Number.isInteger(t.left)&&Number.isInteger(t.top)));
+assert.match(styles,/\.street-tiles img\{[^}]*border:0!important/);
+assert.match(source,/fitMapPending=true;change\('map'\)/);
+assert.match(map,/Tüm paylaşılan konumları haritaya sığdır/);

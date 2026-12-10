@@ -15,7 +15,7 @@ export function tileUrl(z:number,x:number,y:number){
  return 'https://tile.openstreetmap.org/'+z+'/'+((x%n+n)%n)+'/'+y+'.png';
 }
 export function visibleTiles(center:{x:number;y:number},width:number,height:number,z:number){
- const left=center.x-width/2,top=center.y-height/2,tiles:{x:number;y:number;left:number;top:number;url:string}[]=[];
+ const left=Math.round(center.x-width/2),top=Math.round(center.y-height/2),tiles:{x:number;y:number;left:number;top:number;url:string}[]=[];
  for(let y=Math.floor(top/TILE);y<=Math.floor((top+height-1)/TILE);y++){
   for(let x=Math.floor(left/TILE);x<=Math.floor((left+width-1)/TILE);x++){
    const url=tileUrl(z,x,y);if(url)tiles.push({x,y,left:x*TILE-left,top:y*TILE-top,url});
@@ -33,10 +33,23 @@ export function publicSelectionViewport(point:{lat:number;lng:number},viewport:{
  const zoom=clamp(Math.floor(Math.log2(Math.max(1,Math.min(width,height)-48)/TILE)),0,2);
  return {zoom,center:worldPixel(0,0,zoom)};
 }
+// Select only predetermined public viewports; never transmit an individual
+// device's exact position to the tile provider during automatic fitting.
+export function publicOverviewViewport(points:Point[],width:number,height:number,now=Date.now()){
+ const shared=points.filter(p=>isDisplayableSharedPoint(p,now));
+ const candidates=[...([13,12,11,10].map(zoom=>({...STREET_DEFAULT,zoom}))),...([7,6,5,4].map(zoom=>({lat:39,lng:35,zoom}))),{lat:0,lng:0,zoom:1},{lat:0,lng:0,zoom:0}];
+ if(!shared.length)return {zoom:STREET_DEFAULT.zoom,center:worldPixel(STREET_DEFAULT.lat,STREET_DEFAULT.lng,STREET_DEFAULT.zoom)};
+ for(const candidate of candidates){
+  const z=candidate.zoom,c=worldPixel(candidate.lat,candidate.lng,z),scale=TILE*2**z;
+  const pad=z===0?8:48;
+  if(shared.every(p=>{const q=worldPixel(p.lat,p.lng,z);const dx=((q.x-c.x+scale/2)%scale+scale)%scale-scale/2;return Math.abs(dx)<=Math.max(0,width/2-pad)&&Math.abs(q.y-c.y)<=Math.max(0,height/2-pad);}))return {zoom:z,center:c};
+ }
+ return {zoom:0,center:worldPixel(0,0,0)};
+}
 let zoom=STREET_DEFAULT.zoom,center=worldPixel(STREET_DEFAULT.lat,STREET_DEFAULT.lng,zoom);
 let cleanup:(()=>void)|null=null;
 export function disposeStreetMap(){cleanup?.();cleanup=null;}
-export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,onSelect:(p:Point)=>void,ownPoint?:{lat:number;lng:number;at:number}|null,focusRequested=false,ownSelected=false){
+export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,onSelect:(p:Point)=>void,ownPoint?:{lat:number;lng:number;at:number}|null,focusRequested=false,ownSelected=false,fitRequested=false){
  disposeStreetMap();
  host.replaceChildren();host.dataset.mapReady='street-loading';
  const tileLayer=document.createElement('div');tileLayer.className='street-tiles';
@@ -50,6 +63,7 @@ export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,
  function draw(){
   if(dead||!host.isConnected||host.clientWidth<1||host.clientHeight<1)return;
   const w=host.clientWidth,h=host.clientHeight;
+  if(fitRequested){fitRequested=false;const fit=publicOverviewViewport(points,w,h);zoom=fit.zoom;center=fit.center;focusRequested=false;}
   if(focusRequested){focusRequested=false;const target=points.find(p=>p.sub===selected&&isDisplayableSharedPoint(p));if(target){const fallback=publicSelectionViewport(target,center,w,h,zoom);if(fallback){zoom=fallback.zoom;center=fallback.center;}}}
   const scale=TILE*2**zoom;
   center.x=((center.x%scale)+scale)%scale;center.y=clamp(center.y,0,scale);
@@ -58,7 +72,7 @@ export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,
    const key=zoom+':'+tile.x+':'+tile.y;keep.add(key);
    let img=tiles.get(key);
    if(!img){img=document.createElement('img');img.alt='';img.draggable=false;img.referrerPolicy='origin';img.decoding='async';img.onload=()=>{if(!dead){host.dataset.mapReady='street';status.textContent='Sokak haritası · Yakınlık '+zoom+'/19';}};img.onerror=()=>{if(!dead){failed++;status.textContent='Bazı harita parçaları yüklenemedi. Çevrimiçi bağlantıyı kontrol et.';}};img.src=tile.url;tiles.set(key,img);tileLayer.append(img);}
-   img.style.transform='translate('+tile.left+'px,'+tile.top+'px)';
+   img.style.left=tile.left+'px';img.style.top=tile.top+'px';
   }
   for(const [key,img] of tiles){if(!keep.has(key)){img.remove();tiles.delete(key);}}
   overlay.replaceChildren();
@@ -67,7 +81,7 @@ export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,
    if(!isDisplayableSharedPoint(point))continue;
    const p=worldPixel(point.lat,point.lng,zoom);
    let dx=p.x-center.x;if(dx>scale/2)dx-=scale;if(dx<-scale/2)dx+=scale;
-   const x=dx+w/2,y=p.y-center.y+h/2;
+   const x=dx+center.x-Math.round(center.x-w/2),y=p.y-Math.round(center.y-h/2);
    if(x<0||x>w||y<0||y>h)continue;
    const marker=document.createElement('button');marker.type='button';marker.className='street-marker'+(point.sub===selected?' selected':'')+(!isFreshSharedPoint(point)?' stale':'');marker.setAttribute('aria-pressed',String(point.sub===selected));marker.style.left=x+'px';marker.style.top=y+'px';
    marker.title=(point.device||'Paylaşılan cihaz konumu')+(isFreshSharedPoint(point)?' · Güncel':' · Son bilinen (eski)');marker.setAttribute('aria-label',marker.title);marker.onclick=()=>onSelect(point);overlay.append(marker);
@@ -78,6 +92,7 @@ export function renderStreetMap(host:HTMLElement,points:Point[],selected:string,
  function changeZoom(delta:number){const next=clamp(zoom+delta,0,19),factor=2**(next-zoom);center={x:center.x*factor,y:center.y*factor};zoom=next;failed=0;draw();}
  function button(label:string,title:string,fn:()=>void){const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;controls.append(b);}
  button('+','Yakınlaştır',()=>changeZoom(1));button('−','Uzaklaştır',()=>changeZoom(-1));
+ button('Tümü','Tüm paylaşılan konumları haritaya sığdır',()=>{fitRequested=true;draw();});
  button('TR','Türkiye görünümü',()=>{zoom=6;center=worldPixel(39,35,zoom);draw();});
  button('ANK','Ankara şehir merkezi',()=>{zoom=12;center=worldPixel(39.92,32.85,zoom);draw();});
  // Only the administrator's own explicitly shared point may be used to center a tile view,

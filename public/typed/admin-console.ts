@@ -6,7 +6,7 @@ let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
 const date=n=>{const d=new Date(n);return Number.isFinite(d.getTime())?d.toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—';};
 const deviceLabel=value=>{const raw=String(value||'').trim();if(!raw)return 'Bilinmiyor';const v=raw.toLowerCase();const kind=/ipad|tablet/.test(v)?'Tablet':/mobile|telefon|iphone|android|phone/.test(v)?'Telefon':/desktop|bilgisayar|windows|macintosh|linux|macos|pc\b/.test(v)?'Bilgisayar':'Bilinmiyor';return raw.toLowerCase().split(' · ')[0]===kind.toLowerCase()?raw:kind+' · '+raw;};
-let focusSubject='',geoScrollPending=false,focusMapPending=false;
+let focusSubject='',geoScrollPending=false,focusMapPending=false,fitMapPending=false;
 let ownStreetPoint=null,ownStreetExpiry=null,displayExpiry=null;
 function devicePoint(row,record){return {...record,sub:row.sub+':'+record.ref,email:row.email,device:(record.tag?record.tag+' · ':'')+record.label};}
 function sharedDevicePoints(rows){return rows.flatMap(row=>(row.deviceSummary?.recent||[]).filter(record=>isDisplayableSharedPoint(record)).map(record=>devicePoint(row,record)));}
@@ -50,7 +50,7 @@ function renderMap(data){
   const rows=Array.isArray(data.rows)?data.rows:[];
   const pts=[...rows.filter(r=>isFreshSharedPoint(r)),...sharedDevicePoints(rows)];
   const focused=pts.find(r=>String(r.sub)===focusSubject);const detail=el('geo-selection');detail.replaceChildren();
-  if(focused){detail.textContent=(isFreshSharedPoint(focused)?'Güncel izinli paylaşım · ':'Son bilinen konum (güncel değil) · ')+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen cihazın güncel izinli konumu yok. Hedef cihazda konum paylaşılmalı; tahmini nokta gösterilmez.';}else{detail.textContent='Güncel izinli konum noktalarını haritada inceleyebilirsin.';}
+  if(focused){detail.textContent=(isFreshSharedPoint(focused)?'Güncel izinli paylaşım · ':'Son bilinen konum (güncel değil) · ')+date(focused.loc_at)+' · '+deviceLabel(focused.device)+(Number.isFinite(focused.loc_acc)&&focused.loc_acc>0?' · ± '+Math.round(focused.loc_acc)+' m':'');}else if(focusSubject){detail.textContent='Seçilen cihazın güncel izinli konumu yok. Hedef cihazda konum paylaşılmalı; tahmini nokta gösterilmez.';}else{detail.textContent=pts.length+' izinli cihaz / hesap konumu · İlk görünüm tüm alınan noktaları kapsar. Tümü düğmesiyle yeniden sığdırabilirsin.';}
   if(!focused&&focusSubject){const back=document.createElement('button');back.type='button';back.textContent='Cihazlara dön';back.onclick=()=>change('users');detail.append(document.createElement('br'),back);}
   const pEl=el('geo-points');pEl.replaceChildren();
   if(!pts.length)pEl.textContent='Görüntülenebilir izinli konum paylaşımı yok. Haritada tahmini nokta gösterilmez.';
@@ -69,7 +69,7 @@ function renderMap(data){
     pEl.append(table);
   }
   const ownRef=currentOwnerDeviceRef();const ownSelected=Boolean(ownRef&&focused&&rows.some(row=>String(focused.sub).startsWith(String(row.sub)+':')&&row.deviceSummary?.recent?.some(record=>record.ref===ownRef)));
-  renderStreetMap(el('geo-map'),pts,focusSubject,p=>{focusSubject=String(p.sub);renderMap(data);},ownStreetPoint,focusMapPending,ownSelected);focusMapPending=false;if(geoScrollPending){geoScrollPending=false;el('geo-map').scrollIntoView({block:'center',behavior:'smooth'});}
+  renderStreetMap(el('geo-map'),pts,focusSubject,p=>{focusSubject=String(p.sub);renderMap(data);},ownStreetPoint,focusMapPending,ownSelected,fitMapPending);focusMapPending=false;fitMapPending=false;if(geoScrollPending){geoScrollPending=false;el('geo-map').scrollIntoView({block:'center',behavior:'smooth'});}
 }
 async function sendDeviceAction(row,record,action,tag=''){
  const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
@@ -140,7 +140,7 @@ function accountDeviceSummary(row){
 function deviceFilterKinds(row){const data=row.deviceSummary||{};const kinds=[['phone','Telefon'],['computer','Bilgisayar'],['tablet','Tablet'],['unknown','Bilinmiyor']].filter(([key])=>Number(data[key])>0).map(([,name])=>name);return kinds.length?kinds.join('|'):deviceLabel(row.device).split(' · ')[0];}
 function filterCurrentDevicePage(){const selected=el('device-filter').value;const rows=[...el('rows').querySelectorAll('tr[data-device-kind]')];let visible=0;for(const row of rows){row.hidden=!!selected&&!String(row.dataset.deviceKind||'').split('|').includes(selected);if(!row.hidden)visible++;}el('device-filter-count').textContent=rows.length?'Bu sayfada '+visible+' / '+rows.length+' kayıt':'Bu sayfada kayıt yok';}
 function resetFilters(){el('device-filter').value='';el('query').value='';el('days').value='30';el('event').value='';el('http-status').value='';}
-function change(next,sub='',email=''){view=next;user=sub;selected=email;offset=0;pages=[];resetFilters();load();}
+function change(next,sub='',email=''){if(next==='map'&&view!=='map'&&!sub)fitMapPending=true;view=next;user=sub;selected=email;offset=0;pages=[];resetFilters();load();}
 async function overview(ticket){
   try{
     const response=await fetch('/api/admin/directory?view=summary',{cache:'no-store'});
@@ -462,7 +462,7 @@ el('geo-self-clear').onclick=()=>void ownLocationAction(true);
 el('signout').onclick=()=>{disposeStreetMap();setOwnStreetPoint(null);void signout();};
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
 let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('refresh').disabled&&!document.querySelector('.owner-device-dialog[open]')&&!el('filters').contains(document.activeElement)&&!el('rows').contains(document.activeElement)&&!selfLocationBusy)load();},60000);};
-el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';focusMapPending=false;change('map');};
+el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';focusMapPending=false;fitMapPending=true;change('map');};
 el('device-filter').onchange=filterCurrentDevicePage;
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
