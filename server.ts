@@ -225,7 +225,7 @@ const SCHEDULE_AUTH_SUBJECT = process.env.HAFIZE_SCHEDULE_AUTH_SUBJECT || '';
 // Without a model the schedule worker never starts, and rules would queue tasks nothing ever runs.
 const SCHEDULE_MODEL = (process.env.HAFIZE_SCHEDULE_MODEL || NVIDIA_DEFAULT_MODEL || '').trim();
 const METRICS_TOKEN = (process.env.HAFIZE_METRICS_TOKEN || '').trim();
-const SCHEDULE_TICK_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_TICK_MS, 30_000, 5_000, 300_000);
+const SCHEDULE_TICK_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_TICK_MS, process.env.HAFIZE_SCHEDULE_STORAGE_MODE === 'upstash' ? 300_000 : 30_000, 5_000, 300_000);
 const SCHEDULE_RUN_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_RUN_TIMEOUT_MS, 120_000, 10_000, 300_000);
 const CONTEXT_LIMIT_TOKENS = boundedEnvInteger(process.env.HAFIZE_CONTEXT_LIMIT_TOKENS, 128_000, 16_000, 2_000_000);
 const REQUEST_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_REQUEST_TIMEOUT_MS, 180_000, 30_000, 600_000);

@@ -1,9 +1,15 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
-import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution,conflictContentFingerprint,stableConflictConversation} from './conversation-sync.ts';
+import {conversationPollMs,chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution,conflictContentFingerprint,stableConflictConversation} from './conversation-sync.ts';
 const revision='a'.repeat(32),next='b'.repeat(32);
 const remote={id:'chat-1',revision,deleted:false},newRemote={...remote,revision:next};
 const known={revision,fingerprint:'old',deleted:false};
 describe('cross-device sync decisions',()=>{
+ it('bounds passive cloud polling while preserving a faster recent-activity window',()=>{
+  expect(conversationPollMs(0)).toBe(60_000);
+  expect(conversationPollMs(119_999)).toBe(60_000);
+  expect(conversationPollMs(120_000)).toBe(300_000);
+  expect(conversationPollMs(86_400_000)).toBe(300_000);
+ });
  it('imports local-only chats and restores an absent cache without deleting cloud history',()=>{
   expect(chooseConversationSync('new',undefined,undefined)).toBe('push');
   expect(chooseConversationSync(null,undefined,remote)).toBe('pull');

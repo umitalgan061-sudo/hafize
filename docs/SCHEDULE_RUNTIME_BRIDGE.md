@@ -12,7 +12,7 @@ Schedule kaydına model veya secret alanı eklenmez. Zamanlanmış görevlerin N
 
 Desteklenen bounded runtime ayarları:
 
-- `HAFIZE_SCHEDULE_TICK_MS`: varsayılan 30 saniye; 5 saniye ile 5 dakika arasında sınırlandırılır.
+- `HAFIZE_SCHEDULE_TICK_MS`: varsayılan yerel depolamada 30 saniye, Upstash depolamada 5 dakika; 5 saniye ile 5 dakika arasında sınırlandırılır. Açık env ayarı önceliklidir. Upstash modunda görev başlangıcı tarama aralığı kadar gecikebilir.
 - `HAFIZE_SCHEDULE_RUN_TIMEOUT_MS`: varsayılan 120 saniye; 10 saniye ile 5 dakika arasında sınırlandırılır.
 
 Bu değerler credential değildir ve istemciye taşınmaz. `/api/health` yalnızca `scheduleWorkerConfigured` boolean durumunu gösterir; model adı veya secret döndürmez.
