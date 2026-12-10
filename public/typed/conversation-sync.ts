@@ -260,7 +260,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
  const onOffline=()=>status('offline');
  window.addEventListener('storage',onStorage);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);
  document.addEventListener('visibilitychange',onVisible);
- const poll=window.setInterval(()=>{const interval=Date.now()-lastActivity<120000?12000:45000;if(!document.hidden&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
+ const poll=window.setInterval(()=>{const interval=Date.now()-lastActivity<120000?60000:300000;if(!document.hidden&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
  schedule(250);
  return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();blocked.clear();schedule(0);},destroy:()=>{disposed=true;lifetime.abort();clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
 }
