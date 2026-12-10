@@ -6,6 +6,8 @@ type Status='waiting'|'offline'|'syncing'|'synced'|'pending'|'error'|'account';
 const HISTORY='hafize.conversations.v1', META='hafize.conversation-sync.v1', DELETES='hafize.conversation-sync.deletes.v1';
 const ID=/^[A-Za-z0-9_-]{1,120}$/, REV=/^[a-f0-9]{32}$/, SCOPE=/^[a-f0-9]{64}$/;
 const LIMIT=12;
+// Local edits, manual sync and reconnect still trigger immediate sync. Only idle checks slow down.
+export function conversationPollMs(idleMs:number):number{return idleMs<120_000?60_000:300_000;}
 // Resume after the last attempted record so a busy or repeatedly conflicting
 // prefix cannot permanently starve later conversations.
 export function rotateSyncIds(ids:readonly string[],after:string|null):string[]{
@@ -260,7 +262,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
  const onOffline=()=>status('offline');
  window.addEventListener('storage',onStorage);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);
  document.addEventListener('visibilitychange',onVisible);
- const poll=window.setInterval(()=>{const interval=Date.now()-lastActivity<120000?60000:300000;if(!document.hidden&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
+ const poll=window.setInterval(()=>{const interval=conversationPollMs(Date.now()-lastActivity);if(!document.hidden&&navigator.onLine!==false&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
  schedule(250);
  return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();blocked.clear();schedule(0);},destroy:()=>{disposed=true;lifetime.abort();clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
 }
