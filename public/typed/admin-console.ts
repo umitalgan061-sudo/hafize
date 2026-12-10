@@ -79,17 +79,32 @@ async function sendDeviceAction(row,record,action,tag=''){
 }
 function deviceControls(row,record){
  const item=document.createElement('li');item.className='account-device-item';
- const title=document.createElement('strong');title.textContent=(record.tag?record.tag+' · ':'')+deviceLabel(record.label);
  const current=row.owner&&record.ref===currentOwnerDeviceRef();
  item.dataset.current=String(current);
- const time=document.createElement('small');time.textContent=(current?'Bu cihaz · ':'')+'Son kayıt: '+date(record.seen);
+ const kindNames={phone:'Telefon',computer:'Bilgisayar',tablet:'Tablet',unknown:'Diğer cihaz'};
+ const kind=Object.hasOwn(kindNames,record.kind)?record.kind:'unknown';
+ item.dataset.kind=kind;
+ const deviceHead=document.createElement('div');deviceHead.className='device-card-header';
+ const icon=document.createElement('span');icon.className='device-kind-icon';icon.setAttribute('aria-hidden','true');
+ icon.textContent=({phone:'📱',computer:'💻',tablet:'▣',unknown:'◈'})[kind];
+ const names=document.createElement('div');names.className='device-card-names';
+ const category=document.createElement('small');category.className='device-kind-name';category.textContent=kindNames[kind];
+ const title=document.createElement('strong');title.textContent=record.tag||kindNames[kind];
+ const platform=document.createElement('small');platform.textContent=deviceLabel(record.label);
+ names.append(category,title,platform);deviceHead.append(icon,names);
+ if(current){const badge=document.createElement('span');badge.className='device-current-tag';badge.textContent='Bu cihaz';deviceHead.append(badge);}
+ const time=document.createElement('small');time.className='device-last-seen';time.textContent='Son cihaz kaydı: '+date(record.seen);
  const input=document.createElement('input');input.type='text';input.maxLength=60;input.value=record.tag||'';input.placeholder='Cihaz etiketi';input.setAttribute('aria-label','Cihaz etiketi');
  const save=document.createElement('button');save.type='button';save.textContent='Etiketi kaydet';
  const status=document.createElement('small');status.className='device-action-status';status.setAttribute('role','status');
- save.onclick=async()=>{save.disabled=true;try{await sendDeviceAction(row,record,'tag',input.value);title.textContent=(input.value.trim()?input.value.trim()+' · ':'')+deviceLabel(record.label);status.textContent='Etiket kaydedildi.';}catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
- item.append(title,time);const labelForm=document.createElement('div');labelForm.className='device-label-form';labelForm.append(input,save);item.append(labelForm);
+ save.onclick=async()=>{save.disabled=true;try{await sendDeviceAction(row,record,'tag',input.value);title.textContent=input.value.trim()||kindNames[kind];status.textContent='Etiket kaydedildi.';}catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
+ item.append(deviceHead,time);const labelForm=document.createElement('div');labelForm.className='device-label-form';labelForm.append(input,save);
  const shared=isDisplayableSharedPoint(record),request=record.locationRequest;
- item.dataset.locationState=shared?'shared':request?.state==='pending'?'pending':'unavailable';
+ item.dataset.locationState=shared?(isFreshSharedPoint(record)?'fresh':'retained'):request?.state==='pending'?'pending':'unavailable';
+ const locationState=document.createElement('div');locationState.className='device-location-state';
+ const locationLabel=document.createElement('strong');locationLabel.textContent=shared?(isFreshSharedPoint(record)?'Güncel paylaşılan konum':'Son bilinen konum'):request?.state==='pending'?'Paylaşım isteği bekliyor':'Konum paylaşılmamış';
+ const locationMeta=document.createElement('small');locationMeta.textContent=shared?(record.loc_persistent?'Kalıcı paylaşım':'Tek seferlik paylaşım')+' · '+date(record.loc_at)+(Number.isFinite(record.loc_acc)&&record.loc_acc>0?' · ± '+Math.round(record.loc_acc)+' m':''):'Cihaz sahibinin konum izni gerekir.';
+ locationState.append(locationLabel,locationMeta);item.append(locationState);
  const controls=document.createElement('div');controls.className='device-location-actions';
  controls.append(locationButton(devicePoint(row,record),current?()=>void openOwnerDevicePanel():undefined));
  const button=document.createElement('button');button.type='button';button.className='location-request-button';button.textContent='Konum isteği gönder';
@@ -106,18 +121,19 @@ function deviceControls(row,record){
  };
  controls.append(button);item.append(controls);
  status.textContent=shared?(record.loc_persistent?(isFreshSharedPoint(record)?'Kalıcı paylaşım · Güncel konum · ':'Kalıcı paylaşım · Son bilinen konum (güncel değil) · '):'Güncel izinli konum · ')+(Number.isFinite(record.loc_acc)&&record.loc_acc>0?'± '+Math.round(record.loc_acc)+' m':'Doğruluk bilinmiyor')+' · '+date(record.loc_at):'Güncel konum yok · '+(reason||requestStatusLabels[request?.state]||'İstek gönderilebilir');
- item.append(status);return item;
+ item.append(labelForm,status);return item;
 }
 function accountDeviceSummary(row){
   const wrap=document.createElement('div');wrap.className='account-device-summary';
   const data=row.deviceSummary||{};
   const counts=[['phone','Telefon'],['computer','Bilgisayar'],['tablet','Tablet'],['unknown','Bilinmiyor']];
   const total=Number(data.total)||0;
-  const title=document.createElement('strong');title.textContent=total?total+' kayıtlı tarayıcı':'Henüz ölçüm yok';wrap.append(title);
+  const title=document.createElement('strong');title.className='device-section-heading';title.textContent=total?'Bu hesaba bağlı '+total+' cihaz kaydı':'Henüz cihaz kaydı yok';wrap.append(title);
   const chips=document.createElement('div');chips.className='device-counts';
-  for(const [key,name] of counts){const count=Math.max(0,Number(data[key])||0);const chip=document.createElement('span');chip.className='device-count';chip.textContent=name+': '+count;chips.append(chip);}
-  wrap.append(chips);
-  if(total&&Array.isArray(data.recent)&&data.recent.length){const details=document.createElement('details');details.className='device-details';details.open=true;const summary=document.createElement('summary');summary.textContent='Cihazlar · etiket ve konum';details.append(summary);const list=document.createElement('ul');for(const record of data.recent){list.append(deviceControls(row,record));}details.append(list);wrap.append(details);}
+  for(const [key,name] of counts){const count=Math.max(0,Number(data[key])||0);if(!count)continue;const chip=document.createElement('span');chip.className='device-count';const n=document.createElement('strong');n.textContent=String(count);const label=document.createElement('span');label.textContent=name;chip.append(n,label);chips.append(chip);}
+  if(chips.children.length)wrap.append(chips);
+  const explanation=document.createElement('small');explanation.className='device-count-explanation';explanation.textContent='Her kart bu Gmail hesabına bağlı ayrı bir tarayıcı veya uygulama kaydıdır; aynı fiziksel cihazda birden fazla kayıt olabilir.';wrap.append(explanation);
+  if(total&&Array.isArray(data.recent)&&data.recent.length){const details=document.createElement('details');details.className='device-details';details.open=true;const summary=document.createElement('summary');summary.textContent='Bağlı cihazları ve konum durumlarını göster';details.append(summary);const list=document.createElement('ul');for(const record of data.recent){list.append(deviceControls(row,record));}details.append(list);wrap.append(details);}
   else if(row.device){const note=document.createElement('small');note.textContent='Önceki son giriş: '+deviceLabel(row.device)+' · sayıya dahil değil';wrap.append(note);}
   return wrap;
 }
@@ -362,7 +378,7 @@ async function load(){
     el('login-events').setAttribute('aria-pressed',String(view==='events'&&el('event').value==='login'));
     if(isMap){el('title').textContent='Paylaşılan konumlar';el('status').textContent='Tek seferlik güncel konumlar ve izinli kalıcı paylaşımların son bilinen konumları gösterilir. Eski konum canlı konum değildir.';renderMap(data);return;}
     const users=view==='users';el('event-filters').hidden=users;
-    el('title').textContent=users?'Kullanıcılar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
+    el('title').textContent=users?'Hesaplar ve bağlı cihazlar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
     el('status').textContent=users?(registered?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Bu tarayıcının cihaz kaydı doğrulanamadı; yenilemeyi dene.'):'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
     el('table-scroll').classList.toggle('account-card-view',users);
@@ -378,7 +394,7 @@ async function load(){
       const identity=document.createElement('div');identity.className='account-profile-identity';top.append(identity);
       const email=document.createElement('h3');email.textContent=r.email;
       const role=document.createElement('span');role.className='label-badge';role.textContent=r.owner?'Yönetici':r.suspended?'Askıda':'Etkin';
-      identity.append(email,role);
+      const accountCaption=document.createElement('div');accountCaption.className='account-identity-caption';accountCaption.textContent='GMAIL HESABI';identity.append(accountCaption,email,role);
       const metadata=document.createElement('p');metadata.className='muted';metadata.textContent='Son etkinlik: '+date(r.seen)+' · Günlük kota: '+(r.owner?'Muaf':String(r.dailyUsed??0)+' / '+String(r.dailyLimit??100));identity.append(metadata);
       const tags=document.createElement('div');tags.className='account-profile-tags';
       const labels=Array.isArray(r.labels)?r.labels:[];for(const label of labels){const badge=document.createElement('span');badge.className='label-badge';badge.textContent=String(label);tags.append(badge);}identity.append(tags);
@@ -391,7 +407,7 @@ async function load(){
     }
     filterCurrentDevicePage();
     if(users){const devices=data.rows.flatMap(row=>Array.isArray(row.deviceSummary?.recent)?row.deviceSummary.recent:[]);const fresh=devices.filter(d=>isFreshSharedPoint(d)).length;const pending=devices.filter(d=>d.locationRequest?.state==='pending').length;const persistent=devices.filter(d=>d.loc_persistent===true).length;const retained=devices.filter(d=>isDisplayableSharedPoint(d)&&!isFreshSharedPoint(d)).length;
-    el('device-page-summary').textContent='Bu sayfadaki cihazlar: '+devices.length+' · Güncel paylaşım: '+fresh+' · Kalıcı paylaşım: '+persistent+' · Bekleyen istek: '+pending+' · Son bilinen: '+retained+' · Konumu paylaşılmamış: '+(devices.length-fresh-retained);}
+    el('device-page-summary').textContent=data.rows.length+' Gmail hesabı · '+devices.length+' kayıtlı cihaz · Güncel konum: '+fresh+' · Son bilinen konum: '+retained+' · Konumu yok: '+(devices.length-fresh-retained)+' · Kalıcı paylaşım: '+persistent+' · Bekleyen istek: '+pending;}
     nextOffset=Object.hasOwn(data,'nextOffset')?data.nextOffset:(offset+50<data.total?offset+50:null);
     el('page').textContent=data.storage==='redis'?('Sayfa '+(pages.length+1)+' · '+data.rows.length+' sonuç · '+data.total+' toplam kayıt'):data.total?(offset+1)+'–'+(offset+data.rows.length)+' / '+data.total:'Kayıt bulunamadı';
     el('prev').disabled=offset===0;el('next').disabled=nextOffset===null;

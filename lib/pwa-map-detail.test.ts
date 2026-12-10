@@ -119,3 +119,13 @@ it('keeps location controls out of navigation while exposing active sharing and 
  expect(panel).toContain("button('Paylaşımı kaldır',()=>void act('clear'))");
  expect(read('typed/admin-console.ts')).toContain("{action:'share_persistent',...body");
 });
+
+it('separates a Gmail identity and individual device cards without implying physical hardware count or live tracking',()=>{
+ const admin=read('typed/admin-console.ts'),css=read('account-console.css');
+ expect(admin).toContain("accountCaption.textContent='GMAIL HESABI'");
+ expect(admin).toContain("'Bu hesaba bağlı '+total+' cihaz kaydı'");
+ expect(admin).toContain('aynı fiziksel cihazda birden fazla kayıt olabilir');
+ expect(admin).toContain("'Güncel paylaşılan konum':'Son bilinen konum'");
+ expect(admin).toContain('Cihaz sahibinin konum izni gerekir.');
+ expect(css).toContain('.device-card-header');expect(css).toContain('[data-location-state=retained]');
+});
