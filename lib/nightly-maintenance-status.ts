@@ -46,6 +46,9 @@ export function maintenancePull(value:unknown){
 export function createNightlyMaintenanceStatus(send:typeof fetch=fetch,now=Date.now){
  let cached:{expires:number;value:Awaited<ReturnType<typeof load>>}|null=null;
  let pending:Promise<Awaited<ReturnType<typeof load>>>|null=null;
+ type Snapshot=Awaited<ReturnType<typeof load>>;
+ type Evidence<T>={observedAt:string;value:T};
+ let lastVerified:{audit?:Evidence<Snapshot['audit']>;release?:Evidence<Snapshot['release']>;postAudit?:Evidence<Snapshot['postAudit']>;repair?:Evidence<Snapshot['repair']>}={};
  async function read(path:string){
   try{
    const response=await send(ROOT+path,{headers:{Accept:'application/vnd.github+json','User-Agent':'hafize-maintenance-status'},signal:AbortSignal.timeout(4500),redirect:'error',cache:'no-store'});
@@ -63,9 +66,19 @@ export function createNightlyMaintenanceStatus(send:typeof fetch=fetch,now=Date.
  }
  return async function status(){
   if(!cached||cached.expires<=now()){
-   if(!pending)pending=load().then(value=>{cached={expires:now()+300000,value};return value;}).finally(()=>{pending=null;});
+   if(!pending)pending=load().then(value=>{
+    const observedAt=value.observedAt;
+    lastVerified={
+     audit:value.audit.available?{observedAt,value:value.audit}:lastVerified.audit,
+     release:value.release.available?{observedAt,value:value.release}:lastVerified.release,
+     postAudit:value.postAudit.available?{observedAt,value:value.postAudit}:lastVerified.postAudit,
+     repair:value.repair.available?{observedAt,value:value.repair}:lastVerified.repair
+    };
+    const complete=value.audit.available&&value.release.available&&value.postAudit.available&&value.repair.available;
+    cached={expires:now()+(complete?300000:15000),value};return value;
+   }).finally(()=>{pending=null;});
    await pending;
   }
-  return {...cached!.value,nextRunAt:nextMaintenanceAt(now())};
+  return {...cached!.value,lastVerified:{...lastVerified},nextRunAt:nextMaintenanceAt(now())};
  };
 }

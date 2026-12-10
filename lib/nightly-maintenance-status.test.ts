@@ -34,3 +34,31 @@ it('coalesces refreshes and reports unavailable jobs and repairs without false s
 });
 
 it('does not report a complete audit if the Windows check is missing or failed',()=>{const run=maintenanceRun(row)!;expect(maintenanceJobResults(run,jobs.filter(j=>j.name!=='Windows local Chromium startup')).audit.run).toBeNull();expect(maintenanceJobResults(run,jobs.map(j=>j.name==='Windows local Chromium startup'?job(j.name,'failure'):j)).audit.run?.conclusion).toBe('failure');});
+
+it('retains prior evidence without marking failed refresh successful and retries promptly',async()=>{
+ let clock=Date.parse('2026-12-08T02:00:00Z');let offline=false;
+ const send=vi.fn<typeof fetch>().mockImplementation(async url=>offline?new Response(null,{status:503}):String(url).includes('quality.yml')?Response.json({workflow_runs:[row]}):String(url).includes('/jobs?')?Response.json({jobs}):Response.json([]));
+ const status=createNightlyMaintenanceStatus(send,()=>clock);
+ const first=await status();expect(first.lastVerified.audit?.value.run?.id).toBe(42);
+ offline=true;clock+=300001;const failed=await status();expect(failed.audit.available).toBe(false);expect(failed.lastVerified.audit?.observedAt).toBe(first.observedAt);
+ offline=false;clock+=15001;const recovered=await status();expect(recovered.audit.run?.id).toBe(42);expect(recovered.lastVerified.audit?.observedAt).toBe(recovered.observedAt);
+});
+
+it('retains audit evidence even when PR endpoint is unavailable from the first refresh',async()=>{
+ let clock=Date.parse('2026-12-08T02:00:00Z');let offline=false;
+ const send=vi.fn<typeof fetch>().mockImplementation(async url=>offline?new Response(null,{status:503}):String(url).includes('quality.yml')?Response.json({workflow_runs:[row]}):String(url).includes('/jobs?')?Response.json({jobs}):new Response(null,{status:403}));
+ const status=createNightlyMaintenanceStatus(send,()=>clock);
+ expect((await status()).lastVerified.audit?.value.run?.id).toBe(42);
+ offline=true;clock+=15001;
+ const failed=await status();expect(failed.audit.available).toBe(false);expect(failed.lastVerified.audit?.value.run?.id).toBe(42);expect(failed.lastVerified.repair).toBeUndefined();
+});
+
+it('does not give older audit evidence a fresh timestamp when only repair status refreshes',async()=>{
+ let clock=Date.parse('2026-12-08T02:00:00Z');let auditOffline=false;
+ const send=vi.fn<typeof fetch>().mockImplementation(async url=>String(url).includes('quality.yml')?(auditOffline?new Response(null,{status:503}):Response.json({workflow_runs:[row]})):String(url).includes('/jobs?')?Response.json({jobs}):Response.json([]));
+ const status=createNightlyMaintenanceStatus(send,()=>clock);
+ const first=await status();auditOffline=true;clock+=300001;
+ const failed=await status();expect(failed.audit.available).toBe(false);
+ expect(failed.lastVerified.audit?.observedAt).toBe(first.observedAt);
+ expect(failed.lastVerified.repair?.observedAt).toBe(failed.observedAt);
+});
