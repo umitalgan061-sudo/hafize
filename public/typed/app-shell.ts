@@ -600,8 +600,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
       return;
     }
 
-    for (const conversation of conversations) {
+    for (const conversation of [...conversations].sort((a,b)=>Number(b.messages.length===0)-Number(a.messages.length===0)||b.updatedAt.localeCompare(a.updatedAt))) {
       const row = document.createElement('div');
+      row.dataset.emptyConversation = String(conversation.messages.length===0);
       row.className = `conversation-row${conversation.id === activeConversationId ? ' active' : ''}`;
 
       const open = document.createElement('button');
@@ -1843,9 +1844,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
   ui.newChatBtn.addEventListener('click', () => {
     if (isStreaming) return showToast('Yanıt sürerken yeni sohbet açılamaz.');
     // Reuse an untouched empty chat instead of stacking "Yeni sohbet" entries.
-    const empty = conversations.find((conversation) => !conversation.messages.length);
+    const empty = conversations.filter((conversation) => !conversation.messages.length).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
     if (empty) {
       activeConversationId = empty.id;
+      empty.updatedAt = new Date().toISOString();
+      conversations.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+      saveConversations();
       render();
       ui.messageInput.focus();
     } else {

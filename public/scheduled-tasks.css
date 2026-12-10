@@ -20,3 +20,5 @@
 .schedule-runtime-signal{display:grid;gap:2px;border-inline-start:2px solid currentColor;padding-inline-start:8px}
 .schedule-runtime-signal[data-state=configured]{border-color:var(--premium-orange,#e88a61)}
 .schedule-runtime-signal small{color:var(--premium-muted,inherit)}
+
+.schedule-explanation,.schedule-nightly-card p{font-size:12px;line-height:1.5;color:var(--muted);margin:0}.schedule-nightly-card{display:grid;gap:7px;border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:12px;padding:12px;background:var(--card)}.schedule-nightly-card[hidden]{display:none}.schedule-nightly-card strong{font-size:14px}.schedule-nightly-card a{font-size:12px;color:var(--accent-strong);width:fit-content}.schedule-runtime-details summary{cursor:pointer;font-size:12px;padding:9px 0;color:var(--muted)}.schedule-runtime-details .schedule-runtime-card{margin:0}
