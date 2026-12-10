@@ -350,16 +350,17 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   /** Computes vectors for records stored while the embedding service was unavailable. */
   async function backfillEmbeddings(limit = 50): Promise<number> {
     if (!embed) return 0;
-    const rows = db.prepare('SELECT id, owner_id, namespace, content_enc FROM memories WHERE embedding_enc IS NULL LIMIT ?').all(limit) as Array<Record<string, unknown>>;
+    const rows = db.prepare('SELECT rid, id, owner_id, namespace, content_enc FROM memories WHERE embedding_enc IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY rid LIMIT ?').all(now(),Math.max(1,Math.min(100,Math.floor(Number(limit)||50)))) as Array<Record<string, unknown>>;
     let done = 0;
     for (const row of rows) {
       const namespace = row.namespace as MemoryNamespace;
       const cipher = crypto.forOwner(namespace === 'private' ? String(row.owner_id) : KEY_OWNER[namespace](''));
-      const before = db.prepare('SELECT embedding_enc FROM memories WHERE id = ?').get(String(row.id)) as { embedding_enc: string | null };
-      if (before.embedding_enc) continue;
-      await storeEmbedding(String(row.id), String(row.owner_id), cipher, cipher.decrypt(String(row.content_enc)));
-      const after = db.prepare('SELECT embedding_enc FROM memories WHERE id = ?').get(String(row.id)) as { embedding_enc: string | null };
-      if (after.embedding_enc) done += 1; else break;
+      const before=db.prepare('SELECT embedding_enc FROM memories WHERE rid = ? AND owner_id = ? AND id = ?').get(Number(row.rid),String(row.owner_id),String(row.id)) as {embedding_enc:string|null}|undefined;
+      if(!before||before.embedding_enc)continue;
+      let content:string;try{content=cipher.decrypt(String(row.content_enc));}catch{continue;}
+      await storeEmbedding(String(row.id),String(row.owner_id),cipher,content);
+      const after=db.prepare('SELECT embedding_enc FROM memories WHERE rid = ? AND owner_id = ? AND id = ?').get(Number(row.rid),String(row.owner_id),String(row.id)) as {embedding_enc:string|null}|undefined;
+      if(after?.embedding_enc)done+=1;else break;
     }
     return done;
   }
@@ -400,6 +401,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     transaction(db, () => { for (const id of ids) db.prepare('UPDATE episodes SET consolidated_at = ? WHERE id = ?').run(now(), id); });
   }
 
-  return Object.freeze({ put, get, list, update, remove, removeBySourceRef, purge, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
+  function coverage(ownerId:string){const row=db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN embedding_enc IS NOT NULL AND embedding_model <> \'\' THEN 1 ELSE 0 END),0) AS indexed FROM memories WHERE owner_id = ? AND namespace = \'private\' AND (expires_at IS NULL OR expires_at > ?)').get(ownerId,now()) as {total:number;indexed:number};return {total:Number(row.total),indexed:Number(row.indexed),pending:Number(row.total)-Number(row.indexed)};}
+  return Object.freeze({ coverage, put, get, list, update, remove, removeBySourceRef, purge, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
 }
 export type MemoryBackend = ReturnType<typeof createMemoryBackend>;

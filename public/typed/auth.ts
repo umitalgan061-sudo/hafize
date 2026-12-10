@@ -1,3 +1,4 @@
+import {startOwnerDevicePanel} from './owner-device-panel.ts';
 import {resolveAdminMenu,type AdminMenuState} from './admin-menu-policy.ts';
 interface AuthState { required:boolean; authenticated:boolean; googleEnabled:boolean; keyEnabled:boolean; csrf:string; loading:Promise<AuthState>|null; modal:AuthModal|null; }
 interface AuthModal { backdrop:HTMLDivElement; form:HTMLFormElement; input:HTMLInputElement; error:HTMLElement; }
@@ -71,7 +72,7 @@ async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';verifyAdminMenu(payload);if(payload?.member===true&&location.pathname!=='/member.html')location.replace('/member.html');return state;})();
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';verifyAdminMenu(payload);if(payload?.admin===true)startOwnerDevicePanel();if(payload?.member===true&&location.pathname!=='/member.html')location.replace('/member.html');return state;})();
  state.loading=pending;
  try{return await pending;}catch(error){setAdminMenu(false,true);throw error;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }

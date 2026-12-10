@@ -104,7 +104,13 @@ export function createGitHubAgentRelease({writer,allowedRepositories,fetchImpl,r
   const data=obj(await api(repo,'/actions/runs?head_sha='+sha+'&per_page=100','GET',undefined,signal));
   if(!Array.isArray(data.workflow_runs)||data.total_count!==data.workflow_runs.length)fail('RELEASE_CI_EVIDENCE_INCOMPLETE',409);
   const runs=(data.workflow_runs as unknown[]).map(obj).filter(r=>r.head_sha===sha);
-  if(!required.every(path=>runs.some(r=>String(r.path).split('@')[0]===path&&r.status==='completed'&&r.conclusion==='success'))||runs.some(r=>r.status!=='completed'||!['success','skipped','neutral'].includes(r.conclusion)))fail('RELEASE_CI_NOT_GREEN',409);
+  // Repos with a bespoke required workflow are verified against it. A generic
+  // owner repo (newly autonomous, no fixed workflow) must still never merge
+  // unverified, so require at least one completed, successful run for this SHA:
+  // a project with no CI has to add one before an autonomous merge can land.
+  const specific=repo===HAFIZE||repo===KALE_REPOSITORY||repo===RETAKE_REPOSITORY||repo===SITES;
+  const hasVerifiedGreen=runs.some(r=>r.status==='completed'&&r.conclusion==='success');
+  if(!required.every(path=>runs.some(r=>String(r.path).split('@')[0]===path&&r.status==='completed'&&r.conclusion==='success'))||runs.some(r=>r.status!=='completed'||!['success','skipped','neutral'].includes(r.conclusion))||(!specific&&!hasVerifiedGreen))fail('RELEASE_CI_NOT_GREEN',409);
   return {main,paths,required,runs:runs.map(r=>({id:r.id,name:r.name,conclusion:r.conclusion}))};
  }
  async function verifiedMainTests(repo:string,sha:string,workflow:string,signal?:AbortSignal){

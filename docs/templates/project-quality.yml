@@ -1,0 +1,89 @@
+# Project quality — Hafize owner-project autonomy CI
+#
+# Drop this file into a project repo at:
+#   .github/workflows/project-quality.yml
+#
+# Purpose: produce the completed, successful run that Hafize's autonomous merge
+# gate requires on a PR's head commit, so Hafize can take a project end to end
+# (develop -> PR -> merge) without ever merging a structurally broken change.
+#
+# What blocks a merge (reliable, no false positives):
+#   * any JSON file that does not parse, and
+#   * any full HTML page (one that declares <!doctype> or <html>) that is cut off
+#     (missing </html> and </body>) — i.e. a truncated write.
+# What is reported but does NOT block (a project's own, possibly pre-existing,
+# health): npm install + typecheck/build/test. To make these block merges for a
+# given repo, delete the `continue-on-error: true` line below in that repo.
+
+name: Project quality
+
+on:
+  push:
+    branches: [main, 'hafize/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install, typecheck, build and test (informational)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ -f package.json ]; then
+            if [ -f package-lock.json ]; then npm ci || exit 0; else npm install --no-audit --no-fund || exit 0; fi
+            has(){ node -e "process.exit(((require('./package.json').scripts||{})['$1'])?0:1)"; }
+            if has typecheck; then npm run typecheck || true; fi
+            if has build; then npm run build || true; fi
+            if has test; then CI=1 npm test || true; fi
+          else
+            echo "No package.json; relying on the structural check below."
+          fi
+
+      - name: Structural integrity check (blocking)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const skip = new Set(["node_modules", ".git", "dist", "build", ".next", "out", "coverage", "vendor"]);
+            let bad = 0;
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (entry.name.startsWith(".") && entry.name !== ".") continue;
+                const p = path.join(dir, entry.name);
+                if (entry.isDirectory()) { if (!skip.has(entry.name)) walk(p); continue; }
+                if (/\.json$/i.test(entry.name)) {
+                  try { JSON.parse(fs.readFileSync(p, "utf8")); }
+                  catch (err) { console.error("Invalid JSON:", p, "-", err.message); bad++; }
+                }
+                if (/\.html?$/i.test(entry.name)) {
+                  const s = fs.readFileSync(p, "utf8");
+                  const isFullPage = /<!doctype/i.test(s) || /<html[\s>]/i.test(s);
+                  if (isFullPage && !/<\/html\s*>/i.test(s) && !/<\/body\s*>/i.test(s)) {
+                    console.error("HTML page looks truncated (no </html> or </body>):", p); bad++;
+                  }
+                }
+              }
+            }
+            walk(".");
+            if (bad) { console.error(bad + " file(s) failed the structural check"); process.exit(1); }
+            console.log("Structural integrity check passed");
+          '

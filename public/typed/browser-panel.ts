@@ -5,21 +5,27 @@ import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClie
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
 type Preview = { screenshotData?:string; loadEventObserved?:boolean };
 type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document };
-const INITIAL_STATUS='Sayfanın gömülü görünümü isteniyor. Site çerçeveye izin vermezse alternatifleri kullan.';
+const INITIAL_STATUS='Yükleniyor…';
 export function createBrowserPanel(options:Options) {
   const doc=options.document??document;
   const tabs:Tab[]=[];
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
+  let releaseLayout:()=>void=()=>{};
+  let dockSide:'left'|'right'='right';
+  // Store a ratio, so the preferred width adapts to a resized window.
+  let dockRatio:number|null=null;
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
+  let more:HTMLDetailsElement;
   let pairForm:HTMLFormElement,pairInput:HTMLInputElement,pairStatus:HTMLElement,localButton:HTMLButtonElement,cloudButton:HTMLButtonElement,pairSubmit:HTMLButtonElement;
   let back:HTMLButtonElement, forward:HTMLButtonElement, reload:HTMLButtonElement, external:HTMLButtonElement, snapshot:HTMLButtonElement, ask:HTMLButtonElement, add:HTMLButtonElement, closeTab:HTMLButtonElement, expand:HTMLButtonElement;
+  const syncToggle=(opened:boolean)=>{const trigger=doc.querySelector<HTMLElement>('#browserPanelBtn');if(trigger){const label=opened?'Tarayıcıyı kapat':'Tarayıcıyı aç';trigger.setAttribute('aria-expanded',String(opened));trigger.setAttribute('aria-label',label);trigger.title=label;}};
   const current=()=>tabs.find(t=>t.id===active);
   const element=<K extends keyof HTMLElementTagNameMap>(tag:K, cls?:string)=>{const node=doc.createElement(tag);if(cls)node.className=cls;return node;};
   function button(label:string, action:()=>void, description=label) {
     const b=element('button');b.type='button';b.textContent=label;b.title=description;b.setAttribute('aria-label',description);b.addEventListener('click',action);return b;
   }
-  function setStatus(tab:Tab,message:string){tab.status=message;if(current()===tab&&panel)status.textContent=message;}
+  function setStatus(tab:Tab,message:string){tab.status=message;if(current()===tab&&panel){status.textContent=message;status.hidden=!message;}}
   function cancelPreview(tab:Tab){tab.preview?.abort();tab.preview=undefined;tab.image?.remove();tab.image=undefined;}
   function closeRemote(tab:Tab){tab.remote?.dispose();tab.remote=undefined;}
   function clearTimer(tab:Tab){if(tab.timer!==undefined){window.clearTimeout(tab.timer);tab.timer=undefined;}}
@@ -64,7 +70,7 @@ export function createBrowserPanel(options:Options) {
     frame.addEventListener('load',()=>{
       if(!tabs.includes(tab)||tab.revision!==revision||tab.preview||tab.image)return;
       clearTimer(tab);
-      setStatus(tab,(fallback?'Bağımsız tarayıcı erişilemedi. ':'')+'Gömülü görünüm isteği tamamlandı. Sayfa görünmüyorsa Sunucu önizlemesi veya Harici aç seçeneğini kullan.');
+      setStatus(tab,fallback?'Gömülü görünüm; etkileşim doğrulanmadı.':'');
     });
     frame.addEventListener('error',()=>{if(tabs.includes(tab)&&tab.revision===revision&&!tab.preview&&!tab.image){clearTimer(tab);setStatus(tab,'Gömülü görüntü yüklenemedi. Sunucu önizlemesini veya harici tarayıcıyı kullan.');}});
     frame.src=url;
@@ -87,7 +93,7 @@ export function createBrowserPanel(options:Options) {
       if(item.image)item.image.hidden=!selected;
     }
     if(doc.activeElement!==address&&address.dataset.newTab!=='true')address.value=url;
-    status.textContent=tab?.status||'Bir HTTPS adresi girerek yeni sayfa aç.';
+    status.textContent=tab?tab.status:'Adres gir';status.hidden=!status.textContent;
     back.disabled=!tab||tab.history.index===0;
     forward.disabled=!tab||tab.history.index>=tab.history.entries.length-1;
     reload.disabled=external.disabled=ask.disabled=closeTab.disabled=!tab;
@@ -110,7 +116,7 @@ export function createBrowserPanel(options:Options) {
   function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
   function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
   function releasePairing(){pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
-  function close(){for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;lastFocus?.focus();lastFocus=null;}
+  function close(){releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
     clearTimer(tab);
@@ -131,7 +137,7 @@ export function createBrowserPanel(options:Options) {
     }catch(error){if(!abort.signal.aborted&&tabs.includes(tab)&&tab.revision===revision){const code=String((error as {code?:unknown})?.code||'');setStatus(tab,code==='BROWSER_PREVIEW_BUSY'?'Önizleme sunucusu meşgul. Daha sonra elle yeniden dene.':code==='BROWSER_PREVIEW_HOST_NOT_ALLOWED'?'Bu site sunucu önizlemesi için izinli değil. Gömülü görünümü veya harici tarayıcıyı kullan.':'Sunucu önizlemesi alınamadı. Site erişimini veya harici tarayıcıyı kontrol et.');}}
     finally{if(tab.preview===abort)tab.preview=undefined;update();}
   }
-  function syncEngine(){localButton.textContent=localClient?'Yerel motor bağlı':'Yerel motoru bağla';cloudButton.disabled=!localClient;}
+  function syncEngine(){localButton.textContent=localClient?'Yerel ✓':'Yerel motoru bağla';localButton.title=localClient?'Yerel motor bağlı — eşleştirmeyi değiştir':'Yerel motoru bağla';cloudButton.disabled=!localClient;}
   async function pair(){
     const code=normalizeLocalPairingCode(pairInput.value);pairInput.value='';
     if(!code){pairStatus.textContent='Yardımcı uygulamanın gösterdiği 64 karakterlik eşleştirme kodunu gir.';return;}
@@ -144,10 +150,20 @@ export function createBrowserPanel(options:Options) {
   function mount(){
     if(panel)return;
     lastFocus=doc.activeElement instanceof HTMLElement?doc.activeElement:null;
-    panel=element('section','hz-browser-panel');panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
+    panel=element('section','hz-browser-panel');panel.id='hafizeBrowserPanel';panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
     const heading=element('header','hz-browser-heading');const title=element('strong');title.textContent='Hafize · Tarayıcı';heading.append(title);
-    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));});
-    heading.append(expand,button('Kapat',close,'Tarayıcıyı kapat'));
+    const resizeHandle=element('div','hz-browser-resize-handle');resizeHandle.tabIndex=0;resizeHandle.setAttribute('role','separator');resizeHandle.setAttribute('aria-orientation','vertical');resizeHandle.setAttribute('aria-label','Tarayıcı genişliği');resizeHandle.setAttribute('aria-controls','hafizeBrowserPanel');resizeHandle.title='Genişliği ayarlamak için sürükle; çift tıkla sıfırla';
+    const moveSide=button('⇄',()=>setDockSide(dockSide==='right'?'left':'right'),'Tarayıcıyı diğer kenara taşı');moveSide.className='hz-browser-move-side';
+    function setDockSide(side:'left'|'right'){dockSide=side;if(panel){panel.dataset.side=side;doc.documentElement.dataset.hzBrowserSide=side;moveSide.title=side==='right'?'Tarayıcıyı sola taşı':'Tarayıcıyı sağa taşı';moveSide.setAttribute('aria-label',moveSide.title);syncChatSpace();}}
+    expand=button('Büyüt',()=>{const full=panel!.classList.toggle('hz-browser-expanded');expand.textContent=full?'Küçült':'Büyüt';expand.setAttribute('aria-pressed',String(full));doc.documentElement.setAttribute('data-hz-browser-dock',full?'expanded':'open');moveSide.disabled=full;resizeHandle.tabIndex=full?-1:0;syncWidth();});
+    heading.append(moveSide,expand,button('Kapat',close,'Tarayıcıyı kapat'));
+    title.className='hz-browser-drag-handle';title.title='Sağa veya sola sürükle';
+    let drag:{id:number;start:number;left:number;min:number;max:number}|null=null;
+    const clearDrag=()=>{drag=null;if(panel){delete panel.dataset.dragging;panel.style.removeProperty('--hz-browser-drag-left');}};
+    title.addEventListener('pointerdown',event=>{if(!panel||event.button!==0||drag||panel.classList.contains('hz-browser-expanded')||(doc.defaultView?.innerWidth??0)<1000)return;const rect=panel.getBoundingClientRect();const viewport=doc.defaultView!.innerWidth;drag={id:event.pointerId,start:event.clientX,left:rect.left,min:10,max:Math.max(10,viewport-rect.width-10)};panel.dataset.dragging='true';panel.style.setProperty('--hz-browser-drag-left',rect.left+'px');try{title.setPointerCapture(event.pointerId);}catch{}event.preventDefault();});
+    title.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId||!panel)return;const left=Math.max(drag.min,Math.min(drag.max,drag.left+event.clientX-drag.start));panel.style.setProperty('--hz-browser-drag-left',left+'px');});
+    title.addEventListener('pointerup',event=>{if(!drag||drag.id!==event.pointerId)return;const left=Math.max(drag.min,Math.min(drag.max,drag.left+event.clientX-drag.start));const side=left<(drag.min+drag.max)/2?'left':'right';clearDrag();setDockSide(side);});
+    title.addEventListener('pointercancel',clearDrag);title.addEventListener('lostpointercapture',clearDrag);
     const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
     add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
     closeTab=button('×',removeTab,'Etkin sekmeyi kapat');tabsRow.append(tabBar,add,closeTab);
@@ -158,14 +174,16 @@ export function createBrowserPanel(options:Options) {
     form.append(back,forward,reload,address,submit);
     form.addEventListener('submit',e=>{e.preventDefault();const fresh=address.dataset.newTab==='true';if(go(address.value,fresh))delete address.dataset.newTab;});
     const actions=element('div','hz-browser-actions');
-    external=button('Harici aç',()=>{const t=current();if(!t)return;const result=openVisibleBrowser(browserAddress(t.history));if(result!=='requested')setStatus(t,'Yeni sekme açılamadı; adresi kopyalayıp tarayıcında aç.');},'Cihaz tarayıcısında aç');
+    more=element('details','hz-browser-more');const summary=element('summary');summary.textContent='⋯';summary.title='Diğer tarayıcı işlemleri';summary.setAttribute('aria-label','Diğer tarayıcı işlemleri');more.append(summary);
+    const menu=element('div','hz-browser-menu');
+    external=button('Tam tarayıcı (oturum aç)',()=>{const t=current();if(!t)return;const result=openVisibleBrowser(browserAddress(t.history));if(result!=='requested')setStatus(t,'Yeni sekme açılamadı; adresi kopyalayıp tarayıcında aç.');},'Cihaz tarayıcısında aç');
     snapshot=button('Sunucu önizlemesi',()=>void requestPreview());
     ask=button('Hafize’ye sor',()=>{const t=current();if(t)options.ask(browserAddress(t.history));});
     localButton=button('Yerel motoru bağla',()=>{pairForm.hidden=!pairForm.hidden;if(!pairForm.hidden)pairInput.focus();});
     cloudButton=button('Bulut motoruna geç',()=>{releasePairing();syncEngine();pairForm.hidden=true;const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);});
-    actions.append(external,snapshot,ask,localButton,cloudButton);
+    menu.append(external,snapshot,ask,cloudButton);more.append(menu);menu.addEventListener('click',event=>{if((event.target as HTMLElement).closest('button'))more.open=false;});actions.append(localButton,more);
     pairForm=element('form','hz-browser-pairing');pairForm.hidden=true;
-    const help=element('p','hz-browser-note');help.textContent='Windows yardımcı uygulamasını çalıştır. Terminaldeki eşleştirme kodunu yalnızca buraya gir; sohbete yazma. Yerel ağ izni istenirse onayla.';
+    const help=element('p','hz-browser-note');help.textContent='Terminaldeki kodu yalnızca buraya gir. Sohbette paylaşma.';
     const guide=element('a');guide.href='https://github.com/umitalgan061-sudo/hafize/blob/main/docs/LOCAL_BROWSER_COMPANION.md';guide.textContent='Kurulum talimatı';guide.target='_blank';guide.rel='noopener noreferrer';
     const controls=element('div','hz-browser-pair-controls');
     pairInput=element('input');pairInput.type='password';pairInput.autocomplete='off';pairInput.spellcheck=false;pairInput.maxLength=64;pairInput.placeholder='64 karakterlik eşleştirme kodu';pairInput.setAttribute('aria-label','Yerel tarayıcı eşleştirme kodu');
@@ -174,10 +192,56 @@ export function createBrowserPanel(options:Options) {
     controls.append(pairInput,pairSubmit);pairForm.append(help,guide,controls,pairStatus);pairForm.addEventListener('submit',event=>{event.preventDefault();void pair();});syncEngine();
     status=element('p','hz-browser-status');status.setAttribute('role','status');
     stage=element('div','hz-browser-stage');
-    const note=element('p','hz-browser-note');note.textContent='Kent Rehberi için yerel motor (eşleştirilmişse) veya ayrı bulut tarayıcısı ve geçici oturum kullanılır. Pasif görüntü yenilemesi oturumu uzatmaz; kullanıcı hareketi veya Görüntüyü yenile uzatır. Gömülü görünüm siteye bağlıdır. Formlar, oturum açma ve indirme desteklenmez.';
-    panel.append(heading,tabsRow,form,actions,pairForm,status,stage,note);doc.body.append(panel);
+    panel.append(resizeHandle,heading,tabsRow,form,actions,pairForm,status,stage);doc.body.append(panel);syncToggle(true);
+    const root=doc.documentElement,win=doc.defaultView;
+    const topbar=doc.querySelector<HTMLElement>('.main > .topbar');
+    const widthBounds=()=>{const viewport=win?.innerWidth??0;return {viewport,min:340,max:Math.max(340,Math.min(Math.floor(viewport*0.75),viewport-320))};};
+    // Use actual viewport geometry rather than assuming the fixed composer is
+    // centred in the chat grid. The body, PWA, sidebar and CSS cascade may differ.
+    function syncChatSpace(){
+      if(!panel)return;
+      const main=doc.querySelector<HTMLElement>('.main'), viewport=win?.innerWidth??0;
+      const props=['--hz-chat-left','--hz-chat-width','--hz-chat-offset'];
+      if(!main||viewport<1000||panel.classList.contains('hz-browser-expanded')){
+        for(const prop of props)root.style.removeProperty(prop);return;
+      }
+      const rect=main.getBoundingClientRect(),style=win!.getComputedStyle(main);
+      const left=Math.max(0,rect.left+parseFloat(style.paddingLeft||'0'));
+      const right=Math.min(viewport,rect.right-parseFloat(style.paddingRight||'0'));
+      const dock=panel.getBoundingClientRect();
+      const start=dockSide==='left'?Math.max(left,dock.right+12):left;
+      const end=dockSide==='right'?Math.min(right,dock.left-12):right;
+      const width=Math.max(0,end-start);
+      root.style.setProperty('--hz-chat-left',start+'px');
+      root.style.setProperty('--hz-chat-width',width+'px');
+      root.style.setProperty('--hz-chat-offset',Math.max(0,start-left)+'px');
+    }
+    function syncWidth(){
+      if(!panel)return;
+      const {viewport,min,max}=widthBounds();
+      if(viewport<1000){root.style.removeProperty('--hz-browser-user-width');resizeHandle.tabIndex=-1;syncChatSpace();return;}
+      resizeHandle.tabIndex=panel.classList.contains('hz-browser-expanded')?-1:0;
+      const width=Math.round(Math.max(min,Math.min(max,dockRatio===null?Math.min(840,viewport*0.44):viewport*dockRatio)));
+      if(dockRatio===null)root.style.removeProperty('--hz-browser-user-width');else root.style.setProperty('--hz-browser-user-width',width+'px');
+      resizeHandle.setAttribute('aria-valuemin',String(min));resizeHandle.setAttribute('aria-valuemax',String(max));resizeHandle.setAttribute('aria-valuenow',String(width));resizeHandle.setAttribute('aria-valuetext',width+' piksel');syncChatSpace();
+    }
+    function setWidth(value:number){const {viewport,min,max}=widthBounds();if(viewport<1000||!Number.isFinite(value))return;dockRatio=Math.max(min,Math.min(max,value))/viewport;syncWidth();}
+    let resizing:{id:number;start:number;width:number;side:'left'|'right'}|null=null;
+    const finishResize=()=>{resizing=null;if(panel)delete panel.dataset.resizing;};
+    resizeHandle.addEventListener('pointerdown',event=>{if(!panel||event.button!==0||resizing||drag||panel.classList.contains('hz-browser-expanded')||widthBounds().viewport<1000)return;resizing={id:event.pointerId,start:event.clientX,width:panel.getBoundingClientRect().width,side:dockSide};panel.dataset.resizing='true';try{resizeHandle.setPointerCapture(event.pointerId);}catch{}event.preventDefault();});
+    resizeHandle.addEventListener('pointermove',event=>{if(resizing&&event.pointerId===resizing.id)setWidth(resizing.width+(event.clientX-resizing.start)*(resizing.side==='left'?1:-1));});
+    resizeHandle.addEventListener('pointerup',event=>{if(!resizing||event.pointerId!==resizing.id)return;setWidth(resizing.width+(event.clientX-resizing.start)*(resizing.side==='left'?1:-1));finishResize();});
+    resizeHandle.addEventListener('pointercancel',finishResize);resizeHandle.addEventListener('lostpointercapture',finishResize);
+    resizeHandle.addEventListener('dblclick',()=>{dockRatio=null;syncWidth();});
+    resizeHandle.addEventListener('keydown',event=>{if(!panel||panel.classList.contains('hz-browser-expanded')||widthBounds().viewport<1000)return;const {min,max}=widthBounds();const current=panel.getBoundingClientRect().width;const step=event.shiftKey?80:24;const delta=(dockSide==='left'?1:-1)*step;if(event.key==='ArrowRight')setWidth(current+delta);else if(event.key==='ArrowLeft')setWidth(current-delta);else if(event.key==='Home')setWidth(min);else if(event.key==='End')setWidth(max);else return;event.preventDefault();event.stopPropagation();});
+    const position=()=>{if(!panel)return;const bottom=topbar?.getBoundingClientRect().bottom??0;const top=Math.max(10,Math.ceil(bottom)+8);panel.style.setProperty('--hz-browser-top',top+'px');syncWidth();};
+    root.setAttribute('data-hz-browser-dock','open');setDockSide(dockSide);position();
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(position):null;if(topbar)observer?.observe(topbar);const main=doc.querySelector('.main');if(main)observer?.observe(main);
+    win?.addEventListener('hafize:layout-changed',position);win?.addEventListener('hafize:workspace-changed',position);win?.addEventListener('resize',position);win?.addEventListener('scroll',position,{passive:true});win?.visualViewport?.addEventListener('resize',position);win?.visualViewport?.addEventListener('scroll',position);
+    releaseLayout=()=>{observer?.disconnect();win?.removeEventListener('hafize:layout-changed',position);win?.removeEventListener('hafize:workspace-changed',position);for(const prop of ['--hz-chat-left','--hz-chat-width','--hz-chat-offset'])root.style.removeProperty(prop);win?.removeEventListener('resize',position);win?.removeEventListener('scroll',position);win?.visualViewport?.removeEventListener('resize',position);win?.visualViewport?.removeEventListener('scroll',position);root.removeAttribute('data-hz-browser-dock');root.removeAttribute('data-hz-browser-side');root.style.removeProperty('--hz-browser-user-width');finishResize();clearDrag();};
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }
-  return Object.freeze({open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;},close});
+  function open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
+  return Object.freeze({open,close,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel)});
 }

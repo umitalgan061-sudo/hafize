@@ -113,6 +113,33 @@ it('generalizes release autonomy to every cataloged owner project, merge-only, s
  expect(releaseAuthorizationForRequest('Westeros ve Ankara 3D merge et',true)).toBeUndefined();
  expect(releaseAuthorizationForRequest('Westeros haritasını geliştir ve merge et',false)).toBeUndefined();
 });
+it('never merges a generic owner project unverified: no CI run is blocked, a green run merges',async()=>{
+ const gRepo='umitalgan061-sudo/aapw',gBase='b'.repeat(40),gSha='a'.repeat(40);
+ const make=(runs:Record<string,unknown>[])=>{
+  let merged=false;
+  const writer={configured:()=>true} as unknown as ReturnType<typeof createGitHubWorkspaceWriter>;
+  const fetchImpl=vi.fn(async(u:URL|string)=>{
+   const p=new URL(String(u)).pathname;const json=(v:unknown)=>new Response(JSON.stringify(v));
+   if(p.endsWith('/merge')){merged=true;return json({merged:true,sha:'c'.repeat(40)});}
+   if(p.endsWith('/pulls/7'))return json({number:7,state:merged?'closed':'open',draft:false,merged,merge_commit_sha:merged?'c'.repeat(40):null,mergeable:true,mergeable_state:'clean',changed_files:1,head:{ref:'hafize/auto-x',sha:gSha,repo:{full_name:gRepo}},base:{ref:'main',sha:gBase,repo:{full_name:gRepo}}});
+   if(p.endsWith('/heads/main'))return json({object:{sha:gBase}});
+   if(p.endsWith('/files'))return json([{filename:'index.html',status:'modified'}]);
+   if(p.endsWith('/actions/runs')){const head=new URL(String(u)).searchParams.get('head_sha');return json({total_count:runs.length,workflow_runs:runs.map(r=>({...r,head_sha:head}))});}
+   throw Error('unexpected '+p);
+  }) as unknown as typeof fetch;
+  const release=createGitHubAgentRelease({writer,allowedRepositories:[gRepo],fetchImpl});
+  return {release,authorization:{repositories:[gRepo],actions:['open','merge']}};
+ };
+ // No CI run for the head SHA → nothing verified it → merge refused.
+ const empty=make([]);
+ await expect(empty.release.execute({action:'merge',repository:gRepo,number:7,sha:gSha},{ownerAuthorized:true,authorization:empty.authorization})).rejects.toMatchObject({code:'RELEASE_CI_NOT_GREEN'});
+ // One completed, successful run for the head SHA → verified → merges.
+ const green=make([{id:9,head_branch:'hafize/auto-x',path:'.github/workflows/ci.yml',status:'completed',conclusion:'success'}]);
+ await expect(green.release.execute({action:'merge',repository:gRepo,number:7,sha:gSha},{ownerAuthorized:true,authorization:green.authorization})).resolves.toMatchObject({merged:true,published:false});
+ // A still-running (not completed) CI → not yet verified → refused.
+ const pending=make([{id:9,head_branch:'hafize/auto-x',path:'.github/workflows/ci.yml',status:'in_progress',conclusion:null}]);
+ await expect(pending.release.execute({action:'merge',repository:gRepo,number:7,sha:gSha},{ownerAuthorized:true,authorization:pending.authorization})).rejects.toMatchObject({code:'RELEASE_CI_NOT_GREEN'});
+});
 it('restores only allowed modified files to a separate branch, never merges or deploys',async()=>{
  const parent='d'.repeat(40),blob='e'.repeat(40),path='borsa-worker/src/market.js';
  const normalizeInput=vi.fn((_kind:string,payload:unknown)=>payload),createBranch=vi.fn(async()=>({branch:'new'})),commitFile=vi.fn(async()=>({commitSha:'f'.repeat(40)})),createPullRequest=vi.fn(async()=>({number:9}));

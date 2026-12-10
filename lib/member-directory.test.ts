@@ -176,3 +176,18 @@ it('groups registered browser logins per account without exposing installation k
   expect(JSON.stringify(row)).not.toContain('installations');
  }finally{closeAndRemove(db,dir);}
 });
+
+
+it('loads an explicitly selected account even outside the initial map page',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'hafize-target-map-'));let db:Directory|undefined;
+ const now=Date.now(),clock=vi.spyOn(Date,'now').mockReturnValue(now);
+ try{
+  db=memberDirectory(dir);
+  db.login({sub:'111',email:'first@example.com',owner:false},now,'Telefon · iOS','a'.repeat(64));
+  clock.mockReturnValue(now+8*86400000);
+  db.login({sub:'222',email:'second@example.com',owner:false});
+  expect(db.list(new URLSearchParams('view=map')).rows?.map(r=>r.sub)).toEqual(['222']);
+  expect(db.list(new URLSearchParams('view=map&user=111')).rows?.map(r=>r.sub)).toEqual(['111']);
+  expect(db.list(new URLSearchParams('view=map&user=999')).rows).toEqual([]);
+ }finally{clock.mockRestore();closeAndRemove(db,dir);}
+});

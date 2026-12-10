@@ -84,9 +84,9 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       const raw=await cmd(['EVAL',"return redis.call('HGET',KEYS[1],ARGV[1]) or ''",1,profiles,sub]) as string;
       if(!raw)return {code:'NOT_FOUND',request:null};
       const p=JSON.parse(raw),result=changeDevice(p.installations,ref,action,body,Date.now(),p.suspended===true);
-      if(action==='get'||result.code!=='OK')return {code:result.code,request:result.request};
+      if(action==='get'||result.code!=='OK')return {code:result.code,request:result.request,persistent:result.persistent===true,consent:result.consent||''};
       const script="local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw or raw~=ARGV[2] then return 0 end; local p=cjson.decode(raw); p.installations=cjson.decode(ARGV[3]); redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(p)); return 1";
-      if(await cmd(['EVAL',script,1,profiles,sub,raw,JSON.stringify(result.records)])===1)return {code:result.code,request:result.request};
+      if(await cmd(['EVAL',script,1,profiles,sub,raw,JSON.stringify(result.records)])===1)return {code:result.code,request:result.request,persistent:result.persistent===true,consent:result.consent||''};
     }
     throw Error('DEVICE_CONFLICT');
   }
@@ -244,7 +244,8 @@ export function createMemberAuditStore(env:Record<string,string|undefined>){
       const mapScript=`local subs=redis.call('ZREVRANGE',KEYS[1],0,199)
         if #subs==0 then return {} end
         return redis.call('HMGET',KEYS[2],unpack(subs))`;
-      const raw=await cmd(['EVAL',mapScript,2,users,profiles]) as string[];
+      const target=(params.get('user')||'').slice(0,64);
+      const raw=target?[await cmd(['EVAL',"return redis.call('HGET',KEYS[1],ARGV[1]) or ''",1,profiles,target]) as string]:await cmd(['EVAL',mapScript,2,users,profiles]) as string[];
       const rows=raw.filter(Boolean).map(s=>{const p=JSON.parse(s);return {sub:p.sub,email:p.email,city:p.city||'',country:p.country||'',country_name:p.country_name||'',device:p.device||'',lat:p.lat,lng:p.lng,loc_acc:p.loc_acc,loc_at:p.loc_at||0,loc_src:p.loc_src||'',seen:p.seen,deviceSummary:deviceSummary(p.installations),labels:Array.isArray(p.labels)?p.labels:[]};});
       rows.sort((a,b)=>((b.loc_at>0?1:0)-(a.loc_at>0?1:0))||(b.seen-a.seen));
       return {view:'map',rows,asOf:Date.now(),storage:'redis'};

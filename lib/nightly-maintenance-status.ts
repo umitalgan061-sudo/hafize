@@ -19,7 +19,7 @@ export function maintenanceJobResults(run:Run,raw:unknown):{audit:Result;release
  if(!Array.isArray(raw))return {audit:unavailable,release:unavailable,postAudit:unavailable};
  const rows=raw.map(record);
  const job=(name:string)=>rows.find(r=>r.name===name||r.name==='nightly-release / '+name);
- const quality=['Node 24.21.0','Node 26.10.0','Full regression suite'].map(job);
+ const quality=['Node 24.21.0','Node 26.10.0','Full regression suite','Windows local Chromium startup'].map(job);
  const state=(jobs:(Record<string,unknown>|undefined)[],complete=false):Result=>{
   if(jobs.some(j=>!j))return {available:true,run:run.status==='completed'?null:{...run,status:'queued',conclusion:null}};
   const present=jobs as Record<string,unknown>[];
@@ -45,8 +45,10 @@ export function maintenancePull(value:unknown){
 }
 export function createNightlyMaintenanceStatus(send:typeof fetch=fetch,now=Date.now){
  let cached:{expires:number;value:Awaited<ReturnType<typeof load>>}|null=null;
- let lastGood:Awaited<ReturnType<typeof load>>|null=null;
  let pending:Promise<Awaited<ReturnType<typeof load>>>|null=null;
+ type Snapshot=Awaited<ReturnType<typeof load>>;
+ type Evidence<T>={observedAt:string;value:T};
+ let lastVerified:{audit?:Evidence<Snapshot['audit']>;release?:Evidence<Snapshot['release']>;postAudit?:Evidence<Snapshot['postAudit']>;repair?:Evidence<Snapshot['repair']>}={};
  async function read(path:string){
   try{
    const response=await send(ROOT+path,{headers:{Accept:'application/vnd.github+json','User-Agent':'hafize-maintenance-status'},signal:AbortSignal.timeout(4500),redirect:'error',cache:'no-store'});
@@ -64,20 +66,19 @@ export function createNightlyMaintenanceStatus(send:typeof fetch=fetch,now=Date.
  }
  return async function status(){
   if(!cached||cached.expires<=now()){
-   if(!pending)pending=load().then(value=>{const complete=value.audit.available&&value.release.available&&value.postAudit.available&&value.repair.available;
-    if(value.audit.available||value.release.available||value.postAudit.available||value.repair.available){
-     const previous=lastGood;
-     lastGood={...value,
-      audit:value.audit.available?value.audit:previous?.audit??value.audit,
-      release:value.release.available?value.release:previous?.release??value.release,
-      postAudit:value.postAudit.available?value.postAudit:previous?.postAudit??value.postAudit,
-      repair:value.repair.available?value.repair:previous?.repair??value.repair};
-    }
-    cached={expires:now()+(complete?300000:15000),value};
-    return value;}).finally(()=>{pending=null;});
+   if(!pending)pending=load().then(value=>{
+    const observedAt=value.observedAt;
+    lastVerified={
+     audit:value.audit.available?{observedAt,value:value.audit}:lastVerified.audit,
+     release:value.release.available?{observedAt,value:value.release}:lastVerified.release,
+     postAudit:value.postAudit.available?{observedAt,value:value.postAudit}:lastVerified.postAudit,
+     repair:value.repair.available?{observedAt,value:value.repair}:lastVerified.repair
+    };
+    const complete=value.audit.available&&value.release.available&&value.postAudit.available&&value.repair.available;
+    cached={expires:now()+(complete?300000:15000),value};return value;
+   }).finally(()=>{pending=null;});
    await pending;
   }
-  const value=cached!.value;
-  return {...value,lastVerified:lastGood, nextRunAt:nextMaintenanceAt(now())};
+  return {...cached!.value,lastVerified:{...lastVerified},nextRunAt:nextMaintenanceAt(now())};
  };
 }

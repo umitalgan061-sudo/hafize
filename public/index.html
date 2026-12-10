@@ -16,7 +16,6 @@
   <meta name="apple-mobile-web-app-title" content="Hafize" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="stylesheet" href="/styles.css?v=11" />
-  <link rel="stylesheet" href="/browser-panel.css" />
   <link rel="stylesheet" href="/premium.css" />
   <link rel="stylesheet" href="/chat-markdown.css" />
   <link rel="stylesheet" href="/voice-output.css" />
@@ -82,6 +81,7 @@
   <link rel="stylesheet" href="/design-system.css?v=admin-dialog-20261203" />
   <script type="module" src="/typed-build/release-update.js"></script>
   <link rel="stylesheet" href="/pwa-layout.css" />
+  <link rel="stylesheet" href="/browser-panel.css" />
 </head>
 <body>
   <span class="edge-beam edge-top" aria-hidden="true"></span>
@@ -123,8 +123,9 @@
         </div>
         <div class="top-spacer"></div>
         <label class="model-wrap agent-compact" for="agentSelect"><span>Ajan</span><select id="agentSelect" aria-label="Hafize ajanı" disabled><option value="">Ajanlar yükleniyor…</option></select></label>
-        <button id="browserPanelBtn" class="theme-toggle" type="button" aria-label="Hafize tarayıcısı" title="Hafize tarayıcısı">◎</button>
+        <button id="browserPanelBtn" type="button" aria-label="Tarayıcıyı aç" title="Tarayıcıyı aç" aria-expanded="false" aria-controls="hafizeBrowserPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></button>
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Gündüz/gece temasını değiştir" aria-pressed="false"><span class="theme-sun">☀</span><span class="theme-moon">☾</span></button>
+        <div id="ownerDeviceSettings" class="owner-device-statusbar" aria-label="Bu cihazın konum paylaşımı"></div>
       </header>
 
       <div class="primary-column">

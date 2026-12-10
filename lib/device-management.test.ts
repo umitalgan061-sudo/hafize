@@ -34,3 +34,46 @@ describe('per-device administration',()=>{
   expect(deviceSummary(records,now+1).recent.find(r=>r.ref===ref)?.lat).toBeNull();
  });
 });
+
+
+it('completes an explicitly accepted request atomically and rejects stale requests',()=>{
+ const now=Date.now(),id='a'.repeat(64),other='b'.repeat(64),ref=deviceRef(id);
+ let rows=recordDevice({},id,'Telefon · iOS',now);
+ rows=recordDevice(rows,other,'Bilgisayar · Windows',now);
+ rows=changeDevice(rows,ref,'enable',{},now).records;
+ rows=changeDevice(rows,ref,'request',{},now).records;
+ const fix={lat:39.9,lng:32.8,accuracy:20,at:now};
+ expect(changeDevice(rows,deviceRef(other),'share',fix,now+1).code).toBe('REQUEST_NOT_PENDING');
+ expect(changeDevice(rows,ref,'share',{...fix,at:now-1},now+1).code).toBe('REQUEST_NOT_PENDING');
+ const declined=changeDevice(rows,ref,'decline',{at:now},now+1).records;
+ expect(changeDevice(declined,ref,'share',fix,now+2).code).toBe('REQUEST_NOT_PENDING');
+ const done=changeDevice(rows,ref,'share',fix,now+1);
+ expect(done.code).toBe('OK');expect(done.request?.state).toBe('shared');
+ expect(deviceSummary(done.records,now+1).recent.find(r=>r.ref===ref)).toMatchObject({lat:39.9,loc_acc:20});
+ expect(deviceSummary(done.records,now+1).recent.find(r=>r.ref===deviceRef(other))?.lat).toBeNull();
+ expect(changeDevice(done.records,ref,'share',fix,now+2).code).toBe('REQUEST_NOT_PENDING');
+});
+
+it('retains only the last owner-opted-in fix, and revocation rejects late automatic updates',()=>{
+ const now=Date.now(),id='a'.repeat(64),other='b'.repeat(64),ref=deviceRef(id);
+ const fix={lat:39.9,lng:32.8,accuracy:20};
+ const records=recordDevice(recordDevice({},id,'Telefon · iOS',now),other,'Bilgisayar · Windows',now);
+ expect(changeDevice(records,ref,'refresh_persistent',{...fix,consent:'forged'},now).code).toBe('PERSISTENT_SHARE_DISABLED');
+ const enabled=changeDevice(records,ref,'share_persistent',fix,now);
+ expect(enabled.persistent).toBe(true);expect(enabled.consent).toMatch(/^[a-f0-9]{32}$/);
+ const later=now+900001;
+ expect(deviceSummary(enabled.records,later).recent.find(r=>r.ref===ref)).toMatchObject({lat:39.9,loc_persistent:true,loc_at:now});
+ expect(JSON.stringify(deviceSummary(enabled.records,later))).not.toContain(enabled.consent);
+ expect(changeDevice(enabled.records,deviceRef(other),'refresh_persistent',{...fix,consent:enabled.consent},later).code).toBe('PERSISTENT_SHARE_DISABLED');
+ const updated=changeDevice(enabled.records,ref,'refresh_persistent',{...fix,lat:40,consent:enabled.consent},later);
+ expect(updated.code).toBe('OK');expect(updated.records[id].lat).toBe(40);
+ expect(updated.records[id].loc_at).toBe(later);
+ const cleared=changeDevice(updated.records,ref,'clear',{},later+1);
+ expect(cleared.persistent).toBe(false);
+ expect(deviceSummary(cleared.records,later+1).recent.find(r=>r.ref===ref)?.lat).toBeNull();
+ expect(changeDevice(cleared.records,ref,'refresh_persistent',{...fix,consent:enabled.consent},later+2).code).toBe('PERSISTENT_SHARE_DISABLED');
+ const renewed=changeDevice(cleared.records,ref,'share_persistent',fix,later+3);
+ expect(renewed.consent).not.toBe(enabled.consent);
+ expect(changeDevice(renewed.records,ref,'refresh_persistent',{...fix,consent:enabled.consent},later+4).code).toBe('PERSISTENT_SHARE_DISABLED');
+ expect(deviceSummary(renewed.records,later+3+30*86400000).recent).toHaveLength(0);
+});
