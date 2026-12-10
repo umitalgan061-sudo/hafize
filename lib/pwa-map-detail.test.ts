@@ -92,7 +92,7 @@ it('blocks pinch and zoom shortcuts only in installed mode without blocking sing
 
 it('keeps owner-device requests scoped to the current installation and location opt-in',()=>{
  const panel=read('typed/owner-device-panel.ts'),admin=read('typed/admin-console.ts');
- expect(read('index.html')).toContain('id="ownerDeviceSettings"');
+ expect(read('typed/legacy/settings-workspace.ts')).toContain("deviceLocation.control.id = 'ownerDeviceSettings'");
  expect(read('admin.html')).toContain('id="ownerDeviceSettings"');
  expect(read('typed/auth.ts')).toContain('startOwnerDevicePanel');
  expect(admin).toContain('record.ref===currentOwnerDeviceRef()');
@@ -112,8 +112,12 @@ it('keeps location controls out of navigation while exposing active sharing and 
  const index=read('index.html'),admin=read('admin.html'),panel=read('typed/owner-device-panel.ts');
  const sidebar=index.slice(index.indexOf('<aside class="sidebar"'),index.indexOf('</aside>'));
  expect(sidebar).not.toContain('ownerDeviceSettings');
- expect(index).toContain('id="ownerDeviceSettings" class="owner-device-statusbar"');
- expect(index.slice(index.indexOf('<header class="topbar"'),index.indexOf('</header>'))).toContain('id="ownerDeviceSettings"');
+ expect(index).not.toContain('id="ownerDeviceSettings"');
+ const settings=read('typed/legacy/settings-workspace.ts');
+ expect(settings).toContain('Bu cihazın konum paylaşımı');
+ expect(settings).toContain('legal.append(deviceLocation.row)');
+ expect(panel).toContain("window.addEventListener('hafize:settings-admin-ready',mountEntry)");
+ expect(panel).toContain("settingsRow.hidden=!state");
  expect(admin.slice(admin.indexOf('id="geo-panel"'))).toContain('id="ownerDeviceSettings"');
  expect(panel).toContain('Konum paylaşımı açık · Yönet');
  expect(panel).toContain("button('Paylaşımı kaldır',()=>void act('clear'))");

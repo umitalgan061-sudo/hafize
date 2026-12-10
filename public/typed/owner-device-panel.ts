@@ -16,7 +16,7 @@ async function request(path:string,body?:Record<string,unknown>){
 }
 function paint(){
  if(!initialized)return;
- entry.hidden=!state;banner.hidden=!state||state.request.state!=='pending';
+ entry.hidden=!state;const settingsRow=document.getElementById('ownerDeviceSettingsRow');if(settingsRow)settingsRow.hidden=!state;banner.hidden=!state||state.request.state!=='pending';
  opt.checked=state?.request.enabled===true;opt.disabled=busy||!state;
  share.disabled=clear.disabled=persistentShare.disabled=busy||!state;
  sharingIndicator.hidden=!state?.persistent;entry.textContent=state?.persistent?'Konum açık':'Konum kapalı';entry.title=state?.persistent?'Konum paylaşımı açık · Yönet':'Konum paylaşımı kapalı · Etkinleştir';entry.setAttribute('aria-label',entry.title);entry.dataset.sharing=state?.persistent?'on':'off';decline.hidden=state?.request.state!=='pending';decline.disabled=busy||!state;
@@ -100,7 +100,9 @@ export function startOwnerDevicePanel(){
  const actions=document.createElement('div');actions.className='owner-device-actions';actions.append(persistentShare,share,clear,decline,button('Kapat',()=>dialog.close()));
  dialog.append(h,p,label,sharingIndicator,status,actions);document.body.append(dialog);
  entry=button('Konum paylaşımını yönet',()=>void openOwnerDevicePanel());entry.className='owner-device-entry';
- const mount=document.getElementById('ownerDeviceSettings');if(mount)mount.append(entry);else entry.hidden=true;
+ const mountEntry=()=>{const mount=document.getElementById('ownerDeviceSettings');if(mount&&entry.parentElement!==mount)mount.append(entry);paint();};
+ window.addEventListener('hafize:settings-admin-ready',mountEntry);
+ mountEntry();
  banner=button('Bu cihaz için konum paylaşımı isteği var · İncele',()=>void openOwnerDevicePanel());banner.className='owner-device-banner';document.body.append(banner);
  paint();void refreshOwnerDevice().then(()=>autoRefreshPosition());
  const visibleRefresh=()=>{if(!document.hidden)void refreshOwnerDevice().then(()=>autoRefreshPosition());};
