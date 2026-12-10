@@ -20,6 +20,32 @@ import {summarizeScheduleRuntime} from './schedule-runtime-card.ts';
   let nextCursor=null, listGeneration=0, listLoading=false, mutationPending=false;
   let loadedIds=new Set();
   let runtimeAbort=null, runtimeGeneration=0;
+  let nightlyAbort=null,nightlyGeneration=0;
+  async function refreshNightly(){
+    if(!panel||panel.hidden)return;
+    const card=panel.querySelector('#scheduleNightlyCard');if(!card)return;
+    nightlyAbort?.abort();const req=new AbortController();nightlyAbort=req;const ticket=++nightlyGeneration;
+    const current=()=>ticket===nightlyGeneration&&!panel.hidden;
+    const read=async(path)=>{const r=await (root.HafizeAuth?.fetch||root.fetch.bind(root))(path,{cache:'no-store',signal:req.signal,headers:{Accept:'application/json'}});return r;};
+    const timer=setTimeout(()=>req.abort(),12000);
+    const state=card.querySelector('#scheduleNightlyState');const next=card.querySelector('#scheduleNightlyNext');
+    try{
+      const session=await read('/api/auth/session');if(!current())return;
+      if(!session.ok){card.hidden=true;return;}
+      const member=await session.json();if(!current())return;
+      if(member?.admin!==true){card.hidden=true;return;}
+      card.hidden=false;state.textContent='Bakım kaydı kontrol ediliyor…';next.textContent='Her gece 04.00 · Türkiye saati';
+      const response=await read('/api/admin/nightly-maintenance');if(!response.ok)throw Error('NIGHTLY_UNAVAILABLE');
+      const data=await response.json();if(!current())return;
+      const audit=data?.audit;const run=audit?.run;
+      const labels={success:'Son denetim başarılı',failure:'Son denetim başarısız',cancelled:'Son denetim iptal edildi',skipped:'Son denetim atlandı',timed_out:'Son denetim zaman aşımına uğradı'};
+      const date=(value)=>{const time=Date.parse(value||'');return Number.isFinite(time)?new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(time):'';};
+      state.textContent=!audit?.available?'Son denetim doğrulanamadı':!run?'Henüz denetim kaydı yok':run.status!=='completed'?'Denetim sırada veya çalışıyor':labels[run.conclusion]||'Son denetim sonucu belirsiz';
+      if(run&&date(run.startedAt))state.textContent+=' · '+date(run.startedAt);
+      if(date(data?.nextRunAt))next.textContent='Sonraki planlanan denetim: '+date(data.nextRunAt)+' (Türkiye saati)';
+      card.querySelector('#scheduleNightlyRepair').textContent=data?.nativeRepair===true?'Yerleşik onarım bildiriliyor; sonuç bakım raporunda doğrulanır.':'Bağımsız otomatik kod onarımı henüz etkin değil.';
+    }catch{if(current()&&!card.hidden)state.textContent='Bakım kaydı alınamadı; başarı doğrulanmadı.';}finally{clearTimeout(timer);if(ticket===nightlyGeneration)nightlyAbort=null;}
+  }
   async function refreshRuntime(){
     if(!panel||panel.hidden)return;
     const card=panel.querySelector('#scheduleRuntimeCard');if(!card)return;
@@ -156,7 +182,16 @@ import {summarizeScheduleRuntime} from './schedule-runtime-card.ts';
     const runtimeList=make('ul',undefined,'schedule-runtime-signals');runtimeList.id='scheduleRuntimeSignals';
     const runtimeRefresh=button('Motor durumunu yenile','','mini-btn');runtimeRefresh.id='scheduleRuntimeRefresh';runtimeRefresh.addEventListener('click',()=>void refreshRuntime());
     runtimeCard.append(runtimeTitle,runtimeStatus,runtimeList,runtimeRefresh);
-    shell.append(head, runtimeCard, create, statusNode, listSection); panel.append(shell); doc().body.append(panel);
+    const intro=make('p','Görevler, Hafize’nin belirlenen zamanda senin adına çalıştıracağı işlerdir. Sistem bakımı kişisel görevlerden bağımsızdır.','schedule-explanation');
+    const nightly=make('section',undefined,'schedule-nightly-card');nightly.id='scheduleNightlyCard';nightly.hidden=true;nightly.setAttribute('aria-labelledby','scheduleNightlyTitle');
+    const nightlyTitle=make('strong','Hafize gece bakımı · Her gün 04.00');nightlyTitle.id='scheduleNightlyTitle';
+    const nightlyNext=make('p','Her gece 04.00 · Türkiye saati');nightlyNext.id='scheduleNightlyNext';
+    const nightlyState=make('p','Bakım kaydı henüz doğrulanmadı.');nightlyState.id='scheduleNightlyState';nightlyState.setAttribute('role','status');
+    const nightlyRepair=make('p','Bağımsız otomatik kod onarımı henüz etkin değil.');nightlyRepair.id='scheduleNightlyRepair';
+    const report=make('a','Bakım raporunu aç');report.href='/admin.html#nightly-maintenance';
+    nightly.append(nightlyTitle,nightlyNext,make('p','Sistem görevi · GitHub üzerinden kaynak kodu, test ve yayın denetimi. Bilgisayarın açık olması gerekmez; GitHub yoğunluğunda gecikebilir.'),nightlyState,nightlyRepair,report);
+    const runtimeDetails=make('details',undefined,'schedule-runtime-details');runtimeDetails.append(make('summary','Kişisel görev motoru · Teknik durum'),runtimeCard);
+    shell.append(head,intro,nightly,listSection,runtimeDetails,create,statusNode); panel.append(shell); doc().body.append(panel);
 
     create.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -241,7 +276,7 @@ import {summarizeScheduleRuntime} from './schedule-runtime-card.ts';
     const target = event.target?.closest?.('[data-task-action]'); if (!target) return;
     const action = target.dataset.taskAction;
     if (action === 'close') return close();
-    if (action === 'refresh') return refresh();
+    if (action === 'refresh') {void refreshRuntime();void refreshNightly();return refresh();}
     if (action === 'more') return refresh(true);
     if (action === 'cancel') return cancelTask(target.closest('.scheduled-task-row')?.dataset.scheduleId);
     if (action === 'trace') return status(`Trace ID: ${target.title}`,'info');
@@ -251,11 +286,11 @@ import {summarizeScheduleRuntime} from './schedule-runtime-card.ts';
     if (!panel) return;
     lastFocus = doc().activeElement; panel.hidden = false; selectedStatus = 'all';
     const filter = panel.querySelector('.scheduled-tasks-filter select'); if (filter) filter.value = 'all';
-    refresh(); void refreshRuntime(); clearInterval(refreshTimer); refreshTimer = root.setInterval?.(()=>{if(!listLoading&&loadedIds.size<=100)void refresh();}, REFRESH_MS) || 0;
+    refresh(); void refreshRuntime(); void refreshNightly(); clearInterval(refreshTimer); refreshTimer = root.setInterval?.(()=>{if(!listLoading&&loadedIds.size<=100)void refresh();void refreshNightly();}, REFRESH_MS) || 0;
     panel.querySelector('[data-task-action="close"]')?.focus();
   }
 
-  function close() { if (!panel) return; panel.hidden = true; runtimeGeneration++;runtimeAbort?.abort();runtimeAbort=null; listGeneration++;listLoading=false; clearInterval(refreshTimer); refreshTimer = 0; controller?.abort?.(); lastFocus?.focus?.(); lastFocus = null; }
+  function close() { if (!panel) return; panel.hidden = true; nightlyGeneration++;nightlyAbort?.abort();nightlyAbort=null;panel.querySelector('#scheduleNightlyCard').hidden=true; runtimeGeneration++;runtimeAbort?.abort();runtimeAbort=null; listGeneration++;listLoading=false; clearInterval(refreshTimer); refreshTimer = 0; controller?.abort?.(); lastFocus?.focus?.(); lastFocus = null; }
 
   function boot() {
     if (mounted || !doc()) return;

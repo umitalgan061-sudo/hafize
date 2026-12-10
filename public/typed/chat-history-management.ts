@@ -214,7 +214,7 @@ import { askConfirm } from './theme-polish.ts';
 
   function sortPinnedRows() {
     const rows = Array.from(ui.list.querySelectorAll(ROW_SELECTOR));
-    const sorted = [...rows].sort((a, b) => Number(b.classList.contains('pinned')) - Number(a.classList.contains('pinned')));
+    const sorted = [...rows].sort((a, b) => Number(b.dataset.emptyConversation==='true')-Number(a.dataset.emptyConversation==='true') || Number(b.classList.contains('pinned')) - Number(a.classList.contains('pinned')));
     if (sorted.every((row, index) => row === rows[index])) return;
     sorted.forEach((row) => ui.list.append(row));
   }
