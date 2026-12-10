@@ -233,6 +233,11 @@
     tools.id = 'settingsToolLinks';
     const legal = buildPanel(documentRef, 'Gizlilik ve kullanım koşulları', 'Hafize’nin veri işleme açıklamalarını ve kullanım koşullarını incele.');
     legal.id = 'settingsLegalLinks';
+    const deviceLocation = buildRow(documentRef, 'Bu cihazın konum paylaşımı', 'Paylaşım durumunu gör, izinlerini yönet veya paylaşımı kaldır.');
+    deviceLocation.row.id = 'ownerDeviceSettingsRow';
+    deviceLocation.row.hidden = true;
+    deviceLocation.control.id = 'ownerDeviceSettings';
+    legal.append(deviceLocation.row);
     function addLink(panel, label, description, href, external = false) {
       const item = buildRow(documentRef, label, description);
       const link = documentRef.createElement('a');
