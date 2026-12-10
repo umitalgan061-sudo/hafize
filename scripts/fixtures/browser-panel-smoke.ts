@@ -18,7 +18,8 @@ async function run(){
  let ask='',previewCalls=0;
  const panel=createBrowserPanel({ask:url=>{ask=url;},preview:async()=>{previewCalls++;return {screenshotData:'not-a-png'};}});
  toggle.addEventListener('click',()=>panel.toggle());toggle.click();assert(panel.isOpen()&&toggle.getAttribute('aria-expanded')==='true','topbar did not open panel');toggle.click();assert(!panel.isOpen()&&toggle.getAttribute('aria-expanded')==='false','topbar did not close panel');
- assert(panel.open(target),'panel rejected known URL');assert(toggle.getAttribute('aria-expanded')==='true','direct open did not update topbar');
+ assert(panel.activeContext()===null,'closed panel retained context');
+ assert(panel.open(target),'panel rejected known URL');assert(panel.activeContext()?.address===target,'active context missing');assert(toggle.getAttribute('aria-expanded')==='true','direct open did not update topbar');
  const dock=document.querySelector<HTMLElement>('.hz-browser-panel')!;assert(dock,'panel missing');
  const bounds=dock.getBoundingClientRect();assert(bounds.top>=header.getBoundingClientRect().bottom,'panel overlaps app header');assert(bounds.right<=innerWidth&&bounds.bottom<=innerHeight&&bounds.left>=0,'panel overflows viewport');
  if(innerWidth>=1000){
@@ -54,7 +55,7 @@ async function run(){
  assert(!document.querySelector('.hz-browser-panel > .hz-browser-note'),'persistent footer removed');
  document.querySelector<HTMLDetailsElement>('.hz-browser-more')!.open=true;
  click('Hafize’ye sor');assert(ask===target,'wrong ask URL');
- submit(other);frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;assert(frame.src===other,'address navigation failed');
+ submit(other);assert(panel.activeContext()?.address===other,'context did not follow address');frame=document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!;assert(frame.src===other,'address navigation failed');
  click('Önceki girilen adres');assert(document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!.src===target,'back failed');
  click('Sonraki girilen adres');assert(document.querySelector<HTMLIFrameElement>('.hz-browser-frame')!.src===other,'forward failed');
  click('Yeni sekme');submit(target);assert(document.querySelectorAll('.hz-browser-frame').length===2,'second tab missing');
@@ -66,7 +67,7 @@ async function run(){
  assert(document.querySelector('.hz-browser-status')?.textContent?.includes('alınamadı'),'invalid screenshot reported as success');
  click('Büyüt');assert(document.querySelector('.hz-browser-expanded'),'expand failed');assert(document.documentElement.getAttribute('data-hz-browser-dock')==='expanded','expanded dock state missing');
  click('Etkin sekmeyi kapat');assert(document.querySelectorAll('.hz-browser-frame').length===2,'tab close failed');
- click('Tarayıcıyı kapat');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');assert(!document.documentElement.hasAttribute('data-hz-browser-dock'),'dock state not cleared');assert(!root.style.getPropertyValue('--hz-chat-width'),'split geometry not cleared');
+ click('Tarayıcıyı kapat');assert(panel.activeContext()===null,'closed panel context leaked');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');assert(!document.documentElement.hasAttribute('data-hz-browser-dock'),'dock state not cleared');assert(!root.style.getPropertyValue('--hz-chat-width'),'split geometry not cleared');
  assert(panel.open(),'empty panel did not reopen');panel.close();
  let remoteCalls=0, fallbackPreviews=0;
  const fallback=createBrowserPanel({ask:()=>{},preview:async url=>{

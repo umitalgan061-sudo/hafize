@@ -14,3 +14,7 @@ The existing shared headless browser's network guard is not equivalent to indepe
 
 ## Test / release
 Run full quality CI, the production build and focused browser-panel-state and browser-preview tests. Verify live desktop/PWA: toolbar, direct Turkish command, address entry, tabs, back/forward, mobile sizing, popup restrictions, denied frame site, preview errors, owner-only POST, and cleanup. The real target may block embedding; verify in a signed-in browser before claiming interactive target support. Roll back via a normal revert PR; no conversation data migration or deletion.
+
+## Active browser context for chat
+
+For explicit current-page or GIS-layer commands without a separate URL, the current tab's entered HTTPS origin (and conventional public entry filename, if present) is appended to the outgoing user turn. Queries, fragments, other paths, history, pairing codes, session IDs and DOM are not included. The stored client chat message is unchanged. This is not proof of the actual loaded URL and may be recorded as part of the server request. The model must distinguish separate server reads from actual panel interaction. Closing the panel removes the context; switching tabs changes it. No iframe privileges, worker allowlist or model-controlled input were added. Full interactive auditing requires a separately reviewed, consented, isolated browser capability.
