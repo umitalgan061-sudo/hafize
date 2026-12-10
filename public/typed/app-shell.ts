@@ -26,6 +26,7 @@ import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standa
 import { explicitImageIntent } from './image-intent.ts';
 import { explicitBrowserOpen, openVisibleBrowser, browserOpenAnswer } from './browser-open.ts';
 import { createBrowserPanel } from './browser-panel.ts';
+import { withBrowserChatContext } from './browser-chat-context.ts';
 import { externalBrowserRequested } from './browser-panel-state.ts';
 import { mountConversationSync } from './conversation-sync.ts';
 import { createExplicitAgentCancellation } from './agent-cancellation.ts';
@@ -1084,9 +1085,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
   streamState.subscribe(renderStreamStatus);
 
   function getRequestMessages(conversation = getActiveConversation()) {
-    return (conversation?.messages ?? [])
+    const rows = (conversation?.messages ?? [])
       .filter((message) => message.content && !message.agentCheckpoint && !isCloudWait(message.content))
       .map(({ role, content }) => ({ role, content }));
+    return withBrowserChatContext(rows, browserPanel.activeContext());
   }
 
   async function handleAssistantStreamEvent(

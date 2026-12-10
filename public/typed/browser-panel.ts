@@ -1,5 +1,6 @@
 import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHistory, stepBrowserHistory, MAX_BROWSER_TABS, type BrowserHistory } from './browser-panel-state.ts';
 import { openVisibleBrowser } from './browser-open.ts';
+import { browserChatContext } from './browser-chat-context.ts';
 import { createRemoteViewport,remoteBrowserTarget,type RemoteRequest } from './remote-browser-viewport.ts';
 import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClient} from './local-browser-client.ts';
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
@@ -243,5 +244,5 @@ export function createBrowserPanel(options:Options) {
     update();
   }
   function open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
-  return Object.freeze({open,close,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel)});
+  return Object.freeze({open,close,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
 }
