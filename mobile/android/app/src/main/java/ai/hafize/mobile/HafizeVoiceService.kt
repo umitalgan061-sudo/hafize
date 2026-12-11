@@ -25,7 +25,7 @@ class HafizeSession(context: Context) : VoiceInteractionSession(context) {
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args,showFlags)
         // Only invocation UI; do not request screen, microphone or private content automatically.
-        panel?.hide()
+        panel?.activate()
         window?.window?.setLayout(-1,-1)
     }
     override fun onHide() { panel?.hide(); super.onHide() }

@@ -34,6 +34,7 @@ class MainActivity : Activity() {
         })
         container.addView(panel.root,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(container)
+        panel.activate()
     }
     override fun onStop() { panel.hide(); super.onStop() }
     override fun onDestroy() { panel.hide(); super.onDestroy() }

@@ -1,6 +1,6 @@
 package ai.hafize.mobile
 
-enum class Phase { IDLE, LISTENING, REVIEW, DISPATCHING, HANDED_OFF, ERROR }
+enum class Phase { IDLE, READY, LISTENING, REVIEW, DISPATCHING, HANDED_OFF, ERROR }
 data class InteractionState(val generation: Long = 0, val phase: Phase = Phase.IDLE)
 class InteractionLifecycle {
     var state = InteractionState()

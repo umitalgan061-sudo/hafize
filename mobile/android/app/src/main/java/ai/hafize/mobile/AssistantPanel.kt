@@ -6,6 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
@@ -35,6 +39,9 @@ class AssistantPanel(
         filters = arrayOf(android.text.InputFilter.LengthFilter(2000))
     }
     private var pending: Command? = null
+    private var systemConsentUntil = 0L
+    private val handler = Handler(Looper.getMainLooper())
+    private val readyTimeout = Runnable { if(life.state.phase == Phase.READY) show(Phase.IDLE,"Hazır.") }
     private val confirm = Button(context).apply { text = "İşlemi onayla"; isEnabled = false }
     private val copy = Button(context).apply { text = "Taslağı kopyala (isteğe bağlı)" }
     init {
@@ -49,11 +56,16 @@ class AssistantPanel(
         content.addView(input)
         content.addView(button("Yerel sesle dinle") { listen(true) })
         content.addView(button("Sistem ses tanıma (sağlayıcıya ses gidebilir)") {
-            android.app.AlertDialog.Builder(context).setTitle("Sistem ses tanıma")
-                .setMessage("Android'in seçili konuşma tanıma hizmeti sesi cihaz dışında işleyebilir. Yalnızca bu komut için devam edilsin mi?")
-                .setNegativeButton("Vazgeç",null).setPositiveButton("Dinle"){_,_->listen(false)}.show()
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(systemConsentUntil > now) { systemConsentUntil=0; listen(false) }
+            else {
+                stop()
+                systemConsentUntil=now+10000
+                show(Phase.REVIEW,"Android'in seçili hizmeti sesi cihaz dışında işleyebilir. Kabul ediyorsan 10 saniye içinde aynı düğmeye tekrar dokun.")
+            }
         })
-        content.addView(button("Mikrofon izni") { requestMic() })
+        content.addView(button("Mikrofon izni") { stop(); requestMic() })
+        content.addView(button("Cihaz yetenekleri") { stop(); show(Phase.REVIEW, capabilities()) })
         content.addView(button("Komutu incele") { stop(); review(input.text.toString()) })
         content.addView(confirm)
         content.addView(copy)
@@ -63,6 +75,14 @@ class AssistantPanel(
         val scroll=ScrollView(context).apply { addView(content) }
         root.addView(scroll,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
         root.addView(edge,FrameLayout.LayoutParams(-1,-1))
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if(pending != null) { pending=null; confirm.isEnabled=false; show(Phase.REVIEW,"Komut değişti; yeniden incele.") }
+                systemConsentUntil=0
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         confirm.setOnClickListener {
             val command = pending ?: return@setOnClickListener
             pending=null; confirm.isEnabled=false
@@ -114,7 +134,16 @@ class AssistantPanel(
         pending=command; confirm.isEnabled=true
         show(Phase.REVIEW,description+" · onay bekleniyor.")
     }
+    private fun capabilities(): String {
+        val mic=context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED
+        val role=context.getSystemService(android.app.role.RoleManager::class.java)
+        val assistant=role?.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)==true
+        val local=runCatching { speech.localAvailable() }.getOrDefault(false)
+        return "Android API "+android.os.Build.VERSION.SDK_INT+" · Mikrofon: "+(if(mic) "izinli" else "izinsiz")+" · Yerel ses hizmeti: "+(if(local) "var (Türkçe henüz doğrulanmadı)" else "yok")+" · Asistan rolü: "+(if(assistant) "seçili" else "seçili değil")+" · Hey Hafize: henüz yok."
+    }
+    fun activate() { hide(); show(Phase.READY,"Hafize hazır. Dinlemek için düğmeye dokun."); handler.postDelayed(readyTimeout,1800) }
     fun stop() {
+        handler.removeCallbacks(readyTimeout); systemConsentUntil=0
         life.stop(); speech.stop(); pending=null; confirm.isEnabled=false; edge.render(Phase.IDLE)
     }
     fun hide() { stop(); input.setText(""); show(Phase.IDLE,"Hazır.") }

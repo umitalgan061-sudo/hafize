@@ -63,6 +63,6 @@ class OrangeEdgeView(context: Context) : View(context) {
         paint.alpha = 210
         paint.strokeWidth = max(3f*d, (4f+amplitude*3f)*d)
         canvas.drawPath(segment,paint)
-        if(animated && phase in setOf(Phase.LISTENING,Phase.DISPATCHING)) postInvalidateOnAnimation()
+        if(animated && (phase == Phase.READY || phase == Phase.LISTENING || phase == Phase.DISPATCHING)) postInvalidateOnAnimation()
     }
 }
