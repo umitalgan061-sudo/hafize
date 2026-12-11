@@ -143,6 +143,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const nimSpecialists = createNimSpecialists({env});
   const media = createMediaTools({ models, images, browser });
   const screenWatch = createScreenWatch({ vision: models.vision });
+  const screenScope = (ownerId: string, sessionId: string) => JSON.stringify([ownerId, sessionId]);
   const research = createResearchAgent({ webTools: deps.webTools, sources: createResearchSources(), models });
   const orchestrator = createOrchestrator({ db, models });
   const localTools = createLocalTools({ workspaceDir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace') });
@@ -528,7 +529,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
    * Expands document references and runs the vision model on referenced images. Returns the text to
    * append to the user message plus whether outside (untrusted) data entered the prompt.
    */
-  async function analyzeAttachments(ownerId: string, userText: string, traceId: string, signal: AbortSignal): Promise<{ text: string; untrusted: boolean }> {
+  async function analyzeAttachments(ownerId: string, userText: string, traceId: string, signal: AbortSignal, sessionId?: string): Promise<{ text: string; untrusted: boolean }> {
     if (!ownerId) return { text: '', untrusted: false };
     // Uploaded documents: the composer only carries a reference, the content is expanded here so the
     // chat never shows the raw file while the model still receives it.
@@ -575,7 +576,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         parts.push('\n\n[Ekli görsel analiz edilemedi.]');
       }
     }
-    const screen = screenWatch.contextFor(ownerId);
+    const screen = sessionId ? screenWatch.contextFor(screenScope(ownerId, sessionId)) : '';
     if (screen) { parts.push(screen); untrusted = true; }
     return { text: parts.join(''), untrusted };
   }
@@ -791,15 +792,15 @@ export function createHafizePlatform(deps: PlatformDeps) {
       }
 
       if (segments[0] === 'screen') {
-        if (!segments[1] && method === 'GET') { sendJson(res, 200, screenWatch.status(ownerId)); return true; }
-        if (!segments[1] && method === 'DELETE') { screenWatch.end(ownerId); sendJson(res, 200, { ended: true }); return true; }
+        if (!segments[1] && method === 'GET') { sendJson(res, 200, screenWatch.status(screenScope(ownerId, principal.sessionId))); return true; }
+        if (!segments[1] && method === 'DELETE') { screenWatch.end(screenScope(ownerId, principal.sessionId)); sendJson(res, 200, { ended: true }); return true; }
         if (segments[1] === 'frame' && method === 'POST') {
           const body = await readJson(req, Math.ceil(SCREEN_LIMITS.maxFrameBytes * 1.4) + 4_096);
           const bytes = Buffer.from(String(body.data || '').replace(/^data:[^;,]+;base64,/, ''), 'base64');
           if (!bytes.length || bytes.length > SCREEN_LIMITS.maxFrameBytes) { sendJson(res, 413, { error: 'FRAME_TOO_LARGE' }); return true; }
           const mime = sniffImageType(bytes);
           if (!mime) { sendJson(res, 415, { error: 'UNSUPPORTED_IMAGE_TYPE' }); return true; }
-          const seen = await screenWatch.observe({ ownerId, bytes, mime, question: typeof body.question === 'string' ? body.question : '', source: body.source === 'camera' ? 'camera' : 'screen' });
+          const seen = await screenWatch.observe({ ownerId: screenScope(ownerId, principal.sessionId), bytes, mime, question: typeof body.question === 'string' ? body.question : '', source: body.source === 'camera' ? 'camera' : 'screen' });
           sendJson(res, 200, seen);
           return true;
         }

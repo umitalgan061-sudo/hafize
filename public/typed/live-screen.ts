@@ -182,8 +182,11 @@ function install(documentRef: Document, root: typeof globalThis): void {
         body: JSON.stringify({ data, question, source })
       });
       if (!isCurrent(ticket, controller.signal.aborted)) return false;
-      if (response.ok) signature = sentSignature;
-      return response.ok;
+      if (!response.ok) return false;
+      const result = await response.json().catch(() => null);
+      if (!isCurrent(ticket, controller.signal.aborted) || result?.observed !== true) return false;
+      signature = sentSignature;
+      return true;
     } finally {
       root.clearTimeout(timeout);
       if (frameRequest === controller) frameRequest = null;
@@ -469,7 +472,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
         if (ticket === generation) waitingForQuestion = false;
       }
       if (isCurrent(ticket)) {
-        setStatus(ok ? 'Son görüntü gönderildi' : 'Görüntü okunamadı, son bilinen hâli kullanılıyor');
+        setStatus(ok ? 'Son görüntü gönderildi' : 'Yeni görüntü doğrulanamadı; varsa önceki gözlem kullanılabilir');
       }
     }
   });
