@@ -100,3 +100,7 @@ Uygulama kabuğu servis çalışanıyla önbelleğe alınır.
 
 - `data/master.key` (veya `HAFIZE_MASTER_KEY`) şifreli hafızanın anahtarıdır; kaybolursa hafıza okunamaz. Güvenli bir yere kopyala.
 - Yedekler `HAFIZE_BACKUP_PASSPHRASE` ile şifrelenir; geri yüklemek için aynı parola gerekir.
+
+### Canlı görüntü kanıtı dayanıklılığı
+
+Ekran/kamera açıklamaları hesap ve doğrulanmış oturum bileşimine göre ayrılır; başka cihazın oturumuna otomatik aktarılmaz. Yakalama sırası, model yanıt sırasından bağımsız korunur. Oturum kapandığında, kaynak değiştiğinde veya TTL dolduğunda gecikmiş analiz kabul edilmez. Bellek ve ücretsiz model kapasitesi için en fazla 64 oturum, oturum başına 2 ve toplam 8 eşzamanlı analiz kabul edilir. Kapasite reddi veya boş analiz başarılı gözlem sayılmaz; arayüz gerçek `observed` değerini kontrol eder. Bu çalışma DOM veya tarayıcı tıklama yetkisi eklemez.
