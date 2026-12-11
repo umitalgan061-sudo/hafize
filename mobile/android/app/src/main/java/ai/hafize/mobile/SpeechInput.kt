@@ -18,7 +18,7 @@ class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var sequence = 0L
     private var timeout: Runnable? = null
-    fun localAvailable() = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    fun localAvailable() = Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
     fun stop() {
         sequence++
         timeout?.let(handler::removeCallbacks); timeout = null
@@ -33,7 +33,7 @@ class SpeechInput(private val context: Context) {
             error("Mikrofon izni gerekli. Hafize uygulamasından izin ver."); return
         }
         if (localOnly && !localAvailable()) { error("Cihazda yerel konuşma tanıma yok. Metin kullan veya sistem tanımayı açıkça seç."); return }
-        if (!localOnly && !SpeechRecognizer.isRecognitionAvailable(context)) { error("Sistem konuşma tanıma hizmeti yok."); return }
+        if (!localOnly && !runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)) { error("Sistem konuşma tanıma hizmeti yok."); return }
         val ticket = sequence
         try {
             val r = if (localOnly && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)

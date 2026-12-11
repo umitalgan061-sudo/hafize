@@ -48,7 +48,7 @@ object CommandPolicy {
         when (text) {
             "dur", "iptal", "dinlemeyi durdur" -> return Command.Stop
             "yardim", "ne yapabilirsin" -> return Command.Help
-            "hafize webi ac", "hafize web ac", "hafizeyi ac" -> return Command.Web
+            "hafize webi ac", "hafize web ac", "webi ac", "web ac", "hafizeyi ac" -> return Command.Web
             "pil durumu", "sarjim kac", "pilim kac" -> return Command.Battery
             "wifi ayarlarini ac", "wi-fi ayarlarini ac", "wifi ac" -> return Command.OpenSettings(Panel.WIFI)
             "bluetooth ayarlarini ac", "bluetoothu ac" -> return Command.OpenSettings(Panel.BLUETOOTH)

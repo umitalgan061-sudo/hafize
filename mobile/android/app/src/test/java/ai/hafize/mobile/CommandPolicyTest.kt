@@ -9,6 +9,8 @@ class CommandPolicyTest {
         assertEquals(Command.Timer(300),CommandPolicy.parse("5 dakika zamanlayıcı kur"))
         assertEquals(Command.OpenSettings(Panel.BLUETOOTH),CommandPolicy.parse("Bluetooth'u aç"))
         assertEquals(Command.Battery,CommandPolicy.parse("Şarjım kaç?"))
+        assertEquals(Command.Web,CommandPolicy.parse("Hafize Web aç"))
+        assertEquals(Command.Web,CommandPolicy.parse("Hey Hafize, Hafize Web aç"))
     }
     @Test fun noEmbeddedOrAmbiguousActions() {
         for(text in listOf("WhatsApp'ı açma", "WhatsApp'ı aç ve mesaj gönder", "Biri WhatsApp'ı aç dedi", "https://evil.test aç", "Hey Hafize, bütün dosyaları sil"))
