@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adobe PDF · Hafize</title><script src="/theme-init.js"></script><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/adobe-pdf.css"><script type="module" src="/typed-build/adobe-pdf.js"></script></head>
+<body><main class="adobe-workspace"><header><a href="/">← Hafize</a><h1>Adobe PDF Hizmetleri</h1><p>Adobe Acrobat Services ile güvenli belge işlemleri.</p></header>
+<p id="adobe-status" role="status" aria-live="polite">Bağlantı kontrol ediliyor…</p>
+<form id="adobe-form"><label for="operation">İşlem</label><select id="operation" name="operation">
+<option value="compress">PDF sıkıştır</option><option value="combine">PDF birleştir</option><option value="create">Word, Excel, PowerPoint, TXT veya görselden PDF oluştur</option><option value="docx">PDF → Word</option><option value="xlsx">PDF → Excel</option><option value="pptx">PDF → PowerPoint</option><option value="ocr">Taranmış PDF'yi aranabilir yap (OCR)</option>
+</select><label for="files">Dosya seç (toplam en fazla 8 MB; birleştirme için 2–5 PDF)</label><input id="files" name="files" type="file" accept=".pdf" required><label class="adobe-consent"><input type="checkbox" id="consent" required>Seçtiğim dosyaların işlenmesi için Adobe sunucularına gönderilmesini kabul ediyorum.</label>
+<p>Yalnızca kişisel ve paylaşmaya yetkili olduğunuz belgeleri seçin. Her işlem Adobe kotasından düşebilir.</p><button id="submit" type="submit" disabled>Adobe ile işle ve indir</button></form><p id="result" role="status" aria-live="polite"></p></main></body></html>

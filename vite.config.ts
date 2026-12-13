@@ -128,6 +128,7 @@ export default defineConfig({
         'sw': resolve(ROOT, 'public/sw.ts'),
         'analysis-draft': resolve(ROOT, 'public/typed/analysis-draft.ts'),
         'file-analysis': resolve(ROOT, 'public/typed/file-analysis.ts'),
+        'adobe-pdf': resolve(ROOT, 'public/typed/adobe-pdf.ts'),
         'task-plan': resolve(ROOT, 'public/typed/task-plan.ts'),
         'studio': resolve(ROOT, 'public/typed/studio.ts'),
         'chat-composer-features': resolve(ROOT, 'public/typed/chat-composer-features.ts'),
