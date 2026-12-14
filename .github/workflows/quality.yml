@@ -80,10 +80,12 @@ jobs:
       - name: Verify nightly source audit fixtures
         run: node --test scripts/nightly-source-audit.test.mjs scripts/schedule-delay.test.mjs
       - name: Record how late the scheduled run started
-        if: ${{ github.event_name == 'schedule' && matrix.node == '24.21.0' }}
+        if: ${{ github.event_name == 'schedule' }}
         env:
           PLANNED: ${{ github.event.schedule }}
         run: node scripts/schedule-delay.mjs "$PLANNED"
+      - name: Tool permission snapshot and authorization
+        run: node scripts/test-tool-runtime.mjs
       - name: Offline expert evolution report
         run: node scripts/daily-evolution-report.mjs --report
       - name: Retain daily offline report

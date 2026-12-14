@@ -37,6 +37,9 @@ assert.deepEqual(listToolPermissions().map(({ permission, name }) => ({ permissi
   { permission: 'runtime.status', name: 'runtime_status' },
   { permission: 'agent.delegate', name: 'agent_delegate' },
   { permission: 'repo.read', name: 'github_read_file' },
+  { permission: 'repo.read', name: 'github_inspect' },
+  { permission: 'repo.write_request', name: 'github_develop' },
+  { permission: 'repo.release_request', name: 'github_release' },
   { permission: 'connector.canva.read', name: 'canva_read' },
   { permission: 'connector.gmail.read', name: 'gmail_read' },
   { permission: 'web.weather.read', name: 'weather_forecast' },
@@ -47,6 +50,9 @@ assert.deepEqual(listToolPermissions().map(({ permission, name }) => ({ permissi
   { permission: 'web.rates.read', name: 'exchange_rates' },
   { permission: 'memory.write', name: 'memory_save' },
   { permission: 'memory.write', name: 'memory_forget' },
+  { permission: 'repo.read', name: 'project_health' },
+  { permission: 'nvidia.workspace', name: 'nvidia_workspace' },
+  { permission: 'orchestrator.run', name: 'orchestrator_list' },
   { permission: 'research.run', name: 'research_run' },
   { permission: 'code.run', name: 'code_run' },
   { permission: 'orchestrator.run', name: 'orchestrator_run' },
@@ -58,6 +64,9 @@ assert.deepEqual(listToolPermissions().map(({ permission, name }) => ({ permissi
   { permission: 'image.generate', name: 'image_generate' },
   { permission: 'diagram.render', name: 'diagram_render' },
   { permission: 'web.render', name: 'web_page_render' },
+  { permission: 'web.read', name: 'geo_capabilities' },
+  { permission: 'web.read', name: 'geo_capabilities_batch' },
+  { permission: 'web.read', name: 'geo_layer_check' },
   { permission: 'action.undo', name: 'action_undo' },
   { permission: 'workspace.files', name: 'workspace_files' },
   { permission: 'workspace.sqlite', name: 'workspace_sqlite' },
@@ -69,6 +78,7 @@ assert.deepEqual(listToolPermissions().map(({ permission, name }) => ({ permissi
   { permission: 'test.run', name: 'test_run' },
   { permission: 'test.read_result', name: 'test_read_result' },
   { permission: 'git.worktree', name: 'git_run' },
+  { permission: 'repo.development', name: 'github_development' },
   { permission: 'rule.create', name: 'rule_create' },
   { permission: 'rule.read', name: 'rule_list' },
   { permission: 'rule.create', name: 'rule_remove' },
@@ -235,10 +245,15 @@ const unavailableGithub = await executeNvidiaToolCall(
 );
 assertToolResult(unavailableGithub, { ok: false, error: 'TOOL_UNAVAILABLE' });
 
+// hafize-general holds repo.read on purpose (agents/registry.json, #1386); the
+// denial is checked with an expert agent whose policy has no repo.read.
+const researcher = resolveAgent(registry, 'expert-researcher');
+assert.ok(researcher);
+assert.equal(researcher.toolPolicy.allow.includes('repo.read'), false);
 const deniedGithub = await executeNvidiaToolCall(
-  hafize,
+  researcher,
   { id: 'call_5', type: 'function', function: { name: 'github_read_file', arguments: '{"repository":"x/y","path":"README.md"}' } },
-  { traceId, agent: hafize, registry, githubReadConfigured: true, githubReadFile: async () => ({}) }
+  { traceId, agent: researcher, registry, githubReadConfigured: true, githubReadFile: async () => ({}) }
 );
 assert.equal(deniedGithub.ok, false);
 assert.equal(deniedGithub.error, 'TOOL_NOT_AUTHORIZED');
