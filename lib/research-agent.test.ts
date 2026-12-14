@@ -49,16 +49,20 @@ describe('research agent pipeline', () => {
           { text: 'Türkiye nüfusu 79 milyondur.', sources: [2], stance: 'contradicts' }
         ],
         gaps: ['İl bazında dağılım yok.'],
-        summary: 'Türkiye nüfusu 85,3 milyondur [1].'
+        summary: 'Uydurma bilgi [99].'
       }),
       embed: async () => null
     };
     const agent = createResearchAgent({ webTools, sources: sources as never, models: models as never });
     const report = await agent.run({ question: 'Türkiye nüfusu kaç milyon?', depth: 'quick' });
     expect(report.sources.map((source) => source.n)).toEqual([1, 2]);
-    expect(report.findings[0]).toMatchObject({ text: 'Türkiye nüfusu 85,3 milyondur.', citations: [1, 2] });
+    expect(report.findings[0]).toMatchObject({ text: 'Türkiye nüfusu 85,3 milyondur.', citations: [1] });
     expect(report.findings[0]!.conflicts).toHaveLength(1);
+    expect(report.findings[0]!.conflicts[0]?.citations).toEqual([2]);
+    expect(report.executiveSummary).not.toContain('[99]');expect(report.executiveSummary).toContain('[2]');
     expect(report.bibliography.apa).toHaveLength(2);
     expect(report.engines.find((engine) => engine.engine === 'wikipedia')?.error).toBeTruthy();
   });
 });
+
+it('finds information near the end of an uninterrupted long paragraph',()=>{const text='alakasız kelime '.repeat(300)+' Ankara başkent özgün kanıt belgesi.';expect(selectPassages(text,'Ankara başkent özgün kanıt',1)[0]).toContain('özgün kanıt');});

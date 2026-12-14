@@ -63,6 +63,7 @@ export interface PlatformDeps {
   readonly apiKey: string;
   readonly nimBaseUrl: string;
   readonly nvidiaFetchImpl?: typeof fetch;
+  readonly upstashFetchImpl?: typeof fetch;
   readonly chat: (payload: Json, signal?: AbortSignal) => Promise<unknown>;
   readonly webTools: WebTools;
   readonly registry: AgentRegistry;
@@ -139,9 +140,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const remoteBrowser = createRemoteBrowserClient(env);
   const geoCapabilitiesService = createGeoCapabilities();
   const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
-  const durableImages = createDurableImageStore({env,recoveryKey});
+  const durableImages = createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
-  const durableDocuments=createDurableImageStore({env,recoveryKey,kind:'document'});
+  const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,kind:'document'});
   const documents = createDocumentRepository(createDocumentStore({ db }),durableDocuments);
   const nimSpecialists = createNimSpecialists({env});
   const media = createMediaTools({ models, images, browser });
@@ -173,9 +174,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
   });
   const taskResults = createTaskResults({ db, cipherFor: (ownerId) => crypto.forOwner(ownerId) });
   const agentTurns = createAgentTurnCheckpoints({db,cipherFor:ownerId=>crypto.forOwner(ownerId),recoveryKey});
-  const agentJournal = createUpstashAgentJournal({env,recoveryKey});
-  const conversationSync = createConversationSyncStore({env,recoveryKey});
-  const avatarPreferences=createAvatarPreferencesStore({env,recoveryKey});
+  const agentJournal = createUpstashAgentJournal({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
+  const conversationSync = createConversationSyncStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
+  const avatarPreferences=createAvatarPreferencesStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
   const workspaceWatcher = createWorkspaceWatcher({
     dir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace'),
     onChange: async (path) => {
