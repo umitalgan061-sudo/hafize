@@ -37,7 +37,9 @@
 | Katman denetimi: katman başına sonuç, istek biçimi, sayfalama, en fazla 2 eşzamanlı istek, süre sınırı | `lib/geo-capabilities.test.ts` (beş yeni test) | Birim | Var (#1455) |
 | `main` dal koruması | GitHub kural seti (`rules/branches/main`) | Platform | Etkin (14 Ara) |
 | Android: derleme, birim testleri, lint | `.github/workflows/hafize-android.yml`, `CommandPolicyTest.kt` | Otomatik (GitHub Actions) | #1393 + main ile geçti (koşu 49274855897) |
+| Android: sesli yanıt metin bölme | `SpeechTextTest.kt` | Otomatik (GitHub Actions) | Geçti (koşu 49296534936, `claude-android-tts` dalı) |
 | Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Yapılmadı: imzalı APK ve cihaz yok |
+| Android: gerçek telefonda yapılacaklar | — | Gerçek cihaz | Yapılmadı. Liste: APK kurulumu; Android 10/12/14/15 ve farklı üreticilerde asistan rolü seçimi; yan tuş veya uzun basışla açılma; mikrofon izni ver, reddet, sonradan geri al; yerel Türkçe ses tanıma var ve yok; sistem ses tanıma onayı; kilitli ekranda engelleme; ekran döndürme ve arka plana alma; WhatsApp, alarm, zamanlayıcı, pil, ayarlar komutları; turuncu kenarın dinleme sırasında sese tepki vermesi; Türkçe yerel ses yüklü ve yüklü değilken sesli yanıt; pil tüketimi |
 
 ## Son yerel koşu (14 Ara, `hafize/claude-admin-readiness`)
 
