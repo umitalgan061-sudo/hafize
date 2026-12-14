@@ -9,8 +9,8 @@ import type { PageSession } from './headless-browser.ts';
 import { redactPlaintextCredentials } from './plaintext-credential-policy.ts';
 
 export const MAX_BROWSE_STEPS = 6;
-export type BrowseStep = { readonly kind: 'click'; readonly text: string; readonly role?: 'link' | 'button' | 'tab' } | { readonly kind: 'scroll'; readonly dy: number };
-export type StepStatus = 'done' | 'needs_approval' | 'denied' | 'not_found' | 'ambiguous' | 'failed' | 'skipped';
+export type BrowseStep = { readonly kind: 'click'; readonly text: string; readonly role?: 'link' | 'button' | 'tab' } | { readonly kind: 'scroll'; readonly dy: number } | { readonly kind: 'type'; readonly field: string; readonly value: string };
+export type StepStatus = 'done' | 'needs_approval' | 'declined' | 'denied' | 'not_found' | 'ambiguous' | 'failed' | 'skipped';
 export interface StepReport { readonly index: number; readonly kind: BrowseStep['kind']; readonly label: string; readonly status: StepStatus; readonly code: string; readonly changed?: boolean; readonly url?: string }
 
 export class BrowseInputError extends Error { readonly code: string; constructor(code: string) { super(code); this.code = code; } }
@@ -25,6 +25,12 @@ export function parseBrowseSteps(raw: unknown): BrowseStep[] {
       const dy = Number(value.dy);
       if (!Number.isFinite(dy) || Math.abs(dy) > 5000 || dy === 0) throw new BrowseInputError('BROWSE_STEPS_INVALID');
       return { kind: 'scroll', dy: Math.trunc(dy) };
+    }
+    if (value.kind === 'type') {
+      const field = typeof value.field === 'string' ? value.field.replace(/\s+/g, ' ').trim() : '';
+      const text = typeof value.value === 'string' ? value.value : '';
+      if (!field || field.length > 120 || !text || text.length > 500 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) throw new BrowseInputError('BROWSE_STEPS_INVALID');
+      return { kind: 'type', field, value: text };
     }
     if (value.kind === 'click') {
       const text = typeof value.text === 'string' ? value.text.replace(/\s+/g, ' ').trim() : '';
@@ -58,6 +64,29 @@ export function locateExpression(text: string, role: string | undefined, nonce: 
   return { found: 1, tag, inputType, role, name: name(el).slice(0, 200), href: tag === 'a' ? String(el.href || '') : '', download: tag === 'a' && el.hasAttribute('download') };
 })()`;
 }
+const FIELD_SELECTOR = 'textarea,input:not([type]),input[type="text"],input[type="search"],input[type="email"],input[type="url"],input[type="tel"],input[type="number"],input[type="password"]';
+/** Finds one visible text field by its label, aria-label, placeholder or name. Its value is never read. */
+export function locateFieldExpression(label: string, nonce: string): string {
+  return `(() => {
+  const want = ${JSON.stringify(label)}.toLocaleLowerCase('tr');
+  const clean = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
+  const labelOf = (el) => { const byFor = el.id ? document.querySelector('label[for="' + CSS.escape(el.id) + '"]') : null; const host = byFor || el.closest('label'); return clean(host && (host.innerText || host.textContent)); };
+  const names = (el) => [labelOf(el), el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('name')].map(clean).filter(Boolean);
+  const visible = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0 && !el.disabled && !el.readOnly; };
+  const hits = [...document.querySelectorAll(${JSON.stringify(FIELD_SELECTOR)})].filter(visible).filter((el) => names(el).some((name) => name.toLocaleLowerCase('tr') === want));
+  if (hits.length !== 1) return { found: hits.length };
+  const el = hits[0];
+  el.setAttribute('data-hafize-step', ${JSON.stringify(nonce)});
+  return { found: 1, tag: el.tagName.toLowerCase(), inputType: String(el.getAttribute('type') || (el.tagName === 'TEXTAREA' ? 'textarea' : 'text')).toLowerCase(), autocomplete: clean(el.getAttribute('autocomplete')), fieldName: clean(el.getAttribute('name')).slice(0, 120), name: names(el).join(' ').slice(0, 300) };
+})()`;
+}
+/** Sets the marked field the way a user's typing does, so the page's own listeners see it. */
+export function fillExpression(nonce: string, value: string): string {
+  return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (!el) return false; el.removeAttribute('data-hafize-step'); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; el.focus(); Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.value === ${JSON.stringify(value)}; })()`;
+}
+export function unmarkExpression(nonce: string): string {
+  return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (el) el.removeAttribute('data-hafize-step'); return true; })()`;
+}
 export function clickExpression(nonce: string): string {
   return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (!el) return false; el.removeAttribute('data-hafize-step'); el.scrollIntoView({ block: 'center' }); el.click(); return true; })()`;
 }
@@ -67,7 +96,9 @@ type PageState = { url: string; title: string; ready: string; scrollY: number; t
 function fingerprint(text: string) { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + text.length; }
 const strip = (value: string) => { try { const u = new URL(value); u.search = ''; u.hash = ''; u.username = ''; u.password = ''; return u.href; } catch { return ''; } };
 
-export async function runBrowseSteps(page: PageSession, steps: readonly BrowseStep[], { startUrl, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)), nonce = () => crypto.randomUUID() }: { readonly startUrl: URL; readonly sleep?: (ms: number) => Promise<void>; readonly nonce?: () => string }) {
+/** What the user is shown before a step the policy marks "approve" runs: the site, the page's own label for the button, and every value typed in this session. */
+export interface BrowseApprovalRequest { readonly host: string; readonly label: string; readonly typed: readonly { field: string; value: string }[] }
+export async function runBrowseSteps(page: PageSession, steps: readonly BrowseStep[], { startUrl, approve, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)), nonce = () => crypto.randomUUID() }: { readonly startUrl: URL; readonly approve?: (request: BrowseApprovalRequest) => Promise<boolean>; readonly sleep?: (ms: number) => Promise<void>; readonly nonce?: () => string }) {
   // The host list comes from the address the user gave, never from the page.
   const policy = createBrowserAgentPolicy({ allowedHosts: [startUrl.hostname], maxPerMinute: 20, maxPerSession: MAX_BROWSE_STEPS });
   const read = async (): Promise<PageState> => {
@@ -78,9 +109,11 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
   const reports: StepReport[] = [];
   let state = await read();
   let stopped: string | null = null;
+  let approvedSubmits = 0;
+  const typed: { field: string; value: string }[] = [];
   for (let index = 0; index < steps.length; index++) {
     const step = steps[index]!;
-    const label = step.kind === 'click' ? step.text : `${step.dy > 0 ? 'aşağı' : 'yukarı'} ${Math.abs(step.dy)}px`;
+    const label = step.kind === 'click' ? step.text : step.kind === 'type' ? step.field : `${step.dy > 0 ? 'aşağı' : 'yukarı'} ${Math.abs(step.dy)}px`;
     if (stopped) { reports.push({ index, kind: step.kind, label, status: 'skipped', code: stopped }); continue; }
     if (step.kind === 'scroll') {
       const decision = policy.decide({ kind: 'scroll', dy: step.dy });
@@ -94,6 +127,22 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
       continue;
     }
     const mark = nonce().replace(/[^a-f0-9-]/gi, '').slice(0, 36) || 'step';
+    if (step.kind === 'type') {
+      type Field = { found?: number; tag?: string; inputType?: string; autocomplete?: string; fieldName?: string; name?: string };
+      const field: Field = await page.evaluate<Field>(locateFieldExpression(step.field, mark)).catch((): Field => ({ found: -1 }));
+      if (field.found === 0) { reports.push({ index, kind: 'type', label, status: 'not_found', code: 'BROWSE_ELEMENT_NOT_FOUND' }); stopped = 'BROWSE_ELEMENT_NOT_FOUND'; continue; }
+      if ((field.found ?? 0) > 1) { reports.push({ index, kind: 'type', label, status: 'ambiguous', code: 'BROWSE_ELEMENT_AMBIGUOUS' }); stopped = 'BROWSE_ELEMENT_AMBIGUOUS'; continue; }
+      if (field.found !== 1) { reports.push({ index, kind: 'type', label, status: 'failed', code: 'BROWSE_STEP_FAILED' }); stopped = 'BROWSE_STEP_FAILED'; continue; }
+      // Password, card, one-time-code and identity fields are refused by the policy before anything is typed.
+      const decision = policy.decide({ kind: 'type', target: { role: 'textbox', name: String(field.name || ''), tag: String(field.tag || ''), inputType: String(field.inputType || ''), autocomplete: String(field.autocomplete || ''), fieldName: String(field.fieldName || '') }, text: step.value });
+      if (decision.verdict !== 'allow') { await page.evaluate(unmarkExpression(mark)).catch(() => null); reports.push({ index, kind: 'type', label, status: 'denied', code: decision.code }); stopped = decision.code; continue; }
+      policy.record();
+      const filled = await page.evaluate<boolean>(fillExpression(mark, step.value)).catch(() => false);
+      if (filled !== true) { reports.push({ index, kind: 'type', label, status: 'failed', code: 'BROWSE_STEP_FAILED' }); stopped = 'BROWSE_STEP_FAILED'; continue; }
+      typed.push({ field: label, value: step.value });
+      reports.push({ index, kind: 'type', label, status: 'done', code: 'OK', changed: true, url: strip(state.url) });
+      continue;
+    }
     type Located = { found?: number; tag?: string; inputType?: string; role?: string; name?: string; href?: string; download?: boolean };
     const found: Located = await page.evaluate<Located>(locateExpression(step.text, step.role, mark)).catch((): Located => ({ found: -1 }));
     if (found.found === 0) { reports.push({ index, kind: 'click', label, status: 'not_found', code: 'BROWSE_ELEMENT_NOT_FOUND' }); stopped = 'BROWSE_ELEMENT_NOT_FOUND'; continue; }
@@ -105,7 +154,19 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
     let decision = policy.decide(action);
     // A link may only lead somewhere the session is already allowed to go.
     if (decision.verdict === 'allow' && found.href && !/^javascript:/i.test(found.href) && !found.href.startsWith('#') && !allowedUrl(found.href.split('#')[0]!, policy.hosts)) decision = { verdict: 'deny', code: 'BROWSER_HOST_NOT_ALLOWED' };
-    if (decision.verdict === 'approve') { reports.push({ index, kind: 'click', label, status: 'needs_approval', code: decision.code }); stopped = decision.code; continue; }
+    if (decision.verdict === 'approve') {
+      // Downloads and uploads are never run here. One consequential click per session may run, and only on the user's own yes.
+      const askable = action.kind === 'click' && decision.code === 'BROWSER_ACTION_NEEDS_APPROVAL' && approvedSubmits === 0 && typeof approve === 'function';
+      const yes = askable ? await approve!({ host: startUrl.hostname, label: target.name || label, typed: typed.map((entry) => ({ ...entry })) }).catch(() => false) : false;
+      if (!yes) {
+        await page.evaluate(unmarkExpression(mark)).catch(() => null);
+        reports.push({ index, kind: 'click', label, status: askable ? 'declined' : 'needs_approval', code: askable ? 'BROWSER_ACTION_DECLINED' : decision.code });
+        stopped = askable ? 'BROWSER_ACTION_DECLINED' : decision.code;
+        continue;
+      }
+      approvedSubmits += 1;
+      decision = { verdict: 'allow', code: 'APPROVED' };
+    }
     if (decision.verdict === 'deny') { reports.push({ index, kind: 'click', label, status: 'denied', code: decision.code }); stopped = decision.code; continue; }
     policy.record();
     const clicked = await page.evaluate<boolean>(clickExpression(mark)).catch(() => false);
@@ -118,7 +179,7 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
       state = { url: '', title: '', ready: '', scrollY: 0, text: '' };
       continue;
     }
-    reports.push({ index, kind: 'click', label, status: 'done', code: 'OK', changed: strip(after.url) !== strip(state.url) || fingerprint(after.text) !== fingerprint(state.text), url: strip(after.url) });
+    reports.push({ index, kind: 'click', label, status: 'done', code: decision.code === 'APPROVED' ? 'APPROVED' : 'OK', changed: strip(after.url) !== strip(state.url) || fingerprint(after.text) !== fingerprint(state.text), url: strip(after.url) });
     state = after;
   }
   const text = redactPlaintextCredentials(state.text.replace(/\n{3,}/g, '\n\n').trim());
