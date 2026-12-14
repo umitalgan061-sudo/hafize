@@ -59,6 +59,15 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 - Canlıya alındı: Render `5ae3516`, sürüm işi 49269470551 doğruladı (2026-12-14 10:54 UTC). Önceki canlı `f454acb`.
 - Bulgu 16 (eski Firebase uygulaması): kod `hafize-siteler` deposunda; bu depo bu çalışmaya bağlı değil, ayrı karar gerekiyor.
 
+## 2026-12-14 akşam (dokuz maddelik devam programı)
+
+- #1393 (`0005a06`): Android temeli güncel `main` ile birleştirildi; dört zorunlu denetim ve Android testi yeşildi. Yalnız `mobile/android` ve belge; canlı sunucuyu değiştirmez.
+- #1461 (`4564d21`): Android'de isteğe bağlı sesli yanıt (cihazdaki Türkçe ses, bulut yok). `main` üzerinde Android derlemesi 49338503267 başarılı, debug APK SHA-256 `b73b7454…1d05`. Gerçek telefonda denenmedi.
+- #1462 (`02d22de`): şifreli yedek için gizli GitHub deposu (birincil) ve Upstash (ikinci kopya, kota dönünce birleştirilir). Gizli değerler şifrelemeden önce çıkarılıyor; yükleme ve kopya durumu yönetim merkezinde. Canlıda etkin değil: Ümit'in deposu ve anahtarı gerekiyor (`docs/HAFIZE_BACKUP_GITHUB.md`).
+- #1463 (`23319e9`): sunucu uyanınca kaçan zamanlanmış kural (son 12 saat) bir kez çalışıyor, eskileri raporlanıyor; tekrar yok. Uyandırma için önerilen ücretsiz yol ve kurulum `docs/HAFIZE_SCHEDULER.md`.
+- Canlıya alındı: Render `23319e9`, sürüm işi 49341448580 SHA'yı ve üç işlevi doğruladı.
+- Eski açık PR'lar: #1390 zaten `main`'deydi, nedeni yazılarak kapatıldı. Kalan 23 PR'ın ilk sınıflandırması `docs/HAFIZE_OLD_PR_REVIEW.md`'de.
+
 ## Sıradaki adım
 
-1. aşama kod işleri bitti; ara rapor kullanıcıya gönderilecek. İnsan kararı bekleyenler: 13 (kural dosyası), 16 (`hafize-siteler` deposu), 25 (dal koruması), 26 (sürüm onayı); bulgu 2'nin kalanı (cihaz paneli) zamana bağlı okuma nedeniyle açık. Ardından 2. aşama (yapay zekâ çekirdeği: 24, 28 dahil).
+Eski PR'lardan taşınacak adaylar (öncelik: #1135, #1255, #914, #1271, #1286, #1283, #1015), Android 30 alt sistem incelemesi, Zekâ motoru, tarayıcı eylemleri, proaktif görev önerileri ve altı paketin tam eksik analizi. Ümit'ten beklenenler: yedek deposu ve anahtarı, cron-job.org uyandırması.

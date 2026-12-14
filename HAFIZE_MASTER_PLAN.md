@@ -93,3 +93,17 @@ Uyandırma doğruluğu ≥ %95; 10 saatte birden az yanlış uyanma; animasyon b
 ### Android derleme altyapısı (karar)
 
 Bu çalışma ortamında Android SDK yok. Depo herkese açık olduğundan GitHub Actions dakikaları ücretsiz: `.github/workflows/hafize-android.yml` (#1431) `mobile/android` değiştiğinde birim testlerini, lint'i ve imzasız debug APK'yı çalıştırır, APK'yı 7 gün saklar. Gizli anahtar kullanmaz. İmzalı sürüm ve gerçek cihaz testi ayrı ve insan onaylı adımlardır.
+
+## Devam programı (Ümit, 14 Aralık 2026 16:32)
+
+Program sonlandırılmadı. Dokuz madde ve durumları:
+
+1. #1393 birleştirme ve Android'in devamı: birleşti (#1393, #1461). Kalan: Hey Hafize uyandırma motoru, Türkçe yerel uyandırma modeli, turuncu kenar motoru, gerçek zamanlı sesli sohbet, sistem asistanı tümleşmesi, ekran/kamera zekâsı, uygulama bağdaştırıcı SDK, cihazlar arası görev devri, çevrimdışı kip, pil, güvenli güncelleme; 30 alt sistemin yeniden incelenmesi. Gerçek cihaz testleri ayrı listede.
+2. Şifreli kalıcı yedek: kodlandı ve canlıda (#1462); etkinleşmesi Ümit'in kurulumuna bağlı. 1 Ocak'tan sonra Upstash birleştirmesi doğrulanacak.
+3. Hafize'nin kendi zamanlayıcısı: kural telafisi canlıda (#1463). Kalan: proaktif izlemeler ve gece bakımı için aynı telafi ve bütçe; Ümit'in uyandırma kurulumu.
+4. Eski PR'lar: `docs/HAFIZE_OLD_PR_REVIEW.md`.
+5. Zekâ motoru: yapılacak.
+6. Tarayıcı ve bilgisayar kullanımı (gezinme, tıklama, form, sekmeler, dosya, yerel Windows bağlantısı, 254 Başkent CBS katmanı denetim altyapısı): yapılacak.
+7. Proaktif Hafize (sohbette tıklanabilir görev önerileri, ilerleme paneli, geçmiş, onay): yapılacak.
+8. Altı paketin tam eksik analizi (yedi durum sınıfı): yapılacak; tamamlanınca bu dosyaya tablo olarak eklenecek.
+9. Sürekli geliştirme: rutin, güvenli, geri alınabilir kararlar sorulmadan; ücret, veri kaybı, güvenlik riski ve yeni hassas izin Ümit'e soruluyor.

@@ -2,13 +2,13 @@
 
 | Alan | Değer | Kaynak | Zaman (UTC) |
 |---|---|---|---|
-| Canlı (Render) commit | `8bbebdb` (#1455) | Render sürüm işi 49295316490: "Doğrulandı: Hafize Render 8bbebdb… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 13:20 |
-| Önceki canlı | `c7a8ec9` (#1453) | Aynı günlük: "canlı c7a8ec9, main 8bbebdb, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 13:06 |
-| `main` | `1bdaea0` (#1459) | GitHub, kalite koşusu 49299091345; #1456-#1459 canlı sunucu kodunu değiştirmedi, canlı `8bbebdb` geçerli | 2026-12-14 |
-| `main` kalite | Başarılı (dört zorunlu denetim), koşu 49292641102 | Hafize quality push koşusu | 2026-12-14 |
+| Canlı (Render) commit | `23319e9` (#1463) | Render sürüm işi 49341448580: "Doğrulandı: Hafize Render 23319e9… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 17:08 |
+| Önceki canlı | `63acbfd` (#1460) | Aynı günlük: "canlı 63acbfd, main 23319e9, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 |
+| `main` | `23319e9` (#1463) | GitHub | 2026-12-14 |
+| `main` kalite | Başarılı (dört zorunlu denetim), koşu 49341047140 | Hafize quality push koşusu | 2026-12-14 |
 | `main` koruması | "Hafize Main Protection" etkin, istisnasız | GitHub kural API'si | 2026-12-14 12:27 |
 | Canlıda olmayan merge'ler | Yok (belge ve iş akışı değişiklikleri dağıtım tetiklemez) | | |
-| Android APK | `hafize-mobile-debug-apk` (koşu 49283061994, 30 gün saklanır). Android debug anahtarıyla imzalı, v2 imza şeması apksigner ile doğrulandı. APK SHA-256 `09c49bbeaedb0a4a137e733cbcc0af422895a0a7284ffa4d34ef9a45fb77b51b`, paket `ai.hafize.mobile` 0.1.0-pilot, compileSdk 35. Sürüm (release) imzası yok, dağıtıma uygun değil, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 12:13 |
+| Android APK | `hafize-mobile-debug-apk`, `main` `4564d21` üzerinde koşu 49338503267 (30 gün saklanır). Debug anahtarıyla imzalı, test amaçlı. APK SHA-256 `b73b745454ab4eb6617a78a671dfe86c0c7bdf14c2c339fad2bed7762c171d05`. Sesli yanıt dahil. Sürüm imzası yok, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 |
 
 ## Nasıl doğrulanır
 
