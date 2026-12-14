@@ -71,43 +71,56 @@ export function selectPassages(text: string, question: string, count = 3): strin
     .map((item) => item.chunk);
 }
 
-function numbersIn(text: string): number[] {
-  return [...String(text).matchAll(/(?<![\w.])(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(%|yüzde|milyon|milyar|bin|million|billion)?/gi)].map((match) => {
-    let raw = match[1]!;
-    if (/^\d{1,3}([.,]\d{3})+$/.test(raw)) raw = raw.replace(/[.,]/g, '');
-    else raw = raw.replace(',', '.');
-    let value = Number(raw);
-    const unit = (match[2] || '').toLowerCase();
-    if (unit === 'bin') value *= 1e3;
-    if (unit === 'milyon' || unit === 'million') value *= 1e6;
-    if (unit === 'milyar' || unit === 'billion') value *= 1e9;
-    return value;
-  }).filter((value) => Number.isFinite(value) && !(value >= 1900 && value <= 2100));
+type Quantity = { value: number; percent: boolean };
+
+// Match the magnitude where it is written. Dividing a claim by all possible scales would
+// make a source reporting 85 people appear to support a claim about 85 million people.
+function quantitiesIn(text: string): Quantity[] {
+  const quantities: Quantity[] = [];
+  const pattern = /(?<![\p{L}\p{N}_.])(?:(yüzde|%)\s*)?([+−-]?\d+(?:[.,]\d+)*)(?:\s*(%(?![+−-]?\d)|milyar|milyon|billion|million|thousand|bin(?=ler|dir|di|den|e\b|\b))|([KMB](?!\p{L})))?/giu;
+  for (const match of text.matchAll(pattern)) {
+    let raw = match[2]!.replace('−', '-');
+    const lastDot = raw.lastIndexOf('.');
+    const lastComma = raw.lastIndexOf(',');
+    if (lastDot >= 0 && lastComma >= 0) {
+      const grouped = lastDot < lastComma ? '.' : ',';
+      raw = raw.replaceAll(grouped, '').replace(',', '.');
+    } else if (/^[+-]?[1-9]\d{0,2}(?:[.,]\d{3})+$/.test(raw)) {
+      raw = raw.replace(/[.,]/g, '');
+    } else {
+      raw = raw.replace(',', '.');
+    }
+    const unit = (match[3] ?? match[4])?.toLowerCase();
+    const scale = unit === 'bin' || unit === 'thousand' || unit === 'k' ? 1e3
+      : unit === 'milyon' || unit === 'million' || unit === 'm' ? 1e6
+      : unit === 'milyar' || unit === 'billion' || unit === 'b' ? 1e9 : 1;
+    const value = Number(raw) * scale;
+    const percent = Boolean(match[1]) || unit === '%';
+    if (!Number.isFinite(value)) continue;
+    // Calendar years are outside this quantity comparison.
+    if (!unit && !percent && /^\d{4}$/.test(raw) && value >= 1900 && value <= 2100) continue;
+    quantities.push({ value, percent });
+  }
+  return quantities;
 }
 
-/** True when two claims about the same thing report clearly different quantities. */
+function closeQuantity(a: Quantity, b: Quantity, tolerance: number): boolean {
+  return a.percent === b.percent && Math.abs(a.value - b.value) <= tolerance * Math.max(Math.abs(a.value), Math.abs(b.value), 1e-9);
+}
+
+/** Compare matching numeric positions in two clustered, similarly worded claims. */
 export function numericConflict(a: string, b: string, tolerance = 0.05): boolean {
-  const left = numbersIn(a);
-  const right = numbersIn(b);
-  if (!left.length || !right.length) return false;
-  const x = left[0]!; const y = right[0]!;
-  const scale = Math.max(Math.abs(x), Math.abs(y), 1e-9);
-  return Math.abs(x - y) / scale > tolerance;
+  const left = quantitiesIn(a);
+  const right = quantitiesIn(b);
+  return left.length === right.length && left.some((quantity, index) => !closeQuantity(quantity, right[index]!, tolerance));
 }
 
-/**
- * True when every quantity in the claim also appears in the source text.
- * Claims without numbers are not judged here. A source may write the same
- * value with a unit the parser does not know (for example "85.3M"), so the
- * bare figure before the unit also counts as a match.
- */
+/** Every quantity needs a source figure with the same magnitude, sign and percent usage. */
 export function numbersSupported(claim: string, sourceText: string, tolerance = 0.01): boolean {
-  const wanted = numbersIn(claim);
+  const wanted = quantitiesIn(claim);
   if (!wanted.length) return true;
-  const present = numbersIn(sourceText);
-  if (!present.length) return false;
-  const close = (x: number, y: number) => Math.abs(x - y) <= tolerance * Math.max(Math.abs(x), Math.abs(y), 1e-9);
-  return wanted.every((value) => present.some((found) => [1, 1e3, 1e6, 1e9].some((scale) => close(value / scale, found))));
+  const present = quantitiesIn(sourceText);
+  return wanted.every(quantity => present.some(found => closeQuantity(quantity, found, tolerance)));
 }
 
 /** Bounded fan-out preserves original ordering, failure evidence and cancellation. */
@@ -319,7 +332,9 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     const findings: ResearchFinding[] = clusters.map((members) => {
       const lead = members.reduce((best, index) => (claims[index]!.sources.length > claims[best]!.sources.length ? index : best), members[0]!);
       const opposing=members.filter(index=>index!==lead&&(numericConflict(claims[lead]!.text,claims[index]!.text)||claims[index]!.stance==='contradicts'));
-      const citations = [...new Set(members.filter(index=>!opposing.includes(index)).flatMap(index=>claims[index]!.sources))].sort((a,b)=>a-b);
+      // A citation for a related qualitative claim is not necessarily evidence of the lead figure.
+      const supporting = members.filter(index => !opposing.includes(index)).flatMap(index => claims[index]!.sources);
+      const citations = [...new Set(supporting)].filter(n => numbersSupported(claims[lead]!.text, sourceTextOf.get(n) || '')).sort((a,b) => a-b);
       const conflicts=opposing.map(index=>({text:claims[index]!.text,citations:claims[index]!.sources}));
       const independentDomains = new Set(citations.map((n) => domainOfSource.get(n))).size;
       const meanCredibility = citations.reduce((sum, n) => sum + (credibilityOf.get(n) ?? 0.5), 0) / Math.max(1, citations.length);
