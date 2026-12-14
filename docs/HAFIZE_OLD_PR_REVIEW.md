@@ -10,7 +10,7 @@ Yöntem (ilk geçiş): her PR'ın kendi eklediği satırlar GitHub'daki farkınd
 | #1359 | Retake R26 yayını (Firebase) | %0 | Hafize değil, Retake (başka bir üretim uygulaması). | Bekliyor: kapsam ve risk Ümit'e bildirilecek, birleştirilmeyecek. |
 | #1328 | Yönetici menüsü, giriş denetimi zamanı, izinli konum gösterimi | %37 | Konum gösterimi kişisel veri; kalan kısım taşınmalı mı incelenecek. | İncelenecek. |
 | #1315 | Adobe PDF Services (yalnız sahip) | %3 | Yeni dış hizmet ve anahtar gerektiriyor. Adobe'nin ücretsiz kotası ölçülmeden açılmamalı. | Bekliyor: yeni hizmet ve izin, Ümit'in kararı. |
-| #1286 | Geliştirme yanıtlarını kısa tutma | %0 | Hâlâ gerekli olabilir. | Taşınacak aday. |
+| #1286 | Geliştirme yanıtlarını kısa tutma | Kısmen | Main istemci tarafında kuyruk ve devam metinlerini zaten kısalttı. Kalan kısım sunucudaki ayrıntılı GitHub kanıtını sohbetten kaldırır. | Ümit'in tercihi bekleniyor: kısa özet mi, ayrıntılı kanıt mı. Açık bırakıldı. |
 | #1283 | Model güvenilirliği ve test bütünlüğü | %7 | Ajan yarışı ve Python test koruması; Zekâ motoru (madde 5) ile örtüşüyor. | Taşınacak aday. |
 | #1278 | Hayvan 3B hareketi | %4 | Özellik, öncelik düşük. | İncelenecek. |
 | #1272 | Windows ekran imleci (TASLAK, BEKLET) | %0 | Uç nokta güvenlik incelemesi isteniyor; başlığı kendisi "HOLD". | Bekletiliyor, dokunulmadı. |

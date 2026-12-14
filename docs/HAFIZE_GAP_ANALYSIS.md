@@ -1,0 +1,132 @@
+# Hafize altı paket: eksik analizi (14 Aralık 2026, main `58582d3`)
+
+Ümit'in 16:32 talimatının 8. maddesi. Her gereksinim yedi durumdan birine konur. Kaynak kodun var olması tamamlandı sayılmaz.
+
+Durum kısaltmaları:
+
+| Kısaltma | Anlamı |
+|---|---|
+| **YOK** | Henüz geliştirilmedi |
+| **KISMİ** | Kısmen geliştirildi |
+| **KOD** | Kodlandı ancak test edilmedi |
+| **TEST** | Otomatik testlerden geçti (canlı sürümde olabilir, işlevi canlıda ayrıca denenmedi) |
+| **GERÇEK** | Gerçek ortamda doğrulandı |
+| **CANLI** | Canlıya alındı ve canlıda doğrulandı |
+| **KULLANICI** | Kullanıcı müdahalesi gerekiyor |
+
+"CANLI" yalnız Render sürüm işinin canlı SHA'yı, sağlığı ve işlev denetimlerini doğruladığı şeyler için kullanılır. Bir özelliğin kodunun canlı sürümde bulunması tek başına CANLI sayılmaz.
+
+Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her satır sonraki çalışmalarda güncellenecek ve eksikler `HAFIZE_MASTER_PLAN.md` iş listesine taşınacak.
+
+## Paket 1: Devir ve kritik altyapı
+
+| Gereksinim | Durum | Kanıt / eksik |
+|---|---|---|
+| Yönetim merkezinin açılması, ajan ve model listeleri | TEST | Önbellek, zaman aşımı, kesintide son liste (bulgu 5, 14). Canlıda sahip oturumuyla tıklama testi yapılmadı |
+| Oturum geri yükleme Upstash'e bağımlı olmasın (bulgu 4) | KISMİ | `HAFIZE_KNOWN_ISSUES.md` bulgu 4 açık |
+| Upstash kotası dolunca API çökmesin | TEST | Tek devre kesici, kota bütçesi (#1410 ve sonrası). Upstash 1 Ocak'a kadar kotada; gerçek kesintide sunucu açık kaldı (canlı sürüm çalışıyor) |
+| /tmp SQLite kaybı | KISMİ | Şifreli yedek ve açılışta geri yükleme kodu var (#1462). Etkin hedef yok: Upstash kotada, GitHub yedeği için **KULLANICI** kurulumu gerekiyor |
+| Redis denetim yazımı tüketimi | TEST | İstek başına yazım kaldırıldı (#1410) |
+| Yarım görev kurtarma | TEST | Görev kapsülü, ajan günlüğü; #1465 yayın sırasında yeni görev kabulünü engeller |
+| Merkezi kota bütçesi ve yönetim merkezinde gösterge | TEST | Bulgu 19-21 |
+| Yönetim merkezi: telefon/bilgisayar oturum ayrımı, cihaz paneli (bulgu 2) | KISMİ | Cihaz paneli eksik |
+| PWA taşmaları, sonsuz yükleme | KISMİ | Ayrı denetim yapılmadı |
+| Hata senaryosu testleri (14 senaryo) | KISMİ | `HAFIZE_TEST_MATRIX.md`; bellek yetersizliği, eşzamanlı istek ve migrasyon hatası kısmen |
+| Main koruması | CANLI | Ruleset "Hafize Main Protection" dört zorunlu denetimle etkin |
+| Yayın: canlı SHA, sağlık ve işlev doğrulaması | CANLI | `hafize-render-release.yml`, son doğrulanan canlı sürümler `HAFIZE_RELEASE_STATUS.md` |
+
+## Paket 2: Yapay zekâ çekirdeği
+
+| Gereksinim | Durum | Kanıt / eksik |
+|---|---|---|
+| Niyet anlama ve görev ayrıştırma | KISMİ | Uzman seçimi ve geniş plan (`broadPlan`) var; ayrı, ölçülmüş bir niyet sınıflandırıcı yok |
+| Çok adımlı plan, uygulama, bağımsız doğrulama | KISMİ | GitHub geliştirme işlerinde kanıta dayalı doğrulama var (`github-run-evidence.ts`); genel görevlerde bağımsız doğrulayıcı yok |
+| Kullanıcı düzeltmelerinden izinli öğrenme | KISMİ | Hafıza kaydı izinli; düzeltmeden kalıcı kural öğrenme yok |
+| Araç sonucu ile metni ayırma, yapılmamışı yapılmış gösterme | TEST | Kanıt raporları, `formatGitHubRunEvidence`; genel araçlarda kapsam incelenecek |
+| NVIDIA kota yöneticisi, anahtar başına RPM, günlük pay | TEST | Bulgu 9, 10, 17; #1440 |
+| Model yetenek kaydı, otomatik keşif, gecikme/kalite ölçümü | KISMİ | Günlük iyileştirme ve model laboratuvarı; keşif varsayılan kapalı (`HAFIZE_DAILY_CATALOG_DISCOVERY`) |
+| Dinamik yönlendirme, alternatif model, devre kesici | TEST | `lib/model-router.ts`, sağlayıcı devre kesicileri |
+| Çok modelli ortak çalışma | KISMİ | İki adaylı yarış (`agent-candidate-race.ts`); #1283'teki iptal iyileştirmeleri incelenecek |
+| Inkling, Perplexity Decider, GLiNER2, NemoClaw, RAG Blueprint | KISMİ | Bazıları için dağıtım sondaları var; hangilerinin ücretsiz ve erişilebilir olduğu tek tabloda yeniden ölçülmedi. **Yeniden değerlendirme işi açık** |
+| Çok ajanlı sistem: devir, bütçe, döngü önleme | TEST | Orkestratör bütçeleri ve adım sınırları |
+| Hafıza: anlamsal, olaysal, prosedürel | TEST | `personal-memory-*`, geri çağırma türleri |
+| Hafıza birleştirme, çelişki ve eskime | KISMİ | `memory-consolidation.ts`; çelişki tespiti sınırlı |
+| Kullanıcının hafızayı düzenleme ve silme | TEST | Hafıza araçları |
+| Kullanıcılar arası izolasyon | TEST | Sahip kimliğine göre ayrım; kapsamlı güvenlik denetimi Paket 6'da |
+| PDF, OCR, parçalama, gömme, hibrit arama, yeniden sıralama | TEST | Belge RAG bölüm seçimi (#1449); OCR var. Embedding ve rerank modellerinin karşılaştırmalı ölçümü yok |
+| Derin araştırma, kaynak güvenilirliği, çelişki analizi | KISMİ | `research_run`, atıf doğrulaması (#1448); çelişen kaynak karşılaştırması zayıf |
+| Yanıt motoru: hızlı/derin ayrımı, belirsizliği söyleme | KISMİ | Türkçe çoktan seçmeli kontrol (#1466); canlı model doğruluğu ölçülmedi |
+| Önce/sonra ölçümleri (gecikme, tüketim, başarı oranı) | YOK | Ölçüm tablosu kurulmadı |
+
+## Paket 3: Tarayıcı ve bilgisayar kullanımı
+
+| Gereksinim | Durum | Kanıt / eksik |
+|---|---|---|
+| Aktif sekme farkındalığı (#1391) | TEST | Kod canlı sürümde. Canlı doğrulama ChatGPT kaydına dayanıyor; bu programda yeniden denenmedi |
+| Uzak etkileşimli tarayıcı (yalnız kentrehberi.ankara.bel.tr) | TEST | `browser-worker/`: koordinatla tıklama, kaydırma, sürükleme, metin; parola ve iframe alanlarına yazmaz |
+| Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | YOK | Bugünkü tarayıcı kullanıcı tarafından sürülüyor; ajanın eylem aracı yok |
+| DOM ve erişilebilirlik ağacı, element seçimi, tıklama sonucu doğrulama | KISMİ | Salt okunur DOM yapısı ve ağ özeti (#1451); eylem ve doğrulama yok |
+| Çoklu sekme, iframe/Shadow DOM, açılır menü | YOK | |
+| Dosya yükleme/indirme | YOK | İndirme bilerek kapalı (`Page.setDownloadBehavior deny`) |
+| Ağ denetçisi (WMS/WMTS, ArcGIS REST, gizli bilgi sızdırmadan) | KISMİ | Harita servisi denetimi ve iç ağ koruması (#1453) |
+| 254 katman denetim altyapısı | KISMİ | `geo_layer_check` katman katman (#1455), hız sınırlı ve salt okunur. Gerçek 254 katman koşusu yapılmadı: kurum ağı ve yerel bağlantı gerekiyor (**KULLANICI**) |
+| Yerel Windows yardımcısı: eşleştirme, cihaz yetkisi | TEST | `browser-worker/local-companion.mjs`, eşleştirme testleri |
+| Yerel yardımcı: izinli dosya işlemleri, uygulama açma, görev kuyruğu, iptal | YOK | Bilerek dar tutuldu; genişletme her işlem için izin listesiyle yapılacak |
+| Acil durdurma | KISMİ | Oturum kapatma var; tüm görevleri durduran tek düğme yok |
+| Web sayfası talimatlarını komut saymama | TEST | Sabit ifadeler, araç politikası |
+
+## Paket 4: Native Android
+
+| Gereksinim | Durum | Kanıt / eksik |
+|---|---|---|
+| Kotlin uygulama, sistem asistanı servisi | TEST | #1393: `HafizeVoiceService`, `BIND_VOICE_INTERACTION`; CI'da derleme, birim testi, lint |
+| Varsayılan asistan olarak seçilebilme | KULLANICI | Gerçek telefonda denenmedi |
+| Jetpack Compose | YOK | Arayüz klasik View ile |
+| Hey Hafize: ses etkinliği, anahtar kelime, doğrulama | KOD | #1468 (CI'da): motor çekirdeği ve birim testleri. Eğitilmiş Türkçe model yok; sürekli dinleme servisi yeni izin gerektiriyor (**KULLANICI** onayı) |
+| Türkçe uyandırma modeli eğitimi ve veri altyapısı | YOK | |
+| Turuncu kenar animasyonu | KISMİ | `OrangeEdgeView`; 12 ayrı durum animasyonu, çentik ve köşe uyumu, başka uygulama üstünde çizim yok |
+| Ses: tanıma, sesli yanıt | TEST | `SpeechInput`, `ReplySpeaker` (#1461). Akış halinde yanıt ve araya girme (barge-in) yok |
+| Ekran ve kamera (AssistStructure, MediaProjection, OCR) | YOK | Web tarafında kamera/ekran kare analizi var |
+| Uygulama bağdaştırıcı SDK'sı | KISMİ | `DeviceActions` ve `CommandPolicy`: alarm, zamanlayıcı, uygulama açma gibi sınırlı yerel komutlar |
+| Cihazlar arası devir, cihaz kimliği | YOK | |
+| Çevrimdışı mod, enerji profilleri | KISMİ | Yerel komutlar ağsız çalışır; enerji profili yok |
+| Keystore, güvenli güncelleme, APK imza doğrulaması | YOK | İmzalama anahtarı CI'da yok (bilerek) |
+| İmzalı APK, gerçek cihaz dört temel test | KULLANICI | Debug APK var (`HAFIZE_RELEASE_STATUS.md`) |
+| Üretim hedefleri (%95 uyanma, 150 ms, 60 FPS, %3 pil) | YOK | Ölçülmedi; gerçek cihaz gerekiyor |
+
+## Paket 5: Proaktif otomasyon ve gece bakımı
+
+| Gereksinim | Durum | Kanıt / eksik |
+|---|---|---|
+| Cron ve olay tetikli kurallar, duraklatma, silme | TEST | `rule-engine.ts`, `rule_create`, `rule_set_enabled`, `rule_remove` |
+| Tek seferlik zamanlanmış görevler (durum, deneme, iptal, sonuç teslimi) | TEST | `/api/schedules`, `task-schedule-store.ts`, `schedule-worker.ts`, kiralama ve sonuç teslimi; depolama Upstash'e bağlı ve 1 Ocak'a kadar kotada |
+| Aralıklı, koşullu, dosya ve GitHub olayı tetikleyicileri | KISMİ | Kurallarda yalnız `cron` ve `event` türü var |
+| Kaçırılan zamanlamaları telafi, tekrar engelleme | TEST | #1463 (canlıda var, uyanma kaynağı için **KULLANICI** cron-job.org kurulumu önerildi) |
+| İzleyiciler (watch) ve web push bildirimi | TEST | `proactive-watch*.ts`, `watch-web-push.ts`, `proactive-watch-wake.yml` |
+| Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | TEST | İzleme kartı (`proactive-watch-ui.ts`) ve tek seferlik zamanlanmış görev kartı (`proactive-schedule-ui.ts`, #1471); ikisi de tıklanmadan kayıt oluşturmaz, başarı yalnız sunucu `scheduled` döndürünce gösterilir. Gerçek tarayıcıda uçtan uca deneme yapılmadı; görev deposu 1 Ocak'a kadar Upstash kotasına bağlı |
+| Görev paneli, ilerleme ve geçmiş | TEST | Zamanlanmış görevler çalışma alanı (`scheduled-tasks.ts`): durum filtresi, gece bakımı kartı; ajan görev ilerlemesi (`agent-task-progress.ts`) |
+| Görev durumları (Önerildi → Doğrulandı → İptal) | KISMİ | GitHub geliştirme görevlerinde var; genel otomasyonlarda yok |
+| 04:00 gece bakımı | TEST | `quality.yml` 04:00 zamanlaması, `nightly-maintenance-status.ts`, günlük iyileştirme |
+| Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirmenin son başlangıcı şifreli yedekle taşınıyor ve geri yüklemede yalnız daha yenisi alınıyor (#1470, canlı 671fca8). Yedek hedefi yazılabilir olana kadar (GitHub kurulumu veya 1 Ocak) etkisi yok. İzleme takiplerinde telafi zaten var: `nextCheckAt` bulutta kalıcı, uyanınca gecikenler en eskiden başlayarak tek kez kontrol edilir, kaçırılan aralıklar tek kontrole iner, kira çift çalışmayı önler (`proactive-watch-store.ts`) |
+| Öz tanılama | TEST | Sağlayıcı ve CI tanılama modülleri |
+| Kontrollü kendi kendini geliştirme (ayrı dal, PR, CI, insan onayı) | TEST | `github_develop`, `github_release`, kural 8 |
+| Uçtan uca gerçek zamanlanmış test görevi | YOK | |
+
+## Paket 6: Nihai denetim
+
+| Gereksinim | Durum | Kanıt / eksik |
+|---|---|---|
+| Tam işlev envanteri | KISMİ | Bu belge ilk geçiş |
+| Regresyon (2.066 Vitest testi, backend doğrulama, araç çalışma zamanı) | TEST | Her PR'da dört zorunlu denetim |
+| Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | YOK | |
+| Güvenlik denetimi (SSRF, XSS, CSRF, prompt injection, izolasyon) | KISMİ | Parça parça testler var; bütünsel denetim yapılmadı |
+| Ücretsiz kaynak denetimi | KISMİ | Render, Upstash, GitHub, NVIDIA, Firebase incelendi; Firebase Hosting iş akışı push'larda hâlâ çalışıyor (eski site kararı gereği korunuyor) |
+| Nihai rapor | YOK | |
+
+## Sonraki uygulama sırası
+
+1. Sürekli dinleme servisi için Ümit'in izin kararı (#1468 birleşti).
+2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
+3. Tarayıcı ajanı eylemleri (izinli alan adları, onay gerektiren gönderim, sonuç doğrulama, acil durdurma).
+4. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
+5. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.
