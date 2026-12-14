@@ -1,0 +1,86 @@
+{
+  "description": "Türkçe sınav sorularında olumsuz soru kökleri, seçenek sırası, kavram ayrımı ve birleşik önermeler; bildirilen halkla ilişkiler/reklam regresyonu dahil.",
+  "category": "reasoning",
+  "cases": [
+    {
+      "id": "pr-negative-original",
+      "prompt": "Aşağıdakilerden hangisi halkla ilişkiler faaliyetlerinin temel görevlerinden biri değildir?\nSoru: Lütfen birini seçin.\n**A.**\nKurum imajı oluşturmak ve geliştirmek için faaliyetleri organize etmek\n**B.**\nBirey ve gruplara danışmanlık yapma ve tavsiyeler vermek\n**C.**\nİşletme ve ürünleri ile ilgili haberleri takip etmek ve bunların analizlerini yapmak\n**D.**\nKurum hakkında yayınlar yapma ve yapılan yayınları yönlendirecek içerikleri hazırlamak\n**E.**\nÖdenmiş bir medya aracılığıyla yüz yüze olmayan bilgi aktarımı yapmak\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*E\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    },
+    {
+      "id": "pr-negative-reordered",
+      "prompt": "Aşağıdakilerden hangisi halkla ilişkilerin temel görevlerinden biri değildir?\nSoru: Lütfen birini seçin.\n**A.**\nÖdenmiş medya aracılığıyla kişisel olmayan bilgi aktarımı yapmak\n**B.**\nKurum imajını geliştirmek\n**C.**\nDanışmanlık yapmak\n**D.**\nMedya haberlerini analiz etmek\n**E.**\nKurum yayınlarını hazırlamak\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*A\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    },
+    {
+      "id": "pr-positive",
+      "prompt": "Ücret karşılığı yüz yüze olmayan tutundurma faaliyeti hangisidir?\nSoru: Lütfen birini seçin.\n**A.**\nHalkla ilişkiler\n**B.**\nKişisel satış\n**C.**\nReklam\n**D.**\nSatış geliştirme\n**E.**\nDoğrudan pazarlama\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*C\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    },
+    {
+      "id": "marketing-negative",
+      "prompt": "Aşağıdakilerden hangisi pazarlama planlamasında yer alan konulardan biri değildir?\nSoru: Lütfen birini seçin.\n**A.**\nPazarlama stratejilerinin oluşturulması\n**B.**\nPazarlama karmasının oluşturulması\n**C.**\nHedeflerin belirlenmesi\n**D.**\nPazar fırsatlarının analizi\n**E.**\nPazarlama planının uygulanması\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*E\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    },
+    {
+      "id": "ethics-negative",
+      "prompt": "Aşağıdakilerden hangisi girişimcinin etik ilkelerinden biri olarak sayılmayabilir?\nSoru: Lütfen birini seçin.\n**A.**\nGüvenilirlik\n**B.**\nSorumluluk bilinci\n**C.**\nDürüstlük\n**D.**\nAdil olma\n**E.**\nÖngörülebilirlik\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*E\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    },
+    {
+      "id": "combined",
+      "prompt": "I. Girişim insan eliyle gerçekleştirilebilir.\nII. Her girişim bir kaynak kullanımıdır.\nIII. Sosyal amaçlı girişimler mümkündür.\nHangileri doğrudur?\nSoru: Lütfen birini seçin.\n**A.**\nII ve III\n**B.**\nYalnız II\n**C.**\nI ve II\n**D.**\nYalnız I\n**E.**\nI, II ve III\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*E\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    },
+    {
+      "id": "canvas-negative",
+      "prompt": "Hangisi Kanvas İş Modelinin yapıtaşlarından değildir?\nSoru: Lütfen birini seçin.\n**A.**\nMüşteri ilişkileri\n**B.**\nRekabet yapısı\n**C.**\nMüşteri kesitleri\n**D.**\nMaliyet yapısı\n**E.**\nKilit etkinlikler\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*B\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    },
+    {
+      "id": "forecast-negative",
+      "prompt": "Hangisi güvenilir talep tahmini için yanlış bir yaklaşımdır?\nSoru: Lütfen birini seçin.\n**A.**\nGeçmiş talep verileri hiçbir şekilde dikkate alınmamalıdır\n**B.**\nToplam müşteri sayısı tespit edilmelidir\n**C.**\nBenzer ürünlerin talepleri dikkate alınabilir\n**D.**\nİstatistiksel tahmin yöntemlerine başvurulabilir\n**E.**\nSektör uzmanlarının görüşlerine başvurulabilir\nYalnızca Doğru cevap: HARF. seçenek metni biçiminde yanıtla.",
+      "checks": {
+        "regex": [
+          "(?:Doğru cevap|Cevap)\\s*[:：]\\s*\\**\\s*A\\s*[.)]"
+        ],
+        "maxSeconds": 120
+      }
+    }
+  ]
+}
