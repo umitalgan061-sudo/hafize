@@ -1,4 +1,5 @@
 // @ts-nocheck
+import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
@@ -786,18 +787,15 @@ const SCHEDULED_AGENT_EXECUTOR = createScheduledAgentExecutor({
 // The worker only records "done", and the runtime's public face strips the answer down to ok/error,
 // so the answer is kept here, right at the source. A failure is reported once, after the last
 // retry; a busy lease never reaches this point because the lease guard sits above the executor.
+const SCHEDULE_RESULT_DELIVERY=createScheduleResultDelivery({results:PLATFORM.taskResults,execute:input=>SCHEDULED_AGENT_EXECUTOR.executeAgentTask(input)});
 const SCHEDULE_RECORDING_EXECUTOR = Object.freeze({
   configured: SCHEDULED_AGENT_EXECUTOR.configured,
   async executeAgentTask(input) {
     const startedAt = Date.now();
     console.log(`hafize.schedule start ${JSON.stringify({ scheduleId: input.scheduleId, attempt: input.attempt })}`);
-    const result = await SCHEDULED_AGENT_EXECUTOR.executeAgentTask(input);
+    const result = await SCHEDULE_RESULT_DELIVERY.run(input);
     if (input.signal?.aborted) return { ok: false, error: 'SCHEDULE_LEASE_LOST' };
     console.log(`hafize.schedule end ${JSON.stringify({ scheduleId: input.scheduleId, ok: Boolean(result?.ok), error: result?.error ?? null, ms: Date.now() - startedAt })}`);
-    try {
-      if (result?.ok) PLATFORM.taskResults.record({ ownerId: input.ownerId, task: input.task, ok: true, content: result.content });
-      else if (input.finalAttempt) PLATFORM.taskResults.record({ ownerId: input.ownerId, task: input.task, ok: false, error: result?.error });
-    } catch { console.error('Hafize task result could not be stored'); }
     return result;
   }
 });

@@ -1,7 +1,7 @@
 // Results of background work (scheduled tasks and rule runs). The worker only marks a task as
 // done, so without this the answer an agent produced in the background was simply lost. Task text
 // and answers are personal, so they are encrypted at rest with the owner's key.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 const MAX_CONTENT = 20_000;
@@ -27,13 +27,17 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
     } catch { return null; }
   };
 
-  function record({ ownerId, task, ok, content = '', error = '' }: { readonly ownerId: string; readonly task: string; readonly ok: boolean; readonly content?: string; readonly error?: string }): string | null {
+  function executionId(ownerId:string,executionKey:string){return 'res_exec_'+createHash('sha256').update(JSON.stringify([ownerId,executionKey])).digest('hex');}
+  function readExecution(ownerId:string,executionKey:string):TaskResult|null{const row=db.prepare('SELECT * FROM task_results WHERE owner_id=? AND id=?').get(ownerId,executionId(ownerId,executionKey)) as Row|undefined;if(!row)return null;const decoded=toResult(row);if(!decoded)throw Error('TASK_RESULT_UNCONFIRMED');return decoded;}
+  function record({ ownerId, task, ok, content = '', error = '',executionKey }: { readonly ownerId: string; readonly task: string; readonly ok: boolean; readonly content?: string; readonly error?: string;readonly executionKey?:string }): string | null {
     if (!ownerId) return null;
-    const id = `res_${randomUUID()}`;
+    const id = executionKey?executionId(ownerId,executionKey):`res_${randomUUID()}`;
+    if(executionKey&&readExecution(ownerId,executionKey))return id;
     const body = JSON.stringify({ task: String(task).slice(0, 4_000), content: String(content).slice(0, MAX_CONTENT) });
-    db.prepare('INSERT INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)')
+    db.prepare('INSERT OR IGNORE INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)')
       .run(id, ownerId, ok ? 1 : 0, cipherFor(ownerId).encrypt(body), String(error).slice(0, 120), now());
     db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id NOT IN (SELECT id FROM task_results WHERE owner_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').run(ownerId, ownerId, KEEP_PER_OWNER);
+    if(executionKey&&!readExecution(ownerId,executionKey))throw Error('TASK_RESULT_UNCONFIRMED');
     return id;
   }
   function list(ownerId: string, { limit = 50 }: { readonly limit?: number } = {}): TaskResult[] {
@@ -51,6 +55,6 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
     return Number(db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id = ?').run(ownerId, id).changes) > 0;
   }
   function clear(ownerId:string):number{return Number(db.prepare('DELETE FROM task_results WHERE owner_id=?').run(ownerId).changes);}
-  return Object.freeze({ record, list, markRead, remove, clear });
+  return Object.freeze({ record,readExecution,list, markRead, remove, clear });
 }
 export type TaskResults = ReturnType<typeof createTaskResults>;
