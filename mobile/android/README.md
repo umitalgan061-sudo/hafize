@@ -49,3 +49,9 @@ screens or Android permissions.
 
 References: Android VoiceInteractionService / VoiceInteractionSession API,
 SpeechRecognizer (single utterance), AlarmClock common intents, AGP 8.9 release notes.
+
+## Hey Hafize uyandırma motoru (kaynak, 14 Aralık 2026)
+
+`WakeEngine.kt` cihaz üzerinde üç katmanı uygular: enerji tabanlı ses etkinliği algılama (uyarlanır gürültü tabanı), anahtar kelime modeli arayüzü (`KeywordSpotter`) ve uyandırma doğrulaması (art arda eşik üstü kare şartı ve tekrar engelleyen bekleme süresi). Anahtar kelime modeli yalnız konuşma varken çalışır; böylece sessizlikte işlemci harcanmaz. Motorun ağ erişimi yoktur.
+
+Durum: kaynak ve birim testleri var (`WakeEngineTest.kt`). **Eğitilmiş bir Türkçe "Hey Hafize" modeli yok**; model yüklenmeden motor `MODEL_MISSING` durumunu bildirir ve hazır gösterilmez. Mikrofonu arka planda sürekli dinleyen servis henüz eklenmedi: bu, `FOREGROUND_SERVICE_MICROPHONE` izni ve kalıcı bildirim gerektirir; yeni hassas izin olduğu için Ümit'in onayı bekleniyor. Gerçek cihazda doğruluk, yanlış uyanma ve pil ölçülmedi.
