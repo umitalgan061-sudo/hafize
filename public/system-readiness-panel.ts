@@ -90,9 +90,11 @@ function mount(documentRef: Document = document, root: Window = window) {
   let timer = 0;
   let controller: AbortController | null = null;
   let destroyed = false;
+  let lastSuccessAt=0;
 
   const render = (payload: HealthPayload) => {
     lastPayload = payload;
+    lastSuccessAt=Date.now();
     const readiness = payload.readiness;
     const state = readiness?.state || 'unknown';
     status.textContent = stateLabels[state] || 'Bilinmiyor';
@@ -117,22 +119,23 @@ function mount(documentRef: Document = document, root: Window = window) {
     status.textContent = 'Kontrol başarısız';
     status.dataset.state = 'blocked';
     error.textContent = message;
+    if(lastSuccessAt)timestamp.textContent='Son başarılı kontrol: '+new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(lastSuccessAt))+' — önceki sonuç';
   };
 
   const refreshHealth = async () => {
     if (destroyed) return;
     controller?.abort();
-    controller = new AbortController();
-    const timeout = root.setTimeout(() => controller?.abort(), FETCH_TIMEOUT_MS);
+    const current=new AbortController();controller=current;
+    const timeout = root.setTimeout(() => current.abort(), FETCH_TIMEOUT_MS);
     refresh.disabled = true;
     try {
-      const payload = await fetchHealth(controller.signal);
-      render(payload);
+      const payload = await fetchHealth(current.signal);
+      if(!destroyed&&controller===current&&!current.signal.aborted)render(payload);
     } catch {
-      reportError('Sistem sağlık bilgisi alınamadı.');
+      if(!destroyed&&controller===current)reportError('Sistem sağlık bilgisi alınamadı.');
     } finally {
       root.clearTimeout(timeout);
-      refresh.disabled = false;
+      if(!destroyed&&controller===current)refresh.disabled = false;
     }
   };
 
@@ -140,7 +143,7 @@ function mount(documentRef: Document = document, root: Window = window) {
     const readiness = lastPayload?.readiness;
     if (!readiness) { error.textContent = 'Önce sistem sağlığı kontrol edilmeli.'; return; }
     const lines = Object.entries(readiness.components || {}).map(([key, value]) => (labels[key] || key) + ': ' + (stateLabels[value] || value));
-    const report = ['Hafize sistem sağlığı: ' + (stateLabels[readiness.state || 'unknown'] || 'Bilinmiyor'), ...lines].join('\\n');
+    const report = ['Hafize sistem sağlığı: ' + (stateLabels[readiness.state || 'unknown'] || 'Bilinmiyor'), ...lines].join('\n');
     try {
       await navigator.clipboard.writeText(report.slice(0, 4000));
       error.textContent = 'Güvenli özet panoya kopyalandı.';
@@ -150,7 +153,9 @@ function mount(documentRef: Document = document, root: Window = window) {
   });
   refresh.addEventListener('click', refreshHealth);
   void refreshHealth();
-  timer = root.setInterval(refreshHealth, REFRESH_MS);
+  const onVisible=()=>{if(!documentRef.hidden)void refreshHealth();};
+  documentRef.addEventListener('visibilitychange',onVisible);
+  timer = root.setInterval(()=>{if(!documentRef.hidden)void refreshHealth();}, REFRESH_MS);
 
   return Object.freeze({
     refresh: refreshHealth,
@@ -158,6 +163,7 @@ function mount(documentRef: Document = document, root: Window = window) {
       destroyed = true;
       controller?.abort();
       root.clearInterval(timer);
+      documentRef.removeEventListener('visibilitychange',onVisible);
       card.remove();
     }
   });

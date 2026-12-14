@@ -3207,11 +3207,11 @@ const server = createServer(async (req, res) => {
       res.once('close',close);
       try {
         const body=await readJson(req,4096);
-        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),dailyImprovement:DAILY_IMPROVEMENT.status()});
+        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()});
       } catch(error) {
         if(res.destroyed||res.writableEnded)return;
         const code=typeof error?.message==='string'&&/^MODEL_LAB_[A-Z0-9_]+$/.test(error.message)?error.message:'MODEL_LAB_FAILED';
-        const status=code==='MODEL_LAB_BUSY'?409:code==='MODEL_LAB_BUDGET'||code==='MODEL_LAB_PROVIDER_PAUSED'?429:400;
+        const status=code==='MODEL_LAB_BUSY'?409:code==='MODEL_LAB_BUDGET'||code==='MODEL_LAB_PROVIDER_PAUSED'||code==='MODEL_LAB_FOREGROUND_BUSY'?429:400;
         sendJson(res,status,{error:code});
       } finally {res.off('close',close);}
       return;
