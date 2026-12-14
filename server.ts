@@ -25,7 +25,7 @@ import {deploymentFreeModelProbe} from './lib/deployment-free-model-probe.ts';
 import {createProjectAiGateway} from './lib/project-ai-gateway.ts';
 import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './lib/project-vision-judge.ts';
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
-import {RERANK_URL} from './lib/nvidia-rerank.ts';
+import {rerankerUrl} from './lib/nvidia-rerank.ts';
 import {createNvidiaRequestGovernor} from './lib/nvidia-request-governor.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
@@ -162,8 +162,9 @@ const MODEL_LAB = LAB_DIRECT ? createModelLab({
   allowed: [...LAB_MODEL_CHAIN, ...MODEL_LAB_EXTRA_CANDIDATES],
   storage: MODEL_LAB_STORAGE,
   rerankConfigured:true,
+  rerankModel:process.env.HAFIZE_NVIDIA_RERANK_MODEL,
   specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || 'nvidia/nemotron-3-embed-1b,nvidia/nemotron-3.5-embed-1b,nvidia/nemotron-3.5-embed-8b').split(',').map(id=>id.trim()),
-  request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/reranking'?RERANK_URL:LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 }) : null;
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;

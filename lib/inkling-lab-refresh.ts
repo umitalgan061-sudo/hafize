@@ -8,7 +8,7 @@ export function createInklingLabRefresh(lab:ReturnType<typeof createModelLab>|nu
   if(!lab||stopped)return;
   const s=lab.status();if(s.running||s.blockedUntil||s.requestsRemaining<4)return;
   const preferred=[...INKLING_MODELS,...s.eligible.filter(id=>!INKLING_MODELS.includes(id))];
-  const model=preferred.filter(id=>s.eligible.includes(id)&&(!last.has(id)||now()-last.get(id)!>=6*60*60_000)&&!s.verifiedAgentModels.includes(id)).sort((a,b)=>Number(last.has(a))-Number(last.has(b))||(last.get(a)??0)-(last.get(b)??0))[0];
+  const model=preferred.filter(id=>s.eligible.includes(id)&&(!last.has(id)||now()-last.get(id)!>=6*60*60_000)&&(!s.verifiedAgentModels.includes(id)||s.deepPendingModels.includes(id))).sort((a,b)=>Number(last.has(a))-Number(last.has(b))||(last.get(a)??0)-(last.get(b)??0))[0];
   if(!model)return;last.set(model,now());abort=new AbortController();
   const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(180_000)]);
   try{

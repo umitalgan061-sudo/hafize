@@ -187,3 +187,5 @@ describe('durable scoped job index',()=>{
   expect([...f.indexes.values()].every(index=>index.size===0)).toBe(true);
  });
 });
+
+it('classifies provider quota and auth failures without returning raw error text',async()=>{for(const [status,error,code] of [[400,'ERR max requests limit exceeded private text','AGENT_JOURNAL_QUOTA'],[401,'private credential','AGENT_JOURNAL_AUTH'],[429,'slow down','AGENT_JOURNAL_RATE_LIMIT']] as const){const j=createUpstashAgentJournal({env,recoveryKey,fetchImpl:async()=>Response.json({error},{status})})!;await expect(j.dueJobs('owner')).rejects.toMatchObject({code,message:code});}});

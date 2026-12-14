@@ -5,3 +5,5 @@
 - Owner model-lab GET includes pressure and scoped-worker diagnostics.
 - Explicit HAFIZE_NVIDIA_RERANK_ENABLED=true and HAFIZE_NVIDIA_RERANK_MODEL=nvidia/nemotron-3.5-rerank-1b selects the documented 1B text reranker; default remains 8B, no automatic production selection or assertion of access. https://build.nvidia.com/nvidia/nemotron-3_5-rerank-1b/modelcard
 - Further Blueprint deployment, Decider/PII, hardware and persistent database changes require separate provider access, integration and verification.
+
+The selected rerank ID also controls the synthetic lab and its stored evidence; an old 8B result never qualifies 1B. Partial deep tests are visible as pending; both comprehensive and rotating tests can recheck them.

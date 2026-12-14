@@ -1,4 +1,4 @@
-import {RERANK_MODEL,rerankPayload,validateReranking} from './nvidia-rerank.ts';
+import {configuredReranker,rerankPayload,validateReranking} from './nvidia-rerank.ts';
 import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 import {PUBLIC_CATALOG_METADATA,publicModelInventory} from './nvidia-public-inventory.ts';
 import {modelLabChatPayload,modelLabRequestTimeout,textOnlyLabModel,isInklingModel} from './model-lab-provider-profile.ts';
@@ -64,14 +64,16 @@ const statusFor = (status: number): ProbeState => status === 401 ? 'auth_rejecte
 function object(value: unknown): Record<string, unknown> | null { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null; }
 function message(data: unknown) { const choices = object(data)?.choices; return Array.isArray(choices) ? object(object(choices[0])?.message) : null; }
 function parseAnswer(value: unknown) { if (typeof value !== 'string') return null; try { return object(JSON.parse(value.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))); } catch { return null; } }
-export function createModelLab({ allowed, request, now = Date.now, storage, specialistModels = [],rerankConfigured=false }: {
+export function createModelLab({ allowed, request, now = Date.now, storage, specialistModels = [],rerankConfigured=false,rerankModel }: {
   allowed: readonly string[];
   specialistModels?: readonly string[];
   rerankConfigured?:boolean;
+  rerankModel?:string;
   request: (path: '/models' | '/chat/completions' | '/embeddings' | '/reranking', body: Record<string, unknown> | null, signal: AbortSignal) => Promise<Response>;
   now?: () => number;
   storage?: ModelLabStorage;
 }) {
+  const activeReranker=configuredReranker(rerankModel);
   const eligible = [...new Set(allowed.filter(id => MODEL_ID.test(id)))].slice(0, 30);
   const specialists = [...new Set(specialistModels)].filter(id=>EMBEDDING_MODELS.some(known=>known===id));
   const specialistResults = new Map<string, SpecialistProbeResult>();
@@ -121,7 +123,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
         specialistResults.set(String(model),{model,capability,status,testedAt,latencyMs,dimension,similarHigher} as SpecialistProbeResult);
       }
       const translation=object(snapshot.translationResult);if(translation&&translation.model==='nvidia/riva-translate-4b-instruct-v2'&&translation.mode==='synthetic_translation'&&recent(translation.testedAt)&&number(translation.latencyMs)&&typeof translation.translated==='boolean'&&typeof translation.status==='string'&&states.includes(translation.status))translationResult={model:String(translation.model),mode:'synthetic_translation',status:translation.status as ProbeState,translated:translation.translated,testedAt:String(translation.testedAt),latencyMs:Number(translation.latencyMs)};
-      const rerank=object(snapshot.rerankResult);if(rerankConfigured&&rerank&&rerank.model===RERANK_MODEL&&recent(rerank.testedAt)&&number(rerank.latencyMs)&&typeof rerank.relevantFirst==='boolean'&&typeof rerank.status==='string'&&states.includes(rerank.status))rerankResult={model:RERANK_MODEL,status:rerank.status as ProbeState,testedAt:String(rerank.testedAt),latencyMs:Number(rerank.latencyMs),relevantFirst:rerank.relevantFirst};
+      const rerank=object(snapshot.rerankResult);if(rerankConfigured&&rerank&&rerank.model===activeReranker&&recent(rerank.testedAt)&&number(rerank.latencyMs)&&typeof rerank.relevantFirst==='boolean'&&typeof rerank.status==='string'&&states.includes(rerank.status))rerankResult={model:activeReranker,status:rerank.status as ProbeState,testedAt:String(rerank.testedAt),latencyMs:Number(rerank.latencyMs),relevantFirst:rerank.relevantFirst};
       if (Array.isArray(snapshot.timestamps)) timestamps.push(...snapshot.timestamps.slice(-MAX_REQUESTS).filter((v): v is number => number(v) && v<=time && v>time-WINDOW_MS).sort((a,b)=>a-b));
       if (number(snapshot.blockedUntil) && snapshot.blockedUntil>time) blockedUntil=Math.min(snapshot.blockedUntil,time+60*60_000);
     } catch { storageHealthy=false; }
@@ -136,7 +138,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
   function attachStorage(next:ModelLabStorage){if(storage||running||batchRunning||results.size||specialistResults.size||timestamps.length)throw Error('MODEL_LAB_STORAGE_ALREADY_INITIALIZED');storage=next;storageHealthy=true;restore();}
   function fresh(model: string) { const result = results.get(model); const ttl = result?.status === 'passed' && (result.toolProbeStatus === 'passed'||textOnlyLabModel(model)) ? EXPIRY_MS : result?.status === 'unavailable' ? 6 * 60 * 60_000 : WINDOW_MS; return result && now() - Date.parse(result.testedAt) < ttl ? result : null; }
   function availableRequests() { while (timestamps.length && timestamps[0]! <= now() - WINDOW_MS) timestamps.shift(); return MAX_REQUESTS - timestamps.length; }
-  const status = () => ({ eligible, catalog, catalogDelta, publicCatalog:PUBLIC_CATALOG_METADATA,translationResult,rerankConfigured,rerankResult,publicInventory:publicModelInventory(eligible,specialists,[...results.values()].filter(row=>fresh(row.model)!==null),[...specialistResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS),[...(rerankConfigured?[RERANK_MODEL]:[]),'nvidia/riva-translate-4b-instruct-v2'],[rerankResult,translationResult].filter((row):row is RerankProbeResult|TranslationProbeResult=>row!==null&&now()-Date.parse(row.testedAt)<EXPIRY_MS)), specialists, specialistResults:[...specialistResults.values()], deepPendingModels:eligible.filter(model=>fresh(model)?.tools&&(!deepFresh(model)||!deepFresh(model)?.language||!deepFresh(model)?.reasoning||!deepFresh(model)?.coding||!deepFresh(model)?.toolFollowup)), inventory: catalogInventory(catalog?.ids ?? [], eligible, [...results.values()].filter(row=>fresh(row.model) !== null)), storage: !storage ? 'memory' : storageHealthy ? 'configured' : 'error', catalogOnlyCount: catalog ? catalog.ids.filter(id => !eligible.includes(id)).length : null, results: [...results.values()].filter(row=>fresh(row.model)!==null), deepResults: [...deepResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS), historicalResults: [...results.values()].filter(row=>fresh(row.model)===null).map(row=>({model:row.model,testedAt:row.testedAt,status:row.status})), taskLeaders: Object.fromEntries((['general','fast','reasoning','coding','agent','fast-agent','reasoning-agent'] as const).map(kind => [kind, preferred(kind, eligible)])), requestsRemaining: availableRequests(), windowMs: WINDOW_MS, running: running || batchRunning, blockedUntil: blockedUntil > now() ? new Date(blockedUntil).toISOString() : null, pendingModels: eligible.filter(model => !fresh(model)), verifiedAgentModels: preferred('agent', eligible), note: 'Results are synthetic smoke tests, not general accuracy rankings. Catalog presence does not mean free access. Only configured NVIDIA chat candidates may be probed. No partner endpoints or GPU downloads.' });
+  const status = () => ({ eligible, catalog, catalogDelta, publicCatalog:PUBLIC_CATALOG_METADATA,translationResult,rerankConfigured,rerankResult,publicInventory:publicModelInventory(eligible,specialists,[...results.values()].filter(row=>fresh(row.model)!==null),[...specialistResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS),[...(rerankConfigured?[activeReranker]:[]),'nvidia/riva-translate-4b-instruct-v2'],[rerankResult,translationResult].filter((row):row is RerankProbeResult|TranslationProbeResult=>row!==null&&now()-Date.parse(row.testedAt)<EXPIRY_MS)), specialists, specialistResults:[...specialistResults.values()], deepPendingModels:eligible.filter(deepPending), inventory: catalogInventory(catalog?.ids ?? [], eligible, [...results.values()].filter(row=>fresh(row.model) !== null)), storage: !storage ? 'memory' : storageHealthy ? 'configured' : 'error', catalogOnlyCount: catalog ? catalog.ids.filter(id => !eligible.includes(id)).length : null, results: [...results.values()].filter(row=>fresh(row.model)!==null), deepResults: [...deepResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS), historicalResults: [...results.values()].filter(row=>fresh(row.model)===null).map(row=>({model:row.model,testedAt:row.testedAt,status:row.status})), taskLeaders: Object.fromEntries((['general','fast','reasoning','coding','agent','fast-agent','reasoning-agent'] as const).map(kind => [kind, preferred(kind, eligible)])), requestsRemaining: availableRequests(), windowMs: WINDOW_MS, running: running || batchRunning, blockedUntil: blockedUntil > now() ? new Date(blockedUntil).toISOString() : null, pendingModels: eligible.filter(model => !fresh(model)), verifiedAgentModels: preferred('agent', eligible), note: 'Results are synthetic smoke tests, not general accuracy rankings. Catalog presence does not mean free access. Only configured NVIDIA chat candidates may be probed. No partner endpoints or GPU downloads.' });
   async function call(path: '/models' | '/chat/completions' | '/embeddings' | '/reranking', body: Record<string, unknown> | null, signal?: AbortSignal) {
     signal?.throwIfAborted();
     if (blockedUntil > now()) throw new Error('MODEL_LAB_PROVIDER_PAUSED');
@@ -274,6 +276,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     persist();
     return result;
   }
+  function deepPending(model:string){const deep=deepFresh(model);return Boolean(fresh(model)?.tools&&(!deep||!deep.language||!deep.reasoning||!deep.coding||!deep.toolFollowup));}
   function deepFresh(model: string) {
     const row = deepResults.get(model);
     return row?.status === 'passed' && now()-Date.parse(row.testedAt)<EXPIRY_MS ? row : null;
@@ -410,10 +413,10 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     if(running||batchRunning)throw Error('MODEL_LAB_BUSY');running=true;
     const started=now();
     try{
-      const response=await call('/reranking',rerankPayload(query.trim(),passages),signal);
+      const response=await call('/reranking',rerankPayload(query.trim(),passages,activeReranker),signal);
       if(!response.ok)throw Error('MODEL_LAB_RERANK_'+response.status);
       const ranked=validateReranking(await response.json(),passages.length);
-      return {model:RERANK_MODEL,mode:'reranking' as const,latencyMs:Math.max(0,now()-started),results:ranked.map(row=>({source:row.index+1,logit:row.logit,text:passages[row.index]!}))};
+      return {model:activeReranker,mode:'reranking' as const,latencyMs:Math.max(0,now()-started),results:ranked.map(row=>({source:row.index+1,logit:row.logit,text:passages[row.index]!}))};
     }finally{running=false;}
   }
   async function rerankProbe(signal?:AbortSignal){
@@ -424,11 +427,11 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     if(availableRequests()<1)throw Error('MODEL_LAB_BUDGET');
     const started=now();running=true;let state:ProbeState='failed',relevantFirst=false;
     try{
-      const response=await call('/reranking',rerankPayload('What is the capital of Turkey?',['Bananas are a fruit.','Ankara is the capital of Turkey.','The Moon orbits Earth.']),signal);
+      const response=await call('/reranking',rerankPayload('What is the capital of Turkey?',['Bananas are a fruit.','Ankara is the capital of Turkey.','The Moon orbits Earth.'],activeReranker),signal);
       if(!response.ok)state=statusFor(response.status);
       else {const ranked=validateReranking(await response.json(),3);relevantFirst=ranked[0]?.index===1;state=relevantFirst?'passed':'invalid_response';}
     }catch(error){if(signal?.aborted)throw error;state=error instanceof Error&&error.name==='TimeoutError'?'timeout':error instanceof Error&&error.message==='MODEL_LAB_INVALID_RERANK_RESPONSE'?'invalid_response':'failed';}finally{running=false;}
-    rerankResult={model:RERANK_MODEL,status:state,testedAt:new Date(started).toISOString(),latencyMs:Math.max(0,now()-started),relevantFirst};persist();return rerankResult;
+    rerankResult={model:activeReranker,status:state,testedAt:new Date(started).toISOString(),latencyMs:Math.max(0,now()-started),relevantFirst};persist();return rerankResult;
   }
   async function comprehensive(signal?:AbortSignal,progress?:(model:string,result:ProbeResult)=>void){
     if(running||batchRunning)throw Error('MODEL_LAB_BUSY');
@@ -437,7 +440,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     const started=now();
     const smoke=await batch(signal,progress,1);
     let deep:DeepProbeResult|null=null;let embedding:SpecialistProbeResult|null=null;
-    const candidate=eligible.filter(id=>fresh(id)?.chat&&fresh(id)?.tools&&!deepFresh(id)).sort((a,b)=>(Date.parse(deepResults.get(a)?.testedAt||'')||0)-(Date.parse(deepResults.get(b)?.testedAt||'')||0))[0];
+    const candidate=eligible.filter(deepPending).sort((a,b)=>(Date.parse(deepResults.get(a)?.testedAt||'')||0)-(Date.parse(deepResults.get(b)?.testedAt||'')||0))[0];
     if(candidate&&blockedUntil<=now()&&availableRequests()>=2){signal?.throwIfAborted();deep=await deepProbe(candidate,signal);}
     const specialist=[...specialists].sort((a,b)=>(Date.parse(specialistResults.get(a)?.testedAt||'')||0)-(Date.parse(specialistResults.get(b)?.testedAt||'')||0)).find(id=>!specialistResults.has(id)||now()-Date.parse(specialistResults.get(id)!.testedAt)>=EXPIRY_MS);
     if(specialist&&blockedUntil<=now()&&availableRequests()>0){signal?.throwIfAborted();embedding=await specialistProbe(specialist,signal);}
@@ -458,7 +461,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
       const batchResult=await batch(signal,undefined,eligible.length);smoke.push(...batchResult.completed);
     }
     let halted=pause(reranking?.status??'')||smoke.some(r=>pause(r.status)||pause(r.toolProbeStatus));
-    for(const id of eligible.filter(id=>fresh(id)?.chat&&fresh(id)?.tools&&!deepFresh(id))){
+    for(const id of eligible.filter(deepPending)){
       if(halted||!available()||availableRequests()<2)break;
       signal?.throwIfAborted();const row=await deepProbe(id,signal);deep.push(row);halted=pause(row.status);
     }
