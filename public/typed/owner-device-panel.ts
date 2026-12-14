@@ -102,9 +102,8 @@ export function startOwnerDevicePanel(){
  entry=button('Konum paylaşımını yönet',()=>void openOwnerDevicePanel());entry.className='owner-device-entry';
  const mountEntry=()=>{const mount=document.getElementById('ownerDeviceSettings');if(mount&&entry.parentElement!==mount)mount.append(entry);paint();};
  window.addEventListener('hafize:settings-admin-ready',mountEntry);
- mountEntry();
  banner=button('Bu cihaz için konum paylaşımı isteği var · İncele',()=>void openOwnerDevicePanel());banner.className='owner-device-banner';document.body.append(banner);
- paint();void refreshOwnerDevice().then(()=>autoRefreshPosition());
+ mountEntry();void refreshOwnerDevice().then(()=>autoRefreshPosition());
  const visibleRefresh=()=>{if(!document.hidden)void refreshOwnerDevice().then(()=>autoRefreshPosition());};
  window.addEventListener('pageshow',visibleRefresh);document.addEventListener('visibilitychange',visibleRefresh);
  window.setInterval(visibleRefresh,30000);
