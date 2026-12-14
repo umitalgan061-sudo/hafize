@@ -46,7 +46,7 @@ export function githubWorkRequested(request:unknown,previous:readonly unknown[]=
  return /\b(?:gelistir|duzelt|guncelle|uygula|olustur|entegre et|kodla|kod degisikligi|degistir|yayinla|canliya al|birlestir|merge|deploy|commit|pr ac|pull request ac|open|rollback|geri al|tamamla|devam et|fix|implement|update|patch|write|create)\w*/.test(text)
   || /\b(?:ac|acin|aciniz|acacak|acar|acti)\b/.test(text);
 }
-export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true;readonly partialRead?:true;readonly checksGreen?:true;readonly draft?:true;readonly liveVerified?:true};
+export type GitHubReceipt={readonly tool:string;readonly line:string;readonly kind:'read'|'branch'|'file'|'pull'|'merge'|'dispatch'|'checks'|'error';readonly repository?:string;readonly branch?:string;readonly path?:string;readonly preWriteRejected?:true;readonly writeRejected?:true;readonly ref?:string;readonly blobSha?:string;readonly commitSha?:string;readonly number?:number;readonly resumed?:true;readonly partialRead?:true;readonly checksGreen?:true;readonly draft?:true;readonly liveVerified?:true;readonly existing?:true};
 /** Only a single explicit feature branch named in the latest user request.
  * It is a restriction, never an authorization. Ambiguous branch requests
  * keep the existing tool constraints. */
@@ -494,7 +494,10 @@ export function shouldRecoverMissingPull(request:unknown,receipts:readonly GitHu
  const created=verifiedCreatedFeatureBranch(receipts);
  const s=normal(request);
  const newBranchPull=Boolean(created)&&githubWorkRequested(request)&&/\b(?:pr|pull request)\s+(?:olustur|ac|hazirla)\b/.test(s)&&!/\b(?:pr|pull request)\s+(?:olusturma|acma|hazirlama|istemiyorum)\b|\b(?:sadece oku|yalnizca oku|sadece incele|yalnizca incele|salt okunur|degisiklik yapma|kod yazma|do not open)\b/.test(currentDirectiveForRestrictions(s))&&receipts.some(r=>r.kind==='file'&&r.repository===created?.repository&&r.branch===created?.branch);
- return !missingRequestedFiles(request,receipts).length&&(explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableDeliveryReceipt(r)))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.error!=='GITHUB_FILES_INCOMPLETE'&&(c.operation==='pull'||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c))))));
+ // A named branch must hold every verified write, in one repository; mixed writes are ambiguous.
+ const named=requestedExistingFeatureBranch(request),files=receipts.filter(r=>r.kind==='file');
+ const scoped=!named||(files.every(r=>r.branch===named&&Boolean(r.repository))&&new Set(files.map(r=>r.repository!.toLowerCase())).size===1);
+ return scoped&&!missingRequestedFiles(request,receipts).length&&(explicitPullRequested(request)||newBranchPull)&&receipts.some(r=>r.kind==='file')&&!receipts.some(r=>['pull','merge','dispatch'].includes(r.kind)||(r.kind==='error'&&!recoverableDeliveryReceipt(r)))&&!calls.some(c=>c.name==='github_release'||(c.name==='github_develop'&&(c.error!=='GITHUB_FILES_INCOMPLETE'&&(c.operation==='pull'||(c.ok!==true&&c.error!=='GITHUB_MUTATION_DEFERRED'&&!correctableFileRejection(c))))));
 }
 export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
  if(!['github_read_file','github_inspect','github_develop','github_release'].includes(tool))return [];
@@ -558,9 +561,9 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
    const head=token(v.head,PATH),headSha=sha(v.headSha);
    if((v.head!==undefined&&!head)||(branch&&head&&branch!==head)||(v.headSha!==undefined&&!headSha)||(v.base!==undefined&&v.base!=='main'))return [item('error',repo+' — PR kaynak dalı veya SHA doğrulanamadı.')];
    const sourceBranch=head||branch;
-   return [{...item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'),sourceBranch?{repository:repo,branch:sourceBranch}:{repository:repo}),number:v.number,...(headSha?{commitSha:headSha}:{}),...(v.draft===true?{draft:true as const}:{})}];
+   return [{...item('pull',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.draft===true?' taslak (birleştirilemez; incelemeye hazır olmalı)':'')+(v.existing===true?' mevcut PR doğrulandı; yeni PR açılmadı.':' açıldı.'),sourceBranch?{repository:repo,branch:sourceBranch}:{repository:repo}),number:v.number,...(v.existing===true?{existing:true as const}:{}),...(headSha?{commitSha:headSha}:{}),...(v.draft===true?{draft:true as const}:{})}];
   }
-  if(v.action==='merge'&&v.merged===true&&positive(v.number)&&sha(v.mergeCommitSha))return [{...item('merge',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.existing===true?' daha önce birleştirilmiş; GitHub üzerinden doğrulandı; ':' birleştirildi; ')+link(sha(v.mergeCommitSha),root+'/commit/'+sha(v.mergeCommitSha))+'.'),repository:repo,number:v.number,commitSha:sha(v.mergeCommitSha)}];
+  if(v.action==='merge'&&v.merged===true&&positive(v.number)&&sha(v.mergeCommitSha))return [{...item('merge',repo+' — '+link('PR #'+v.number,root+'/pull/'+v.number)+(v.existing===true?' daha önce birleştirilmiş; GitHub üzerinden doğrulandı; ':' birleştirildi; ')+link(sha(v.mergeCommitSha),root+'/commit/'+sha(v.mergeCommitSha))+'.'),repository:repo,number:v.number,commitSha:sha(v.mergeCommitSha),...(v.existing===true?{existing:true as const}:{})}];
   if(v.action==='publish'&&v.target==='render'&&v.published===true&&v.existing===true&&sha(v.requestedSha))return [{...item('read',repo+' — Render uygulaması zaten bu SHA ile canlı: '+sha(v.requestedSha)+'. Yeni yayın isteği gönderilmedi.'),repository:repo,commitSha:sha(v.requestedSha),liveVerified:true as const}];
   if(v.action==='publish'&&v.dispatchAccepted===true&&sha(v.requestedSha))return [{...item('dispatch',repo+' — '+sha(v.requestedSha)+(v.target==='render'?' için Render':' için')+' yayın isteği kabul edildi.'+(v.target==='render'&&typeof v.deployId==='string'&&/^dep-[a-z0-9]{8,80}$/.test(v.deployId)?' Dağıtım '+v.deployId+'.':'')+' Canlı yayın doğrulanmadı.'),repository:repo,commitSha:sha(v.requestedSha)}];
   return [item('error',repo+' — '+tool+' yanıtı tamamlanmış yazma kanıtı değil.')];
@@ -582,7 +585,8 @@ export function githubReceipt(tool:string,result:unknown):GitHubReceipt[]{
 }
 export function formatGitHubRunEvidence(receipts:readonly GitHubReceipt[]):string{
  const distinct=[...new Map(receipts.map(row=>[row.kind+'|'+row.line,row])).values()];
- const writes=distinct.filter(row=>['file','pull','merge','dispatch'].includes(row.kind)&&row.resumed!==true);
+ // A PR or merge that already existed is an observation, not something done in this turn.
+ const writes=distinct.filter(row=>['file','pull','merge','dispatch'].includes(row.kind)&&row.resumed!==true&&row.existing!==true);
  const restored=distinct.filter(row=>row.resumed===true);
  // Plain one-line summary for the owner, grounded only in verified write
  // receipts. The technical detail stays below as integrity evidence.
