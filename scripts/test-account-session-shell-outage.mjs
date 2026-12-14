@@ -30,6 +30,15 @@ try {
     const res=await request(path,method);
     assert.equal(res.status,503,path);
     assert.equal(res.headers.get('retry-after'),'15');
+    if(path.endsWith('.html')&&method==='GET'){
+      // Private pages explain the outage instead of redirecting silently; they still fail closed.
+      assert.match(res.headers.get('content-type')||'',/^text\/html/);
+      assert.equal(res.headers.get('x-hafize-error'),'ACCOUNT_SESSION_UNAVAILABLE');
+      const page=await res.text();
+      assert.match(page,/Tekrar dene/);
+      assert.doesNotMatch(page,/<script/i);
+      continue;
+    }
     const data=await res.json();
     assert.equal(data.error,'ACCOUNT_SESSION_UNAVAILABLE');
     if(path==='/api/auth/session'){

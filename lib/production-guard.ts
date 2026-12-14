@@ -113,7 +113,9 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       function unavailable(errorCode:'ACCOUNT_SESSION_UNAVAILABLE'|'ACCOUNT_POLICY_UNAVAILABLE') {
         // No cookie, identity, upstream error body or credential is logged.
         try{security.record({event:'account.store.unavailable',route:path,method:req.method,outcome:'unavailable',metadata:{reason:errorCode}});}catch{}
-        if(publicRead&&path==='/admin.html')return redirect(res,'/',[]);
+        // Private pages fail closed with an explanatory, self-retrying page instead of a silent
+        // redirect: the owner must see why the Management Centre is not opening (audit finding 3).
+        if(publicRead&&(path==='/admin.html'||path==='/member.html'))return outagePage(res,path);
         if(homeShell)return (listener as (request:IncomingMessage,response:ServerResponse)=>unknown)(req,res); // static HTML only; private API calls still fail closed
         res.setHeader('Retry-After','15');
         return send(res,503,{error:errorCode,...(path==='/api/auth/session'?{required:true,authenticated:false,csrf:'',googleEnabled:google.configured,keyEnabled:!google.googleOnly}: {})});
@@ -453,6 +455,16 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   function send(res: ServerResponse,status:number,body:unknown):void{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
   async function readBody(req:IncomingMessage,max=8192):Promise<Record<string,unknown>>{const chunks:Buffer[]=[];let size=0;for await(const chunk of req){const data=Buffer.isBuffer(chunk)?chunk:Buffer.from(String(chunk));size+=data.length;if(size>max)throw new Error('BODY_TOO_LARGE');chunks.push(data);}const value=Buffer.concat(chunks).toString('utf8');return(value?JSON.parse(value):{}) as Record<string,unknown>;}
   function session(_req:IncomingMessage,res:ServerResponse,member:Awaited<ReturnType<typeof account>>):void{if(!required)return send(res,200,{required:false,authenticated:true,csrf:''});if(member && !google.isOwner(member.sub,member.email))return send(res,200,{required:true,authenticated:true,csrf:member.csrf,member:true,googleEnabled:true,keyEnabled:false});const current=auth?.authenticate(_req.headers);send(res,200,{required:true,authenticated:Boolean(current?.ok),csrf:current?.ok?current.csrf:'',admin:Boolean(current?.ok&&member&&google.isOwner(member.sub,member.email)),googleAccountVerificationRequired:Boolean(google.configured&&google.members&&((current?.ok&&!member)||(member&&google.isOwner(member.sub,member.email)&&!current?.ok))),googleEnabled:google.configured,keyEnabled:!google.googleOnly});}
+  function outagePage(res:ServerResponse,path:string){
+    const target=path==='/admin.html'?'/admin.html':'/member.html';
+    const title=path==='/admin.html'?'Yönetim merkezi şu anda açılamıyor':'Hesap sayfası şu anda açılamıyor';
+    const html='<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="20;url='+target+'"><title>Hafize</title>'
+      +'<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#f7f4ef;color:#222;padding:24px;box-sizing:border-box}main{max-width:460px}h1{font-size:1.3rem}p{line-height:1.55}a{display:inline-block;margin:8px 12px 0 0;padding:10px 16px;border-radius:12px;background:#c2410c;color:#fff;text-decoration:none;font-weight:600}a.secondary{background:transparent;color:#c2410c;border:1px solid #c2410c}@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}}</style></head>'
+      +'<body><main><h1>'+title+'</h1><p>Hafize hesap oturumunu şu anda doğrulayamıyor. Oturum deposu geçici olarak yanıt vermiyor ya da sunucu yeni uyanıyor. Hiçbir veri silinmedi; güvenlik nedeniyle bu sayfa doğrulama olmadan açılmıyor.</p>'
+      +'<p>Sayfa 20 saniye sonra kendiliğinden yeniden denenecek.</p><a href="'+target+'">Tekrar dene</a><a class="secondary" href="/">Sohbete dön</a></main></body></html>';
+    res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'15','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Hafize-Error':'ACCOUNT_SESSION_UNAVAILABLE'});
+    res.end(html);
+  }
   function redirect(res:ServerResponse,location:string,cookies:string[]){
     res.writeHead(303,{'Location':location,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});res.end();
   }
