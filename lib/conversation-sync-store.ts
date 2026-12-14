@@ -25,7 +25,13 @@ export function validateSyncConversation(value:unknown,id:string):Json {
 // rejects stale/offline writers. No expiry or destructive replace of entire history.
 const CAS="local old=redis.call('HGET',KEYS[1],ARGV[1]); if old and string.sub(old,1,2)=='d:' then return {'deleted',old} end; if (not old and ARGV[2]~='') or (old and old~=ARGV[2]) then return {'conflict',old or ''} end; if not old and redis.call('HLEN',KEYS[1])>=tonumber(ARGV[5]) then return {'limit',''} end; redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]); if string.sub(ARGV[3],1,2)=='d:' then redis.call('HDEL',KEYS[2],ARGV[1]) else redis.call('HSET',KEYS[2],ARGV[1],ARGV[4]) end; return {'ok',ARGV[3]}";
 const READ="local v=redis.call('HGET',KEYS[1],ARGV[1]); if not v then return {} end; return {v,redis.call('HGET',KEYS[2],ARGV[1]) or ''}";
-export function createConversationSyncStore({env,recoveryKey,fetchImpl=globalThis.fetch}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch}){
+// Every open tab asks for the index once a minute (every five when idle), and each ask was an
+// HGETALL on the free Upstash plan. All writes pass through this server, so a confirmed read stays
+// valid until a write here changes it; the age cap only bounds staleness if a second instance ever
+// writes (audit finding 19).
+export const CONVERSATION_INDEX_CACHE_MS=5*60_000;
+export function createConversationSyncStore({env,recoveryKey,fetchImpl=globalThis.fetch,now=Date.now,indexCacheMs=CONVERSATION_INDEX_CACHE_MS}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch;now?:()=>number;indexCacheMs?:number}){
+ const indexCache=new Map<string,{at:number;entries:Map<string,ConversationSyncIndex>}>();
  const token=env.UPSTASH_REDIS_REST_TOKEN?.trim()||'';
  let endpoint:URL|null=null;
  try{const u=new URL(env.UPSTASH_REDIS_REST_URL||'');if(u.protocol==='https:'&&/^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)&&!u.port&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash)endpoint=u;}catch{}
@@ -59,18 +65,23 @@ export function createConversationSyncStore({env,recoveryKey,fetchImpl=globalThi
   }catch{return fail('CONVERSATION_SYNC_CORRUPT');}
  }
  async function index(owner:string){
+  const hit=indexCache.get(owner);
+  if(hit&&now()-hit.at<indexCacheMs)return {scope:scope(owner),entries:[...hit.entries.values()]};
   const raw=await cmd(['HGETALL',keys(owner)[0]!]);
   const pairs=Array.isArray(raw)?raw:object(raw)?Object.entries(raw).flat():null;
   if(!pairs||pairs.length%2||pairs.length>MAX_RECORDS*2)return fail('CONVERSATION_SYNC_CORRUPT');
   const entries:ConversationSyncIndex[]=[];
   for(let i=0;i<pairs.length;i+=2)entries.push(parseIndex(String(pairs[i]),pairs[i+1]));
+  if(indexCacheMs>0){indexCache.delete(owner);if(indexCache.size>=200)indexCache.delete(indexCache.keys().next().value!);indexCache.set(owner,{at:now(),entries:new Map(entries.map(e=>[e.id,e]))});}
   return {scope:scope(owner),entries};
  }
  async function read(owner:string,id:string):Promise<ConversationSyncRow|null>{
   checkId(id);const result=await cmd(['EVAL',READ,2,...keys(owner),id]);
   if(!Array.isArray(result))return fail('CONVERSATION_SYNC_CORRUPT');
-  if(!result.length)return null;
-  const entry=parseIndex(id,result[0]);return {...entry,conversation:entry.deleted?null:open(owner,id,entry.revision,result[1])};
+  const cachedIndex=indexCache.get(owner)?.entries;
+  if(!result.length){cachedIndex?.delete(id);return null;}
+  const entry=parseIndex(id,result[0]);cachedIndex?.set(id,entry);
+  return {...entry,conversation:entry.deleted?null:open(owner,id,entry.revision,result[1])};
  }
  async function write(owner:string,id:string,input:unknown){
   checkId(id);
@@ -78,11 +89,17 @@ export function createConversationSyncStore({env,recoveryKey,fetchImpl=globalThi
   const deleted=input.deleted;
   const value=deleted?null:validateSyncConversation(input.conversation,id);
   const rev=randomBytes(16).toString('hex'),next=(deleted?'d:':'a:')+rev;
-  const result=await cmd(['EVAL',CAS,2,...keys(owner),id,input.base?'a:'+input.base:'',next,value?seal(owner,id,rev,value):'',MAX_RECORDS]);
+  let result:unknown;
+  try{result=await cmd(['EVAL',CAS,2,...keys(owner),id,input.base?'a:'+input.base:'',next,value?seal(owner,id,rev,value):'',MAX_RECORDS]);}
+  catch(error){indexCache.delete(owner);throw error;}
+  // A write that may or may not have landed leaves the cached index unknown; a confirmed one updates it.
+  if(!Array.isArray(result)||result[0]!=='ok'||typeof result[1]!=='string'){indexCache.delete(owner);}
   if(!Array.isArray(result)||typeof result[0]!=='string')return fail('CONVERSATION_SYNC_CORRUPT');
   if(result[0]==='limit')return fail('CONVERSATION_SYNC_CAPACITY',507);
   if(result[0]!=='ok')return {ok:false,conflict:true,current:result[1]?parseIndex(id,result[1]):null};
-  return {ok:true,entry:parseIndex(id,result[1])};
+  const entry=parseIndex(id,result[1]);
+  indexCache.get(owner)?.entries.set(id,entry);
+  return {ok:true,entry};
  }
  return Object.freeze({configured,scope,index,read,write});
 }

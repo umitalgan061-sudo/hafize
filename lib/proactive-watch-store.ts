@@ -14,6 +14,10 @@ export type WatchVersion={rev:string|null;body:string|null};
 export type WatchAdapter={read:()=>Promise<WatchVersion>;cas:(expected:string|null,rev:string,body:string)=>Promise<boolean>};
 const LIMIT=150,OWNER_LIMIT=30,MAX_BYTES=768*1024,LEASE_MS=120000,RETENTION_MS=30*86400000;
 const REV=/^[a-f0-9]{32}$/u;
+// The notification bell asks for results once a minute, even in a hidden tab. Results change only
+// through this store's own mutations, which refresh the cache, so a read can stay five minutes old
+// before Upstash is asked again (audit finding 19).
+export const RESULTS_CACHE_MS=5*60_000;
 const ID=/^watch_[a-f0-9-]{36}$/u;
 const empty=():Snapshot=>({version:1,rows:[]});
 const fail=(code:string):never=>{throw new Error(code);};
@@ -101,9 +105,9 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
       return validateSnapshot(JSON.parse(bytes.toString('utf8')));
     }catch{return fail('WATCH_STORE_CORRUPT');}
   };
-  async function load(fresh=false){
+  async function load(fresh=false,maxAge=30000){
     // Cache only confirmed reads, not writes or availability claims. Every mutation reads a fresh revision.
-    if(!fresh&&cached&&now()-cached.at<30000)return cached;
+    if(!fresh&&cached&&now()-cached.at<maxAge)return cached;
     const current=await adapter.read();
     if(current.rev===null&&current.body===null){if(initialized)return fail('WATCH_STORE_MISSING');cached={rev:null,data:empty(),at:now()};return cached;}
     if(typeof current.rev!=='string'||typeof current.body!=='string')return fail('WATCH_STORE_CORRUPT');
@@ -166,7 +170,7 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     else row.nextCheckAt=at+WATCH_INTERVAL_MS;
     return{value:true,changed:true};
   });}
-  async function results(ownerId:string){owner(ownerId);return(await load()).data.rows.filter(r=>r.ownerId===ownerId).map(result).filter((r):r is TaskResult=>r!==null);}
+  async function results(ownerId:string){owner(ownerId);return(await load(false,RESULTS_CACHE_MS)).data.rows.filter(r=>r.ownerId===ownerId).map(result).filter((r):r is TaskResult=>r!==null);}
   async function markRead(ownerId:string,ids?:readonly string[]){owner(ownerId);return mutate(data=>{
     let count=0;for(const r of data.rows){if(r.ownerId===ownerId&&result(r)&&r.readAt===null&&(!ids||ids.includes(resultId(r)))){r.readAt=now();count++;}}
     return{value:count,changed:count>0};
