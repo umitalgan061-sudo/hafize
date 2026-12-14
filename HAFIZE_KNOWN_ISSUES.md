@@ -39,6 +39,7 @@
 | 33 | P2 | Kod sağlığı | Tek parça server.ts, kopya modüller | Açık, 6. aşamaya taşındı (kod sağlığı) | |
 | 34 | P2 | CI | Kalite işi her push'ta iki kez, Windows dahil | Karar: değiştirilmedi | İki koşu farklı iş görüyor: dal push koşusu Hafize'nin kendi geliştirme ajanının commit bazlı CI beklemesine, PR koşusu main ile birleşik halin testine hizmet ediyor. Depo herkese açık olduğundan dakikalar ücretsiz. Birini kaldırmak otomasyonu bozabilir. |
 | 35 | P2 | Güvenlik | /api/health yapılandırma ayrıntısı gösteriyor | Çözüldü (#1434 `f51eeee`) | Oturum açmamış ziyaretçi /api/health yanıtında yalnız genel durumu, bileşen durumlarını ve dört evet/hayır bayrağını görür; model listeleri, devre kesici durumu, limitler, bütçeler ve yapılandırma yalnız sahibe gösterilir. Üyeler zaten 403 alıyordu. |
+| 36 | P1 | Proaktif | GitHub zamanlanmış çalışmaları çok gecikiyor veya hiç başlamıyor | Açık, ölçülüyor (14 Ara) | Son beş gün: 04.00 (01.00 UTC) kalite ve bakım koşusu 11-15 saat geç başladı (12.30-16.13 UTC); günde iki kez planlanan Render yayını günde bir kez, 19.00-22.00 UTC arasında koştu; saatlik proaktif izleme uyandırması 06.59 UTC'de eklendiğinden beri hiç koşmadı. Render uyurken onaylı izleme kontrolleri bu yüzden saatlik yapılamıyor. Artık her zamanlanmış koşu gecikmesini özetine yazıyor ve 60 dakikadan fazlaysa uyarı veriyor (`scripts/schedule-delay.mjs`). Güvenilir saatlik uyandırma için ücretsiz bir dış zamanlayıcı seçeneği Ümit'e sunuldu |
 
 ## Devirde bulunan ek sorunlar
 

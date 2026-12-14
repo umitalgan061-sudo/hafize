@@ -13,6 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/schedule-delay.mjs
+          sparse-checkout-cone-mode: false
+      - name: Record how late the scheduled run started
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          PLANNED: ${{ github.event.schedule }}
+        run: node scripts/schedule-delay.mjs "$PLANNED"
       - name: Wake the existing free service for due user-approved checks
         run: |
           curl --fail --silent --show-error --max-time 100 --retry 2 --retry-delay 10 --output /dev/null https://hafize-free.onrender.com/api/health/live

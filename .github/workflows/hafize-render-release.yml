@@ -48,6 +48,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.21.0'
+      - name: Record how late the scheduled run started
+        if: ${{ github.event_name == 'schedule' && inputs.expected_sha == '' }}
+        env:
+          PLANNED: ${{ github.event.schedule }}
+        run: node scripts/schedule-delay.mjs "$PLANNED"
       - name: Unit-test the release decisions
         run: node --test scripts/render-release-plan.test.mjs scripts/live-function-check.test.mjs
       - name: Deploy the newest green main to Render and verify it
