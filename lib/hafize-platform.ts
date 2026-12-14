@@ -54,6 +54,7 @@ import { createSkillUpdateChannel, installBundle, loadTrustedKeys } from './skil
 import { createBackupService, folderTarget, replicatedTarget, upstashTarget, webdavTarget, type BackupTarget } from './backup.ts';
 import { githubTarget } from './backup-github.ts';
 import { secretValues } from './backup-redact.ts';
+import { createDailyImprovementLedger } from './daily-improvement-ledger.ts';
 import type { MemoryPersistence, MemoryNote } from './memory-tools.ts';
 import type { ToolRuntimeContext, ToolServices, ToolExecutionResult, ToolDefinition } from './tool-runtime.ts';
 import { HttpRuntimeError, readJson, sendJson, setSecurityHeaders } from './http-runtime.ts';
@@ -239,7 +240,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     || (automaticTarget && master.source === 'env' ? Buffer.from(hkdfSync('sha256', master.key, Buffer.alloc(0), 'hafize-backup-upstash-v1', 32)).toString('hex') : '');
   const backup = createBackupService({
     db, memory, imagesDir: images.dir, userSkillsDir, target: backupPassphrase ? backupTarget : null, passphrase: backupPassphrase,
-    includeImages: !automaticTarget, rules: ruleEngine, taskResults, secrets: secretValues(env)
+    includeImages: !automaticTarget, rules: ruleEngine, taskResults, dailyImprovement: createDailyImprovementLedger(db), secrets: secretValues(env)
   });
   backupBaseline = () => !backup.configured || !automaticTarget || backup.baselineMerged;
   const primaryAgent = deps.registry.agents.find((agent) => agent.id === deps.registry.defaultAgent)!;
