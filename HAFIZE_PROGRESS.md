@@ -4,6 +4,14 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14
 
+- PR #1439 (`58df36d`): model kimlikleri tek dosyada (bulgu 28).
+- PR #1440 (`5df85e2`): NVIDIA arka plan işleri için günlük pay (varsayılan 2.000 çağrı, UTC günü); dolunca arka plan ertesi güne kalır, ön plan etkilenmez.
+- PR #1441 (`134435a`): yayından sonra gerçek işlev kontrolü (bulgu 26).
+- PR #1442 (`70239a4`): Android APK artık "imzasız" değil, doğru biçimde "debug anahtarıyla imzalı" olarak raporlanıyor; apksigner ve aapt2 doğrulaması, SHA256SUMS, 30 gün saklama.
+- PR #1443 (`60cfa73`): kural dosyası tek kaynak, 3000+ satır şartı kaldırıldı (bulgu 13).
+- PR #1444 (`286e120`): APK doğrulama özeti iş günlüğüne de yazılıyor.
+- `60cfa73` canlıya alındı (sürüm işi 49283092927): SHA doğrulandı, üç işlev kontrolü geçti.
+- Bulgu 24 karar: arka plan işçisi bilerek tek iş. Bulgu 25: kural seti yazımı GitHub tarafından bu ortama kapalı, kurulum Ümit'te. Bulgu 16: salt okunur denetim yapıldı, karar Ümit'te.
 - PR #1433 (`cf37d14`): ajan çalıştırması başına NVIDIA çağrı bütçesi (bulgu 17).
 - PR #1434 (`f51eeee`): anonim /api/health yalnız kısa genel görünüm (bulgu 35).
 - PR #1435 (`88480fc`): büyük statik dosyalar akışla, sıkıştırma önbelleği bayt sınırlı (bulgu 27).

@@ -2,12 +2,12 @@
 
 | Alan | Değer | Kaynak | Zaman (UTC) |
 |---|---|---|---|
-| Canlı (Render) commit | `1fe4c2f` (#1437; #1433–#1437 dahil) | Render sürüm işi 49279759210: "Doğrulandı: Hafize Render 1fe4c2f… yayında ve /api/health/live yanıt veriyor" | 2026-12-14 11:53 |
-| Önceki canlı | `511816a` (#1430) | Aynı günlük: "canlı 511816a, main 1fe4c2f, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 11:51 |
-| `main` | `1fe4c2f` | GitHub | 2026-12-14 11:51 |
-| `main` kalite | Başarılı | Hafize quality push koşusu (1fe4c2f) | 2026-12-14 11:50 |
-| Canlıda olmayan merge'ler | Yok (belge güncellemeleri hariç; belgeler dağıtım tetiklemez) | | |
-| Android APK | İmzasız debug APK GitHub Actions'ta derlendi (#1393 + main, koşu 49274855897; birim testleri ve lint geçti). İmzalanmadı, dağıtılmadı, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 11:24 |
+| Canlı (Render) commit | `60cfa73` (#1443; #1439–#1441 dahil) | Render sürüm işi 49283092927: "Doğrulandı: Hafize Render 60cfa73… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 12:13 |
+| Önceki canlı | `1fe4c2f` (#1437) | Aynı günlük: "canlı 1fe4c2f, main 60cfa73, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 12:10 |
+| `main` | `286e120` (#1444, yalnız Android iş akışı; dağıtım gerektirmez) | GitHub | 2026-12-14 12:13 |
+| `main` kalite | `60cfa73` başarılı; `286e120` koşuyor | Hafize quality push koşuları | 2026-12-14 12:13 |
+| Canlıda olmayan merge'ler | Yok (belge ve iş akışı değişiklikleri dağıtım tetiklemez) | | |
+| Android APK | `hafize-mobile-debug-apk` (koşu 49283061994, 30 gün saklanır). Android debug anahtarıyla imzalı, v2 imza şeması apksigner ile doğrulandı. APK SHA-256 `09c49bbeaedb0a4a137e733cbcc0af422895a0a7284ffa4d34ef9a45fb77b51b`, paket `ai.hafize.mobile` 0.1.0-pilot, compileSdk 35. Sürüm (release) imzası yok, dağıtıma uygun değil, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 12:13 |
 
 ## Nasıl doğrulanır
 
