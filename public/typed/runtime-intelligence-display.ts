@@ -46,12 +46,18 @@ export function ruleWakeRow(input:unknown):{label:string;value:string}[]{
  const value=w.waitingForRestore===true?'Yedek birleştirilmesi bekleniyor':!at?'Henüz uyanma yok':'Son uyanma '+at+' · telafi edilen '+number(w.caughtUp)+' · kaçırılan '+number(w.missed)+(w.pending===true?' · sırada bekleyen var':'');
  return [{label:'Zamanlanmış kural telafisi',value}];
 }
+export function nativeNightlyLabel(input:unknown):string {
+ const r=object(input);
+ if(typeof r.ranAt!=='number'||typeof r.scheduledAt!=='number'||!Number.isFinite(new Date(r.ranAt).getTime())||!Number.isFinite(new Date(r.scheduledAt).getTime()))return 'Henüz doğrulanmış kayıt yok';
+ return 'Plan '+when(new Date(r.scheduledAt).toISOString())+' · Gerçekleşen '+when(new Date(r.ranAt).toISOString())+' · '+number(r.experts)+' uzman denetlendi · '+number(r.failedExperts)+' başarısız · SQLite bakımı tamamlandı';
+}
 export function runtimeIntelligenceRows(input:unknown):{label:string;value:string}[]{
  const d=object(input),p=object(d.providerPressure),lab=object(d.labPressure),s=object(d.storagePressure),w=object(d.scopedWorker);
  const reasons:Record<string,string>={quota:'Sağlayıcı kotası dolu',auth:'Kimlik doğrulama reddi',rate_limit:'İstek sınırı'};
  const storage=typeof s.reason==='string'&&Object.hasOwn(reasons,s.reason)?reasons[s.reason]!:s.reason===null&&typeof s.attempts==='number'&&s.attempts>0?'Bekleme kaydı yok — erişim garantisi değil':'Doğrulanmadı';
  const verified=Array.isArray(d.verifiedAgentModels)?number(d.verifiedAgentModels.length):'—';
  return [
+ ...(d.nativeNightly!==undefined?[{label:'Hafize yerleşik gece bakımı',value:nativeNightlyLabel(d.nativeNightly)}]:[]),
  {label:'NVIDIA aktif yanıt akışı',value:number(p.foregroundStreams)},
  {label:'NVIDIA gerçek istek denemesi',value:number(p.attempts)},
  {label:'NVIDIA kota / hız / kimlik reddi',value:number(p.throttles)},

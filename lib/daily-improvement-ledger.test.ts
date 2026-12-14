@@ -1,3 +1,4 @@
+import { createNativeNightlyMaintenance } from './native-nightly-maintenance.ts';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,10 +64,15 @@ describe('daily improvement ledger', () => {
     };
     const source = make();
     await cycle(source.db, () => T0).tick();
+    const audit = () => [{passed: true}];
+    const nightlyReport = createNativeNightlyMaintenance(source.db, audit, () => T0).runDue();
     await source.memory.put({ ownerId: 'u1', content: 'not' });
     await source.service.backupNow();
     const fresh = make();
     expect((await fresh.service.restore()).dailyImprovement).toEqual({ claim: true, history: 1 });
+    const nightly = createNativeNightlyMaintenance(fresh.db, audit, () => T0 + 60_000);
+    expect(nightly.latest()).toEqual(nightlyReport);
+    expect(nightly.runDue()).toBeNull();
     expect(await cycle(fresh.db, () => T0 + 60_000).tick()).toBeNull();
   });
 });

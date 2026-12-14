@@ -50,3 +50,9 @@ describe('rule wake catch-up row',()=>{
   expect(row(null)).toBeUndefined();
  });
 });
+
+it('reports the actual native maintenance result only when present', () => {
+ const row=(nativeNightly:unknown)=>runtimeIntelligenceRows({nativeNightly}).find(item=>item.label==='Hafize yerleşik gece bakımı')?.value;
+ expect(row(null)).toContain('Henüz');
+ expect(row({scheduledAt:Date.UTC(2026,11,14,1),ranAt:Date.UTC(2026,11,14,3),experts:45,failedExperts:1})).toMatch(/04:00.*06:00.*45 uzman.*1 başarısız/);
+});
