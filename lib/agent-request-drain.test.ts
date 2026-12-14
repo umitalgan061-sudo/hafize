@@ -76,3 +76,26 @@ it('bounds graceful wait plus final flush even if a handler does not settle',asy
   release();await task;
  }finally{vi.useRealTimers();}
 });
+
+describe('agent request drain release fence',()=>{
+ it('blocks a release while any other agent handler is admitted or still saving',async()=>{
+  const drain=createAgentRequestDrain();
+  expect(drain.canReserveDeployment()).toBe(true);
+  expect(drain.canReserveDeployment(1)).toBe(false);
+  let first!:()=>void,second!:()=>void;
+  const a=drain.start(()=>new Promise<void>(resolve=>{first=resolve;}))!;
+  expect(drain.canReserveDeployment()).toBe(false);
+  expect(drain.canReserveDeployment(1)).toBe(true);
+  const b=drain.start(()=>new Promise<void>(resolve=>{second=resolve;}))!;
+  expect(drain.canReserveDeployment()).toBe(false);
+  expect(drain.canReserveDeployment(1)).toBe(false);
+  await Promise.resolve();
+  second();await b;await Promise.resolve();
+  expect(drain.canReserveDeployment(1)).toBe(true);
+  first();await a;await Promise.resolve();
+  expect(drain.canReserveDeployment()).toBe(true);
+  drain.stop();
+  expect(drain.canReserveDeployment()).toBe(false);
+  expect(drain.canReserveDeployment(1)).toBe(false);
+ });
+});
