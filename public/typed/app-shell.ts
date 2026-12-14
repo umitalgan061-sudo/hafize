@@ -394,6 +394,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
     return defaultAgentId;
   }
 
+  // Opening or switching a chat and an arriving reply must not pop up and pan the phone keyboard (port of #1006).
+  // A tap on the composer, editing a message or picking a prompt still focuses it.
+  function focusComposer(passive = false) {
+    if (passive && window.matchMedia?.('(pointer: coarse)').matches) return;
+    ui.messageInput.focus({ preventScroll: true });
+  }
+
   function createConversation() {
     const conversation = {
       id: uid(),
@@ -408,7 +415,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     activeConversationId = conversation.id;
     saveConversations();
     render();
-    ui.messageInput.focus();
+    focusComposer(true);
   }
 
   function deleteConversation(id) {
@@ -1705,7 +1712,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       void recoverAgentCheckpoints();
       setGenerationUi(false);
       chatScroll?.setThinking(false);
-      ui.messageInput.focus();
+      focusComposer(true);
     }
   }
 
@@ -1845,7 +1852,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       for (const node of ui.messages.querySelectorAll('.message.is-streaming, .message.is-waiting')) node.classList.remove('is-streaming', 'is-waiting');
       setGenerationUi(false);
       chatScroll?.setThinking(false);
-      ui.messageInput.focus();
+      focusComposer(true);
     }
   }
 
@@ -1885,7 +1892,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     activeConversationId = conversationId;
     render();
     if (window.innerWidth <= 900) ui.sidebar.classList.remove('open');
-    ui.messageInput.focus();
+    focusComposer(true);
   });
 
   ui.newChatBtn.addEventListener('click', () => {
@@ -1898,7 +1905,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       conversations.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
       saveConversations();
       render();
-      ui.messageInput.focus();
+      focusComposer(true);
     } else {
       createConversation();
     }
