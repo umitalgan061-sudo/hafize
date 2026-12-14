@@ -1,4 +1,5 @@
 // @ts-nocheck
+import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './lib/model-ids.ts';
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import {authReadiness} from './lib/auth-readiness.ts';
 import {createCompressedCache,pickEncoding,streamStaticFile,STATIC_STREAM_MIN_BYTES} from './lib/static-delivery.ts';
@@ -155,7 +156,7 @@ const CONFIGURED_MODEL_CHAIN = gateway ? [gateway.model] : parseModelChain(proce
 const LAB_CONNECTION = modelLabConnection(process.env);
 const LAB_MODEL_CHAIN = parseModelChain(process.env.HAFIZE_MODEL_CHAIN);
 // Explicit operator allowlist; never auto-promote the discovery catalog.
-const MODEL_LAB_EXTRA_CANDIDATES = [...new Set([...INKLING_MODELS,'poolside/laguna-xs-2.1', 'z-ai/glm-5.3-flash', KIMI_K31_PRO,GEMMA_4,OMNI, ...(process.env.HAFIZE_MODEL_LAB_CANDIDATES || '').split(',').map(id => id.trim()).filter(id => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id))])].slice(0, Math.max(0,30-LAB_MODEL_CHAIN.length));
+const MODEL_LAB_EXTRA_CANDIDATES = [...new Set([...INKLING_MODELS,'poolside/laguna-xs-2.1', GLM_FLASH, KIMI_K31_PRO,GEMMA_4,OMNI, ...(process.env.HAFIZE_MODEL_LAB_CANDIDATES || '').split(',').map(id => id.trim()).filter(id => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id))])].slice(0, Math.max(0,30-LAB_MODEL_CHAIN.length));
 // Benchmark only the official NVIDIA service, not arbitrary gateways or partners.
 let MODEL_LAB_STORAGE;
 if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
@@ -173,7 +174,7 @@ const MODEL_LAB = LAB_DIRECT ? createModelLab({
   storage: MODEL_LAB_STORAGE,
   rerankConfigured:true,
   rerankModel:process.env.HAFIZE_NVIDIA_RERANK_MODEL,
-  specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || 'nvidia/nemotron-3-embed-1b,nvidia/nemotron-3.5-embed-1b,nvidia/nemotron-3.5-embed-8b').split(',').map(id=>id.trim()),
+  specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || [EMBED_3_1B,EMBED_35_1B,EMBED_35_8B].join(',')).split(',').map(id=>id.trim()),
   request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 }) : null;
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
@@ -424,10 +425,10 @@ const GITHUB_AGENT_DEVELOPMENT = GITHUB_APP_AUTH
   : null;
 // Hafize's mirror: Hafize imagines, codes, looks at and ships its own home-card portrait.
 // Owner-only HTTP routes below; publishing commits only server-generated, validated GLSL.
-const SELF_PORTRAIT_VISION_MODELS = (process.env.HAFIZE_MIRROR_VISION_MODELS || 'mistralai/mistral-large-4-1t-a52b,nvidia/nemotron-3.5-super-vl-120b-a12b,stepfun-ai/step-5-preview,meta/llama-3.2-11b-vision-instruct')
+const SELF_PORTRAIT_VISION_MODELS = (process.env.HAFIZE_MIRROR_VISION_MODELS || [MISTRAL_LARGE_4,NEMOTRON_SUPER_VL,'stepfun-ai/step-5-preview',LLAMA_VISION_11B].join(','))
   .split(',').map((id) => id.trim()).filter((id) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id)).slice(0, 5);
 // Non-reasoning coders for the mirror's shader; the routed chain is the fallback.
-const SELF_PORTRAIT_CODE_MODELS = (process.env.HAFIZE_MIRROR_CODE_MODELS || 'mistralai/mistral-large-4-1t-a52b,moonshotai/kimi-k3.1-pro')
+const SELF_PORTRAIT_CODE_MODELS = (process.env.HAFIZE_MIRROR_CODE_MODELS || [MISTRAL_LARGE_4,KIMI_K31_PRO].join(','))
   .split(',').map((id) => id.trim()).filter((id) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id)).slice(0, 2);
 const SELF_PORTRAIT = createSelfPortraitStudio({
   complete: (payload, signal, expertId) => nvidiaJsonCompletion(payload, signal, expertId),
@@ -1539,7 +1540,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     // Prefer the verified owner GPU for complete model-only proposals. Existing
     // authorization, checkpoints and tool dispatch remain on the server.
     if(!bufferedRepair&&ownerId&&!ownerId.startsWith('connector:')&&!attachmentText){
-      const dedicated=providerTestOwner&&!stalledDeliveryModels.has('openai/gpt-oss-120b')?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,githubEvidenceMode?Boolean(safeGitHubAutonomy&&durableId&&!recoveryReadOnly):!recoveryReadOnly?'read_only':false):null;
+      const dedicated=providerTestOwner&&!stalledDeliveryModels.has(GPT_OSS_120B)?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,githubEvidenceMode?Boolean(safeGitHubAutonomy&&durableId&&!recoveryReadOnly):!recoveryReadOnly?'read_only':false):null;
       const raw=dedicated??await GROQ_AGENT.open(payload,requestAbort.signal);
       if(raw){
         PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
@@ -2157,10 +2158,10 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
             const routeStatus=MODEL_ROUTER.status();
             const verifiedExtras=gateway?[]:MODEL_LAB?.preferred('coding',routeStatus.extraCandidates.map(row=>row.model))??[];
             const dedicatedCode=providerTestOwner&&DEDICATED_CHAT.status().code.configured&&!DEDICATED_CHAT.status().code.coolingDown;
-            const groqCode=providerTestOwner?GROQ_AGENT.codeReady().filter(model=>!dedicatedCode||model!=='openai/gpt-oss-120b'):[];
-            const readyModels=[...(dedicatedCode?[{model:'openai/gpt-oss-120b',ready:true}]:[]),...groqCode.map(model=>({model,ready:true})),...routeStatus.chain.filter(row=>(row.model!=='openai/gpt-oss-120b'||!dedicatedCode)&&!groqCode.includes(row.model)),...routeStatus.extraCandidates.filter(row=>verifiedExtras.includes(row.model)&&(!dedicatedCode||row.model!=='openai/gpt-oss-120b')&&!groqCode.includes(row.model))];
+            const groqCode=providerTestOwner?GROQ_AGENT.codeReady().filter(model=>!dedicatedCode||model!==GPT_OSS_120B):[];
+            const readyModels=[...(dedicatedCode?[{model:GPT_OSS_120B,ready:true}]:[]),...groqCode.map(model=>({model,ready:true})),...routeStatus.chain.filter(row=>(row.model!==GPT_OSS_120B||!dedicatedCode)&&!groqCode.includes(row.model)),...routeStatus.extraCandidates.filter(row=>verifiedExtras.includes(row.model)&&(!dedicatedCode||row.model!==GPT_OSS_120B)&&!groqCode.includes(row.model))];
             const codeComplete=async(payload,signal,model)=>{
-              if(dedicatedCode&&model==='openai/gpt-oss-120b'){
+              if(dedicatedCode&&model===GPT_OSS_120B){
                 const result=await DEDICATED_CHAT.openCode(payload,signal);
                 if(result)return result;
                 signal.throwIfAborted();throw Error('DEDICATED_CODE_UNAVAILABLE');
@@ -2175,8 +2176,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
             };
             const healthy=readyModels.filter(row=>!codeRouting.shouldAvoid(row.model));
             const pool=healthy;
-            if(mayRetryDedicatedCode(rejection,alternate,dedicatedCode,Boolean(broadPlan),dedicatedRetried)&&!codeRouting.shouldAvoid('openai/gpt-oss-120b')){
-              dedicatedRetried=true;alternate='openai/gpt-oss-120b';
+            if(mayRetryDedicatedCode(rejection,alternate,dedicatedCode,Boolean(broadPlan),dedicatedRetried)&&!codeRouting.shouldAvoid(GPT_OSS_120B)){
+              dedicatedRetried=true;alternate=GPT_OSS_120B;
             }else alternate=codeRouting.choose(pool,proposalModels,'editor',complexity);
             if(!alternate)break;
             proposalModels.add(alternate);
@@ -3357,7 +3358,7 @@ server.listen(PORT, HOST, () => {
     void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
     // One bounded synthetic tool-history probe per deployment. No actual tool
     // executes, no repository or user data is sent, no new paid provider.
-    const mistralProbeModel='mistralai/mistral-large-4-1t-a52b';
+    const mistralProbeModel=MISTRAL_LARGE_4;
     if(!gateway&&NVIDIA_API_KEY&&CONFIGURED_MODEL_CHAIN.includes(mistralProbeModel)){
       void (async()=>{
         const started=Date.now();

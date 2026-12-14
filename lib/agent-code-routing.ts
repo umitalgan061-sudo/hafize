@@ -1,3 +1,4 @@
+import {GPT_OSS_120B} from './model-ids.ts';
 import {deliveryRepairModel} from './agent-continuation-recovery.ts';
 type Model={model:string;ready:boolean};
 type Lane='editor'|'reviewer';
@@ -25,7 +26,7 @@ export function createCodeRouting(){
    const fast=/lightning|bolt|flash|instruct|coder|code-/i.test(id)?4:0;
    const stats=outcomes.get(key(id,lane));
    const powerful=/ultra|mistral-large|step-5|glm-5|kimi|qwen.*coder|deepseek/i.test(id)?10:0;
-   const dedicatedPrior=id==='openai/gpt-oss-120b'?18:0;
+   const dedicatedPrior=id===GPT_OSS_120B?18:0;
    const sizePrior=complexity==='complex'?powerful-(/bolt|lightning/i.test(id)?6:0):fast;
    const penalty=stats&&stats.success===0&&stats.failed>=2?8:0;
    return (scores.get(key(id,lane))??0)-penalty+sizePrior+dedicatedPrior;

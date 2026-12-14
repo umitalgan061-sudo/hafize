@@ -1,3 +1,4 @@
+import {GLM_FLASH,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './model-ids.ts';
 import {completionOrigin} from './model-response-origin.ts';
 import {parseModelJson} from './model-services.ts';
 
@@ -25,16 +26,16 @@ export const VISION_JUDGE_TASK = 'face-realism-rank';
 export const VISION_JUDGE_PROJECTS: ReadonlySet<string> = new Set(['retake']);
 // Four vendors, so one model family's taste cannot outvote the others.
 export const VISION_JUDGE_DEFAULT_MODELS: readonly string[] = Object.freeze([
-  'nvidia/nemotron-3.5-super-vl-120b-a12b',
-  'mistralai/mistral-large-4-1t-a52b',
+  NEMOTRON_SUPER_VL,
+  MISTRAL_LARGE_4,
   'stepfun-ai/step-5-preview',
-  'z-ai/glm-5.3-flash'
+  GLM_FLASH
 ]);
 // Asked only when too few panel models answered (missing, throttled, no image input).
 export const VISION_JUDGE_RESERVE_MODELS: readonly string[] = Object.freeze([
   'meta/muse-glimmer-30b',
   'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-  'meta/llama-3.2-11b-vision-instruct'
+  LLAMA_VISION_11B
 ]);
 export const VISION_JUDGE_LAYOUTS: readonly string[] = Object.freeze(['face', 'review-sheet']);
 export const VISION_JUDGE_LIMITS = Object.freeze({

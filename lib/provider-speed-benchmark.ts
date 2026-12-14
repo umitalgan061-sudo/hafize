@@ -1,3 +1,4 @@
+import {NEMOTRON_LIGHTNING} from './model-ids.ts';
 import type {DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
 import {GROQ_CHAT_MODELS, createGroqChat} from './groq-chat.ts';
@@ -102,7 +103,7 @@ export async function runProviderBenchmark(db: DatabaseSync, deadline: string, r
           method:'POST',redirect:'error',signal,headers:{Authorization:'Bearer '+direct.apiKey,'Content-Type':'application/json',Accept:'text/event-stream'},body
         });
         if (provider==='nvidia-lightning') {
-          model='nvidia/nemotron-3.5-lightning-30b-a3b';
+          model=NEMOTRON_LIGHTNING;
           response=await send(JSON.stringify({...payload,model,chat_template_kwargs:{enable_thinking:false}}),signal);
         } else if (provider==='nvidia-matched') {
           response = await send(JSON.stringify({...payload,reasoning_effort:voice?'low':'medium'}),signal);
