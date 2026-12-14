@@ -76,10 +76,25 @@ export interface RuleEngineDeps {
   readonly store?: RuleStore;
   /** Optional guard: return false to skip this firing (e.g. feature flags). */
   readonly guard?: (context: RuleRunContext) => boolean | Promise<boolean>;
+  /** Wake catch-up for a server that sleeps (Render Free): see CRON_WAKE_* below. */
+  readonly catchUp?: {
+    /** How far back a missed run is still worth running (default 12 h, at most 24 h). */
+    readonly windowMs?: number;
+    /** Most catch-up runs per sweep; the rest run on the next sweeps (default 3). */
+    readonly maxPerTick?: number;
+    /** False until the backup restore merged lastFiredAt, so a wiped disk never repeats a run. */
+    readonly ready?: () => boolean;
+  };
 }
 
 /** How many minutes a late timer may look back for a missed cron minute. */
 export const CRON_CATCH_UP_MINUTES = 5;
+/** After a wake (new process or a sweep gap longer than CRON_CATCH_UP_MINUTES) a rule's newest
+ * missed run inside this window runs once; older misses are only reported. */
+export const CRON_WAKE_WINDOW_MS = 12 * 60 * 60_000;
+export const CRON_WAKE_MAX_WINDOW_MS = 24 * 60 * 60_000;
+/** How far back a wake looks to report runs that fell outside the window. */
+export const CRON_MISSED_LOOKBACK_MS = 3 * 24 * 60 * 60_000;
 
 /** Parses a 5-field cron expression (minute hour day-of-month month day-of-week). */
 export function parseCron(expression: string): { readonly minute: readonly number[]; readonly hour: readonly number[]; readonly dom: readonly number[]; readonly month: readonly number[]; readonly dow: readonly number[] } {
@@ -268,11 +283,68 @@ export function createRuleEngine(deps: RuleEngineDeps) {
   // throttled container) must not silently skip a cron minute. Catch-up is bounded so a long
   // sleep does not replay stale runs, and only the newest missed minute of a rule fires.
   let lastSweepMinute: number | null = null;
+  // Wake catch-up: Render Free sleeps, so the process can miss hours of cron minutes. On the first
+  // sweep of a process, and after any sweep gap longer than CRON_CATCH_UP_MINUTES, each cron rule
+  // runs its newest missed minute once if it is inside the window and after its lastFiredAt
+  // (dedupe), under the per-rule lock in fire(). Runs before the window are reported, not replayed.
+  const windowMs = Math.min(Math.max(Number(deps.catchUp?.windowMs ?? CRON_WAKE_WINDOW_MS) || 0, 0), CRON_WAKE_MAX_WINDOW_MS);
+  const maxPerTick = Math.min(Math.max(Math.floor(Number(deps.catchUp?.maxPerTick ?? 3)) || 1, 1), 10);
+  let wakePending = Boolean(deps.catchUp);
+  const reportedMissed = new Map<string, number>();
+  const wakeStatus = { lastWakeAt: null as string | null, caughtUp: 0, missed: 0, pending: false, waitingForRestore: false };
+
+  function newestMatch(parsed: ReturnType<typeof parseCron>, from: number, to: number): number | null {
+    for (let m = to; m >= from; m -= 1) if (cronMatches(parsed, new Date(m * 60_000))) return m;
+    return null;
+  }
+
+  async function wakeSweep(minute: number, results: Array<{ id: string; fired: boolean; reason?: string; catchUp?: boolean; missedAt?: string }>) {
+    if (deps.catchUp?.ready && !deps.catchUp.ready()) { wakeStatus.waitingForRestore = true; return; }
+    wakeStatus.waitingForRestore = false;
+    const windowStart = minute - Math.floor(windowMs / 60_000);
+    let budget = maxPerTick;
+    let deferred = false;
+    for (const rule of [...rules.values()]) {
+      if (rule.trigger.kind !== 'cron' || !rule.enabled) continue;
+      const parsed = compiled.get(rule.id);
+      if (!parsed) continue;
+      const created = Math.floor(Date.parse(rule.createdAt) / 60_000);
+      const lastFired = rule.lastFiredAt ? Math.floor(Date.parse(rule.lastFiredAt) / 60_000) : null;
+      const floor = Math.max(Number.isFinite(created) ? created : minute, lastFired !== null ? lastFired + 1 : -Infinity);
+      // Minutes before `minute`: the current minute is the normal sweep's job.
+      const due = newestMatch(parsed, Math.max(floor, windowStart), minute - 1);
+      if (due !== null) {
+        if (budget <= 0) { deferred = true; continue; }
+        budget -= 1;
+        const outcome = await fire(rule, 'cron', new Date(due * 60_000));
+        if (outcome.fired) wakeStatus.caughtUp += 1;
+        results.push({ id: rule.id, ...outcome, catchUp: true });
+        continue;
+      }
+      // Report (once) a run that fell before the window, so it is not silently lost.
+      const lookFrom = Math.max(floor, minute - Math.floor(CRON_MISSED_LOOKBACK_MS / 60_000));
+      if (lookFrom < windowStart) {
+        const missed = newestMatch(parsed, lookFrom, windowStart - 1);
+        if (missed !== null && reportedMissed.get(rule.id) !== missed) {
+          reportedMissed.set(rule.id, missed);
+          wakeStatus.missed += 1;
+          results.push({ id: rule.id, fired: false, reason: 'missed_outside_window', missedAt: new Date(missed * 60_000).toISOString() });
+        }
+      }
+    }
+    wakePending = deferred;
+    wakeStatus.pending = deferred;
+  }
 
   /** Time sweep: call on a timer (e.g. every minute) to run cron rules that are due. */
-  async function tick(at: Date = now()): Promise<readonly { readonly id: string; readonly fired: boolean; readonly reason?: string }[]> {
-    const results: Array<{ id: string; fired: boolean; reason?: string }> = [];
+  async function tick(at: Date = now()): Promise<readonly { readonly id: string; readonly fired: boolean; readonly reason?: string; readonly catchUp?: boolean; readonly missedAt?: string }[]> {
+    const results: Array<{ id: string; fired: boolean; reason?: string; catchUp?: boolean; missedAt?: string }> = [];
     const minute = Math.floor(at.getTime() / 60_000);
+    if (deps.catchUp && lastSweepMinute !== null && minute - lastSweepMinute > CRON_CATCH_UP_MINUTES) wakePending = true;
+    if (deps.catchUp && wakePending) {
+      wakeStatus.lastWakeAt = at.toISOString();
+      await wakeSweep(minute, results);
+    }
     const from = lastSweepMinute === null || lastSweepMinute >= minute ? minute : Math.max(lastSweepMinute + 1, minute - CRON_CATCH_UP_MINUTES + 1);
     lastSweepMinute = Math.max(lastSweepMinute ?? minute, minute);
     for (const rule of [...rules.values()]) {
@@ -338,7 +410,7 @@ export function createRuleEngine(deps: RuleEngineDeps) {
     } catch { return false; }
   }
 
-  return Object.freeze({ create, list, remove, setEnabled, tick, emit, parseCron, cronMatches, globToRegExp, size: () => rules.size, all, adopt });
+  return Object.freeze({ create, list, remove, setEnabled, tick, emit, parseCron, cronMatches, globToRegExp, size: () => rules.size, all, adopt, wakeStatus: () => ({ ...wakeStatus }) });
 }
 
 export type RuleEngine = ReturnType<typeof createRuleEngine>;

@@ -178,9 +178,14 @@ export function createHafizePlatform(deps: PlatformDeps) {
     save: (rule: Rule) => { db.prepare('INSERT INTO rules (id, owner_id, data_enc, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data_enc = excluded.data_enc, updated_at = excluded.updated_at').run(rule.id, rule.ownerId, crypto.forOwner(rule.ownerId).encrypt(JSON.stringify(rule)), Date.now()); },
     remove: (id: string) => { db.prepare('DELETE FROM rules WHERE id = ?').run(id); }
   };
+  // Wake catch-up waits until lastFiredAt is trustworthy: either the local rules survived the
+  // restart, or the backup restore has merged them (see backupBaseline below).
+  const localRulesSurvived = ruleStore.load().length > 0;
+  let backupBaseline: () => boolean = () => true;
   const ruleEngine: RuleEngine = createRuleEngine({
     newId: () => `rule_${randomUUID().slice(0, 12)}`,
     store: ruleStore,
+    catchUp: { windowMs: boundedInt(env.HAFIZE_RULE_CATCH_UP_HOURS, 12, 0, 24) * 60 * 60_000, ready: () => localRulesSurvived || backupBaseline() },
     run: async ({ rule, payload }) => {
       if (!deps.scheduleRuleTask) throw new Error('RULE_SCHEDULER_UNAVAILABLE');
       // The changed path is untrusted input (anyone can name a file), so it is quoted as data.
@@ -236,6 +241,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     db, memory, imagesDir: images.dir, userSkillsDir, target: backupPassphrase ? backupTarget : null, passphrase: backupPassphrase,
     includeImages: !automaticTarget, rules: ruleEngine, taskResults, secrets: secretValues(env)
   });
+  backupBaseline = () => !backup.configured || !automaticTarget || backup.baselineMerged;
   const primaryAgent = deps.registry.agents.find((agent) => agent.id === deps.registry.defaultAgent)!;
 
   // --- per-request context propagation (skills and compensations need the caller's tool context)

@@ -41,3 +41,12 @@ describe('backup upload and copy health rows',()=>{
  });
  it('adds nothing when the server sends no health',()=>{expect(rows(null)['Son yedek yüklemesi']).toBeUndefined();expect(rows({lastError:null,lastUploadAt:null})['Son yedek yüklemesi']).toBe('Henüz yükleme yok');});
 });
+
+describe('rule wake catch-up row',()=>{
+ const row=(v:unknown)=>runtimeIntelligenceRows({ruleWake:v}).find(r=>r.label==='Zamanlanmış kural telafisi')?.value;
+ it('shows counts after a wake and says when it waits for the backup',()=>{
+  expect(row({lastWakeAt:'2026-12-14T08:00:00Z',caughtUp:2,missed:1,pending:true,waitingForRestore:false})).toBe('Son uyanma '+new Date('2026-12-14T08:00:00Z').toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})+' · telafi edilen 2 · kaçırılan 1 · sırada bekleyen var');
+  expect(row({lastWakeAt:'2026-12-14T08:00:00Z',waitingForRestore:true})).toBe('Yedek birleştirilmesi bekleniyor');
+  expect(row(null)).toBeUndefined();
+ });
+});
