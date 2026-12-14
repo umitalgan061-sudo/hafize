@@ -4,6 +4,9 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14
 
+- PR #1448 (`a53d75d`): derin araştırmada sayısal bir iddia, yalnız o sayıyı metninde gerçekten içeren kaynağa atıf yapabiliyor; desteksiz iddia rapordan çıkıyor ve "boşluklar" kısmında sayısı yazılıyor (2. aşama).
+- PR #1449 (`ec31c0e`): büyük ekli dosyadan bölüm seçerken sorunun nadir terimleri daha ağır sayılıyor (IDF); her sayfada geçen bir kelime asıl cevabın bulunduğu bölümü geride bırakamıyor (2. aşama).
+- `ec31c0e` canlıya alındı (sürüm işi 49288619222): SHA doğrulandı, üç işlev kontrolü geçti. `a53d75d` için `main` kalitesindeki tek Windows tarayıcı başlatma zaman aşımı bir sonraki koşuda geçti (son 30 koşuda 28 başarılı).
 - PR #1446 (`dd686e7`): üye cihaz paneli (60 sn) ve üye izin okuması (30 sn) süreç içi önbellekte; her değişiklik önbelleği temizliyor (bulgu 2, 4). Canlı: sürüm işi 49285715762, üç işlev kontrolü geçti.
 - Bulgu 25: Ümit "Hafize Main Protection" kural setini kurdu; kurallar GitHub API ile doğrulandı.
 - Bulgu 16: eski depoda günlük kendini geliştirme dallarının push derlemesi kapatıldı (eski depo PR #13); eski site ve sunucular değişmedi.
