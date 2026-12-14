@@ -95,6 +95,21 @@ export function numericConflict(a: string, b: string, tolerance = 0.05): boolean
   return Math.abs(x - y) / scale > tolerance;
 }
 
+/**
+ * True when every quantity in the claim also appears in the source text.
+ * Claims without numbers are not judged here. A source may write the same
+ * value with a unit the parser does not know (for example "85.3M"), so the
+ * bare figure before the unit also counts as a match.
+ */
+export function numbersSupported(claim: string, sourceText: string, tolerance = 0.01): boolean {
+  const wanted = numbersIn(claim);
+  if (!wanted.length) return true;
+  const present = numbersIn(sourceText);
+  if (!present.length) return false;
+  const close = (x: number, y: number) => Math.abs(x - y) <= tolerance * Math.max(Math.abs(x), Math.abs(y), 1e-9);
+  return wanted.every((value) => present.some((found) => [1, 1e3, 1e6, 1e9].some((scale) => close(value / scale, found))));
+}
+
 /** Bounded fan-out preserves original ordering, failure evidence and cancellation. */
 export async function settleResearchTasks<T,R>(items:readonly T[],worker:(item:T)=>Promise<R>,signal?:AbortSignal,parallel=4):Promise<PromiseSettledResult<R>[]> {
  const results:PromiseSettledResult<R>[]=new Array(items.length);let next=0;
@@ -272,6 +287,12 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
       sources: [...new Set((Array.isArray(claim.sources) ? claim.sources : []).map(Number).filter((n) => validNumbers.has(n)))],
       stance: String(claim.stance || 'neutral')
     })).filter((claim) => claim.text && claim.sources.length).slice(0, 14);
+    // Keep a citation for a numeric claim only when that source's own text holds the same figures.
+    const sourceTextOf = new Map(sourceList.map((source) => [source.n, [source.title, ...source.passages, ...source.tables.map((table) => JSON.stringify(table))].join('\n')]));
+    const groundedClaims = claims.map((claim) => ({ ...claim, sources: claim.sources.filter((n) => numbersSupported(claim.text, sourceTextOf.get(n) || '')) }))
+      .filter((claim) => claim.sources.length);
+    const ungroundedClaims = claims.length - groundedClaims.length;
+    claims.splice(0, claims.length, ...groundedClaims);
 
     // Cluster equivalent claims: embeddings when available, token overlap otherwise.
     const embedded = claims.length ? await models.embed(claims.map((claim) => claim.text), { kind: 'passage',signal }).catch(() => null) : null;
@@ -314,7 +335,7 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
       depth,
       executiveSummary: findings.length?findings.slice(0,3).map(finding=>finding.text+' ['+finding.citations.join('], [')+']'+(finding.conflicts.length?' Çelişen kaynaklar: '+finding.conflicts.map(conflict=>conflict.text+' ['+conflict.citations.join('], [')+']').join(' '):'')).join(' ').slice(0,2000):'Kaynaklar bulundu ancak kaynak numarası doğrulanmış bir iddia çıkarılamadı.',
       findings,
-      gaps: [...(!findings.length?['Kaynaklardan doğrulanabilir iddia çıkarılamadı.']:[]),...(sourceList.some(source=>!source.read)?['Bazı kaynaklar yalnız arama özeti veya metadata ile değerlendirildi.']:[]),...(Array.isArray(extracted.gaps) ? extracted.gaps : []).map((gap) => String(gap).slice(0, 300)).filter(Boolean)].slice(0,6),
+      gaps: [...(!findings.length?['Kaynaklardan doğrulanabilir iddia çıkarılamadı.']:[]),...(ungroundedClaims?[`${ungroundedClaims} sayısal iddia kaynak metninde doğrulanamadığı için rapora alınmadı.`]:[]),...(sourceList.some(source=>!source.read)?['Bazı kaynaklar yalnız arama özeti veya metadata ile değerlendirildi.']:[]),...(Array.isArray(extracted.gaps) ? extracted.gaps : []).map((gap) => String(gap).slice(0, 300)).filter(Boolean)].slice(0,6),
       sources: sourceList.map(({ passages, tables, ...source }) => ({ ...source, excerpt: passages[0]?.slice(0, 300) || '', ...(tables.length ? { table: tables[0]!.slice(0, 6) } : {}) })),
       bibliography: {
         apa: bibliographyEntries.map((entry) => formatCitation('apa', entry)),
