@@ -2,6 +2,7 @@ import {createNightlyMaintenanceStatus} from './nightly-maintenance-status.ts';
 import {installationAtLogin,installationIdFromCookie,deviceRef,type DeviceAction} from './account-device-summary.ts';
 import {projectSharedLocation} from './shared-location-view.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
+import { createDurableAuditPolicy } from './durable-audit-policy.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
 import { memberDirectory } from './member-directory.ts';
 import { requestGeo } from './geo-locate.ts';
@@ -57,6 +58,9 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   // Only freshly Google-verified owners may use a local-only session during a
   // durable store outage. Track hashes for sessions never written to Redis.
   const localOnlyOwnerSessions=new Map<string,number>();
+  // Durable (Upstash) audit: successful polling no longer writes one EVAL per request,
+  // which was the largest Upstash consumer (audit finding 1). Writes and failures are kept.
+  const durableAudit=createDurableAuditPolicy();
   function ownerRecoveryKey(header:string|undefined,csrf:string|undefined){
     const token=header?.split(';').map(s=>s.trim()).find(s=>s.startsWith('__Host-hafize_account='))?.slice('__Host-hafize_account='.length);
     return token&&/^[a-f0-9]{64}$/.test(token)&&csrf?createHash('sha256').update('hafize-owner-recovery-v1:'+token+':'+csrf).digest('hex'):'';
@@ -351,7 +355,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         const start=Date.now();
         const event=path==='/api/chat'?'chat':path==='/api/agent/run'?'agent':platformPath(path)?'workspace':'api';
         const geo=requestGeo(req);
-        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);directory().touch(member.sub,geo);void audit?.record(member.sub,event,res.statusCode,ms,'','',geo).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
+        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);directory().touch(member.sub,geo);if(audit&&durableAudit.shouldWrite(member.sub,req.method,res.statusCode,Date.now()))void audit.record(member.sub,event,res.statusCode,ms,'','',geo).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
       }
       if (required && protectedPath(path)) {
         const current = member && !admin ? {ok:true,session:true,subject:'google:'+member.sub,csrf:member.csrf} : protectedAuth(req, path);

@@ -56,3 +56,10 @@ export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,
  };
  return {transport,status};
 }
+
+declare global { var __HAFIZE_UPSTASH_GUARD__: ReturnType<typeof createUpstashRestGuard> | undefined; }
+/** One circuit per process, shared by the production guard (loaded with --import before
+ * server.ts) and the server. Without it account audit writes bypassed quota pauses. */
+export function sharedUpstashRestGuard(){
+ return globalThis.__HAFIZE_UPSTASH_GUARD__??=createUpstashRestGuard({fetchImpl:(input,init)=>globalThis.fetch(input,init)});
+}
