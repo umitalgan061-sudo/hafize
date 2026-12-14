@@ -11,3 +11,26 @@ it('does not clear the circuit on an invalid successful recovery reply',async()=
 
 it('expires an unread recovery body instead of permanently blocking all storage',async()=>{let clock=1000,n=0;const g=createUpstashRestGuard({now:()=>clock,log:vi.fn(),fetchImpl:async()=>++n===1?Response.json({error:'quota exceeded'}):Response.json({result:[]})});await readUpstashReply(await g.transport(env.UPSTASH_REDIS_REST_URL));clock+=3600001;const late=await g.transport(env.UPSTASH_REDIS_REST_URL);clock+=30001;expect(g.status()).toMatchObject({recoveryProbe:false,expiredProbes:1,pausedMs:60000});await readUpstashReply(late);expect(g.status().reason).toBe('quota');clock+=60001;await readUpstashReply(await g.transport(env.UPSTASH_REDIS_REST_URL));expect(g.status().reason).toBeNull();});
 it('does not let a recovery success erase newer pressure from an older in-flight call',async()=>{let clock=1000,n=0;const g=createUpstashRestGuard({now:()=>clock,log:vi.fn(),fetchImpl:async()=>++n<=2?Response.json({error:'quota exceeded'}):Response.json({result:[]})});const old=await g.transport(env.UPSTASH_REDIS_REST_URL);await readUpstashReply(await g.transport(env.UPSTASH_REDIS_REST_URL));clock+=3600001;const recovery=await g.transport(env.UPSTASH_REDIS_REST_URL);await readUpstashReply(old);await readUpstashReply(recovery);expect(g.status()).toMatchObject({reason:'quota',pausedMs:3600000,recoveryProbe:false});});
+
+it('meters commands per UTC day by key source and stops only background work at the budget',async()=>{
+ let clock=Date.parse('2026-12-14T23:59:00Z');const log=vi.fn();
+ const g=createUpstashRestGuard({now:()=>clock,log,env:{HAFIZE_UPSTASH_DAILY_BUDGET:'100'},fetchImpl:async()=>Response.json({result:'OK'})});
+ const send=(body:unknown,url='https://example.upstash.io/')=>g.transport(url,{method:'POST',body:JSON.stringify(body)}).then(r=>readUpstashReply(r));
+ for(let i=0;i<79;i++)await send(['GET','hafize:avatar:abc']);
+ await send(['HMGET','hafize:schedules:v1:{x}','a']);await send(['EVAL','return 1',1,'hafize:schedules:v1:{x}']);
+ expect(g.status().daily).toMatchObject({day:'2026-12-14',commands:81,budget:100,overBudget:false,bySource:{avatar:79,schedules:2}});
+ expect(log).toHaveBeenCalledWith(expect.stringContaining('hafize.upstash.daily_budget'));
+ expect(JSON.stringify(log.mock.calls)).not.toContain('abc');
+ expect(g.backgroundAllowed()).toBe(true);
+ for(let i=0;i<19;i++)await send(['SET','no-prefix','v']);
+ expect(g.status().daily.overBudget).toBe(true);expect(g.status().daily.bySource.other).toBe(19);
+ expect(g.backgroundAllowed()).toBe(false);
+ expect((await send(['GET','hafize:accounts:x'])).data).toEqual({result:'OK'});
+ clock=Date.parse('2026-12-15T00:00:01Z');
+ expect(g.status().daily).toMatchObject({day:'2026-12-15',commands:0,overBudget:false});
+ expect(g.backgroundAllowed()).toBe(true);
+});
+it('ignores an invalid budget and keeps the default',()=>{
+ expect(createUpstashRestGuard({env:{HAFIZE_UPSTASH_DAILY_BUDGET:'5'}}).status().daily.budget).toBe(12000);
+ expect(createUpstashRestGuard({env:{}}).status().daily.budget).toBe(12000);
+});
