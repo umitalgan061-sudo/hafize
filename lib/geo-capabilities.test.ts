@@ -69,4 +69,42 @@ describe('geo-capabilities', () => {
     expect((result.results as Record<string, unknown>[])[1]).toMatchObject({ classification: 'hafize_server_access_failed', networkPerspective: 'hafize_server' });
     expect(result).toMatchObject({ requiredWording: 'Hafize sunucusundan erişilemedi', forbiddenWording: 'çalışmıyor' });
   });
+
+  it('refuses addresses that only look public, through the production fetch', async () => {
+    const geo = createGeoCapabilities();
+    for (const url of ['http://[::ffff:7f00:1]/wms', 'http://[::ffff:a9fe:a9fe]/wms', 'http://0x7f.1/wms']) {
+      await expect(geo.capabilities({ url })).rejects.toMatchObject({ code: expect.stringMatching(/^GEO_(BLOCKED_HOST|INVALID_URL)$/) });
+    }
+  });
+
+  it('keeps at most three requests per map server in flight while other hosts proceed', async () => {
+    const active = new Map<string, number>(); const peak = new Map<string, number>(); let overall = 0; let overallPeak = 0;
+    const capsXml = '<WMS_Capabilities version="1.3.0"><Service><Title>T</Title></Service><Capability><Layer><Name>a</Name></Layer></Capability></WMS_Capabilities>';
+    const fetchImpl = async (input: string | URL) => {
+      const host = new URL(String(input)).host;
+      active.set(host, (active.get(host) ?? 0) + 1); overall += 1;
+      peak.set(host, Math.max(peak.get(host) ?? 0, active.get(host)!)); overallPeak = Math.max(overallPeak, overall);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active.set(host, active.get(host)! - 1); overall -= 1;
+      return new Response(capsXml, { headers: { 'content-type': 'text/xml' } });
+    };
+    const services = [...Array.from({ length: 12 }, (_, i) => ({ url: 'https://harita.ornek.gov.tr/wms?l=' + i })), ...Array.from({ length: 6 }, (_, i) => ({ url: 'https://cbs.diger.gov.tr/wms?l=' + i }))];
+    const result = await createGeoCapabilities({ fetchImpl: fetchImpl as typeof fetch }).batch({ services });
+    expect(result).toMatchObject({ total: 18, working: 18, failed: 0, notTested: 0, complete: true });
+    expect(peak.get('harita.ornek.gov.tr')).toBeLessThanOrEqual(3);
+    expect(peak.get('cbs.diger.gov.tr')).toBeLessThanOrEqual(3);
+    expect(overallPeak).toBeGreaterThan(3);
+  });
+
+  it('reports services it had no time to try as not tested, never as failed or done', async () => {
+    let clock = 0;
+    const fetchImpl = async () => { clock += 60_000; return new Response('<WMS_Capabilities version="1.3.0"><Service><Title>T</Title></Service></WMS_Capabilities>', { headers: { 'content-type': 'text/xml' } }); };
+    const services = Array.from({ length: 5 }, (_, i) => ({ url: 'https://harita.ornek.gov.tr/wms?l=' + i }));
+    const result = await createGeoCapabilities({ fetchImpl: fetchImpl as typeof fetch, now: () => clock }).batch({ services }) as Record<string, any>;
+    expect(result.complete).toBe(false);
+    expect(result.notTested).toBeGreaterThan(0);
+    expect(result.working + result.failed + result.notTested).toBe(5);
+    expect(result.results.filter((item: any) => item.code === 'GEO_NOT_TESTED_TIME_LIMIT').every((item: any) => item.tested === false && item.ok === false)).toBe(true);
+    expect(result.incompleteReason).toContain('denenmedi');
+  });
 });
