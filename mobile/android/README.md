@@ -1,0 +1,51 @@
+# Hafize Android native pilot
+
+This isolated Android application is a first implementation, not a production APK.
+It uses platform views, Kotlin and Android intents; no paid SDKs, API keys, account tokens,
+background recording, AccessibilityService, overlay permission or app inventory permission.
+
+## Build (local, JDK 17 / Android SDK 35 / Gradle 8.11.1)
+Open this folder in Android Studio, or install the documented Gradle version and run:
+```
+gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+Gradle wrapper binaries and signing keys are intentionally not included. The debug APK
+is an engineering test package, not an official signed release.
+
+## Pilot workflow
+- Open Hafize, optionally choose it as the Android assistant. OEM role eligibility,
+  voice session window size and invocation gestures need physical-device checks.
+- Type or explicitly start a single Turkish utterance. Prefer on-device recognition.
+  If unavailable, type or explicitly approve the system provider for that utterance.
+- The orange border follows the current local interaction phase; OS controls its window.
+- Review and confirm a bounded local command. Alarm/timer opens the system confirmation UI.
+  Intent acceptance is not confirmation that the destination completed the request.
+- For other questions, manually copy the draft if desired and open the current Hafize Web
+  in the browser. Existing account login and NIM/Groq stay on the web backend. The native
+  pilot does not implement authenticated streaming yet.
+
+## Release gates
+Before claiming a usable Android release: assemble and lint; emulator installation;
+assistant selection on Android 10/12/14/15 and OEM devices; mic deny/revoke, local provider
+missing, stop/restart, rotation, lock, background, provider timeout, missing app and reduced
+motion. Confirm no microphone remains active after leaving UI. Test app launch and actual
+alarm/timer result separately. Verify signing, upgrade and rollback. Do not bypass secure
+screens or Android permissions.
+
+## Next independent milestones
+1. On-device wake phrase: Turkish training corpus with rights/consent, held-out speaker/noise
+   evaluation, per-device supported hotword mechanism, no continuous SpeechRecognizer loop,
+   visible microphone controls, battery tests and false accept/reject measurements.
+2. Native cloud: owner/device-bound authenticated browser authorization (PKCE or audited
+   equivalent), short-lived scoped credentials, Keystore, streaming/cancel, no key in APK.
+   Reuse existing Hafize server and device action approval boundaries; no parallel model stack.
+3. Speech output with supported Turkish TTS, interruption/audio focus; explicit screen assist
+   data and separately consented MediaProjection; no credential or secure-screen capture.
+4. Reliable device capability registry, typed app adapters, action receipts, idempotency,
+   notifications, offline queue for safe work only, encrypted history and revocable sessions.
+5. Reproducible Android build and owner-controlled signing in a separately authorized CI change.
+   Existing web deployment is independent; merge alone does not distribute an APK.
+6. iOS App Intents and platform-limited UI, separate signed distribution.
+
+References: Android VoiceInteractionService / VoiceInteractionSession API,
+SpeechRecognizer (single utterance), AlarmClock common intents, AGP 8.9 release notes.
