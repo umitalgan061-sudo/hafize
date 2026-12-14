@@ -1,5 +1,6 @@
 // @ts-nocheck
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
+import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET} from './lib/agent-call-budget.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
@@ -248,6 +249,9 @@ const CONTEXT_LIMIT_TOKENS = boundedEnvInteger(process.env.HAFIZE_CONTEXT_LIMIT_
 const REQUEST_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_REQUEST_TIMEOUT_MS, 180_000, 30_000, 600_000);
 // Agent runs may research, orchestrate several steps and wait for the user's approval.
 const AGENT_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_AGENT_TIMEOUT_MS, 10_800_000, 60_000, 10_800_000);
+// Upstream NVIDIA attempts one agent run may make (root rounds, experts and router retries together).
+const AGENT_NVIDIA_CALLS = boundedEnvInteger(process.env.HAFIZE_AGENT_NVIDIA_CALLS, AGENT_NVIDIA_CALL_BUDGET, 20, 5000);
+const AGENT_CALL_BUDGET = createAgentCallBudget(AGENT_NVIDIA_CALLS);
 
 function hasMetricsAuthorization(req) {
   const authorization = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
@@ -570,7 +574,7 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
   const finishMetric = RUNTIME_METRICS.startNvidia();
   try {
     NVIDIA_CIRCUIT.beforeRequest();
-    const deliver = (body, signal) => (gateway?fetch:NVIDIA_FOREGROUND)(`${NIM_BASE_URL}${pathname}`, {
+    const deliver = (body, signal) => (AGENT_CALL_BUDGET.charge(), (gateway?fetch:NVIDIA_FOREGROUND)(`${NIM_BASE_URL}${pathname}`, {
       ...init,
       body,
       signal,
@@ -578,7 +582,7 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
         Authorization: `Bearer ${NVIDIA_API_KEY}`,
         ...(init.headers || {})
       }
-    });
+    }));
     let payload = null;
     if (pathname === '/chat/completions' && typeof init.body === 'string') { try { payload = JSON.parse(init.body); } catch { payload = null; } }
     // One bad model must not trip the breaker for the rest; only a chain that failed as a whole counts.
@@ -1082,7 +1086,11 @@ async function handleGitHubWorkspace(url, res) {
 }
 
 const AGENT_REQUEST_DRAIN=createAgentRequestDrain();
-async function handleAgentRun(req, res, internalResume=null) {
+function handleAgentRun(req, res, internalResume=null) {
+  return AGENT_CALL_BUDGET.run(()=>handleAgentRunInBudget(req, res, internalResume));
+}
+
+async function handleAgentRunInBudget(req, res, internalResume=null) {
   const body = internalResume ? internalResume.body : await readJson(req, CHAT_BODY_BYTES);
   const streamResponse = requestJsonAcceptsSse(req);
   const model = typeof body.model === 'string' ? body.model.trim() : '';
@@ -1477,7 +1485,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     webTools: WEB_TOOLS,
     memory: memorySession,
     ...runContext.contextExtras,
-    runtimeBudget: () => ({ maxToolRounds: MAX_AGENT_TOOL_ROUNDS, roundsStarted, toolCallsCompleted: completedCalls, timeoutMs: AGENT_TIMEOUT_MS, elapsedMs: Date.now() - runStartedAt, expertMaxRounds: EXPERT_TOOL_ROUNDS, maxCallsPerRound: MAX_ROOT_CALLS_PER_ROUND })
+    runtimeBudget: () => ({ maxToolRounds: MAX_AGENT_TOOL_ROUNDS, nvidiaCalls: AGENT_CALL_BUDGET.current(), roundsStarted, toolCallsCompleted: completedCalls, timeoutMs: AGENT_TIMEOUT_MS, elapsedMs: Date.now() - runStartedAt, expertMaxRounds: EXPERT_TOOL_ROUNDS, maxCallsPerRound: MAX_ROOT_CALLS_PER_ROUND })
   };
   const tools = getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
   const toolContext = { ...toolContextBase, advertisedToolNames: tools.map(tool => tool.function.name) };
@@ -1956,6 +1964,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   }
   for (let round = 0; round < MAX_AGENT_TOOL_ROUNDS; round += 1) {
     if (requestAbort.signal.aborted) { incompleteReason = 'interrupted'; break; }
+    if (AGENT_CALL_BUDGET.exhausted()) { incompleteReason = 'call_budget'; console.info(JSON.stringify({event:'hafize.agent.call_budget',...AGENT_CALL_BUDGET.current(),rounds:round})); break; }
     roundsStarted = round + 1;
     if (streamResponse) writeSseEvent(res, 'hafize-run-capabilities', capabilities());
     if (round > 0 && round % 4 === 0) {
@@ -2622,7 +2631,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   }
   const finalText = stripToolMarkup(final.content);
   if (!final.toolCalls.length && !isEmptyOrProgressOnlyAnswer(finalText)) {
-    await finishWithAnswer(finalText, final.wrote, (incompleteReason === 'tool_budget' || incompleteReason === 'no_progress'));
+    await finishWithAnswer(finalText, final.wrote, (incompleteReason === 'tool_budget' || incompleteReason === 'no_progress' || incompleteReason === 'call_budget'));
     return;
   }
   // One bounded JSON recovery is useful when streamed tool markup consumes
@@ -2645,7 +2654,7 @@ async function handleAgentRun(req, res, internalResume=null) {
     // tool-status evidence rather than another invented or empty model reply.
   }
   if (!isEmptyOrProgressOnlyAnswer(recovered)) {
-    await finishWithAnswer(recovered, false, (incompleteReason === 'tool_budget' || incompleteReason === 'no_progress'));
+    await finishWithAnswer(recovered, false, (incompleteReason === 'tool_budget' || incompleteReason === 'no_progress' || incompleteReason === 'call_budget'));
     return;
   }
   await finishWithAnswer(incompleteAgentRunAnswer(toolSummary, incompleteReason), false, true);
@@ -3040,7 +3049,7 @@ const server = createServer(async (req, res) => {
         scheduleLeaseConfigured: Boolean(SCHEDULE_LEASE_RUNTIME.configured && SCHEDULE_EXECUTION_RUNTIME.leaseGuarded),
         nvidiaCircuit: NVIDIA_CIRCUIT.snapshot(),
         agents: AGENT_REGISTRY.agents.length,
-        executionLimits: { maxToolRounds: MAX_AGENT_TOOL_ROUNDS, maxCallsPerRound: MAX_ROOT_CALLS_PER_ROUND, expertMaxRounds: EXPERT_TOOL_ROUNDS, timeoutMs: AGENT_TIMEOUT_MS, catalogSize: listToolPermissions().length },
+        executionLimits: { maxToolRounds: MAX_AGENT_TOOL_ROUNDS, maxNvidiaCalls: AGENT_NVIDIA_CALLS, maxCallsPerRound: MAX_ROOT_CALLS_PER_ROUND, expertMaxRounds: EXPERT_TOOL_ROUNDS, timeoutMs: AGENT_TIMEOUT_MS, catalogSize: listToolPermissions().length },
         skillsRuntimeConfigured: SKILLS_RUNTIME.size > 0,
         memoryBackend: true,
         readiness
