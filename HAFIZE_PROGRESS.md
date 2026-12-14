@@ -4,6 +4,9 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14
 
+- PR #1446 (`dd686e7`): üye cihaz paneli (60 sn) ve üye izin okuması (30 sn) süreç içi önbellekte; her değişiklik önbelleği temizliyor (bulgu 2, 4). Canlı: sürüm işi 49285715762, üç işlev kontrolü geçti.
+- Bulgu 25: Ümit "Hafize Main Protection" kural setini kurdu; kurallar GitHub API ile doğrulandı.
+- Bulgu 16: eski depoda günlük kendini geliştirme dallarının push derlemesi kapatıldı (eski depo PR #13); eski site ve sunucular değişmedi.
 - PR #1439 (`58df36d`): model kimlikleri tek dosyada (bulgu 28).
 - PR #1440 (`5df85e2`): NVIDIA arka plan işleri için günlük pay (varsayılan 2.000 çağrı, UTC günü); dolunca arka plan ertesi güne kalır, ön plan etkilenmez.
 - PR #1441 (`134435a`): yayından sonra gerçek işlev kontrolü (bulgu 26).
