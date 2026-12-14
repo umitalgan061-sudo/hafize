@@ -2,9 +2,9 @@
 
 | Alan | Değer | Kaynak | Zaman (UTC) |
 |---|---|---|---|
-| Canlı (Render) commit | `c7a8ec9` (#1453) | Render sürüm işi 49292899117: "Doğrulandı: Hafize Render c7a8ec9… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 13:06 |
-| Önceki canlı | `5e37eba` (#1451) | Aynı günlük: "canlı 5e37eba, main c7a8ec9, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 13:05 |
-| `main` | `c7a8ec9` | GitHub | 2026-12-14 |
+| Canlı (Render) commit | `8bbebdb` (#1455) | Render sürüm işi 49295316490: "Doğrulandı: Hafize Render 8bbebdb… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 13:20 |
+| Önceki canlı | `c7a8ec9` (#1453) | Aynı günlük: "canlı c7a8ec9, main 8bbebdb, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 13:06 |
+| `main` | `8bbebdb` | GitHub, kalite koşusu 49295005767 başarılı | 2026-12-14 |
 | `main` kalite | Başarılı (dört zorunlu denetim), koşu 49292641102 | Hafize quality push koşusu | 2026-12-14 |
 | `main` koruması | "Hafize Main Protection" etkin, istisnasız | GitHub kural API'si | 2026-12-14 12:27 |
 | Canlıda olmayan merge'ler | Yok (belge ve iş akışı değişiklikleri dağıtım tetiklemez) | | |
