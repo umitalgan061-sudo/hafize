@@ -13,7 +13,7 @@
 | 7 | P0 | Görev kurtarma | Zamanlama deposu kotadayken açılışta çökme | Çözüldü (#1412 `e6147d0`, canlı doğrulama bekliyor) | Açılış "bozulmuş" modda tamamlanır, depo en çok dakikada bir yeniden bağlanır, kayıt yapılmadıysa hata döner |
 | 8 | P0 | Proaktif | Kaçırılan cron dakikası telafi edilmiyor | PR'da | Geç kalan zamanlayıcı son 5 dakikada kaçan dakikayı bulur ve kuralı bir kez çalıştırır; uzun uykudan sonra eski çalıştırmalar tekrarlanmaz, kural oluşturulmadan önceki dakikalar sayılmaz. |
 | 9 | P0 | NVIDIA | Ön plan için anahtar başına RPM sınırı yok | Açık | |
-| 10 | P0 | NVIDIA | 429 "sonraki modele geç" sayılıyor, tüm zincir yanıyor | Açık | |
+| 10 | P0 | NVIDIA | 429 "sonraki modele geç" sayılıyor, tüm zincir yanıyor | PR'da | 429 tek modelin kapasitesi olabilir diye bir model daha denenir; ikinci 429 anahtar sınırı sayılır, zincir durur ve diğer modeller soğumaya alınmaz. Hafize'nin kendi arka plan ertelemesi model hatası sayılmaz. |
 | 11 | P0 | Performans | Ana sunucu 512 MB içinde Chromium başlatıyor | Açık | |
 | 12 | P0 | Tarayıcı | Tarayıcı işçisi bellek koruması gevşek | Açık | |
 | 13 | P0 | Otomatik geliştirme | Kural dosyası her turda 3000+ satır şartı koşuyor | Açık (kural dosyası, insan onayı gerekir) | |

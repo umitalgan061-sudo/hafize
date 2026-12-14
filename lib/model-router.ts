@@ -1,6 +1,7 @@
 import type {RuntimeAttempt} from './model-runtime-evidence.ts';
 import {isInklingModel} from './model-lab-provider-profile.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
+import {isLocallyDeferredNvidiaResponse} from './nvidia-request-governor.ts';
 // Which model answers. Requests start at the top of the chain and fall one step whenever a model is
 // out of quota, rate limited, unavailable, failing or too slow to start. A model that failed sits
 // out for a while and is then tried first again, so the top model is always used when it works.
@@ -193,6 +194,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     let lastError: unknown = null;
     let compatibilityRetries = 0;
     let omitStreamUsage = false;
+    let rateLimited: { readonly model: string; readonly previous: ModelState | null } | null = null;
     for (const [index, model] of attempts.entries()) {
       const isLast = index === attempts.length - 1;
       const attempt = new AbortController();
@@ -252,12 +254,26 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
           await response.body?.cancel().catch(() => {});
           continue;
         }
+        // Hafize's own background pacing said "not now": no provider was asked, no model failed.
+        if (isLocallyDeferredNvidiaResponse(response)) return response;
         const reason = failureReason(response.status);
         // A rejected key or an unclassified malformed request is terminal.
         if (!reason) return response;
         observe({model,outcome:'provider_failure',latencyMs:Math.max(0,now()-started),...lane});
         const wait = response.headers.get('retry-after')?.trim() ?? '';
         const retryAfter = /^\d+$/.test(wait) ? Number(wait) * 1000 : Date.parse(wait) - now();
+        if (reason === 'rate') {
+          // NVIDIA's request limit belongs to the key, not the model. One more model is tried in
+          // case it was a single model's capacity; a second 429 means the key is limited, so the
+          // walk stops instead of burning (and cooling down) the whole chain.
+          if (rateLimited) {
+            if (rateLimited.previous) states.set(rateLimited.model, rateLimited.previous); else states.delete(rateLimited.model);
+            log(`hafize.model ${JSON.stringify({ model, status: 429, action: 'key_rate_limited_stop' })}`);
+            return response;
+          }
+          const previous = states.get(model);
+          rateLimited = { model, previous: previous ? { ...previous } : null };
+        }
         penalize(model, reason, Number.isFinite(retryAfter) ? retryAfter : 0);
         if (isLast) return response;
         log(`hafize.model ${JSON.stringify({ skipped: model, reason, status: response.status })}`);
