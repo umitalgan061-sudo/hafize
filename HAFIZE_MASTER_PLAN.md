@@ -25,7 +25,7 @@ Kaynak: Ümit ALGAN'ın 14 Aralık 2026 tarihli altı paketlik geliştirme taleb
 |---|---|---|---|
 | 1 | Devir teslim, kırmızı `main`'in onarımı, kritik altyapı (Upstash tek hata noktası, /tmp SQLite kaybı, yönetim merkezi, ajan/model listeleri, görev kurtarma) | — | Tamam (14 Ara). 13 ve 26 çözüldü; 25 Ümit'in GitHub ayarında; 16 denetlendi, karar Ümit'te; 2 ve 4 açık |
 | 2 | Yapay zekâ çekirdeği: model yönlendirme, NVIDIA kota yöneticisi, çok ajanlı sistem, hafıza motoru, RAG, yanıt motoru | Aşama 1 (kalıcı veri ve kota bütçesi olmadan hafıza ve ajan kurtarma kalıcı olamaz) | Sürüyor: model kimlikleri (#1439), NVIDIA günlük pay (#1440), paralel çalışma kararı (bulgu 24), araştırma atıf doğrulaması (#1448), belge RAG bölüm seçimi (#1449) |
-| 3 | Tarayıcı ve bilgisayar kullanımı (DOM, ağ denetçisi, local-companion, 254 katman denetimi) | Aşama 1 (bellek), Aşama 2 (ajan bütçesi) | Başlamadı |
+| 3 | Tarayıcı ve bilgisayar kullanımı (DOM, ağ denetçisi, local-companion, 254 katman denetimi) | Aşama 1 (bellek), Aşama 2 (ajan bütçesi) | Sürüyor: salt okunur DOM yapısı ve ağ özeti (#1451) |
 | 4 | Native Android (30 alt sistem), Hey Hafize, turuncu kenar animasyonu | PR #1393 (açık); gerçek cihaz | Derleme altyapısı hazır (#1431): #1393 güncel `main` ile GitHub Actions'ta derlendi, birim testleri ve lint geçti. İmza ve gerçek cihaz testi yapılmadı |
 | 5 | Proaktif otomasyon, görev yaşam döngüsü, gece bakımı | Aşama 1 (bulgu 8: kaçırılan cron), Aşama 2 | Başlamadı |
 | 6 | Nihai üretim denetimi, performans, güvenlik | Hepsi | Başlamadı |

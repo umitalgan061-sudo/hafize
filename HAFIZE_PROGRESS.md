@@ -4,6 +4,8 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14
 
+- PR #1451 (`5e37eba`): `web_page_render` isteğe bağlı salt okunur sayfa yapısı (`dom`: başlık, bağlantı, düğme, form alanı; alan değerleri okunmaz) ve ağ özeti (`network`: ana makine, yol, tür, durum, boyut; engellenen istek sayısı) veriyor. Sorgu dizeleri, başlıklar ve çerezler dönmüyor (bulgu 32, 3. aşama). Gerçek Chromium testi CI'da koştu. Canlı: sürüm işi 49290974241, üç işlev kontrolü geçti.
+- Not: `scripts/test-tool-runtime.mjs` güncel `main`'de de başarısız (araç listesi beklentisi eski: github_inspect/develop/release eklenmemiş); CI'da çalışmıyor. 6. aşamadaki kod sağlığı denetimine eklendi.
 - PR #1448 (`a53d75d`): derin araştırmada sayısal bir iddia, yalnız o sayıyı metninde gerçekten içeren kaynağa atıf yapabiliyor; desteksiz iddia rapordan çıkıyor ve "boşluklar" kısmında sayısı yazılıyor (2. aşama).
 - PR #1449 (`ec31c0e`): büyük ekli dosyadan bölüm seçerken sorunun nadir terimleri daha ağır sayılıyor (IDF); her sayfada geçen bir kelime asıl cevabın bulunduğu bölümü geride bırakamıyor (2. aşama).
 - `ec31c0e` canlıya alındı (sürüm işi 49288619222): SHA doğrulandı, üç işlev kontrolü geçti. `a53d75d` için `main` kalitesindeki tek Windows tarayıcı başlatma zaman aşımı bir sonraki koşuda geçti (son 30 koşuda 28 başarılı).
