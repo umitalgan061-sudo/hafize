@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {createDurableImageStore} from './durable-image-store.ts';
+import {createDurableImageStore,accountLimitBytes} from './durable-image-store.ts';
 const env={UPSTASH_REDIS_REST_URL:'https://example.upstash.io',UPSTASH_REDIS_REST_TOKEN:'test-token'};
 const recoveryKey=Buffer.alloc(32,3);
 function fixture(){
@@ -87,4 +87,22 @@ it('rejects new documents at the count cap without evicting existing ones',async
  await expect(s.save(input)).rejects.toMatchObject({code:'IMAGE_STORAGE_CAPACITY'});
  expect(await s.list('alice',200)).toHaveLength(200);
  expect((await s.read(first.id,'alice'))?.bytes.toString()).toBe('x');
+});
+
+it('keeps one account well inside the free 256 MB Upstash database by default',()=>{
+ const MB=1024*1024,stored=(raw:number)=>raw*4/3;
+ expect(accountLimitBytes({},false)).toBe(48*MB);
+ expect(accountLimitBytes({},true)).toBe(32*MB);
+ expect(stored(accountLimitBytes({},false))+stored(accountLimitBytes({},true))).toBeLessThan(110*MB);
+ expect(accountLimitBytes({HAFIZE_DURABLE_IMAGE_ACCOUNT_MB:'1000'},false)).toBe(96*MB);
+ expect(accountLimitBytes({HAFIZE_DURABLE_DOCUMENT_ACCOUNT_MB:'2'},true)).toBe(16*MB);
+ expect(accountLimitBytes({HAFIZE_DURABLE_IMAGE_ACCOUNT_MB:'abc'},false)).toBe(48*MB);
+});
+
+it('refuses a new image over the account cap and keeps what is already stored',async()=>{
+ const f=fixture(),s=f.make();
+ const kept=await s.save(image());
+ f.values.set([...f.values.keys()].find(k=>k.endsWith('}:bytes'))!,String(48*1024*1024));
+ await expect(s.save(image())).rejects.toMatchObject({code:'IMAGE_STORAGE_CAPACITY',status:507});
+ expect((await s.read(kept.id,'alice'))?.bytes.toString()).toBe('private image bytes');
 });
