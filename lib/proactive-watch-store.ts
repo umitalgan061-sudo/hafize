@@ -56,7 +56,8 @@ export function createCloudWatchAdapter({env,recoveryKey,fetchImpl=globalThis.fe
   const redisKey='hafize:proactive-watches:v1:{'+scope+'}';
   async function cmd(args:(string|number)[]):Promise<unknown>{
     const response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});
-    const {data}=await readUpstashReply(response);
+    const {data,pressure}=await readUpstashReply(response);
+    if(pressure)return fail('WATCH_CLOUD_PRESSURE');
     if(!response.ok||!data||typeof data!=='object'||data.error||!Object.hasOwn(data,'result'))return fail('WATCH_CLOUD_UNAVAILABLE');
     return data.result;
   }
@@ -66,7 +67,7 @@ export function createCloudWatchAdapter({env,recoveryKey,fetchImpl=globalThis.fe
       const args=['EVAL',CAS,1,redisKey,expected||'',rev,body];
       let result:unknown;
       // Retry the exact same revision only, not the mutation, after ambiguous delivery.
-      try{result=await cmd(args);}catch{try{result=await cmd(args);}catch{return fail('WATCH_CLOUD_WRITE_UNCERTAIN');}if(result!==1)return fail('WATCH_CLOUD_WRITE_UNCERTAIN');}
+      try{result=await cmd(args);}catch(error){if(error instanceof Error&&error.message==='WATCH_CLOUD_PRESSURE')throw error;try{result=await cmd(args);}catch{return fail('WATCH_CLOUD_WRITE_UNCERTAIN');}if(result!==1)return fail('WATCH_CLOUD_WRITE_UNCERTAIN');}
       if(result!==0&&result!==1)return fail('WATCH_CLOUD_WRITE_UNCERTAIN');
       return result===1;
     }
@@ -117,7 +118,7 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     for(const row of data.rows){if(row.status==='active'&&row.expiresAt<=at){row.status='expired';row.lease=null;row.leaseUntil=0;changed=true;}}
     return changed||data.rows.length!==before;
   }
-  const project=(r:Row)=>({id:r.id,condition:r.condition,urls:[...r.urls],enabled:r.status==='active'&&r.expiresAt>now()&&!r.watchHidden,status:r.status,createdAt:iso(r.createdAt),expiresAt:iso(r.expiresAt),lastCheckedAt:iso(r.lastCheckedAt),nextCheckAt:iso(r.nextCheckAt),checks:r.checks,lastError:r.lastError});
+  const project=(r:Row)=>({id:r.id,condition:r.condition,urls:[...r.urls],enabled:r.status==='active'&&r.expiresAt>now()&&!r.watchHidden,status:r.status==='active'&&r.expiresAt<=now()?'expired':r.status,createdAt:iso(r.createdAt),expiresAt:iso(r.expiresAt),lastCheckedAt:iso(r.lastCheckedAt),nextCheckAt:iso(r.nextCheckAt),checks:r.checks,lastError:r.lastError});
   const resultId=(r:Row)=>'res_'+r.id;
   function result(r:Row):TaskResult|null{
     if(r.status!=='matched'||!r.evidence||r.resultHidden)return null;
@@ -128,7 +129,7 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     owner(ownerId);const spec=normalizeWatch(input);const name=watchName(spec);
     return mutate(data=>{
       const at=now(),changed=cleanup(data,at);
-      const existing=data.rows.find(r=>r.ownerId===ownerId&&r.name===name&&!r.watchHidden);
+      const existing=data.rows.find(r=>r.ownerId===ownerId&&r.name===name&&!r.watchHidden&&r.status==='active');
       if(existing)return{value:project(existing),changed};
       if(data.rows.filter(r=>r.ownerId===ownerId&&r.status==='active'&&!r.watchHidden).length>=MAX_ACTIVE_WATCHES||data.rows.filter(r=>r.ownerId===ownerId).length>=OWNER_LIMIT||data.rows.length>=LIMIT)return fail('WATCH_LIMIT_REACHED');
       const row:Row={...spec,id:'watch_'+newId(),ownerId,name,status:'active',createdAt:at,expiresAt:at+WATCH_DAYS*86400000,nextCheckAt:at,lastCheckedAt:null,checks:0,lease:null,leaseUntil:0,lastError:null,evidence:null,readAt:null,watchHidden:false,resultHidden:false};
@@ -150,9 +151,9 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
   async function finish(id:string,lease:string,evidence:WatchEvidence|null,error:string|null=null){return mutate(data=>{
     const row=data.rows.find(r=>r.id===id&&r.status==='active'&&!r.watchHidden&&r.lease===lease&&r.leaseUntil>now());
     if(!row)return{value:false,changed:false};
-    const at=now();row.lease=null;row.leaseUntil=0;row.lastCheckedAt=at;row.checks++;row.lastError=error;
+    const at=now();row.lease=null;row.leaseUntil=0;row.lastCheckedAt=at;row.checks++;row.lastError=error&&['WATCH_SOURCE_UNAVAILABLE','WATCH_EVIDENCE_INVALID','WATCH_VERDICT_INVALID','WATCH_SOURCE_OR_MODEL_UNAVAILABLE','WATCH_INTERRUPTED'].includes(error)?error:error?'WATCH_SOURCE_OR_MODEL_UNAVAILABLE':null;
     if(row.expiresAt<=at)row.status='expired';
-    else if(evidence){row.status='matched';row.evidence=evidence;row.lastError=null;}
+    else if(evidence&&!row.lastError){row.status='matched';row.evidence=evidence;row.lastError=null;}
     else row.nextCheckAt=at+WATCH_INTERVAL_MS;
     return{value:true,changed:true};
   });}
@@ -168,25 +169,35 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
   return{create,list,remove,claimDue,finish,results,markRead,removeResults};
 }
 export type WatchRepository=ReturnType<typeof createWatchRepository>;
-export function createWatchRuntime({store,check,now=Date.now}:{store:WatchRepository;check:(spec:WatchSpec)=>Promise<WatchEvidence|null>;now?:()=>number}){
-  let running:Promise<void>|null=null,lastTick=-Infinity;
+export function createWatchRuntime({store,check,now=Date.now}:{store:WatchRepository;check:(spec:WatchSpec,signal?:AbortSignal)=>Promise<WatchEvidence|null>;now?:()=>number}){
+  let running:Promise<void>|null=null,lastTick=-Infinity,stopped=false;
+  let activeAbort:AbortController|null=null;
+  let pending:{id:string;lease:string;evidence:WatchEvidence|null;error:string|null}|null=null;
+  async function settle(){if(!pending)return;const value=pending;await store.finish(value.id,value.lease,value.evidence,value.error);pending=null;}
   function tick(force=false){
+    if(stopped)return Promise.resolve();
     if(running)return running;
     if(!force&&now()-lastTick<5*60000)return Promise.resolve();
     lastTick=now();
     running=(async()=>{
-      for(let i=0;i<3;i++){
+      // Retrying a terminal CAS is safer than re-reading sources or rerunning a model.
+      await settle();
+      for(let i=0;i<3&&!stopped;i++){
         const claim=await store.claimDue();if(!claim)return;
         let evidence:WatchEvidence|null=null,error:string|null=null;
-        try{evidence=await check(claim.spec);}catch{error='WATCH_SOURCE_OR_MODEL_UNAVAILABLE';}
-        await store.finish(claim.id,claim.lease,evidence,error);
+        activeAbort=new AbortController();if(stopped)activeAbort.abort();
+        try{evidence=await check(claim.spec,activeAbort.signal);if(activeAbort.signal.aborted){evidence=null;error='WATCH_INTERRUPTED';}}
+        catch(cause){const code=cause instanceof Error?cause.message:'';error=activeAbort.signal.aborted?'WATCH_INTERRUPTED':['WATCH_SOURCE_UNAVAILABLE','WATCH_EVIDENCE_INVALID','WATCH_VERDICT_INVALID'].includes(code)?code:'WATCH_SOURCE_OR_MODEL_UNAVAILABLE';}
+        finally{activeAbort=null;}
+        pending={id:claim.id,lease:claim.lease,evidence,error};await settle();
       }
     })().finally(()=>{running=null;});
     return running;
   }
-  return{tick};
+  async function stop(){stopped=true;activeAbort?.abort();await running?.catch(()=>{});}
+  return{tick,stop};
 }
-export function createPlatformWatches({env,db,recoveryKey,localKey,fetchImpl,check}:{env:Record<string,string|undefined>;db:DatabaseSync;recoveryKey?:Buffer;localKey:Buffer;fetchImpl?:typeof fetch;check:(spec:WatchSpec)=>Promise<WatchEvidence|null>}){
+export function createPlatformWatches({env,db,recoveryKey,localKey,fetchImpl,check}:{env:Record<string,string|undefined>;db:DatabaseSync;recoveryKey?:Buffer;localKey:Buffer;fetchImpl?:typeof fetch;check:(spec:WatchSpec,signal?:AbortSignal)=>Promise<WatchEvidence|null>}){
   try{
     const cloud=Boolean(env.UPSTASH_REDIS_REST_URL||env.UPSTASH_REDIS_REST_TOKEN);
     if((env.NODE_ENV==='production'||cloud)&&(!recoveryKey||!cloud))return null;

@@ -479,7 +479,7 @@ const PLATFORM = createHafizePlatform({
   // same schedule store the worker drains, so permissions stay the user's own.
   // The store is created after the platform, so it is resolved lazily on first use.
   scheduleRuleTask: async ({ ownerId, agentId, task }) => {
-    const agent = AGENT_REGISTRY.agents.find((item) => item.id === agentId) || AGENT_REGISTRY.agents.find((item) => item.id === AGENT_REGISTRY.defaultAgent);
+    const agent = AGENT_REGISTRY.agents.find((item) => item.id === agentId);
     if (!agent) throw new Error('RULE_AGENT_NOT_FOUND');
     await TASK_SCHEDULE_STORE.add({
       ownerId,
@@ -841,7 +841,7 @@ function startScheduleWorkerLoop() {
 
 function startRuleEngineLoop() {
   if (ruleEngineTimer) return;
-  const runWatches=()=>{void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
+  const runWatches=()=>{if(PLATFORM.watchBackend==='upstash'&&UPSTASH_GUARD.status().pausedMs>0)return;void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
   runWatches();
   ruleEngineTimer = setInterval(() => {
     runWatches();

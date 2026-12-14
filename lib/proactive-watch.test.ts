@@ -15,7 +15,7 @@ describe('public condition watch',()=>{
  });
  it('does not classify unreadable pages or off-origin redirects',async()=>{
    let calls=0;
-   expect(await checkPublicWatch(spec,{readPage:async()=>({...page,url:'https://elsewhere.example/status'}),classify:async()=>{calls++;return {};}})).toBeNull();
+   await expect(checkPublicWatch(spec,{readPage:async()=>({...page,url:'https://elsewhere.example/status'}),classify:async()=>{calls++;return {};}})).rejects.toThrow('WATCH_SOURCE_UNAVAILABLE');
    expect(calls).toBe(0);
  });
  it('notifies only on a positive verified observation',async()=>{
@@ -23,3 +23,5 @@ describe('public condition watch',()=>{
    expect(await checkPublicWatch(spec,{readPage:async()=>page,classify:async()=>({matched:false})})).toBeNull();
  });
 });
+
+it('distinguishes a verified negative from unreadable sources and invalid model evidence',async()=>{await expect(checkPublicWatch({...spec,urls:[...spec.urls,'https://example.org/status']},{readPage:async(args)=>{if((args as {url:string}).url.includes('example.org'))throw Error('offline');return page;},classify:async()=>({matched:true,source:0,quote:page.content})})).rejects.toThrow('WATCH_SOURCE_UNAVAILABLE');await expect(checkPublicWatch(spec,{readPage:async()=>page,classify:async()=>({matched:true,source:0,quote:'this fabricated quote is long enough'})})).rejects.toThrow('WATCH_EVIDENCE_INVALID');await expect(checkPublicWatch(spec,{readPage:async()=>page,classify:async()=>({})})).rejects.toThrow('WATCH_VERDICT_INVALID');});
