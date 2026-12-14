@@ -1,6 +1,7 @@
 // @ts-nocheck
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET} from './lib/agent-call-budget.ts';
+import {publicHealthView} from './lib/public-health.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
@@ -3024,7 +3025,9 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/health') {
       const readiness = buildReadinessReport();
-      sendJson(res, 200, {
+      // The production guard marks anonymous callers; they get the short public view only.
+      const healthView = req.__hafizeHealthScope === 'public' ? publicHealthView : (full) => full;
+      sendJson(res, 200, healthView({
         status: 'ok',
         projectAiGateway: {...PROJECT_AI.status(), visionJudge: PROJECT_VISION_JUDGE.status()},
         nvidiaConfigured: Boolean(NVIDIA_API_KEY),
@@ -3053,7 +3056,7 @@ const server = createServer(async (req, res) => {
         skillsRuntimeConfigured: SKILLS_RUNTIME.size > 0,
         memoryBackend: true,
         readiness
-      });
+      }));
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/connectors/canva/status') {
