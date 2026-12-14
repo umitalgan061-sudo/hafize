@@ -31,7 +31,7 @@ import {createProjectAiGateway} from './lib/project-ai-gateway.ts';
 import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './lib/project-vision-judge.ts';
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
 import {rerankerUrl} from './lib/nvidia-rerank.ts';
-import {createNvidiaRequestGovernor,nvidiaRpmFromEnv} from './lib/nvidia-request-governor.ts';
+import {createNvidiaRequestGovernor,nvidiaRpmFromEnv,nvidiaBackgroundDailyFromEnv} from './lib/nvidia-request-governor.ts';
 import {sharedUpstashRestGuard} from './lib/upstash-rest-guard.ts';
 import {WATCH_OFFER_INSTRUCTION} from './lib/proactive-watch.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
@@ -163,9 +163,9 @@ if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
   catch { console.warn('hafize.model_lab storage configuration invalid'); }
 }
 const LAB_DIRECT = LAB_CONNECTION.connection;
-const NVIDIA_GOVERNOR=createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM)});
+const NVIDIA_GOVERNOR=createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM),backgroundDaily:nvidiaBackgroundDailyFromEnv(process.env.HAFIZE_NVIDIA_BACKGROUND_DAILY)});
 const UPSTASH_GUARD=sharedUpstashRestGuard();
-const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM)});
+const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM),backgroundDaily:nvidiaBackgroundDailyFromEnv(process.env.HAFIZE_NVIDIA_BACKGROUND_DAILY)});
 const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
 const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
 const MODEL_LAB = LAB_DIRECT ? createModelLab({
