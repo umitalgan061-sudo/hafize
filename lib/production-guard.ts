@@ -16,6 +16,17 @@ import { createBearerPrincipalAuthenticator } from './server-auth.ts';
 import { createRateLimiter } from './rate-limit.ts';
 import { createSecurityEventLogger } from './security-observability.ts';
 import { parseRuntimeConfig } from './runtime-config.ts';
+import { SHELL_ASSETS } from '../public/sw-policy.ts';
+
+// These are public build artifacts, never account data. Avoid account-store I/O
+// on each asset request; keep navigation role redirects on healthy sessions.
+const publicShellAssets = new Set<string>(SHELL_ASSETS.filter(path=>path!=='/'&&path!=='/index.html'));
+publicShellAssets.add('/typed-build/sw.js');
+publicShellAssets.add('/release.json');
+function isPublicShellAsset(path:string):boolean {
+  return publicShellAssets.has(path) || /^\/typed-build\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:js|css|woff2)$/.test(path);
+}
+
 
 declare global { var __HAFIZE_PRODUCTION_GUARD__: boolean | undefined; }
 
@@ -93,8 +104,18 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if (path === '/api/auth/login' && req.method === 'POST') return login(req, res);
       if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, res);
 
+      const publicRead=req.method==='GET'||req.method==='HEAD';
+      const homeShell=publicRead&&(path==='/'||path==='/index.html');
+      if(publicRead&&isPublicShellAsset(path))return listener(req,res);
+      function unavailable(errorCode:'ACCOUNT_SESSION_UNAVAILABLE'|'ACCOUNT_POLICY_UNAVAILABLE') {
+        // No cookie, identity, upstream error body or credential is logged.
+        try{security.record({event:'account.store.unavailable',route:path,method:req.method,outcome:'unavailable',metadata:{reason:errorCode}});}catch{}
+        if(homeShell)return listener(req,res); // static HTML only; private API calls still fail closed
+        res.setHeader('Retry-After','15');
+        return send(res,503,{error:errorCode,...(path==='/api/auth/session'?{required:true,authenticated:false,csrf:'',googleEnabled:google.configured,keyEnabled:!google.googleOnly}: {})});
+      }
       let member:Awaited<ReturnType<typeof account>>;
-      try{member=await account(req);}catch{return send(res,503,{error:'ACCOUNT_SESSION_UNAVAILABLE'});}
+      try{member=await account(req);}catch{return unavailable('ACCOUNT_SESSION_UNAVAILABLE');}
       const admin=Boolean(member && google.isOwner(member.sub,member.email) && auth?.authenticate(req.headers).ok);
       if(member&&!google.isOwner(member.sub,member.email)){
         try{
@@ -104,7 +125,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
             if(path==='/api/auth/session')return send(res,200,{required:true,authenticated:false,csrf:'',googleEnabled:true,keyEnabled:false});
             return send(res,403,{error:state.suspended?'ACCOUNT_SUSPENDED':'SESSION_REVOKED'});
           }
-        }catch{return send(res,503,{error:'ACCOUNT_POLICY_UNAVAILABLE'});}
+        }catch{return unavailable('ACCOUNT_POLICY_UNAVAILABLE');}
       }
       if(path==='/api/auth/session' && req.method==='GET')return session(req,res,member);
       if(path==='/api/admin/nightly-maintenance'){
