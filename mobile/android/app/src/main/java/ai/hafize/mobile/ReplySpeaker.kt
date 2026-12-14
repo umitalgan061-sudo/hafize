@@ -3,7 +3,8 @@ package ai.hafize.mobile
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
-import java.util.Locale
+import android.os.Handler
+import android.os.Looper
 
 /** Splits a reply into pieces a speech engine accepts, preferring sentence ends over word ends. */
 object SpeechText {
@@ -28,36 +29,58 @@ object SpeechText {
     }
 }
 
+/** Stop a partially queued reply if the selected engine voice changes or rejects a chunk. */
+internal fun queueLocalReply(
+    parts: List<String>,
+    voiceIsLocal: () -> Boolean,
+    enqueue: (String, Boolean) -> Boolean,
+    stop: () -> Unit
+): Boolean {
+    if (parts.isEmpty()) return false
+    for ((index, part) in parts.withIndex()) {
+        if (!voiceIsLocal() || !enqueue(part, index == 0)) {
+            stop()
+            return false
+        }
+    }
+    return true
+}
+
 /**
  * Reads replies aloud with an installed on-device Turkish voice. It never picks a voice that
  * needs the network, so no reply text leaves the phone for speech. Off unless the user turns it on.
  */
 class ReplySpeaker(context: Context) {
-    private var ready = false
-    private val tts = TextToSpeech(context.applicationContext) { status -> onInit(status) }
+    private val main = Handler(Looper.getMainLooper())
+    private var selectedVoice: String? = null
+    private var closed = false
+    private val tts = TextToSpeech(context.applicationContext) { status -> main.post { onInit(status) } }
+
+    private fun usable(voice: Voice) = voice.locale.language == "tr" && !voice.isNetworkConnectionRequired &&
+        !voice.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
 
     private fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
-        val voice = runCatching { tts.voices }.getOrNull().orEmpty().firstOrNull { v: Voice ->
-            v.locale.language == "tr" && !v.isNetworkConnectionRequired &&
-                !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
-        } ?: return
-        ready = runCatching { tts.setVoice(voice) == TextToSpeech.SUCCESS }.getOrDefault(false)
-        if (ready) runCatching { tts.setLanguage(Locale.forLanguageTag("tr-TR")) }
+        if (closed || status != TextToSpeech.SUCCESS) return
+        val voice = runCatching { tts.voices }.getOrNull().orEmpty().firstOrNull(::usable) ?: return
+        // setLanguage would replace this voice with the engine's default for the locale.
+        if (runCatching { tts.setVoice(voice) }.getOrNull() == TextToSpeech.SUCCESS) selectedVoice = voice.name
     }
 
-    fun available() = ready
-
-    fun speak(text: String): Boolean {
-        if (!ready) return false
-        val parts = SpeechText.chunks(text)
-        if (parts.isEmpty()) return false
-        parts.forEachIndexed { i, part ->
-            tts.speak(part, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "hafize-reply-$i")
-        }
-        return true
+    fun available(): Boolean {
+        val expected = selectedVoice ?: return false
+        return !closed && runCatching { tts.voice?.let { it.name == expected && usable(it) } == true }.getOrDefault(false)
     }
+
+    fun speak(text: String): Boolean = queueLocalReply(SpeechText.chunks(text), ::available, { part, first ->
+        val mode = if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        runCatching { tts.speak(part, mode, null, "hafize-reply") }.getOrNull() == TextToSpeech.SUCCESS
+    }, ::stop)
 
     fun stop() { runCatching { tts.stop() } }
-    fun shutdown() { ready = false; runCatching { tts.stop() }; runCatching { tts.shutdown() } }
+    fun shutdown() {
+        closed = true
+        selectedVoice = null
+        stop()
+        runCatching { tts.shutdown() }
+    }
 }

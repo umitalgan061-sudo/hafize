@@ -24,4 +24,27 @@ class SpeechTextTest {
         val parts = SpeechText.chunks("a".repeat(130), max = 50)
         assertEquals(listOf(50, 50, 30), parts.map { it.length })
     }
+    @Test fun voiceChangeStopsRemainingChunks() {
+        var local = true
+        var stopped = false
+        val sent = mutableListOf<String>()
+        val accepted = queueLocalReply(listOf("bir", "iki"), { local }, { part, _ ->
+            sent += part
+            local = false
+            true
+        }, { stopped = true })
+        assertFalse(accepted)
+        assertTrue(stopped)
+        assertEquals(listOf("bir"), sent)
+    }
+    @Test fun reportsQueueRejectionAndFlushesOnlyFirstChunk() {
+        val modes = mutableListOf<Boolean>()
+        var stopped = false
+        assertFalse(queueLocalReply(listOf("bir", "iki", "üç"), { true }, { _, first ->
+            modes += first
+            first
+        }, { stopped = true }))
+        assertEquals(listOf(true, false), modes)
+        assertTrue(stopped)
+    }
 }

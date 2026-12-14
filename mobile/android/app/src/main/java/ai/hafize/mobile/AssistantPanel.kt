@@ -121,7 +121,9 @@ class AssistantPanel(
     private fun show(phase: Phase, text: String) {
         life.update(phase); status.text=text; edge.render(phase)
         // Never speak while listening, so the reply cannot feed back into the microphone.
-        if(speakReplies && (phase == Phase.REVIEW || phase == Phase.HANDED_OFF || phase == Phase.ERROR)) speaker.speak(text)
+        if (speakReplies && phase in listOf(Phase.REVIEW, Phase.HANDED_OFF, Phase.ERROR) && !speaker.speak(text)) {
+            status.text = "$text\nSesli yanıt okunamadı. Yanıtı ekrandan okuyabilirsin."
+        }
     }
     private fun listen(local: Boolean) {
         stop()
