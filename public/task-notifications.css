@@ -13,6 +13,7 @@
 .hafize-proactive-offer{display:grid;gap:.55rem;margin:.8rem 0;padding:.85rem;border:1px solid currentColor;border-radius:14px;max-width:100%;overflow-wrap:anywhere}
 .hafize-proactive-offer p,.hafize-proactive-offer small{margin:0}
 .hafize-proactive-offer button,.hafize-watch-manager button{justify-self:start;min-height:40px;white-space:normal}
+.hafize-proactive-offer input[type=datetime-local]{justify-self:start;min-height:40px;padding:.4rem;border-radius:8px;font:inherit;color:inherit;background:transparent}
 .hafize-proactive-offer textarea{display:block;box-sizing:border-box;width:100%;margin:.4rem 0;padding:.5rem;border-radius:8px;font:inherit;color:inherit;background:transparent}
 .hafize-watch-sources{font-size:.8rem;opacity:.8}
 .hafize-watch-manager{display:grid;gap:.55rem;margin-top:1rem;overflow-wrap:anywhere}
