@@ -29,5 +29,5 @@ class HafizeSession(context: Context) : VoiceInteractionSession(context) {
         window?.window?.setLayout(-1,-1)
     }
     override fun onHide() { panel?.hide(); super.onHide() }
-    override fun onDestroy() { panel?.hide(); panel=null; super.onDestroy() }
+    override fun onDestroy() { panel?.release(); panel=null; super.onDestroy() }
 }
