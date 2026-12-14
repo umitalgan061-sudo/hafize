@@ -1324,7 +1324,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   const memoryPrep = await PLATFORM.prepareMemory(ownerId, normalizeClientMemory(body.memory), lastUserText,requestAbort.signal);
   const memorySession = createMemorySession(memoryPrep.notes, { persist: runContext.persistence });
   // Images attached to the message are described by the vision model and handed to the main model as text.
-  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal);
+  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal, principal, internalResume ? undefined : body.screenCaptureId, body.screenCaptureFresh);
   if (attachment.untrusted) memorySession.markUntrustedContent();
   const attachmentText = attachment.text;
   const modelMessages = attachmentText ? messages.map((message, index) => (index === lastUserIndex ? { ...message, content: message.content + attachmentText } : message)) : messages;
@@ -2713,8 +2713,11 @@ async function handleChat(req, res) {
   const voiceInstruction = voiceConversation ? [{role:'system',content:'Bu canlı sesli Türkçe sohbet. Söyleneni bağlamıyla anla; ilk cümlede doğrudan karşılık ver. Kısa, gündelik ve akıcı konuş; doğal duraklar için noktalama kullan. Kullanıcının duygusuna ve konuşma hızına uyum sağla; her cümlede adını kullanma, gereksiz övgü veya sürekli takip sorusu sorma. Genellikle bir ila üç kısa cümle yeterli; detay istenirse uzat. Liste, markdown, düşünme açıklaması, yapay dolgu sesleri ve tekrar eden selamlaşma kullanma. İnsan olduğunu iddia etme; bilmediğin güncel bilgiyi uydurma.'}] : [];
   const ownerContextAuthorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
   const projectDefaults=ownerProjectDefaultContext(messages.findLast(m=>m.role==='user')?.content,ownerContextAuthorized,false);
+  const visualContext = PLATFORM.visualContextFor(req.__hafizePrincipal, body.screenCaptureId, body.screenCaptureFresh);
+  const visualIndex = messages.findLastIndex(message=>message.role==='user');
+  const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...messages],
+    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...visualMessages],
     model,
     requestAbort.signal,
     res,
@@ -3210,11 +3213,11 @@ const server = createServer(async (req, res) => {
       res.once('close',close);
       try {
         const body=await readJson(req,4096);
-        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),dailyImprovement:DAILY_IMPROVEMENT.status()});
+        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()});
       } catch(error) {
         if(res.destroyed||res.writableEnded)return;
         const code=typeof error?.message==='string'&&/^MODEL_LAB_[A-Z0-9_]+$/.test(error.message)?error.message:'MODEL_LAB_FAILED';
-        const status=code==='MODEL_LAB_BUSY'?409:code==='MODEL_LAB_BUDGET'||code==='MODEL_LAB_PROVIDER_PAUSED'?429:400;
+        const status=code==='MODEL_LAB_BUSY'?409:code==='MODEL_LAB_BUDGET'||code==='MODEL_LAB_PROVIDER_PAUSED'||code==='MODEL_LAB_FOREGROUND_BUSY'?429:400;
         sendJson(res,status,{error:code});
       } finally {res.off('close',close);}
       return;

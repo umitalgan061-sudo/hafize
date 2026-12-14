@@ -51,6 +51,7 @@ describe('camera and screen capture lifecycle', () => {
     expect(frameDifference(null, second)).toBe(100);
     expect(frameSize(3200, 1600)).toEqual({ width: 1600, height: 800 });
     expect(frameSize(640, 480)).toEqual({ width: 640, height: 480 });
+    expect(frameSize(800, 3200)).toEqual({ width: 400, height: 1600 });
   });
 
   it('requires secure capture support and never assumes a camera exists', () => {

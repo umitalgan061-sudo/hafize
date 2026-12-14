@@ -100,3 +100,9 @@ Uygulama kabuğu servis çalışanıyla önbelleğe alınır.
 
 - `data/master.key` (veya `HAFIZE_MASTER_KEY`) şifreli hafızanın anahtarıdır; kaybolursa hafıza okunamaz. Güvenli bir yere kopyala.
 - Yedekler `HAFIZE_BACKUP_PASSPHRASE` ile şifrelenir; geri yüklemek için aynı parola gerekir.
+
+### Canlı görüntü kanıtı dayanıklılığı
+
+Her açık görüntü paylaşımı rastgele UUID ile doğrulanmış hesap/oturuma bağlanır. Sekmeler arasında otomatik aktarılmaz; yalnız ilgili yeni sohbet isteğinde belirtilen captureId kullanılır. Eski istemciler görüntü oturumunu yeniden başlatmalıdır. Kamera çevirme ve kapatma önceki kapsamı kapatır; görüntü kanıtı yakalama sırasına göre tutulur. En fazla 64 kapsam, toplam 8 ve kapsam başına 2 eşzamanlı analiz; 14 sn upstream süre sınırı, bağlantı kesilince iptal sinyali ve periyodik TTL temizliği. Model iptal sinyalini yok sayarsa kapasite ancak gerçekten sonuçlandığında serbest bırakılır. HTTP 200 tek başına başarılı gözlem değildir. Araçsız sohbet de açıkça seçilmiş görüntü bağlamını kullanabilir; kayıtlı görevlerin otomatik yeniden yürütülmesi bu bağlamı geri yüklemez. Görüntüler model sağlayıcısına yalnız açık paylaşım üzerinden gönderilir. DOM ve otonom tıklama eklenmez. Geri alma: PR revert ve normal CI/yayın kapısı.
+
+Her yeni kullanıcı sorusu için görsel kanıt o soruya özel olarak taşınır; yükleme başarısızsa eski kanıt güncel olarak etiketlenmez. İkinci kamerayı ekleme veya kaldırma da önceki görsel kapsamı sonlandırır. Açık paylaşım yoksa, sohbet değişirse veya kayıtlı eski soru yeniden yanıtlanırsa görüntü bağlamı otomatik eklenmez.

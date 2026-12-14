@@ -48,6 +48,7 @@ import { createConversationSyncStore } from './conversation-sync-store.ts';
 import { createAvatarPreferencesStore } from './avatar-preferences.ts';
 import { createLocalhostServers } from './localhost-servers.ts';
 import { createScreenWatch, SCREEN_LIMITS } from './screen-watch.ts';
+import { screenCaptureScope } from './screen-capture-scope.ts';
 import { createIdempotencyStore } from './skill-idempotency.ts';
 import { createSkillUpdateChannel, installBundle, loadTrustedKeys } from './skill-bundles.ts';
 import { createBackupService, folderTarget, webdavTarget, type BackupTarget } from './backup.ts';
@@ -154,6 +155,11 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const nimSpecialists = createNimSpecialists({env});
   const media = createMediaTools({ models, images, browser });
   const screenWatch = createScreenWatch({ vision: models.vision });
+  const visualContextFor = (principal: Principal | null | undefined, captureId: unknown, fresh: unknown) => {
+    const scope = screenCaptureScope(principal?.ownerId, principal?.sessionId, captureId);
+    if (!scope) return '';
+    return screenWatch.contextFor(scope, fresh === true) || '\n\n[Bu istek için paylaşılan görüntü sunucuda doğrulanamadı. Ekranı veya kamerayı görmüş gibi konuşma.]';
+  };
   const research = createResearchAgent({ webTools: deps.webTools, sources: createResearchSources(), models });
   const orchestrator = createOrchestrator({ db, models });
   const localTools = createLocalTools({ workspaceDir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace') });
@@ -539,7 +545,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
    * Expands document references and runs the vision model on referenced images. Returns the text to
    * append to the user message plus whether outside (untrusted) data entered the prompt.
    */
-  async function analyzeAttachments(ownerId: string, userText: string, traceId: string, signal: AbortSignal): Promise<{ text: string; untrusted: boolean }> {
+  async function analyzeAttachments(ownerId: string, userText: string, traceId: string, signal: AbortSignal, principal?: Principal | null, captureId?: unknown, fresh?: unknown): Promise<{ text: string; untrusted: boolean }> {
     if (!ownerId) return { text: '', untrusted: false };
     // Uploaded documents: the composer only carries a reference, the content is expanded here so the
     // chat never shows the raw file while the model still receives it.
@@ -592,7 +598,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         parts.push('\n\n[Ekli görsel analiz edilemedi.]');
       }
     }
-    const screen = screenWatch.contextFor(ownerId);
+    const screen = visualContextFor(principal, captureId, fresh);
     if (screen) { parts.push(screen); untrusted = true; }
     return { text: parts.join(''), untrusted };
   }
@@ -635,6 +641,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     timer.unref?.();
     timers.push(timer);
   };
+  every(60_000, () => screenWatch.prune());
   every(10 * 60 * 1000, () => consolidator.runPending({ idleMs: boundedInt(env.HAFIZE_CONSOLIDATE_IDLE_MS, 20 * 60 * 1000, 60_000, 24 * 60 * 60 * 1000) }));
   const embeddingMaintenanceAbort=new AbortController();
   let embeddingMaintenance:Promise<number>|null=null;
@@ -850,17 +857,28 @@ export function createHafizePlatform(deps: PlatformDeps) {
       }
 
       if (segments[0] === 'screen') {
-        if (!segments[1] && method === 'GET') { sendJson(res, 200, screenWatch.status(ownerId)); return true; }
-        if (!segments[1] && method === 'DELETE') { screenWatch.end(ownerId); sendJson(res, 200, { ended: true }); return true; }
+        res.setHeader('Cache-Control', 'no-store');
+        const scope = screenCaptureScope(ownerId, principal.sessionId, url.searchParams.get('captureId'));
+        if (!segments[1] && method === 'GET') { sendJson(res, 200, scope ? screenWatch.status(scope) : { active: false, events: 0 }); return true; }
+        if (!segments[1] && method === 'DELETE') { if (scope) screenWatch.end(scope); sendJson(res, 200, { ended: true }); return true; }
         if (segments[1] === 'frame' && method === 'POST') {
           const body = await readJson(req, Math.ceil(SCREEN_LIMITS.maxFrameBytes * 1.4) + 4_096);
-          const bytes = Buffer.from(String(body.data || '').replace(/^data:[^;,]+;base64,/, ''), 'base64');
+          const captureScope = screenCaptureScope(ownerId, principal.sessionId, body.captureId);
+          if (!captureScope) { sendJson(res, 409, { error: 'SCREEN_CAPTURE_RESTART_REQUIRED' }); return true; }
+          if (typeof body.data !== 'string' || !['screen','camera'].includes(String(body.source))) { sendJson(res, 400, { error: 'INVALID_SCREEN_FRAME' }); return true; }
+          const bytes = Buffer.from(body.data.replace(/^data:[^;,]+;base64,/, ''), 'base64');
           if (!bytes.length || bytes.length > SCREEN_LIMITS.maxFrameBytes) { sendJson(res, 413, { error: 'FRAME_TOO_LARGE' }); return true; }
           const mime = sniffImageType(bytes);
           if (!mime) { sendJson(res, 415, { error: 'UNSUPPORTED_IMAGE_TYPE' }); return true; }
-          const seen = await screenWatch.observe({ ownerId, bytes, mime, question: typeof body.question === 'string' ? body.question : '', source: body.source === 'camera' ? 'camera' : 'screen' });
-          sendJson(res, 200, seen);
-          return true;
+          const abort = new AbortController();
+          const disconnect = () => { if (!res.writableEnded) abort.abort(); };
+          res.once('close', disconnect);
+          try {
+            if (res.destroyed) return true;
+            const seen = await screenWatch.observe({ ownerId: captureScope, bytes, mime, question: typeof body.question === 'string' ? body.question : '', source: body.source === 'camera' ? 'camera' : 'screen', signal: abort.signal });
+            if (!res.destroyed) sendJson(res, 200, seen);
+            return true;
+          } finally { res.removeListener('close', disconnect); }
         }
       }
 
@@ -1068,6 +1086,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
 
   async function shutdown(): Promise<void> {
     for (const timer of timers) clearInterval(timer);
+    screenWatch.close();
     embeddingMaintenanceAbort.abort();
     await embeddingMaintenance?.catch(()=>{});
     workspaceWatcher.stop();
@@ -1082,7 +1101,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
 
   return Object.freeze({
     db, telemetry, models, memory, consolidator, approvals, journal, sandbox, images, media, research, orchestrator, experts, localTools, prompts, backup,
-    createRunContext, prepareMemory, analyzeAttachments, wrapDelegation, handle, capabilities, shutdown, ruleEngine, taskResults, agentTurns, agentJournal,
+    createRunContext, prepareMemory, analyzeAttachments, visualContextFor, wrapDelegation, handle, capabilities, shutdown, ruleEngine, taskResults, agentTurns, agentJournal,
     watchTick:()=>watches?.tick()??Promise.resolve(),
     nimStatus:()=>nimSpecialists.status(),
     recordTurn: (ownerId: string, conversationId: string, role: 'user' | 'assistant', content: string) => { if (ownerId && CONVERSATION_ID.test(conversationId)) memory.recordTurn({ ownerId, conversationId, role, content }); }

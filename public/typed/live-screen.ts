@@ -33,7 +33,7 @@ export function frameDifference(a: ArrayLike<number> | null, b: ArrayLike<number
 export function frameSize(width: number, height: number, max = MAX_FRAME_WIDTH): { width: number; height: number } {
   const safeWidth = Number.isFinite(width) && width > 0 ? width : 1;
   const safeHeight = Number.isFinite(height) && height > 0 ? height : 1;
-  const scale = Math.min(1, max / safeWidth);
+  const scale = Math.min(1, max / Math.max(safeWidth, safeHeight));
   return { width: Math.max(1, Math.round(safeWidth * scale)), height: Math.max(1, Math.round(safeHeight * scale)) };
 }
 
@@ -85,6 +85,15 @@ function install(documentRef: Document, root: typeof globalThis): void {
   let source: Source = 'screen';
   let facing: 'environment' | 'user' = 'environment';
   let generation = 0;
+  let captureId = '';
+  const retireCapture = (notify = true) => {
+    const old = captureId; captureId = '';
+    if (notify && old) void api('/api/screen?captureId='+encodeURIComponent(old), {method:'DELETE',keepalive:true}).catch(()=>{});
+  };
+  const newCapture = () => { retireCapture(); captureId = root.crypto.randomUUID(); };
+  const resetCaptureEvidence = () => {
+    frameRequest?.abort(); frameRequest = null; newCapture(); signature=null; lastSentAt=0;
+  };
   let frameRequest: AbortController | null = null;
   let secondaryVersion = 0;
   let secondary: HTMLVideoElement | null = null;
@@ -163,7 +172,8 @@ function install(documentRef: Document, root: typeof globalThis): void {
     });
 
   const sendFrame = async (question = '', ticket = generation): Promise<boolean> => {
-    if (!isCurrent(ticket)) return false;
+    if (!isCurrent(ticket) || !captureId) return false;
+    const id = captureId;
     const data = encodeFrame();
     if (!data || !isCurrent(ticket)) return false;
     // Record what actually left the device, not a possibly newer frame read
@@ -179,11 +189,13 @@ function install(documentRef: Document, root: typeof globalThis): void {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({ data, question, source })
+        body: JSON.stringify({ data, question, source, captureId:id })
       });
-      if (!isCurrent(ticket, controller.signal.aborted)) return false;
-      if (response.ok) signature = sentSignature;
-      return response.ok;
+      if (!isCurrent(ticket, controller.signal.aborted) || id !== captureId || !response.ok) return false;
+      const result = await response.json().catch(()=>null);
+      if (!isCurrent(ticket, controller.signal.aborted) || id !== captureId || result?.observed !== true) return false;
+      signature = sentSignature;
+      return true;
     } finally {
       root.clearTimeout(timeout);
       if (frameRequest === controller) frameRequest = null;
@@ -221,7 +233,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
     button.setAttribute('aria-pressed', 'false');
     cameraButton?.setAttribute('aria-pressed', 'false');
     composer.removeAttribute('data-live-screen');
-    if (notify) void api('/api/screen', { method: 'DELETE', keepalive: true }).catch(() => {});
+    retireCapture(notify);
   };
 
   const buildChip = () => {
@@ -270,7 +282,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
       both.type='button'; both.className='live-camera-flip'; both.textContent='İkinci kamerayı aç';
       both.dataset.secondCamera='true';
       both.addEventListener('click', async () => {
-        if (secondary) { dropSecondary(); both.textContent='İkinci kamerayı aç'; signature=null; return; }
+        if (secondary) { dropSecondary(); resetCaptureEvidence(); both.textContent='İkinci kamerayı aç'; return; }
         const track=stream?.getVideoTracks()[0]; if (!track) return;
         const actual=track.getSettings().facingMode || facing;
         const other=actual==='user'?'environment':'user';
@@ -286,10 +298,10 @@ function install(documentRef: Document, root: typeof globalThis): void {
           preview.setAttribute('aria-label','İkinci kamera');preview.style.maxWidth='96px';
           secondary=preview;extra=null;chip?.append(preview);await preview.play();
           if(token!==secondaryVersion)return;
-          second.addEventListener('ended',()=>{if(secondary===preview){dropSecondary();both.textContent='İkinci kamerayı aç';}});
-          both.textContent='İkinci kamerayı kapat';signature=null;lastSentAt=0;
+          second.addEventListener('ended',()=>{if(secondary===preview){dropSecondary();resetCaptureEvidence();both.textContent='İkinci kamerayı aç';}});
+          both.textContent='İkinci kamerayı kapat';resetCaptureEvidence();
         } catch {
-          if(token===secondaryVersion){dropSecondary();setStatus('İki kamera birlikte açılamadı. Kamera değiştirmek için Çevir’e dokun.');}
+          if(token===secondaryVersion){dropSecondary();resetCaptureEvidence();setStatus('İki kamera birlikte açılamadı. Kamera değiştirmek için Çevir’e dokun.');}
         } finally { release(extra); both.disabled=false; }
       });
       actions.append(both);
@@ -320,7 +332,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
   const flipCamera = async () => {
     if (!stream || !video) return;
     const ticket=++generation;
-    frameRequest?.abort(); frameRequest = null; dropSecondary();
+    frameRequest?.abort(); frameRequest = null; dropSecondary(); retireCapture();
     busy = false;
     waitingForQuestion = false;
     const dualButton=chip?.querySelector<HTMLButtonElement>('[data-second-camera]');
@@ -331,6 +343,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
       const acquired=await cameraStream(next);
       if(ticket!==generation||documentRef.hidden){release(acquired);return;}
       stream=acquired;
+      newCapture();
       facing = next;
       video.srcObject = stream;
       await video.play().catch(() => {});
@@ -363,6 +376,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
       return;
     }
     source = kind;
+    newCapture();
     buildChip();
     video!.srcObject = stream;
     await video!.play().catch(() => {});
@@ -374,9 +388,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
     let noticed = false;
     try { noticed = root.localStorage.getItem(NOTICE_KEY) === '1'; root.localStorage.setItem(NOTICE_KEY, '1'); } catch { /* private mode: the notice just repeats */ }
     if (!noticed) toast('Görüntüler yalnızca analiz için gönderilir, kaydedilmez. Parola gibi bilgileri ekranda açık bırakma.');
-    // A reload ends sharing without a goodbye; descriptions from then must not read as the present.
-    await api('/api/screen', { method: 'DELETE' }).catch(() => {});
-    await new Promise((done) => root.setTimeout(done, 300));
+    // A new capture has an independent scope; no shared account-wide reset or artificial delay.
     if(!stream || !chip)return;
     if(ticket!==generation)return;
     busy = true;
@@ -454,10 +466,12 @@ function install(documentRef: Document, root: typeof globalThis): void {
   root.addEventListener('pagehide', () => { stop(); voiceHost = null; });
 
   (root as typeof globalThis & { HafizeLiveScreen?: unknown }).HafizeLiveScreen = Object.freeze({
-    /** Called right before a message goes out, so the answer is about what is on screen now. */
-    async beforeSend(question: string): Promise<void> {
-      if (!stream || (source === 'camera' && documentRef.hidden)) return;
+    captureId: () => stream && !(source === 'camera' && documentRef.hidden) ? captureId : '',
+    /** Bind the evidence to this turn only, not to future retries or another chat. */
+    async beforeSend(question: string): Promise<{screenCaptureId:string;screenCaptureFresh:boolean}|undefined> {
+      if (!stream || !captureId || (source === 'camera' && documentRef.hidden)) return;
       const ticket = generation;
+      const id = captureId;
       setStatus(source === 'camera' ? 'Kameraya bakıyor…' : 'Ekrana bakıyor…');
       waitingForQuestion = true;
       let ok = false;
@@ -468,8 +482,9 @@ function install(documentRef: Document, root: typeof globalThis): void {
       } finally {
         if (ticket === generation) waitingForQuestion = false;
       }
-      if (isCurrent(ticket)) {
-        setStatus(ok ? 'Son görüntü gönderildi' : 'Görüntü okunamadı, son bilinen hâli kullanılıyor');
+      if (isCurrent(ticket) && id===captureId) {
+        setStatus(ok ? 'Son görüntü gönderildi' : 'Yeni görüntü doğrulanamadı; varsa önceki gözlem kullanılabilir');
+        return {screenCaptureId:id,screenCaptureFresh:ok};
       }
     }
   });
