@@ -34,6 +34,7 @@ import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 import {taskDisplay,taskDisplayLabel,taskStatusStale,taskPollDue,type TaskDisplay} from './agent-task-progress.ts';
 import {TASK_ADMISSION_TEXT, checkpointStatusPath, checkpointSnapshot, createCheckpointPollSchedule, pollCheckpointBatch, wasAgentAdmissionRejected} from './agent-checkpoint-poll.ts';
 import { isDirectQuizTurn, isSimpleChatTurn, isExplicitProjectTask, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
+import { createListRetry } from './list-retry.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -970,7 +971,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     ui.messageInput.style.height = `${Math.min(ui.messageInput.scrollHeight, 180)}px`;
   }
 
-  async function loadModels() {
+  async function loadModels(retry = false): Promise<boolean> {
     const provider = ui.providerSelect.value === 'local' ? 'local' : 'nvidia';
     const providerLabel = provider === 'local' ? 'Yerel modeller' : 'NVIDIA modelleri';
     ui.modelSelect.replaceChildren(new Option(`${providerLabel} yükleniyor…`, ''));
@@ -980,7 +981,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       ui.modelSelect.replaceChildren();
       if (!models.length) {
         ui.modelSelect.append(new Option(provider === 'local' ? 'Yerel model bulunamadı' : 'NVIDIA modeli bulunamadı', ''));
-        return;
+        return true;
       }
       for (const model of models) ui.modelSelect.append(new Option(model, model));
       serverDefaultModel = payload.defaultModel || '';
@@ -989,9 +990,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (preference.selectedModel && models.includes(preference.selectedModel)) ui.modelSelect.value = preference.selectedModel;
       else if (payload.defaultModel && models.includes(payload.defaultModel)) ui.modelSelect.value = payload.defaultModel;
       modelPreferencesController?.refresh();
+      return true;
     } catch (error) {
       ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
-      if (error instanceof Error && error.message !== 'NVIDIA_NOT_CONFIGURED') showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama veya NVIDIA NIM sunucusunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı.');
+      if (error instanceof Error && error.message === 'NVIDIA_NOT_CONFIGURED') return true;
+      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama veya NVIDIA NIM sunucusunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      return false;
     }
   }
 
@@ -1008,10 +1012,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
       ui.providerSelect.value = 'nvidia';
     }
     syncToolMode();
-    await loadModels();
+    await modelListRetry.run();
   }
 
-  async function loadAgents() {
+  async function loadAgents(retry = false): Promise<boolean> {
     ui.agentSelect.disabled = true;
     ui.agentSelect.replaceChildren(new Option('Ajanlar yükleniyor…', ''));
     try {
@@ -1046,14 +1050,20 @@ interface JsonPayload { readonly [key: string]: unknown; }
       syncAgentSelect();
       syncToolMode();
       modelPreferencesController?.refresh();
+      return true;
     } catch {
       availableAgents = [];
       defaultAgentId = '';
-      ui.agentSelect.replaceChildren(new Option('Ajan listesi kullanılamıyor', ''));
+      ui.agentSelect.replaceChildren(new Option('Ajan listesi yeniden deneniyor…', ''));
       ui.agentSelect.disabled = true;
-      showToast('Hafize ajan listesi alınamadı.');
+      if (!retry) showToast('Hafize ajan listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      return false;
     }
   }
+  // Render may still be waking up: retry failed lists with back-off and when the tab is shown again.
+  const modelListRetry = createListRetry(loadModels);
+  const agentListRetry = createListRetry(loadAgents);
+  document.addEventListener('visibilitychange', () => { modelListRetry.visible(); agentListRetry.visible(); });
 
   function ensureStreamStatus(): HTMLElement | null {
     if (streamStatus && document.body.contains(streamStatus)) return streamStatus;
@@ -1827,8 +1837,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
   function handleOnline() {
     networkOnline = true;
     showToast('Bağlantı geri geldi.');
-    loadModels();
-    loadAgents();
+    void modelListRetry.run();
+    void agentListRetry.run();
   }
 
   function handleOffline() {
@@ -1906,7 +1916,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   ui.providerSelect.addEventListener('change', () => {
     try { localStorage.setItem('hafize.model-provider.v1', ui.providerSelect.value); } catch {}
     syncToolMode();
-    void loadModels();
+    void modelListRetry.run();
     showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM) seçildi. Araç çağrıları yerel modelde kapalıdır.' : 'Bulut sağlayıcısı seçildi. Sohbet motoru uygun modeli otomatik yönlendirir.');
   });
   ui.messageInput.addEventListener('input', autoResizeComposer);
@@ -2219,7 +2229,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   });
   syncButton?.addEventListener('click',()=>conversationSync?.now());
   void loadProviders();
-  loadAgents();
+  void agentListRetry.run();
 })();
 
 
