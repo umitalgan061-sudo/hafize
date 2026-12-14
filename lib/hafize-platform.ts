@@ -704,7 +704,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       imageGeneration: { model: models.models.imageModel, safetyModel: models.models.safetyModel, durableStorage:durableImages.configured, storageRequested:durableImages.requested },
       browser: { available: browser.available },
       localModel: { enabled: localEnabled, lastProvider: models.lastProvider },
-      backup: { configured: backup.configured, target: backupTarget?.kind || null, last: backup.last },
+      backup: { configured: backup.configured, target: backupTarget?.kind || null, last: backup.last, verification: backup.verification },
       skills: { userSkills: userSkills.loaded, userSkillErrors: userSkills.errors, updateFeed: Boolean(env.HAFIZE_SKILL_FEED_URL) },
       observability: { otlp: telemetry.otlpEnabled, localMetrics:true, tokens:true, feedback:true, liveDashboardVerified:false },
       voice: {nimAsrConfigured:nimSpecialists.status().asr,nimTtsConfigured:nimSpecialists.status().tts, observations:nimSpecialists.status().observations},
@@ -1105,7 +1105,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
       }
 
       if (segments[0] === 'backup') {
-        if (!segments[1] && method === 'GET') { sendJson(res, 200, { configured: backup.configured, target: backupTarget?.kind || null, last: backup.last, snapshots: await backup.list().catch(() => []) }); return true; }
+        if (!segments[1] && method === 'GET') { sendJson(res, 200, { configured: backup.configured, target: backupTarget?.kind || null, last: backup.last, verification: backup.verification, snapshots: await backup.list().catch(() => []) }); return true; }
+        if (segments[1] === 'verify' && method === 'POST') { sendJson(res, 200, await backup.verifyLatest()); return true; }
         if (!segments[1] && method === 'POST') { sendJson(res, 200, await backup.backupNow()); return true; }
         if (segments[1] === 'restore' && method === 'POST') { const body = await readJson(req); sendJson(res, 200, await backup.restore(typeof body.name === 'string' ? body.name : undefined)); return true; }
       }
