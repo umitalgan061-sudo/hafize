@@ -1,0 +1,5 @@
+# Document and memory retrieval / 2026-12-14
+- Large attachments: bounded local lexical relevance selection from across the document, beginning/end plus relevant or distributed sections, offsets and explicit incompleteness. Divide context across attachments; retain existing ownership checks, stored full files and untrusted-data boundary. No extra hosted service. Not equivalent to full-document analysis or installed NVIDIA RAG Blueprint.
+- Browser memory imports defer embedding until existing background maintenance. Recall uses a bounded abort-aware embedding call with sparse fallback, rather than returning no recall on timeout. Maintenance limited to eight records per cycle, no overlapping batch, stops during shutdown.
+- Embedding cache bounded by both coordinates and entries, refreshed LRU, request-local duplicate input deduplication; 404 is rechecked after ten minutes instead of permanently disabling the provider. Existing same-model/dimension validation preserved.
+- No new paid service, access change, data migration or provider promotion. Offline fixtures validate semantics; production workloads need live measurements.

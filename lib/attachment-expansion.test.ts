@@ -76,7 +76,8 @@ describe('attachment expansion', () => {
     const expanded = await platform.analyzeAttachments('u1', `[Ekli dosya: buyuk.txt](${upload.url})`, 't', new AbortController().signal);
     // Stored whole, sent clipped, and the clipping is stated to the model.
     expect(expanded.text).toContain('y'.repeat(1024));
-    expect(expanded.text).toContain('[Dosya uzun olduğu için ilk');
+    expect(expanded.text).toContain('[Dosya uzun:');
+    expect(expanded.text).toContain('tüm dosya incelenmedi');
   });
 
   it('bounds the total expanded content so the model prompt stays inside its context', async () => {
@@ -91,6 +92,7 @@ describe('attachment expansion', () => {
     // The prompt stays bounded even though 900 KB was uploaded.
     expect(expanded.text.length).toBeLessThanOrEqual(200_000 + 2_000);
     expect(expanded.text).toContain('[Not:');
+    for(let index=0;index<3;index++)expect(expanded.text).toContain('[Ekli dosya: big'+index+'.txt]');
   });
 
   it('tells the model when a referenced document no longer exists', async () => {

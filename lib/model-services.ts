@@ -111,7 +111,10 @@ export function createModelServices(config: ModelServicesConfig) {
   const local = config.local?.enabled ? config.local : null;
   const embedCache = new Map<string, number[]>();
   const embedDimensions = new Map<string, number>();
-  let embeddingsBroken = false;
+  let embeddingRetryAt=0;
+  let cachedCoordinates=0;
+  const MAX_CACHE_COORDINATES=750_000,MAX_CACHE_ENTRIES=1024;
+  function cacheVector(key:string,vector:number[]){const old=embedCache.get(key);if(old){cachedCoordinates-=old.length;embedCache.delete(key);}embedCache.set(key,vector);cachedCoordinates+=vector.length;while(cachedCoordinates>MAX_CACHE_COORDINATES||embedCache.size>MAX_CACHE_ENTRIES){const first=embedCache.keys().next().value;if(first===undefined)break;cachedCoordinates-=embedCache.get(first)!.length;embedCache.delete(first);}}
   let embeddingEvidence:{state:'untested'|'success'|'unavailable';model:string|null;checkedAt:string|null}={state:'untested',model:null,checkedAt:null};
   function observedEmbedding(state:'success'|'unavailable',model:string|null){embeddingEvidence={state,model,checkedAt:new Date().toISOString()};}
   let lastProvider: 'nvidia' | 'local' = 'nvidia';
@@ -189,7 +192,7 @@ export function createModelServices(config: ModelServicesConfig) {
     if (!local?.embedModel) throw new ModelServiceError('LOCAL_EMBED_NOT_CONFIGURED', 503);
     const response = await fetchImpl(`${local.baseUrl.replace(/\/+$/, '')}/api/embed`, {
       method: 'POST',
-      signal,
+      signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: local.embedModel, input: texts })
     }).catch(() => { throw new ModelServiceError('LOCAL_PROVIDER_UNAVAILABLE', 503); });
@@ -206,8 +209,9 @@ export function createModelServices(config: ModelServicesConfig) {
     const input=texts.map(text=>text.slice(0,8_000));
     async function collect(model:string, loader:(batch:readonly string[])=>Promise<number[][]>) {
       const keys=input.map(text=>createHash('sha256').update(JSON.stringify([model,kind,text])).digest('hex'));
-      const found=keys.map(key=>embedCache.get(key));
-      const missing=found.flatMap((vector,index)=>vector?[]:[index]);
+      const found=keys.map(key=>{const v=embedCache.get(key);if(v){embedCache.delete(key);embedCache.set(key,v);}return v;});
+      const seen=new Set<string>();
+      const missing=found.flatMap((vector,index)=>{const key=keys[index]!;if(vector||seen.has(key))return [];seen.add(key);return [index];});
       let dimension=embedDimensions.get(model);
       const staged: {key:string;vector:number[]}[]=[];
       for(let offset=0;offset<missing.length;offset+=32) {
@@ -226,15 +230,16 @@ export function createModelServices(config: ModelServicesConfig) {
         }
       }
       signal?.throwIfAborted();
+      const resolved=new Map(staged.map(row=>[row.key,row.vector]));
+      for(let i=0;i<found.length;i++)if(!found[i])found[i]=resolved.get(keys[i]!);
       if(dimension===undefined||found.some(vector=>!vector||vector.length!==dimension))throw new ModelServiceError('EMBED_DIMENSION_MISMATCH');
       embedDimensions.set(model,dimension);
-      for(const row of staged)embedCache.set(row.key,row.vector);
-      if(embedCache.size>5000)for(const key of [...embedCache.keys()].slice(0,embedCache.size-4000))embedCache.delete(key);
+      for(const row of staged)cacheVector(row.key,row.vector);
       return {vectors:found.map(vector=>vector!.slice()),model};
     }
-    if(config.apiKey&&!embeddingsBroken){
+    if(config.apiKey&&Date.now()>=embeddingRetryAt){
       try{const result=await collect(embedModel,batch=>nvidiaEmbed(batch,kind,signal));observedEmbedding('success',result.model);return result;}
-      catch(error){if(signal?.aborted)throw error;if((error as ModelServiceError)?.code==='EMBED_MODEL_UNAVAILABLE')embeddingsBroken=true;}
+      catch(error){if(signal?.aborted)throw error;if((error as ModelServiceError)?.code==='EMBED_MODEL_UNAVAILABLE')embeddingRetryAt=Date.now()+600000;}
     }
     if(local?.embedModel){
       try{const result=await collect('local:'+local.embedModel,batch=>localEmbed(batch,signal));observedEmbedding('success',result.model);return result;}
