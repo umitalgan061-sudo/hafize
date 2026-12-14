@@ -370,8 +370,8 @@ export function createModelServices(config: ModelServicesConfig) {
   return Object.freeze({
     complete, chatText, chatJson, embed, rerank, vision, generateImage, safetyCheck,
     get lastProvider() { return lastProvider; },
-    get embeddingsAvailable() { return Boolean(config.apiKey&&!embeddingsBroken||local?.embedModel); },
-    get embeddingStatus(){return {...embeddingEvidence,configured:Boolean(config.apiKey||local?.embedModel),candidateAvailable:Boolean(config.apiKey&&!embeddingsBroken||local?.embedModel),liveProbe:false as const};},
+    get embeddingsAvailable() { return Boolean(config.apiKey&&Date.now()>=embeddingRetryAt||local?.embedModel); },
+    get embeddingStatus(){return {...embeddingEvidence,configured:Boolean(config.apiKey||local?.embedModel),candidateAvailable:Boolean(config.apiKey&&Date.now()>=embeddingRetryAt||local?.embedModel),liveProbe:false as const};},
     models: Object.freeze({ fastModel, embedModel, visionModels, imageModel, safetyModel })
   });
 }

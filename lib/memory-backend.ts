@@ -87,7 +87,8 @@ const KEY_OWNER: Readonly<Record<MemoryNamespace, (ownerId: string) => string>> 
 });
 
 export function createMemoryBackend({ db, crypto, embed = null, now = () => Date.now() }: { readonly db: DatabaseSync; readonly crypto: EnvelopeCrypto; readonly embed?: Embedder | null; readonly now?: () => number }) {
-  const vectorCache = new Map<string, Map<string, {model:string;vector:Float32Array}>>();
+  const vectorCache=new Map<string,{model:string;vectors:Map<string,Float32Array>}>();
+  const MAX_SCOPE_COORDINATES=500_000,MAX_CACHED_SCOPES=3;
 
   const cipherFor = (ownerId: string, namespace: MemoryNamespace): OwnerCipher => crypto.forOwner(KEY_OWNER[namespace](ownerId));
   const ownerScope = (ownerId: string, namespace: MemoryNamespace) => (namespace === 'private' ? ownerId : KEY_OWNER[namespace](ownerId));
@@ -135,7 +136,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       signal?.throwIfAborted();
       if (!result?.vectors[0] || !result.vectors[0].length || !result.vectors[0].every(Number.isFinite)) return;
       const saved=db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ? AND owner_id = ? AND rid = ? AND content_enc = ?').run(cipher.encryptVector(result.vectors[0]), result.model, id,scope,before.rid,before.content_enc);
-      if(Number(saved.changes)>0)vectorCache.get(scope)?.set(id, {model:result.model,vector:Float32Array.from(result.vectors[0])});
+      if(Number(saved.changes)>0)vectorCache.delete(scope);
     } catch { /* retrieval falls back to BM25 for this record */ }
   }
 
@@ -214,7 +215,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       indexTokens(Number(row.rid), cipher, content, tags);
     });
     const saved=get(ownerId,id)!;
-    if (content !== current.content) {vectorCache.get(ownerId)?.delete(id);await storeEmbedding(id, ownerId, cipher, content);}
+    if (content !== current.content) {vectorCache.delete(ownerId);await storeEmbedding(id, ownerId, cipher, content);}
     return saved;
   }
 
@@ -279,16 +280,19 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     return { imported, skipped };
   }
 
-  function vectorsFor(scope: string, namespace: MemoryNamespace): Map<string, {model:string;vector:Float32Array}> {
-    let cached = vectorCache.get(scope);
-    if (cached) return cached;
-    cached = new Map();
-    const cipher = crypto.forOwner(namespace === 'private' ? scope : KEY_OWNER[namespace](''));
-    for (const row of db.prepare('SELECT id, embedding_enc, embedding_model FROM memories WHERE owner_id = ? AND embedding_enc IS NOT NULL').all(scope) as Array<{ id: string; embedding_enc: string; embedding_model: string | null }>) {
-      try { if(row.embedding_model)cached.set(row.id, {model:row.embedding_model,vector:cipher.decryptVector(row.embedding_enc)}); } catch {}
+  function* vectorsFor(scope:string,namespace:MemoryNamespace,model:string):Generator<[string,Float32Array]> {
+    const cached=vectorCache.get(scope);
+    if(cached?.model===model){vectorCache.delete(scope);vectorCache.set(scope,cached);yield* cached.vectors;return;}
+    const cipher=crypto.forOwner(namespace==='private'?scope:KEY_OWNER[namespace](''));
+    let staged:Map<string,Float32Array>|null=new Map(),coordinates=0;
+    const rows=db.prepare('SELECT id, embedding_enc FROM memories WHERE owner_id = ? AND embedding_model = ? AND embedding_enc IS NOT NULL').iterate(scope,model);
+    for(const row of rows){
+      let vector:Float32Array;
+      try{vector=cipher.decryptVector(String(row.embedding_enc));}catch{continue;}
+      if(staged){coordinates+=vector.length;if(coordinates<=MAX_SCOPE_COORDINATES)staged.set(String(row.id),vector);else staged=null;}
+      yield [String(row.id),vector];
     }
-    vectorCache.set(scope, cached);
-    return cached;
+    if(staged){vectorCache.delete(scope);vectorCache.set(scope,{model,vectors:staged});while(vectorCache.size>MAX_CACHED_SCOPES){const first=vectorCache.keys().next().value;if(first===undefined)break;vectorCache.delete(first);}}
   }
 
   async function query({ ownerId, query: text, namespaces, kinds, topK = 8, filter = {},signal,embeddingTimeoutMs }: {
@@ -334,7 +338,9 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
         }
       }
       if (queryVector) {
-        const scored = [...vectorsFor(scope, namespace).entries()].filter(([id,entry]) => records.has(id) && entry.model===queryEmbedding?.model && entry.vector.length===queryVector.length).map(([id, entry]) => ({ id, similarity: cosine(queryVector, entry.vector) })).sort((a, b) => b.similarity - a.similarity).slice(0, 200);
+        const scores:{id:string;similarity:number}[]=[];
+        for(const [id,vector] of vectorsFor(scope,namespace,queryEmbedding!.model)){signal?.throwIfAborted();if(records.has(id)&&vector.length===queryVector.length){const similarity=cosine(queryVector,vector);if(Number.isFinite(similarity)&&similarity>=0.15)scores.push({id,similarity});}}
+        const scored=scores.sort((a,b)=>b.similarity-a.similarity).slice(0,200);
         scored.forEach((item, index) => {
           if (item.similarity < 0.15) return;
           const entry = candidates.get(item.id) ?? { record: records.get(item.id)!, dense: null, sparse: null, denseRank: Infinity, sparseRank: Infinity };
