@@ -48,3 +48,23 @@ describe('outward verbs are matched as words',()=>{
     expect(proposeSchedule('Yarın 10’da kaldırım işini hatırlat',now)?.task).toBe('Kaldırım işini hatırlat');
   });
 });
+
+it('recognizes late-night and noon times and never rounds relative reminders early',()=>{
+ expect(proposeSchedule('Yarın gece 02.30 durumunu kontrol et',now)?.when).toBe('2026-12-15 02:30');
+ expect(proposeSchedule('Yarın gece 12 durumu kontrol et',now)?.when).toBe('2026-12-15 00:00');
+ expect(proposeSchedule('Yarın gece 11 durumu kontrol et',now)?.when).toBe('2026-12-15 23:00');
+ expect(proposeSchedule('Yarın öğle 1 durumu kontrol et',now)?.when).toBe('2026-12-15 13:00');
+ expect(proposeSchedule('2 dakika sonra durumu kontrol et',new Date(2026,11,14,15,0,30))?.when).toBe('2026-12-14 15:03');
+});
+
+it('keeps an ambiguous write uncertain and blocks unsafe edits before any POST',async()=>{
+ const input={agentId:'hafize',task:'Durumu kontrol et',runAt:new Date(now.getTime()+3_600_000).toISOString()};
+ let calls=0;
+ const lost=async()=>{calls++;throw Error('response lost');};
+ expect(await submitScheduleOffer(lost,input,now.getTime())).toMatchObject({ok:false,uncertain:true});
+ expect(await submitScheduleOffer(lost,{...input,task:'Durumu kontrol et ve mesaj gönder'},now.getTime())).toMatchObject({ok:false});
+ expect(calls).toBe(1);
+ for(const data of [{ok:false,schedule:{scheduleId:'s1',status:'scheduled'}},{schedule:{scheduleId:' ',status:'scheduled'}}]){
+   expect(await submitScheduleOffer(async()=>Response.json(data),input,now.getTime())).toMatchObject({ok:false,uncertain:true});
+ }
+});
