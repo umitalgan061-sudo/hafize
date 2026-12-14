@@ -110,7 +110,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       function unavailable(errorCode:'ACCOUNT_SESSION_UNAVAILABLE'|'ACCOUNT_POLICY_UNAVAILABLE') {
         // No cookie, identity, upstream error body or credential is logged.
         try{security.record({event:'account.store.unavailable',route:path,method:req.method,outcome:'unavailable',metadata:{reason:errorCode}});}catch{}
-        if(homeShell)return listener(req,res); // static HTML only; private API calls still fail closed
+        if(homeShell)return (listener as (request:IncomingMessage,response:ServerResponse)=>unknown)(req,res); // static HTML only; private API calls still fail closed
         res.setHeader('Retry-After','15');
         return send(res,503,{error:errorCode,...(path==='/api/auth/session'?{required:true,authenticated:false,csrf:'',googleEnabled:google.configured,keyEnabled:!google.googleOnly}: {})});
       }
