@@ -25,7 +25,7 @@ Kaynak: Ümit ALGAN'ın 14 Aralık 2026 tarihli altı paketlik geliştirme taleb
 |---|---|---|---|
 | 1 | Devir teslim, kırmızı `main`'in onarımı, kritik altyapı (Upstash tek hata noktası, /tmp SQLite kaybı, yönetim merkezi, ajan/model listeleri, görev kurtarma) | — | Tamam (14 Ara). 13 ve 26 çözüldü; 25 Ümit'in GitHub ayarında; 16 denetlendi, karar Ümit'te; 2 ve 4 açık |
 | 2 | Yapay zekâ çekirdeği: model yönlendirme, NVIDIA kota yöneticisi, çok ajanlı sistem, hafıza motoru, RAG, yanıt motoru | Aşama 1 (kalıcı veri ve kota bütçesi olmadan hafıza ve ajan kurtarma kalıcı olamaz) | Sürüyor: model kimlikleri (#1439), NVIDIA günlük pay (#1440), paralel çalışma kararı (bulgu 24), araştırma atıf doğrulaması (#1448), belge RAG bölüm seçimi (#1449) |
-| 3 | Tarayıcı ve bilgisayar kullanımı (DOM, ağ denetçisi, local-companion, 254 katman denetimi) | Aşama 1 (bellek), Aşama 2 (ajan bütçesi) | Sürüyor: salt okunur DOM yapısı ve ağ özeti (#1451), harita servisi denetiminde iç ağ koruması ve sunucu başına hız sınırı (#1453) |
+| 3 | Tarayıcı ve bilgisayar kullanımı (DOM, ağ denetçisi, local-companion, 254 katman denetimi) | Aşama 1 (bellek), Aşama 2 (ajan bütçesi) | Sürüyor: salt okunur DOM yapısı ve ağ özeti (#1451), harita servisi denetiminde iç ağ koruması ve sunucu başına hız sınırı (#1453), katman katman harita denetimi `geo_layer_check` (#1455), yerel tarayıcı yardımcısı güvenlik incelemesi (değişiklik gerekmedi) |
 | 4 | Native Android (30 alt sistem), Hey Hafize, turuncu kenar animasyonu | PR #1393 (açık); gerçek cihaz | Derleme altyapısı hazır (#1431): #1393 güncel `main` ile GitHub Actions'ta derlendi, birim testleri ve lint geçti. İmza ve gerçek cihaz testi yapılmadı |
 | 5 | Proaktif otomasyon, görev yaşam döngüsü, gece bakımı | Aşama 1 (bulgu 8: kaçırılan cron), Aşama 2 | Başlamadı |
 | 6 | Nihai üretim denetimi, performans, güvenlik | Hepsi | Başlamadı |
@@ -60,7 +60,7 @@ Kaynak: Ümit ALGAN'ın paylaştığı `Hafize_ChatGPT_Gelistirme_Gecmisi.txt`. 
 | PR #1391 aktif sekme bağlamı | Merge, canlı | Merge `15eba12`; şu anki canlı sürümün içinde |
 | PR #1392 görsel bağlam güvenilirliği | Merge, canlı doğrulama bekliyor | Merge `ca42b01`; `5ae3516` ve sonraki sürümlerle canlıya çıktı |
 | PR #1393 native Android temeli | Açık, Android derlemesi yok | Açık (`hafize/auto-native-android-foundation-20261211`, `83fb378`). Güncel `main` ile birleştirilmiş kopyası GitHub Actions'ta derlendi: birim testleri, debug APK ve lint geçti (koşu 49274855897). İmzalanmadı, cihazda denenmedi. PR'ın kendisi Hafize otomasyonuna ait; üzerine zorla yazılmadı |
-| DOM analizi, otonom bilgisayar kullanımı, Network Inspector, 254 katmanın otomatik testi | Tamamlanmadı | Kodda üretim bileşeni yok (Aşama 3) |
+| DOM analizi, otonom bilgisayar kullanımı, Network Inspector, 254 katmanın otomatik testi | Kısmen | DOM ve ağ özeti salt okunur (#1451); katmanların tek tek testi `geo_layer_check` (#1455). Otonom bilgisayar kullanımı bilerek kapsam dışı: yerel yardımcı yalnız harita alanlarında tarayıcı, işletim sistemi erişimi yok |
 | Hey Hafize uyandırma motoru | Tasarım | Kodda yok (Aşama 4) |
 
 ### 30 alt sistem (Aşama 4 ve 5'in hedef mimarisi)
