@@ -195,7 +195,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
   }
 
   /** Opens a fresh page (own browser context, so cookies never leak between pages). */
-  async function openPage({ guardNetwork = true, width = 1280, height = 900 }: { readonly guardNetwork?: boolean; readonly width?: number; readonly height?: number } = {}): Promise<PageSession> {
+  async function openPage({ guardNetwork = true, width = 1280, height = 900, mobile = false }: { readonly guardNetwork?: boolean; readonly width?: number; readonly height?: number; readonly mobile?: boolean } = {}): Promise<PageSession> {
     await start();
     openPages += 1;
     const pageEpoch=browserEpoch;
@@ -212,7 +212,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     await send('Runtime.enable');
     // Retain the same CSS viewport and interaction coordinates. A smaller
     // backing surface lowers screenshot and map texture pressure on the worker.
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy&&!localSandbox?0.8:1, mobile: false });
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy&&!localSandbox?0.8:1, mobile });
     let listener: Listener | null = null;
     let blocked = 0;
     if (guardNetwork) {

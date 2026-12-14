@@ -11,6 +11,7 @@ import type { HeadlessBrowser } from './headless-browser.ts';
 import type { ModelServices } from './model-services.ts';
 import { parsePublicUrl } from './web-tools.ts';
 import { redactPlaintextCredentials } from './plaintext-credential-policy.ts';
+import { browserAuditExpression, browserViewport } from './browser-quality-audit.ts';
 import { parseBrowseSteps, runBrowseSteps, type BrowseApprovalRequest } from './web-browse-session.ts';
 import { DOM_SNAPSHOT_EXPRESSION, NETWORK_ENTRIES_EXPRESSION, sanitizeDomSnapshot, summarizeNetwork } from './page-inspection.ts';
 import type { createDurableImageStore } from './durable-image-store.ts';
@@ -195,9 +196,10 @@ export function createMediaTools({ models, images, browser }: { readonly models:
     }
   }
 
-  async function renderPage({ ownerId, url, screenshot = false, dom = false, network = false }: { readonly ownerId: string; readonly url: unknown; readonly screenshot?: unknown; readonly dom?: unknown; readonly network?: unknown }) {
+  async function renderPage({ ownerId, url, screenshot = false, dom = false, network = false, viewport, audit = false }: { readonly ownerId: string; readonly url: unknown; readonly screenshot?: unknown; readonly dom?: unknown; readonly network?: unknown; readonly viewport?: unknown; readonly audit?: unknown }) {
     const target = parsePublicUrl(String(url || '')).toString();
-    const page = await browser.openPage({ guardNetwork: true });
+    const dimensions = browserViewport(viewport);
+    const page = await browser.openPage({ guardNetwork: true, ...dimensions });
     try {
       const loaded = page.waitForLoad(15_000);
       const navigation = await page.send('Page.navigate', { url: target }) as { errorText?: string };
@@ -213,8 +215,9 @@ export function createMediaTools({ models, images, browser }: { readonly models:
       // Read-only inspection: fixed expressions, sanitized output, no field values, no query strings.
       const structure = dom === true ? sanitizeDomSnapshot(await page.evaluate(DOM_SNAPSHOT_EXPRESSION).catch(() => null), content.url) : null;
       const requests = network === true ? summarizeNetwork(await page.evaluate(NETWORK_ENTRIES_EXPRESSION).catch(() => []), page.blockedRequests?.() ?? 0) : null;
+      const quality = audit === true ? await page.evaluate(browserAuditExpression()).catch(() => null) : undefined;
       const text = redactPlaintextCredentials(content.text.replace(/\n{3,}/g, '\n\n').trim());
-      return { url: content.url, title: redactPlaintextCredentials(content.title).slice(0, 300), content: text.slice(0, 12_000), truncated: text.length > 12_000, mode:'background_snapshot', interactive:false, loadEventObserved, screenshotCaptured:Boolean(shot), readable:Boolean(text), ...(structure ? { dom: structure } : {}), ...(requests ? { network: requests } : {}), note:'Sunucuda alınan anlık incelemedir; görünür tarayıcı açılmadı ve ekran görüntüsünün içeriği doğrulanmadı.', ...(shot ? { screenshotUrl: shot.url, markdown: `![Ekran görüntüsü](${shot.url})` } : {}) };
+      return { url: content.url, ...(audit === true ? { viewport: dimensions, quality, verification: 'read_only_heuristics', functionalTestsPassed: false } : {}), title: redactPlaintextCredentials(content.title).slice(0, 300), content: text.slice(0, 12_000), truncated: text.length > 12_000, mode:'background_snapshot', interactive:false, loadEventObserved, screenshotCaptured:Boolean(shot), readable:Boolean(text), ...(structure ? { dom: structure } : {}), ...(requests ? { network: requests } : {}), note:'Sunucuda alınan anlık incelemedir; görünür tarayıcı açılmadı ve ekran görüntüsünün içeriği doğrulanmadı.', ...(shot ? { screenshotUrl: shot.url, markdown: `![Ekran görüntüsü](${shot.url})` } : {}) };
     } finally {
       await page.close();
     }
