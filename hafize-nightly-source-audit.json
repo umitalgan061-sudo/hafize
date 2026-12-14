@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "revision": "6d3e122dc4da995c69bdf64a07141896b03ffed3",
+  "at": "2026-12-14T10:24:06.499Z",
+  "tracked": 2613,
+  "groups": {
+    "javascript": {
+      "checked": 886,
+      "failed": 0
+    },
+    "typescript": {
+      "inventory": 768
+    },
+    "python": {
+      "checked": 5,
+      "failed": 0
+    },
+    "json": {
+      "checked": 21,
+      "failed": 0
+    },
+    "other": {
+      "inventory": 927
+    }
+  },
+  "skipped": 6,
+  "skipReasons": {
+    "nonRegularIndex": 0,
+    "unsafePath": 0,
+    "excluded": 6,
+    "oversized": 0,
+    "nonRegularFile": 0
+  },
+  "inventoryErrors": [],
+  "findings": [],
+  "coverage": "tracked regular JS/JSON/Python syntax; TypeScript inventory only (separate CI typecheck); other formats inventoried; no semantic or runtime proof"
+}
