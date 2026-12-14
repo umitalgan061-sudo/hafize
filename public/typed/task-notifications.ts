@@ -208,19 +208,23 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
   };
 
   const refresh = async () => {
+    let watchResultsAvailable = true;
     try {
       const response = await api('/api/task-results');
       if (!response.ok) return;
       const data = await response.json();
-      results = Array.isArray(data?.results) ? data.results : [];
+      watchResultsAvailable = data?.watchResultsAvailable !== false;
+      const received: TaskResult[] = Array.isArray(data?.results) ? data.results : [];
+      const retained = watchResultsAvailable ? [] : results.filter((result) => result.id.startsWith('res_watch_') && !received.some((item) => item.id === result.id));
+      results = [...received, ...retained].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     } catch { return; }
     const seen = readSeen();
     // Results from before this browser ever looked are history, not news.
-    const fresh = firstLoad && !root.localStorage.getItem(SEEN_KEY) ? [] : newResults(results, seen);
+    const fresh = firstLoad && !root.localStorage.getItem(SEEN_KEY) ? newResults(results.filter((result) => result.id.startsWith('res_watch_')), seen) : newResults(results, seen);
     firstLoad = false;
     notify(fresh);
     // Only what is still listed is remembered, so the memory never outgrows the list.
-    writeSeen(new Set(results.map((result) => result.id)));
+    writeSeen(new Set([...results.map((result) => result.id), ...(!watchResultsAvailable ? [...seen].filter((id) => id.startsWith('res_watch_')) : [])]));
     renderList();
   };
 

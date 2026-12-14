@@ -96,7 +96,7 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     // Cache only confirmed reads, not writes or availability claims. Every mutation reads a fresh revision.
     if(!fresh&&cached&&now()-cached.at<30000)return cached;
     const current=await adapter.read();
-    if(current.rev===null&&current.body===null){if(initialized)return fail('WATCH_STORE_MISSING');return{rev:null,data:empty(),at:now()};}
+    if(current.rev===null&&current.body===null){if(initialized)return fail('WATCH_STORE_MISSING');cached={rev:null,data:empty(),at:now()};return cached;}
     if(typeof current.rev!=='string'||typeof current.body!=='string')return fail('WATCH_STORE_CORRUPT');
     initialized=true;cached={rev:current.rev,data:unseal(current.body,current.rev),at:now()};return cached;
   }
