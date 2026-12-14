@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {startOwnerDevicePanel,refreshOwnerDevice} from '../public/typed/owner-device-panel.ts';
+const mounted=[];
+globalThis.document={body:{append:n=>mounted.push(n)},createElement:()=>({dataset:{},append(){},setAttribute(){}}),getElementById:()=>null,addEventListener(){}};
+globalThis.window={addEventListener(){},setInterval(){}};
+globalThis.fetch=async path=>Response.json(path==='/api/auth/session'?{admin:true,csrf:'test'}:{ref:'a'.repeat(64),request:{state:'idle'}});
+startOwnerDevicePanel();
+startOwnerDevicePanel();
+assert.equal(mounted.length,2);
+assert.equal((await refreshOwnerDevice()).ref,'a'.repeat(64));
+assert.equal(mounted[1].hidden,true);
