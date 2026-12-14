@@ -17,7 +17,7 @@
 | 11 | P0 | Performans | Ana sunucu 512 MB içinde Chromium başlatıyor | Açık | |
 | 12 | P0 | Tarayıcı | Tarayıcı işçisi bellek koruması gevşek | Açık | |
 | 13 | P0 | Otomatik geliştirme | Kural dosyası her turda 3000+ satır şartı koşuyor | Açık (kural dosyası, insan onayı gerekir) | |
-| 14 | P1 | Listeler | Model listesi her açılışta canlı NVIDIA çağrısı, önbellek yok | Açık | |
+| 14 | P1 | Listeler | Model listesi her açılışta canlı NVIDIA çağrısı, önbellek yok | PR'da | 6 saat önbellek, 5 sn zaman aşımı, hata olursa son iyi liste; embed/rerank/retriever/reward modelleri seçiciden çıkarıldı |
 | 15 | P1 | Model | Seçilen model ilk denenmiyor | Açık | |
 | 16 | P1 | Dağıtım | Eski Firebase adresi API'yi Firebase'e yönlendiriyor | Açık | |
 | 17 | P1 | NVIDIA | Ajan çalıştırması 200 tur / 3 saat; çağrı bütçesi yok | Açık | |

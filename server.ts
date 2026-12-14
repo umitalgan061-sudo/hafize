@@ -70,6 +70,7 @@ import { createScheduleExecutionRuntime } from './lib/schedule-execution-runtime
 import { createScheduleHttpApi } from './lib/schedule-http-api.ts';
 import { createBearerPrincipalAuthenticator } from './lib/server-auth.ts';
 import { createScheduleStorageRuntime } from './lib/schedule-storage-runtime.ts';
+import { createNvidiaModelCatalog, isChatCandidate } from './lib/nvidia-model-catalog.ts';
 import { createScheduleWorker } from './lib/schedule-worker.ts';
 import { createRuleEngine } from './lib/rule-engine.ts';
 import { createScheduledAgentExecutor } from './lib/scheduled-agent-executor.ts';
@@ -864,6 +865,8 @@ function stopScheduleWorkerLoop() {
 
 if(SCOPED_WORKER_MODE!=='worker'){startScheduleWorkerLoop();startRuleEngineLoop();}
 
+const NVIDIA_MODEL_CATALOG = createNvidiaModelCatalog({ fetchList: (signal) => nvidiaFetch('/models', { signal, headers: { Accept: 'application/json' } }) });
+
 async function handleModels(res, url) {
   if ((url.searchParams.get('provider') || 'nvidia') === 'local') {
     if (!MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled) {
@@ -880,26 +883,14 @@ async function handleModels(res, url) {
     }
     return;
   }
-  let upstream = null;
-  try { upstream = await nvidiaFetch('/models', { headers: { Accept: 'application/json' } }); } catch { upstream = null; }
-  const text = upstream ? await upstream.text() : '';
-  if (!upstream?.ok) {
-    sendJson(res, 200, { models: MODEL_ROUTER.status().chain.map((item) => item.model), defaultModel: NVIDIA_DEFAULT_MODEL });
+  // Cached for hours with a 5 s timeout; a failed refresh keeps the last good list (finding 14).
+  const catalog = await NVIDIA_MODEL_CATALOG.list();
+  const models = catalog.models.filter((id) => !UNAVAILABLE_NVIDIA_MODELS.has(id) && isChatCandidate(id));
+  if (!models.length) {
+    sendJson(res, 200, { models: MODEL_ROUTER.status().chain.map((item) => item.model), defaultModel: NVIDIA_DEFAULT_MODEL, catalog: 'fallback' });
     return;
   }
-
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    sendJson(res, 502, { error: 'INVALID_NVIDIA_RESPONSE' });
-    return;
-  }
-
-  const models = Array.isArray(payload.data)
-    ? payload.data.map((item) => item?.id).filter((id) => typeof id === 'string' && id.length > 0 && !UNAVAILABLE_NVIDIA_MODELS.has(id))
-    : [];
-  sendJson(res, 200, { models: models.includes(NVIDIA_DEFAULT_MODEL) ? models : [NVIDIA_DEFAULT_MODEL, ...models], defaultModel: NVIDIA_DEFAULT_MODEL });
+  sendJson(res, 200, { models: models.includes(NVIDIA_DEFAULT_MODEL) ? models : [NVIDIA_DEFAULT_MODEL, ...models], defaultModel: NVIDIA_DEFAULT_MODEL, catalog: catalog.source });
 }
 
 function handleAgents(res) {
