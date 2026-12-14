@@ -1,3 +1,4 @@
+import { nativeNightlyLedger } from './native-nightly-maintenance.ts';
 import type { DatabaseSync } from 'node:sqlite';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -7,7 +8,7 @@ const ids = (value: unknown) => Array.isArray(value) && value.length <= 200 && v
 const text = (value: unknown) => value === null || (typeof value === 'string' && value.length <= 300);
 
 type Entry = { startedAt: number; finishedAt: string | null; state: string; testedModels: string[]; deepTestedModels: string[]; specialists: string[]; changes: { kind: string; before: string | null; after: string | null }[] };
-export type DailyLedgerSnapshot = { claim: Entry | null; history: Entry[] };
+export type DailyLedgerSnapshot = { claim: Entry | null; history: Entry[]; nativeNightly?: ReturnType<ReturnType<typeof nativeNightlyLedger>['read']> };
 
 /**
  * The daily cycle remembers its last start in SQLite, which Render's free plan wipes on every
@@ -19,6 +20,7 @@ export type DailyLedgerSnapshot = { claim: Entry | null; history: Entry[] };
 export function createDailyImprovementLedger(db: DatabaseSync, now: () => number = Date.now) {
   db.exec('CREATE TABLE IF NOT EXISTS hafize_daily_improvement (id INTEGER PRIMARY KEY CHECK(id=1), started_at INTEGER NOT NULL, report TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS hafize_daily_improvement_history (started_at INTEGER PRIMARY KEY, report TEXT NOT NULL)');
+  const nightly = nativeNightlyLedger(db);
   const summarize = (startedAt: number, raw: string): Entry | null => {
     try {
       const report = JSON.parse(raw) as Record<string, unknown>;
@@ -53,7 +55,7 @@ export function createDailyImprovementLedger(db: DatabaseSync, now: () => number
     const row = db.prepare('SELECT started_at, report FROM hafize_daily_improvement WHERE id=1').get() as { started_at: number; report: string } | undefined;
     const history = (db.prepare('SELECT started_at, report FROM hafize_daily_improvement_history ORDER BY started_at DESC LIMIT 14').all() as { started_at: number; report: string }[])
       .flatMap(item => { const entry = summarize(item.started_at, item.report); return entry ? [entry] : []; });
-    return { claim: row ? summarize(row.started_at, row.report) : null, history };
+    return { claim: row ? summarize(row.started_at, row.report) : null, history, nativeNightly: nightly.read() };
   }
 
   /** Never replaces a newer local start, never adds a start from the future or older than 30 days. */
@@ -65,6 +67,7 @@ export function createDailyImprovementLedger(db: DatabaseSync, now: () => number
     let adopted = false, added = 0;
     db.exec('BEGIN IMMEDIATE');
     try {
+      nightly.adopt(snapshot.nativeNightly, now());
       if (claim) adopted = db.prepare('INSERT INTO hafize_daily_improvement(id,started_at,report) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET started_at=excluded.started_at,report=excluded.report WHERE hafize_daily_improvement.started_at<excluded.started_at').run(claim.startedAt, report(claim)).changes > 0;
       for (const entry of history) added += Number(db.prepare('INSERT OR IGNORE INTO hafize_daily_improvement_history(started_at,report) VALUES(?,?)').run(entry.startedAt, report(entry)).changes);
       db.exec('DELETE FROM hafize_daily_improvement_history WHERE started_at NOT IN (SELECT started_at FROM hafize_daily_improvement_history ORDER BY started_at DESC LIMIT 14)');

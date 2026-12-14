@@ -14,3 +14,9 @@ Sahip tarafından 8 Aralık 2026 tarihinde istenen günlük bakım. Türkiye saa
 
 ## Çalıştırma katmanları
 Yerleşik GitHub Actions denetimi ve yayın doğrulaması read-only taramalar kullanır. Hafize'nin mevcut sahibi tarafından başlatılan sohbet ajanı izinli geliştirme araçlarını kullanabilir. Genel kaynak kodu onarımı için günlük ChatGPT bakım görevi mevcut GitHub/Render bağlantılarıyla ayrı yürür; bu, Hafize'nin tek başına model çağırıp kodunu değiştirdiğinin kanıtı değildir. Tarayıcı kapalı olabilir. Bu görev kendi yetkisini değiştiremez; hatasız turda yeni yayın zorunlu değildir.
+
+## Hafize sunucusundaki yerleşik bakım
+
+Web süreci İstanbul 04.00 için bir zamanlayıcı kurar. Render uyuduysa açılıştan sonra yalnız son vadesi gelen denetimi yapar. Yerel uzman kayıtlarını, model profillerini, araç yetkilerini ve girdi/çıktı sözleşmelerini denetler. Aynı SQLite işlemi içinde sorgu planlayıcı bakımını (`PRAGMA optimize`) yapar ve sonucu kaydeder. Başarısız uzman sayısı ayrıca gösterilir. Yerel hata işlemi geri alır ve yeniden deneme en geç beş dakika sonra yapılır.
+
+Yönetim merkezinin çalışma ölçümlerinde planlanan zaman, gerçek zaman ve uzman sayıları görünür. Bu kayıt şifreli hafıza yedeğinin günlük kayıt bölümüne de girer. Disk ve yedek birlikte kullanılamıyorsa ucuz yerel denetim yeniden yapılabilir. Bu iş model çağrısı, GitHub yazımı veya Redis yoklaması yapmaz. Model laboratuvarının kotası, kaynak denetimi, PR ve yayın kontrolleri kendi mevcut süreçlerinde sürer.

@@ -100,6 +100,7 @@ import { createModelLabFileStorage, createModelLabSqliteStorage } from './lib/mo
 import { modelLabConnection } from './lib/model-lab-connection.ts';
 import { modelLabAction } from './lib/model-lab-http.ts';
 import {createInklingLabRefresh} from './lib/inkling-lab-refresh.ts';
+import { createNativeNightlyMaintenance } from './lib/native-nightly-maintenance.ts';
 import { createDailyImprovement } from './lib/daily-improvement.ts';
 import { auditExpertContracts } from './lib/expert-readiness.ts';
 import { expertModelTask, diversifyExpertModels } from './lib/expert-model-policy.ts';
@@ -3222,20 +3223,20 @@ const server = createServer(async (req, res) => {
     if (req.method==='GET'&&url.pathname==='/api/models/status/daily') {
       const authorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent});
       if(!authorized){sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'});return;}
-      sendJson(res,200,DAILY_IMPROVEMENT.status());return;
+      sendJson(res,200,{...DAILY_IMPROVEMENT.status(),nativeNightly:NATIVE_NIGHTLY.latest()??null});return;
     }
     if (url.pathname === '/api/models/status/lab' && ['GET','POST'].includes(req.method)) {
       const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal:req.__hafizePrincipal||null, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
       if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
       if (!MODEL_LAB) { sendJson(res,503,{error:'MODEL_LAB_UNAVAILABLE'}); return; }
       res.setHeader('Cache-Control','no-store');
-      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status(),backupVerification:PLATFORM.backup?.verification??null,backupHealth:PLATFORM.backup?.health??null,ruleWake:PLATFORM.ruleEngine?.wakeStatus?.()??null}); return; }
+      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),providerPressure:NVIDIA_GOVERNOR.status(),nativeNightly:NATIVE_NIGHTLY.latest()??null,labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status(),backupVerification:PLATFORM.backup?.verification??null,backupHealth:PLATFORM.backup?.health??null,ruleWake:PLATFORM.ruleEngine?.wakeStatus?.()??null}); return; }
       const abort=new AbortController();
       const close=()=>abort.abort();
       res.once('close',close);
       try {
         const body=await readJson(req,4096);
-        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()});
+        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),providerPressure:NVIDIA_GOVERNOR.status(),nativeNightly:NATIVE_NIGHTLY.latest()??null,labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()});
       } catch(error) {
         if(res.destroyed||res.writableEnded)return;
         const code=typeof error?.message==='string'&&/^MODEL_LAB_[A-Z0-9_]+$/.test(error.message)?error.message:'MODEL_LAB_FAILED';
@@ -3287,6 +3288,7 @@ const server = createServer(async (req, res) => {
 if(MODEL_LAB&&LAB_DIRECT&&!MODEL_LAB_STORAGE){try{MODEL_LAB.attachStorage(createModelLabSqliteStorage(PLATFORM.db,LAB_DIRECT.apiKey,[...LAB_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,...MODEL_LAB.status().specialists]));}catch{console.warn('hafize.model_lab sqlite storage unavailable');}}
 try{RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,process.env.HAFIZE_FAST_MODEL||MODEL_SERVICE_DEFAULTS.fastModel]);}catch{console.warn('hafize.runtime_evidence unavailable');}
 try{VOICE_RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,process.env.HAFIZE_FAST_MODEL||MODEL_SERVICE_DEFAULTS.fastModel],Date.now,'voice');}catch{console.warn('hafize.voice_runtime_evidence unavailable');}
+const NATIVE_NIGHTLY = createNativeNightlyMaintenance(PLATFORM.db, () => auditExpertContracts(AGENT_REGISTRY));
 const DAILY_IMPROVEMENT = createDailyImprovement({voiceEvidence:()=>{VOICE_RUNTIME_EVIDENCE?.prune();return VOICE_RUNTIME_EVIDENCE?.summary()??[];},expertReadiness:()=>auditExpertContracts(AGENT_REGISTRY),runtimeEvidence:()=>{RUNTIME_EVIDENCE?.prune();return RUNTIME_EVIDENCE?.summary()??[];},adaptLeaders:ids=>RUNTIME_EVIDENCE?.reorder(ids)??ids,db:PLATFORM.db,lab:MODEL_LAB,expertHealth:()=>PLATFORM.experts.cards().map(card=>PLATFORM.experts.healthCheck(card.agentId)),enabled:process.env.HAFIZE_DAILY_IMPROVEMENT!=='false',discoverCatalog:process.env.HAFIZE_DAILY_CATALOG_DISCOVERY==='true',liveProbes:process.env.HAFIZE_DAILY_LIVE_PROBES==='true'});
 let dailyTimer;
 let BACKGROUND_PROBES=null;
@@ -3320,7 +3322,7 @@ const SCOPED_WORKER=createScopedWorker({
   report:(stage,detail)=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage,...detail}))
 });
 const SHUTDOWN = createShutdownCoordinator({
-  stopWorker: () => { SCOPED_WORKER.stop(); AGENT_REQUEST_DRAIN.stop(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); },
+  stopWorker: () => { SCOPED_WORKER.stop(); AGENT_REQUEST_DRAIN.stop(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); NATIVE_NIGHTLY.stop(); },
   waitForTick: () => scheduleTickPromise ?? Promise.resolve(),
   closeLease: async () => {
     await DAILY_IMPROVEMENT.stop().catch(() => {});
@@ -3348,6 +3350,7 @@ server.listen(PORT, HOST, () => {
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();
   if(SCOPED_WORKER_MODE==='worker')return;
+  if(process.env.HAFIZE_DAILY_IMPROVEMENT!=='false')NATIVE_NIGHTLY.start();
   const runTick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
   const tick=()=>{if(BACKGROUND_PROBES?.recentlyActive())runTick();};
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
