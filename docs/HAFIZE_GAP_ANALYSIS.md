@@ -103,11 +103,11 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Aralıklı, koşullu, dosya ve GitHub olayı tetikleyicileri | KISMİ | Kurallarda yalnız `cron` ve `event` türü var |
 | Kaçırılan zamanlamaları telafi, tekrar engelleme | TEST | #1463 (canlıda var, uyanma kaynağı için **KULLANICI** cron-job.org kurulumu önerildi) |
 | İzleyiciler (watch) ve web push bildirimi | TEST | `proactive-watch*.ts`, `watch-web-push.ts`, `proactive-watch-wake.yml` |
-| Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | KISMİ | İzleme için var: `proactive-watch-ui.ts` öneri kartı tıklanmadan hiçbir kayıt oluşturmaz. Hatırlatma ve zamanlanmış görev için sohbet içi öneri kartı yok |
+| Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | TEST | İzleme kartı (`proactive-watch-ui.ts`) ve tek seferlik zamanlanmış görev kartı (`proactive-schedule-ui.ts`, #1471); ikisi de tıklanmadan kayıt oluşturmaz, başarı yalnız sunucu `scheduled` döndürünce gösterilir. Gerçek tarayıcıda uçtan uca deneme yapılmadı; görev deposu 1 Ocak'a kadar Upstash kotasına bağlı |
 | Görev paneli, ilerleme ve geçmiş | TEST | Zamanlanmış görevler çalışma alanı (`scheduled-tasks.ts`): durum filtresi, gece bakımı kartı; ajan görev ilerlemesi (`agent-task-progress.ts`) |
 | Görev durumları (Önerildi → Doğrulandı → İptal) | KISMİ | GitHub geliştirme görevlerinde var; genel otomasyonlarda yok |
 | 04:00 gece bakımı | TEST | `quality.yml` 04:00 zamanlaması, `nightly-maintenance-status.ts`, günlük iyileştirme |
-| Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirme yalnız kullanıcı etkinliğiyle çalışır; SQLite silinince aynı gün yeniden çalışabilir (`HAFIZE_KNOWN_ISSUES.md`) |
+| Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirmenin son başlangıcı şifreli yedekle taşınıyor ve geri yüklemede yalnız daha yenisi alınıyor (#1470, canlı 671fca8). Yedek hedefi yazılabilir olana kadar (GitHub kurulumu veya 1 Ocak) etkisi yok; izleme takiplerinin kaçırılan çalışma telafisi henüz yok |
 | Öz tanılama | TEST | Sağlayıcı ve CI tanılama modülleri |
 | Kontrollü kendi kendini geliştirme (ayrı dal, PR, CI, insan onayı) | TEST | `github_develop`, `github_release`, kural 8 |
 | Uçtan uca gerçek zamanlanmış test görevi | YOK | |
@@ -125,9 +125,9 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 
 ## Sonraki uygulama sırası
 
-1. Android uyandırma motorunun birleşmesi (#1468) ve sürekli dinleme servisi için Ümit'in izin kararı.
-2. Gece bakımı ve günlük iyileştirme için kalıcı son çalışma kaydı (yedeğe dahil) ve günlük bütçe.
-3. Sohbette hatırlatma ve zamanlanmış görev önerisi kartı: tıklanınca gerçek kayıt, mevcut görev paneline bağlı.
+1. Sürekli dinleme servisi için Ümit'in izin kararı (#1468 birleşti).
+2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
+3. İzleme takipleri için kaçırılan çalışma telafisi.
 4. Tarayıcı ajanı eylemleri (izinli alan adları, onay gerektiren gönderim, sonuç doğrulama, acil durdurma).
 5. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
 6. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.
