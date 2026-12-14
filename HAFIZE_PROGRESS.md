@@ -19,8 +19,11 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 - PR #1419 (`705c24f`): geç kalan zamanlayıcının kaçırdığı cron dakikası telafi ediliyor (bulgu 8).
 - PR #1420 (`2b0e92f`): NVIDIA 429'u anahtar sınırı sayılıyor, tüm model zinciri yakılmıyor (bulgu 10).
 - PR #1421 (`7807055`): NVIDIA isteklerine anahtar başına dakikalık bütçe (varsayılan 36/dk), ön plan en çok 8 sn bekler (bulgu 9).
+- PR #1422 (`75eb0f7`): sunucuda Chromium açılmadan önce konteyner belleği kontrol ediliyor, yalın Chromium bayrakları (bulgu 11).
+- PR #1423 (`5ae3516`): vadesi gelmemiş zamanlamalar için Upstash okunmuyor (bulgu 20).
+- Canlıya alındı: Render `5ae3516`, sürüm işi 49269470551 doğruladı (2026-12-14 10:54 UTC). Önceki canlı `f454acb`.
 - Bulgu 16 (eski Firebase uygulaması): kod `hafize-siteler` deposunda; bu depo bu çalışmaya bağlı değil, ayrı karar gerekiyor.
 
 ## Sıradaki adım
 
-Bulgu 7 PR'ını merge etmek, `main` yeşilse Render sürüm işini tetikleyip canlı SHA'yı doğrulamak. Ardından bulgu 2 (istemci yoklamaları) ve bulgu 19–21 (günlük Upstash bütçesi, yönetim merkezi kota göstergesi).
+1. aşamanın kalanları: bulgu 19 (tek değişiklik akışı), 22 (duraklamada kurtarma uç noktası), 12 (tarayıcı işçisi bellek koruması), 2'nin kalanı (cihaz paneli uç noktası), arıza senaryosu testleri. Bulgu 16 ayrı depoda (`hafize-siteler`), karar bekliyor. Ardından 2. aşama (yapay zekâ çekirdeği).
