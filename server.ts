@@ -185,6 +185,9 @@ const routingPreferences = {
 };
 const MODEL_ROUTER = createModelRouter({
   ...routingPreferences,
+  // The picker lists the live catalog; a pick from it is tried first (finding 15). The catalog is
+  // created below, so look it up lazily; before it has a confirmed list nothing outside the chain is honoured.
+  honorRequested: id => !gateway && !UNAVAILABLE_NVIDIA_MODELS.has(id) && NVIDIA_MODEL_CATALOG.known(id),
   observeAttempt: event=>event.lane==='voice'?VOICE_RUNTIME_EVIDENCE?.record(event):RUNTIME_EVIDENCE?.record(event)
 });
 const NVIDIA_DEFAULT_MODEL = MODEL_ROUTER.top();

@@ -31,3 +31,15 @@ describe('NVIDIA model catalog cache',()=>{
   for(const id of ['nvidia/nemotron-3-embed-1b','nvidia/llama-3.2-nv-rerankqa-1b-v2','nvidia/nv-embedqa-e5-v5','snowflake/arctic-embed-l','nvidia/nemoretriever-parse','nvidia/llama-3.1-nemotron-70b-reward'])expect(isChatCandidate(id)).toBe(false);
  });
 });
+
+it('knows only chat models from a confirmed list, without fetching', async () => {
+  let fetches = 0;
+  const catalog = createNvidiaModelCatalog({ fetchList: async () => { fetches++; return Response.json({ data: [{ id: 'vendor/chat' }, { id: 'vendor/text-embed-1' }] }); } });
+  expect(catalog.known('vendor/chat')).toBe(false);
+  expect(fetches).toBe(0);
+  await catalog.list();
+  expect(catalog.known('vendor/chat')).toBe(true);
+  expect(catalog.known('vendor/text-embed-1')).toBe(false);
+  expect(catalog.known('vendor/other')).toBe(false);
+  expect(fetches).toBe(1);
+});

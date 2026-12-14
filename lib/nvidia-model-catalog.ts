@@ -43,6 +43,8 @@ export function createNvidiaModelCatalog({fetchList,now=Date.now,ttlMs=MODEL_CAT
   if(good){stats.stale++;return {models:good.models,source:'stale'};}
   stats.unavailable++;return {models:[],source:'unavailable'};
  }
+ /** Whether a confirmed list holds this chat model. Synchronous and never fetches: a request must not wait on the catalog. */
+ const known=(id:string)=>Boolean(good?.models.includes(id))&&isChatCandidate(id);
  const status=()=>({cached:Boolean(good),ageMs:good?Math.max(0,now()-good.at):null,count:good?.models.length??0,...stats});
- return Object.freeze({list,status});
+ return Object.freeze({list,status,known});
 }
