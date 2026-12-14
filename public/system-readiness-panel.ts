@@ -123,7 +123,7 @@ function mount(documentRef: Document = document, root: Window = window) {
   };
 
   const refreshHealth = async () => {
-    if (destroyed) return;
+    if (destroyed||documentRef.hidden) return;
     controller?.abort();
     const current=new AbortController();controller=current;
     const timeout = root.setTimeout(() => current.abort(), FETCH_TIMEOUT_MS);
@@ -155,7 +155,7 @@ function mount(documentRef: Document = document, root: Window = window) {
   void refreshHealth();
   const onVisible=()=>{if(!documentRef.hidden)void refreshHealth();};
   documentRef.addEventListener('visibilitychange',onVisible);
-  timer = root.setInterval(()=>{if(!documentRef.hidden)void refreshHealth();}, REFRESH_MS);
+  timer = root.setInterval(refreshHealth, REFRESH_MS);
 
   return Object.freeze({
     refresh: refreshHealth,
