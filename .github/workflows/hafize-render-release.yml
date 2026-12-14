@@ -49,7 +49,7 @@ jobs:
         with:
           node-version: '24.21.0'
       - name: Unit-test the release decisions
-        run: node --test scripts/render-release-plan.test.mjs
+        run: node --test scripts/render-release-plan.test.mjs scripts/live-function-check.test.mjs
       - name: Deploy the newest green main to Render and verify it
         id: deploy
         env:
