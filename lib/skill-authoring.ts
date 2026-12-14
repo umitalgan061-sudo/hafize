@@ -166,7 +166,7 @@ export function createSkillAuthoringService(deps: SkillAuthoringDeps) {
     // Existing unowned files and unreadable manifests fail closed.
     if (handlerFile) {
       let ownHandler = false;
-      for (const file of readdirSync(dir).filter(file => file.endsWith('.json') && !file.endsWith('.meta.json'))) {
+      for (const file of readdirSync(dir).filter(file => file.endsWith('.json') && !file.endsWith('.meta.json') && !file.endsWith('.bundle.json'))) {
         let old: Record<string, any>;
         try { old = JSON.parse(readFileSync(join(dir,file),'utf8')); }
         catch { fail('SKILL_CATALOG_UNREADABLE', 409); }
@@ -297,6 +297,14 @@ export function createSkillAuthoringService(deps: SkillAuthoringDeps) {
       for(const [file,hash] of Object.entries(receipt.preserved??{})){
         if(!HANDLER_FILE.test(file)||!existsSync(join(dir,file))||digest(readFileSync(join(dir,file),'utf8'))!==hash)
           fail('SKILL_REVISION_CONFLICT',409);
+      }
+      // An independently installed skill may have acquired a reference to a
+      // handler since this receipt was made; never remove or restore that file.
+      const affected=new Set([...receipt.files.map(row=>row.file),...Object.keys(receipt.preserved??{})].filter(file=>HANDLER_FILE.test(file)));
+      for(const file of readdirSync(dir).filter(file=>file.endsWith('.json')&&!file.endsWith('.meta.json')&&!file.endsWith('.bundle.json')&&file!==name+'.json')){
+        let other;
+        try{other=JSON.parse(readFileSync(join(dir,file),'utf8'));}catch{fail('SKILL_CATALOG_UNREADABLE',409);}
+        if([other.handler,other.compensate].some(h=>h?.type==='sandbox'&&affected.has(h.file)))fail('SKILL_HANDLER_CONFLICT',409);
       }
       const manifestRow=receipt.files.find(row=>row.file===name+'.json');
       const previousManifest=manifestRow.before===null?null:JSON.parse(manifestRow.before);

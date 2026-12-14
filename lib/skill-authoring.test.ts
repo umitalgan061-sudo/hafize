@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { createSkillAuthoringService, nextVersion } from './skill-authoring.ts';
 import { createSkillsRegistry } from './skills-registry.ts';
 import { createSandboxRunner } from './sandbox-runner.ts';
+import { createActionJournal } from './action-journal.ts';
+import { openHafizeDb } from './hafize-db.ts';
 
 const sandbox = createSandboxRunner();
 
@@ -222,4 +224,28 @@ describe('versioned skill undo receipts',()=>{
     writeFileSync(join(dir,'standup-note.bundle.json'),'{}');
     await expect(svc.create({manifest:baseManifest})).rejects.toMatchObject({code:'SKILL_BUNDLE_MANAGED'});
   });
+});
+
+it('integrates the skill receipt with the real owner-scoped action journal',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-author-'));
+  const svc=service(dir),db=openHafizeDb(':memory:');
+  try{
+    const journal=createActionJournal({db});
+    journal.registerCompensator('skill.remove',async(payload,{ownerId})=>svc.undo({name:payload.name,revision:payload.revision,ownerId}));
+    const saved=await svc.create({manifest:baseManifest},undefined,'owner');
+    const id=journal.record({ownerId:'owner',traceId:'t',tool:'skill_create',summary:'create',compensation:{type:'skill.remove',payload:{name:saved.name,revision:saved.revision}}});
+    await expect(journal.undo(id,'other')).rejects.toMatchObject({code:'ACTION_NOT_FOUND'});
+    await expect(journal.undo(id,'owner')).resolves.toMatchObject({undone:true,result:{restored:false}});
+    expect(existsSync(join(dir,'standup-note.json'))).toBe(false);
+    await expect(journal.undo(id,'owner')).rejects.toMatchObject({code:'ACTION_ALREADY_UNDONE'});
+  }finally{db.close();}
+});
+it('does not undo a handler now referenced by another skill',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'hafize-author-'));
+  const svc=service(dir);
+  const manifest={...baseManifest,handler:{type:'sandbox',file:'shared.js'}};
+  const saved=await svc.create({manifest,code:'return 1;',healthCheck:{done:'x'}});
+  writeFileSync(join(dir,'other-note.json'),JSON.stringify({...manifest,name:'other-note'}));
+  expect(()=>svc.undo({name:saved.name,revision:saved.revision,ownerId:'local'})).toThrow('SKILL_HANDLER_CONFLICT');
+  expect(existsSync(join(dir,'shared.js'))).toBe(true);
 });

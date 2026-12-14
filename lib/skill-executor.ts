@@ -35,7 +35,7 @@ export function registerUserSkills(runtime: Pick<SkillsRuntimeLike, 'registry'>,
   const loaded: string[] = [];
   const errors: { file: string; error: string }[] = [];
   if (!existsSync(dir)) return { loaded, errors };
-  for (const file of readdirSync(dir).filter((name) => name.endsWith('.json') && !name.endsWith('.meta.json')).sort().slice(0, 64)) {
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.json') && !name.endsWith('.meta.json') && !name.endsWith('.bundle.json')).sort().slice(0, 64)) {
     try {
       const manifest = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Json;
       const handler = manifest.handler as Json | undefined;
