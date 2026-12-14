@@ -1,0 +1,74 @@
+# Free Android build and unit tests for Hafize Mobile (mobile/android).
+# Runs on GitHub-hosted Ubuntu, which ships the Android SDK; the repository is public, so these
+# minutes are free. It builds an UNSIGNED debug APK only: no signing key, secret or store upload
+# is used or needed here. Release signing stays a separate, human-approved step.
+name: Hafize Android
+
+on:
+  pull_request:
+    paths: ['mobile/android/**', '.github/workflows/hafize-android.yml']
+  push:
+    branches: [main]
+    paths: ['mobile/android/**', '.github/workflows/hafize-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hafize-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Android unit tests and debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for the Android project
+        id: project
+        run: |
+          if [ -f mobile/android/settings.gradle.kts ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No Android project on this ref; nothing to build."; fi
+      - uses: actions/setup-java@v4
+        if: steps.project.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.project.outputs.present == 'true'
+        with:
+          gradle-version: '8.14.3'
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Accept SDK licences and install platform 35
+        if: steps.project.outputs.present == 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Unit tests
+        if: steps.project.outputs.present == 'true'
+        run: gradle --no-daemon --stacktrace -p mobile/android testDebugUnitTest
+      - name: Build unsigned debug APK
+        if: steps.project.outputs.present == 'true'
+        run: gradle --no-daemon --stacktrace -p mobile/android assembleDebug
+      - name: Android lint
+        if: steps.project.outputs.present == 'true'
+        run: gradle --no-daemon -p mobile/android lintDebug
+      - name: Record APK digest
+        if: steps.project.outputs.present == 'true'
+        run: |
+          apk=$(find mobile/android/app/build/outputs/apk/debug -name '*.apk' | head -1)
+          test -n "$apk"
+          echo "APK: $apk ($(stat -c %s "$apk") bytes)" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Unsigned debug build for testing only, not for distribution." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.project.outputs.present == 'true'
+        with:
+          name: hafize-mobile-debug-apk
+          path: |
+            mobile/android/app/build/outputs/apk/debug/*.apk
+            mobile/android/app/build/reports/lint-results-debug.html
+            mobile/android/app/build/reports/tests/
+          retention-days: 7
+          if-no-files-found: error
