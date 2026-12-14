@@ -1,0 +1,47 @@
+# Hafize bilinen sorunlar
+
+35 bulgu, 14 Aralık 2026 denetim raporundan (main `f454acb` üzerinde statik inceleme). Durumlar: Açık, Kısmen, PR'da, Çözüldü (merge), Canlıda doğrulandı.
+
+| No | Öncelik | Alan | Sorun (kısa) | Durum | Kanıt |
+|---|---|---|---|---|---|
+| 1 | P0 | Upstash | Her korumalı API isteğinde denetim EVAL'i, devre kesiciyi atlıyor | PR'da | #1410 |
+| 2 | P0 | Upstash | Avatar 45 sn, cihaz paneli 30 sn, görev bildirimi 60 sn yoklama, gizli sekmede de | Açık | |
+| 3 | P0 | Yönetim merkezi | Kesintide /admin.html sessizce ana sayfaya gidiyor | Çözüldü | #1409, `db41b19` |
+| 4 | P0 | Oturum | Uyku sonrası sahip oturumu yalnız Upstash'ten kurtarılıyor; Upstash hatasında tüm /api 503 | Açık | |
+| 5 | P0 | Listeler | 5 sn oturum zaman aşımı, tek deneme | Kısmen (oturum: 20 sn + geri çekilme; liste yeniden denemesi açık) | #1409 |
+| 6 | P0 | Kalıcı hafıza | Hafıza, kural, görev sonuçları /tmp SQLite'ta | Açık | |
+| 7 | P0 | Görev kurtarma | Zamanlama deposu kotadayken açılışta çökme | Açık | |
+| 8 | P0 | Proaktif | Kaçırılan cron dakikası telafi edilmiyor | Açık | |
+| 9 | P0 | NVIDIA | Ön plan için anahtar başına RPM sınırı yok | Açık | |
+| 10 | P0 | NVIDIA | 429 "sonraki modele geç" sayılıyor, tüm zincir yanıyor | Açık | |
+| 11 | P0 | Performans | Ana sunucu 512 MB içinde Chromium başlatıyor | Açık | |
+| 12 | P0 | Tarayıcı | Tarayıcı işçisi bellek koruması gevşek | Açık | |
+| 13 | P0 | Otomatik geliştirme | Kural dosyası her turda 3000+ satır şartı koşuyor | Açık (kural dosyası, insan onayı gerekir) | |
+| 14 | P1 | Listeler | Model listesi her açılışta canlı NVIDIA çağrısı, önbellek yok | Açık | |
+| 15 | P1 | Model | Seçilen model ilk denenmiyor | Açık | |
+| 16 | P1 | Dağıtım | Eski Firebase adresi API'yi Firebase'e yönlendiriyor | Açık | |
+| 17 | P1 | NVIDIA | Ajan çalıştırması 200 tur / 3 saat; çağrı bütçesi yok | Açık | |
+| 18 | P1 | NVIDIA/Upstash | Saatlik uyanmada canlı model yoklamaları | Açık | |
+| 19 | P1 | Upstash | Beş ayrı yoklayıcı, tek değişiklik akışı yok | Açık | |
+| 20 | P1 | Upstash | Sunucu tıkları vadesi gelmemişken okuyor | Açık | |
+| 21 | P1 | Upstash | Günlük bütçe yok, yalnız 1 saat duraklama | Açık | |
+| 22 | P1 | Görev kurtarma | Duraklamada kurtarma uç noktası 503, kapsüle düşmüyor | Açık | |
+| 23 | P1 | Hafıza | Birleştirme 20 dk boşta bekliyor, Render 15 dk'da uyuyor | Açık | |
+| 24 | P1 | Paralel ajanlar | Tek işlikli arka plan işçisi | Açık | |
+| 25 | P1 | Test | Birleştirme kapısı zayıf; #1408 kırmızı CI ile merge edildi | Açık (dal koruması GitHub ayarı) | |
+| 26 | P1 | Dağıtım | Sürüm cron'u onaysız dağıtıyor | Açık (kullanıcı kararı: şimdilik otomatik yayın isteniyor) | |
+| 27 | P1 | Performans | Statik dosyalar tümüyle belleğe okunuyor | Açık | |
+| 28 | P2 | Model | Model kimlikleri ~12 dosyada sabit | Açık | |
+| 29 | P2 | Yönetim | Yönetici hazırlığı sağlık ucunda görünmüyor | Açık | |
+| 30 | P2 | Upstash | Görsel/belge sınırları ücretsiz 256 MB'ın çoğu | Açık | |
+| 31 | P2 | Performans | index.html 49 modül, 43 stil | Açık | |
+| 32 | P2 | Tarayıcı | Tek alan adı, DOM anlık görüntüsü yok | Açık | |
+| 33 | P2 | Kod sağlığı | Tek parça server.ts, kopya modüller | Açık | |
+| 34 | P2 | CI | Kalite işi her push'ta iki kez, Windows dahil | Açık | |
+| 35 | P2 | Güvenlik | /api/health yapılandırma ayrıntısı gösteriyor | Açık | |
+
+## Devirde bulunan ek sorunlar
+
+- `main` 14 Aralık 08:02 UTC'den (#1408) PR #1409'a kadar kırmızıydı; bu yüzden #1392–#1408 canlıya çıkamadı.
+- `15eba12` (canlı) için de kalite koşusu başarısızdı; sürüm işi "zaten canlı" diye atladı.
+- Açık PR #1390 (Upstash yoklama azaltma, 10 Ara) büyük ölçüde #1396 ile aşılmış görünüyor; kapatılmadan önce farkı kontrol edilmeli.
