@@ -17,7 +17,7 @@ import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupComm
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { OWNER_PROJECTS, ownerProjectDefaultContext } from './lib/owner-project-catalog.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
-import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
+import {KIMI_K31_PRO,GEMMA_4,OMNI,INKLING_MODELS,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
 import {runProviderBenchmark,createQuickProviderComparison,isDirectProviderComparison} from './lib/provider-speed-benchmark.ts';
 import {deploymentGroqProbe} from './lib/deployment-groq-probe.ts';
 import {deploymentKimiProbe} from './lib/deployment-kimi-probe.ts';
@@ -25,7 +25,9 @@ import {deploymentFreeModelProbe} from './lib/deployment-free-model-probe.ts';
 import {createProjectAiGateway} from './lib/project-ai-gateway.ts';
 import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './lib/project-vision-judge.ts';
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
-import {RERANK_URL} from './lib/nvidia-rerank.ts';
+import {rerankerUrl} from './lib/nvidia-rerank.ts';
+import {createNvidiaRequestGovernor} from './lib/nvidia-request-governor.ts';
+import {createUpstashRestGuard} from './lib/upstash-rest-guard.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
 import { createServer } from 'node:http';
@@ -88,6 +90,7 @@ import { createModelLab, modelTaskKind, modelLabCommand, formatModelLabStatus, f
 import { createModelLabFileStorage, createModelLabSqliteStorage } from './lib/model-lab-storage.ts';
 import { modelLabConnection } from './lib/model-lab-connection.ts';
 import { modelLabAction } from './lib/model-lab-http.ts';
+import {createInklingLabRefresh} from './lib/inkling-lab-refresh.ts';
 import { createDailyImprovement } from './lib/daily-improvement.ts';
 import { auditExpertContracts } from './lib/expert-readiness.ts';
 import { expertModelTask, diversifyExpertModels } from './lib/expert-model-policy.ts';
@@ -144,7 +147,7 @@ const CONFIGURED_MODEL_CHAIN = gateway ? [gateway.model] : parseModelChain(proce
 const LAB_CONNECTION = modelLabConnection(process.env);
 const LAB_MODEL_CHAIN = parseModelChain(process.env.HAFIZE_MODEL_CHAIN);
 // Explicit operator allowlist; never auto-promote the discovery catalog.
-const MODEL_LAB_EXTRA_CANDIDATES = [...new Set(['poolside/laguna-xs-2.1', 'z-ai/glm-5.3-flash', KIMI_K31_PRO,GEMMA_4,OMNI, ...(process.env.HAFIZE_MODEL_LAB_CANDIDATES || '').split(',').map(id => id.trim()).filter(id => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id))])].slice(0, Math.max(0,30-LAB_MODEL_CHAIN.length));
+const MODEL_LAB_EXTRA_CANDIDATES = [...new Set([...INKLING_MODELS,'poolside/laguna-xs-2.1', 'z-ai/glm-5.3-flash', KIMI_K31_PRO,GEMMA_4,OMNI, ...(process.env.HAFIZE_MODEL_LAB_CANDIDATES || '').split(',').map(id => id.trim()).filter(id => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id))])].slice(0, Math.max(0,30-LAB_MODEL_CHAIN.length));
 // Benchmark only the official NVIDIA service, not arbitrary gateways or partners.
 let MODEL_LAB_STORAGE;
 if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
@@ -152,12 +155,18 @@ if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
   catch { console.warn('hafize.model_lab storage configuration invalid'); }
 }
 const LAB_DIRECT = LAB_CONNECTION.connection;
+const NVIDIA_GOVERNOR=createNvidiaRequestGovernor();
+const UPSTASH_GUARD=createUpstashRestGuard();
+const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor();
+const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
+const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
 const MODEL_LAB = LAB_DIRECT ? createModelLab({
   allowed: [...LAB_MODEL_CHAIN, ...MODEL_LAB_EXTRA_CANDIDATES],
   storage: MODEL_LAB_STORAGE,
   rerankConfigured:true,
+  rerankModel:process.env.HAFIZE_NVIDIA_RERANK_MODEL,
   specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || 'nvidia/nemotron-3-embed-1b,nvidia/nemotron-3.5-embed-1b,nvidia/nemotron-3.5-embed-8b').split(',').map(id=>id.trim()),
-  request: (path, body, signal) => fetch(path==='/reranking'?RERANK_URL:LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 }) : null;
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;
@@ -176,6 +185,7 @@ const MODEL_ROUTER = createModelRouter({
   observeAttempt: event=>event.lane==='voice'?VOICE_RUNTIME_EVIDENCE?.record(event):RUNTIME_EVIDENCE?.record(event)
 });
 const NVIDIA_DEFAULT_MODEL = MODEL_ROUTER.top();
+const INKLING_REFRESH=createInklingLabRefresh(MODEL_LAB);
 const WEATHER_LOOKUP = createWeatherLookup();
 const WEB_TOOLS = createWebTools({
   tavilyApiKey: process.env.TAVILY_API_KEY || '',
@@ -454,6 +464,8 @@ const PLATFORM = createHafizePlatform({
   root: ROOT,
   env: process.env,
   apiKey: process.env.NVIDIA_API_KEY || '',
+  nvidiaFetchImpl:NVIDIA_FOREGROUND,
+  upstashFetchImpl:UPSTASH_GUARD.transport,
   nimBaseUrl: (process.env.NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
   chat: (payload, signal) => nvidiaJsonCompletion(payload, signal),
   webTools: WEB_TOOLS,
@@ -551,7 +563,7 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
   const finishMetric = RUNTIME_METRICS.startNvidia();
   try {
     NVIDIA_CIRCUIT.beforeRequest();
-    const deliver = (body, signal) => fetch(`${NIM_BASE_URL}${pathname}`, {
+    const deliver = (body, signal) => (gateway?fetch:NVIDIA_FOREGROUND)(`${NIM_BASE_URL}${pathname}`, {
       ...init,
       body,
       signal,
@@ -735,7 +747,7 @@ function createOptionalScheduleAuthenticator() {
   }
 }
 
-const SCHEDULE_STORAGE = await createScheduleStorageRuntime();
+const SCHEDULE_STORAGE = await createScheduleStorageRuntime({fetchImpl:UPSTASH_GUARD.transport});
 const SCHEDULE_LEASE_RUNTIME = await createRedisScheduleLeaseRuntime();
 const TASK_SCHEDULE_STORE = SCHEDULE_STORAGE.store;
 const SCHEDULE_COMMANDS = createScheduleCommandBoundary({
@@ -805,6 +817,7 @@ const RULE_TICK_MS = 60_000;
 
 async function runScheduleTick() {
   if (scheduleTickPromise) return scheduleTickPromise;
+  if(SCHEDULE_STORAGE.backend==='upstash'&&UPSTASH_GUARD.status().pausedMs>0)return;
   scheduleTickPromise = (async () => {
     try {
       await SCHEDULE_WORKER.runDue();
@@ -1305,10 +1318,10 @@ async function handleAgentRun(req, res, internalResume=null) {
     }
   }
   const nvidiaWorkspace=ownerId?createNvidiaAgentWorkspace({lab:MODEL_LAB,ownerRequest:lastUserText,nimStatus:PLATFORM.nimStatus}):undefined;
-  const memoryPrep = await PLATFORM.prepareMemory(ownerId, normalizeClientMemory(body.memory), lastUserText);
+  const memoryPrep = await PLATFORM.prepareMemory(ownerId, normalizeClientMemory(body.memory), lastUserText,requestAbort.signal);
   const memorySession = createMemorySession(memoryPrep.notes, { persist: runContext.persistence });
   // Images attached to the message are described by the vision model and handed to the main model as text.
-  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal, principal?.sessionId);
+  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal, principal, internalResume ? undefined : body.screenCaptureId);
   if (attachment.untrusted) memorySession.markUntrustedContent();
   const attachmentText = attachment.text;
   const modelMessages = attachmentText ? messages.map((message, index) => (index === lastUserIndex ? { ...message, content: message.content + attachmentText } : message)) : messages;
@@ -2697,8 +2710,11 @@ async function handleChat(req, res) {
   const voiceInstruction = voiceConversation ? [{role:'system',content:'Bu canlı sesli Türkçe sohbet. Söyleneni bağlamıyla anla; ilk cümlede doğrudan karşılık ver. Kısa, gündelik ve akıcı konuş; doğal duraklar için noktalama kullan. Kullanıcının duygusuna ve konuşma hızına uyum sağla; her cümlede adını kullanma, gereksiz övgü veya sürekli takip sorusu sorma. Genellikle bir ila üç kısa cümle yeterli; detay istenirse uzat. Liste, markdown, düşünme açıklaması, yapay dolgu sesleri ve tekrar eden selamlaşma kullanma. İnsan olduğunu iddia etme; bilmediğin güncel bilgiyi uydurma.'}] : [];
   const ownerContextAuthorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
   const projectDefaults=ownerProjectDefaultContext(messages.findLast(m=>m.role==='user')?.content,ownerContextAuthorized,false);
+  const visualContext = PLATFORM.visualContextFor(req.__hafizePrincipal, body.screenCaptureId);
+  const visualIndex = messages.findLastIndex(message=>message.role==='user');
+  const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...messages],
+    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...visualMessages],
     model,
     requestAbort.signal,
     res,
@@ -3188,7 +3204,7 @@ const server = createServer(async (req, res) => {
       if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
       if (!MODEL_LAB) { sendJson(res,503,{error:'MODEL_LAB_UNAVAILABLE'}); return; }
       res.setHeader('Cache-Control','no-store');
-      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
+      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
       const abort=new AbortController();
       const close=()=>abort.abort();
       res.once('close',close);
@@ -3274,13 +3290,14 @@ const SCOPED_WORKER=createScopedWorker({
     if(task)await task;
     if(!res.writableEnded)res.end();
   },
-  report:stage=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage}))
+  report:(stage,detail)=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage,...detail}))
 });
 const SHUTDOWN = createShutdownCoordinator({
   stopWorker: () => { SCOPED_WORKER.stop(); AGENT_REQUEST_DRAIN.stop(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); },
   waitForTick: () => scheduleTickPromise ?? Promise.resolve(),
   closeLease: async () => {
     await DAILY_IMPROVEMENT.stop().catch(() => {});
+    await INKLING_REFRESH.stop().catch(()=>{});
     const drain=await AGENT_REQUEST_DRAIN.settle(()=>PLATFORM.agentTurns.cancelAll(),8_000,12_000);
     console.info(JSON.stringify({event:'hafize.agent.shutdown_drain',...drain,remaining:AGENT_REQUEST_DRAIN.activeCount()}));
     await PLATFORM.shutdown().catch(() => {});
@@ -3323,7 +3340,7 @@ server.listen(PORT, HOST, () => {
       }catch(error){mistralAgentPauseUntil=Date.now()+15*60_000;console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
     })();
   }
-  const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed'));};
+  const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}else tick();

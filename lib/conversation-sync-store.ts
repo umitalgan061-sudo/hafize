@@ -1,3 +1,4 @@
+import {readUpstashReply} from './upstash-rest-guard.ts';
 import {createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
 
@@ -36,8 +37,7 @@ export function createConversationSyncStore({env,recoveryKey,fetchImpl=globalThi
  async function cmd(args:(string|number)[]):Promise<unknown>{
   if(!configured||!endpoint)return fail('CONVERSATION_SYNC_NOT_CONFIGURED');
   try{const response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(12000)});
-   if(!response.ok){await response.body?.cancel().catch(()=>{});return fail('CONVERSATION_SYNC_UNAVAILABLE');}
-   const data=await response.json();if(!object(data)||data.error||!Object.hasOwn(data,'result'))return fail('CONVERSATION_SYNC_UNAVAILABLE');return data.result;
+   const {data}=await readUpstashReply(response);if(!response.ok)return fail('CONVERSATION_SYNC_UNAVAILABLE');if(!object(data)||data.error||!Object.hasOwn(data,'result'))return fail('CONVERSATION_SYNC_UNAVAILABLE');return data.result;
   }catch{return fail('CONVERSATION_SYNC_UNAVAILABLE');}
  }
  function parseIndex(id:string,value:unknown):ConversationSyncIndex{

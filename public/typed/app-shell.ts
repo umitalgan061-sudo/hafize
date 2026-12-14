@@ -1504,7 +1504,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const assistantId = addMessage('assistant', '', { persist: false });
     const stats = await consumeAssistantStream(
       '/api/chat',
-      { model, agentId, messages: requestMessages, memory: memoryForRequest(), max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
+      { model, agentId, messages: requestMessages, memory: memoryForRequest(), screenCaptureId: globalThis.HafizeLiveScreen?.captureId?.() || undefined, max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
       assistantId,
       ui.providerSelect.value === 'local' ? 'Yerel model boş bir yanıt döndürdü.' : 'Model boş bir yanıt döndürdü.',
       ui.providerSelect.value === 'local' ? 180_000 : voiceConversation ? 35_000 : 60_000
@@ -1537,7 +1537,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const assistantId = addMessage('assistant', '', { persist: false });
     const stats = await consumeAssistantStream(
       '/api/agent/run',
-      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), max_tokens: 4096 },
+      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), screenCaptureId: globalThis.HafizeLiveScreen?.captureId?.() || undefined, max_tokens: 4096 },
       assistantId,
       'Ajan araçları çalıştırdı ancak model boş bir yanıt döndürdü.',
       AGENT_RUN_TIMEOUT_MS,

@@ -65,3 +65,25 @@ describe('screen observation admission and evidence',()=>{
   expect(watch.contextFor('s0')).toBe('');
  });
 });
+
+describe('capture cancellation',()=>{
+ it('aborts the upstream signal when a capture ends and rejects late evidence',async()=>{
+   let finish!:(value:{text:string})=>void;
+   let signal:AbortSignal|undefined;
+   const watch=createScreenWatch({vision:input=>{signal=input.signal;return new Promise(resolve=>{finish=resolve;});}});
+   const job=watch.observe(frame);
+   expect(signal?.aborted).toBe(false);
+   watch.end(frame.ownerId);
+   expect(signal?.aborted).toBe(true);
+   finish({text:'late'});
+   expect(await job).toEqual({observed:false});
+   expect(watch.contextFor(frame.ownerId)).toBe('');
+ });
+ it('periodically discards expired sessions without needing another request',async()=>{
+   let now=0;
+   const watch=createScreenWatch({now:()=>now,vision:async()=>({text:'evidence'})});
+   await watch.observe(frame);now=SCREEN_LIMITS.sessionTtlMs+1;watch.prune();
+   expect(watch.status(frame.ownerId)).toEqual({active:false,events:0});
+   watch.close();
+ });
+});

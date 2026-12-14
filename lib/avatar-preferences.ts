@@ -1,3 +1,4 @@
+import {readUpstashReply} from './upstash-rest-guard.ts';
 import {createHmac,randomBytes,hkdfSync} from 'node:crypto';
 export const AVATAR_IDS=['butterfly','vulture','tiger','frog','turtle','british_cat','doberman','owl','fox'] as const;
 export type AvatarPreferences={avatar:typeof AVATAR_IDS[number];rotation:'fixed'|'daily'|'session';intensity:'low'|'normal'|'high'|'still';hero:boolean;framing?:'full'|'close';quality?:'low'|'normal'|'high'|'ultra';scene?:'clean'|'premium'|'cinematic';appearance?:'photo'|'footage'|'3d'|'luminous'|'realistic'|'classic'};
@@ -20,7 +21,7 @@ export function createAvatarPreferencesStore({env,recoveryKey,fetchImpl=globalTh
  async function cmd(args:(string|number)[]){
   if(!configured||!endpoint)return fail('AVATAR_SYNC_NOT_CONFIGURED');
   try{const r=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
-   if(!r.ok)return fail('AVATAR_SYNC_UNAVAILABLE');const body=await r.json();if(!isObject(body)||body.error||!Object.hasOwn(body,'result'))return fail('AVATAR_SYNC_UNAVAILABLE');return body.result;
+   const {data:body}=await readUpstashReply(r);if(!r.ok)return fail('AVATAR_SYNC_UNAVAILABLE');if(!isObject(body)||body.error||!Object.hasOwn(body,'result'))return fail('AVATAR_SYNC_UNAVAILABLE');return body.result;
   }catch{return fail('AVATAR_SYNC_UNAVAILABLE');}
  }
  function decode(raw:unknown){

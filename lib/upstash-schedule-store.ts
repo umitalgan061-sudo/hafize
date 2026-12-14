@@ -1,3 +1,4 @@
+import {readUpstashReply} from './upstash-rest-guard.ts';
 // Opt-in, encrypted, revisioned schedule snapshots using the existing Upstash REST service.
 // A missing snapshot is never silently interpreted as empty once initialized.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
@@ -36,8 +37,8 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
  async function cmd(args:(string|number)[]):Promise<unknown>{
   try{
    const response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});
-   if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error();}
-   const data=await response.json();
+   const {data}=await readUpstashReply(response);
+   if(!response.ok)throw Error();
    if(!data||typeof data!=='object'||data.error||!Object.hasOwn(data,'result'))throw Error();
    return data.result;
   }catch{return error('SCHEDULE_CLOUD_UNAVAILABLE');}
