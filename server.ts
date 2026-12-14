@@ -1341,7 +1341,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   agentSpan.setAttribute('prompt.variant', promptVariant?.variant || 'none');
   if(!internalResume)PLATFORM.recordTurn(ownerId, conversationId, 'user', lastUserText);
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: [promptVariant?.text||'',ownerId&&!ownerId.startsWith('connector:')&&PLATFORM.watchConfigured?WATCH_OFFER_INSTRUCTION:''].filter(Boolean).join('\n\n') }), ...modelMessages],
+    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: [promptVariant?.text||'',ownerId&&!ownerId.startsWith('connector:')&&PLATFORM.watchConfigured?WATCH_OFFER_INSTRUCTION:''].filter(Boolean).join('\n\n'), questionText: lastUserText }), ...modelMessages],
     model,
     requestAbort.signal,
     res
@@ -2728,7 +2728,7 @@ async function handleChat(req, res) {
   const visualIndex = messages.findLastIndex(message=>message.role==='user');
   const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages],
+    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: messages.findLast(message => message.role === 'user')?.content }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages],
     model,
     requestAbort.signal,
     res,
