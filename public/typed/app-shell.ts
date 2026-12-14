@@ -1314,6 +1314,16 @@ interface JsonPayload { readonly [key: string]: unknown; }
           const message=findMessage(target);
           if(!message)return;
           if(!result){checkpointSchedule.record(target,'unavailable',Date.now());return;}
+          if((raw as {unverified?:unknown})?.unverified===true){
+            // The durable record is unreachable; show the browser's last encrypted copy, keep
+            // polling with back-off and never settle the task from it.
+            const known=Array.isArray(result.receipts)?result.receipts.slice(-30)
+              .flatMap(row=>typeof row?.line==='string'&&row.line?['- '+row.line.slice(0,900)]:[]).join('\n'):'';
+            const text='Kalıcı görev kaydına şu an ulaşılamıyor; aşağıdaki bilgiler bu tarayıcıdaki son şifreli kopyadan, kesin sonuç değil. Kayıt geri gelince otomatik güncellenecek.'+(known?'\n\n'+known:'');
+            if(message.content!==text){message.content=text;changed=true;}
+            checkpointSchedule.record(target,'unavailable',Date.now());
+            return;
+          }
           checkpointSchedule.record(target,'found',Date.now());
           const token=recoveryCapsule(result.recoveryToken);
           if(token&&token!==message.agentRecoveryToken){message.agentRecoveryToken=token;changed=true;}

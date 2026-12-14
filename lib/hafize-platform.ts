@@ -776,12 +776,18 @@ export function createHafizePlatform(deps: PlatformDeps) {
           const conversation=typeof body.conversationId==='string'?body.conversationId:'';
           if(!isAgentTurnId(conversation)){sendJson(res,404,{error:'AGENT_TURN_RECOVERY_NOT_FOUND'});return true;}
           // Redis is authoritative for the exact latest turn when configured.
-          // An outage must not be disguised as an older browser snapshot.
+          // An outage must not be disguised as an older browser snapshot: the browser's own
+          // encrypted capsule is returned marked unverified, so the page can show the last known
+          // receipts without treating them as the final state.
           if(agentJournal){
             try{
               const remote=await agentJournal.preview(ownerId,conversation,segments[2]);
               if(remote){sendJson(res,200,remote);return true;}
-            }catch{sendJson(res,503,{error:'AGENT_JOURNAL_UNAVAILABLE'});return true;}
+            }catch{
+              const capsule=agentTurns.recoveryPreview(ownerId,conversation,segments[2],body.recoveryToken);
+              if(capsule){sendJson(res,200,{...publicJobSnapshot(capsule,false),unverified:true,error:'AGENT_JOURNAL_UNAVAILABLE'});return true;}
+              sendJson(res,503,{error:'AGENT_JOURNAL_UNAVAILABLE'});return true;
+            }
           }
           const preview=agentTurns.recoveryPreview(ownerId,conversation,segments[2],body.recoveryToken);
           if(!preview){sendJson(res,404,{error:'AGENT_TURN_RECOVERY_NOT_FOUND'});return true;}
