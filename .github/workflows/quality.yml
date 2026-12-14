@@ -78,7 +78,12 @@ jobs:
       - name: Install Python static checker
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
       - name: Verify nightly source audit fixtures
-        run: node --test scripts/nightly-source-audit.test.mjs
+        run: node --test scripts/nightly-source-audit.test.mjs scripts/schedule-delay.test.mjs
+      - name: Record how late the scheduled run started
+        if: ${{ github.event_name == 'schedule' && matrix.node == '24.21.0' }}
+        env:
+          PLANNED: ${{ github.event.schedule }}
+        run: node scripts/schedule-delay.mjs "$PLANNED"
       - name: Offline expert evolution report
         run: node scripts/daily-evolution-report.mjs --report
       - name: Retain daily offline report
