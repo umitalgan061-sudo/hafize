@@ -1,5 +1,6 @@
 // @ts-nocheck
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
+import {createCompressedCache,pickEncoding,streamStaticFile,STATIC_STREAM_MIN_BYTES} from './lib/static-delivery.ts';
 import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET} from './lib/agent-call-budget.ts';
 import {publicHealthView} from './lib/public-health.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
@@ -2830,17 +2831,16 @@ const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '
 const MIN_COMPRESS_BYTES = 1024;
 const MAX_COMPRESS_CACHE = 400;
 // Compressed once per file version: the ETag changes with every build, so old entries are never served.
-const compressedStatic = new Map();
+// Bounded by bytes as well as count: big bundles and source maps must not fill the 512 MB container.
+const compressedStatic = createCompressedCache({ maxEntries: MAX_COMPRESS_CACHE });
 async function compressStatic(relative, etag, content, acceptEncoding, extension) {
   if (!COMPRESSIBLE.has(extension) || content.length < MIN_COMPRESS_BYTES) return null;
-  const accepted = String(acceptEncoding || '').toLowerCase();
-  const encoding = /\bbr\b/.test(accepted) ? 'br' : /\bgzip\b/.test(accepted) ? 'gzip' : '';
+  const encoding = pickEncoding(acceptEncoding);
   if (!encoding) return null;
   const key = `${encoding}:${relative}:${etag}`;
   let body = compressedStatic.get(key);
   if (!body) {
     body = encoding === 'br' ? await brotli(content, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } }) : await gzipAsync(content);
-    if (compressedStatic.size >= MAX_COMPRESS_CACHE) compressedStatic.delete(compressedStatic.keys().next().value);
     compressedStatic.set(key, body);
   }
   return { encoding, body };
@@ -2894,6 +2894,14 @@ async function serveStatic(pathname, res, req) {
       return;
     }
 
+    const contentType = MIME.get(extname(filePath).toLowerCase()) || 'application/octet-stream';
+    // Large files (voice data, WASM, big bundles and maps) stream from disk instead of being read whole
+    // into memory and compressed in one piece for every request (audit finding 27).
+    if (!revision && metadata.size >= STATIC_STREAM_MIN_BYTES) {
+      const encoding = COMPRESSIBLE.has(extname(filePath).toLowerCase()) ? pickEncoding(req.headers['accept-encoding']) : '';
+      await streamStaticFile({ filePath, res, headOnly: req.method === 'HEAD', size: metadata.size, contentType, encoding });
+      return;
+    }
     let content = await readFile(filePath);
     // Render serves the source HTML directly. Stamp the actual deployed commit so
     // the release checker works here as well as on the old Firebase build.
@@ -2904,7 +2912,6 @@ async function serveStatic(pathname, res, req) {
         ? html.replace(/<meta\s+name=["']hafize-release["'][^>]*>/i, marker)
         : html.replace('</head>', marker + '\n</head>'));
     }
-    const contentType = MIME.get(extname(filePath).toLowerCase()) || 'application/octet-stream';
     const encoded = await compressStatic(relative, etag, content, req.headers['accept-encoding'], extname(filePath).toLowerCase());
     if (encoded) {
       res.writeHead(200, { 'Content-Type': contentType, 'Content-Encoding': encoded.encoding, Vary: 'Accept-Encoding' });
