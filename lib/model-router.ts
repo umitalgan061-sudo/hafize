@@ -1,4 +1,5 @@
 import type {RuntimeAttempt} from './model-runtime-evidence.ts';
+import {isInklingModel} from './model-lab-provider-profile.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 // Which model answers. Requests start at the top of the chain and fall one step whenever a model is
 // out of quota, rate limited, unavailable, failing or too slow to start. A model that failed sits
@@ -7,11 +8,10 @@ import {waitForFirstVoiceText} from './voice-first-text.ts';
 
 export const DEFAULT_MODEL_CHAIN = Object.freeze([
   // NVIDIA's flagship leads: in practice it emits tool calls far more
-  // reliably for multi-step agentic work (inspect → read → develop → merge)
-  // than mistral-large, which tended to inspect once and stop. Mistral stays
-  // as a strong general fallback. Kimi remains out (preview-only quota).
+  // reliably for multi-step agentic work. Mistral Large 4 has a published
+  // deprecation notice (2026-12-14 snapshot); explicit operator overrides remain.
+  // Kimi remains out (preview-only quota). New Inkling models need lab evidence.
   'nvidia/nemotron-3-ultra-550b-a55b',
-  'mistralai/mistral-large-4-1t-a52b',
   'z-ai/glm-5.3-flash',
   'nvidia/nemotron-3.5-lightning-30b-a3b',
   'nvidia/nemotron-3.5-bolt-e4b',
@@ -174,6 +174,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     // Reasoning models think before the first word; a chat reply wants the word. Others reject the field.
     if (/lightning/i.test(model)) next.chat_template_kwargs = { enable_thinking: false };
     else delete next.chat_template_kwargs;
+    if(isInklingModel(model)&&next.reasoning_effort===undefined)next.reasoning_effort='low';
     return JSON.stringify(next);
   }
 

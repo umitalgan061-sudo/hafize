@@ -242,7 +242,8 @@ it('observes provider fallback, actual stream errors and excludes caller cancell
 });
 
 it('leads with the NVIDIA flagship for agentic reliability and keeps preview-only Kimi out', () => {
-  expect(DEFAULT_MODEL_CHAIN.slice(0,2)).toEqual(['nvidia/nemotron-3-ultra-550b-a55b','mistralai/mistral-large-4-1t-a52b']);
+  expect(DEFAULT_MODEL_CHAIN[0]).toBe('nvidia/nemotron-3-ultra-550b-a55b');
+  expect(DEFAULT_MODEL_CHAIN).not.toContain('mistralai/mistral-large-4-1t-a52b');
   expect(DEFAULT_MODEL_CHAIN).not.toContain('moonshotai/kimi-k3.1-pro');
   // Every chain entry must be a real, currently served model id.
   expect(DEFAULT_MODEL_CHAIN).not.toContain('meta/muse-glimmer-30b');

@@ -1,7 +1,8 @@
 import {RERANK_MODEL,rerankPayload,validateReranking} from './nvidia-rerank.ts';
 import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 import {PUBLIC_CATALOG_METADATA,publicModelInventory} from './nvidia-public-inventory.ts';
-import {modelLabChatPayload,modelLabRequestTimeout,textOnlyLabModel} from './model-lab-provider-profile.ts';
+import {modelLabChatPayload,modelLabRequestTimeout,textOnlyLabModel,isInklingModel} from './model-lab-provider-profile.ts';
+import {readNvidiaStream} from './nvidia-stream.ts';
 import { catalogInventory, classifyModel } from './model-catalog.ts';
 /** Bounded, synthetic NVIDIA probes. Never benchmark with conversation data or tools that have side effects. */
 export type ProbeState = 'passed' | 'failed' | 'unavailable' | 'rate_limited' | 'quota' | 'timeout' | 'invalid_response' | 'auth_rejected';
@@ -244,13 +245,16 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
         const answer = parseAnswer(message(await response.json())?.content);
         result = { ...result, status: answer ? 'passed' : 'invalid_response', language: typeof answer?.language === 'string' && /^Ankara['’]ya gittim\.$/u.test(answer.language.trim()), reasoning: answer?.reasoning === 17.5, coding: JSON.stringify(answer?.coding) === '[1,9,25]' };
         if (fresh(model)?.tools && answer) {
-          const follow = await call('/chat/completions', { model, stream: false, max_tokens: 256, temperature: 0, tools: [TEST_TOOL], tool_choice: 'auto', messages: [
+          const follow = await call('/chat/completions', { model, stream: isInklingModel(model), max_tokens: 256, temperature: 0, tools: [TEST_TOOL], tool_choice: 'auto', messages: [
             {role:'user',content:'benchmark_echo aracını value=42 ile çağır ve araç sonucundaki value değerine 3 ekle. Sonucu yalnız {"answer": sayı} biçiminde yaz.'},
             {role:'assistant',content:null,tool_calls:[{id:'benchmark_call_1',type:'function',function:{name:'benchmark_echo',arguments:'{"value":42}'}}]},
             {role:'tool',tool_call_id:'benchmark_call_1',content:'{"value":42}'}
           ] }, signal);
-          if (follow.ok) result = { ...result, toolFollowup: parseAnswer(message(await follow.json())?.content)?.answer === 45 };
-          else result = { ...result, toolFollowup: false };
+          if (follow.ok && isInklingModel(model) && follow.body && follow.headers.get('content-type')?.includes('text/event-stream')) {
+            const streamed=await readNvidiaStream(follow.body as unknown as AsyncIterable<Uint8Array>,()=>{});
+            result={...result,toolFollowup:!streamed.error&&streamed.finishReason==='stop'&&!streamed.toolCalls.length&&parseAnswer(streamed.content)?.answer===45};
+          } else if (follow.ok&&!isInklingModel(model)) result = { ...result, toolFollowup: parseAnswer(message(await follow.json())?.content)?.answer === 45 };
+          else {await follow.body?.cancel().catch(()=>{});result = { ...result, toolFollowup: false };}
         }
       }
     } catch (error) {
@@ -273,7 +277,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     const verified = candidates.filter(model=>!textOnlyLabModel(model)).flatMap(model => {
       const row = fresh(model);
       const deep = deepFresh(model);
-      return row?.status === 'passed' && row.chat && row.turkish && (!deep || deep.language) && (!needsTools || row.tools && (!deep || deep.toolFollowup)) && (!needsReasoning || row.reasoning && (!deep || deep.reasoning)) && (kind !== 'coding' || row.coding && (!deep || deep.coding)) ? [row] : [];
+      return (!isInklingModel(model)||(row?.tools&&deep?.language&&deep.reasoning&&deep.coding&&deep.toolFollowup)) && row?.status === 'passed' && row.chat && row.turkish && (!deep || deep.language) && (!needsTools || row.tools && (!deep || deep.toolFollowup)) && (!needsReasoning || row.reasoning && (!deep || deep.reasoning)) && (kind !== 'coding' || row.coding && (!deep || deep.coding)) ? [row] : [];
     });
     const latency = (row: ProbeResult) => row.chatLatencyMs ?? row.latencyMs;
     const score = (row: ProbeResult) => {

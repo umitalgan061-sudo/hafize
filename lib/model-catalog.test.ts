@@ -18,3 +18,5 @@ describe('model catalog inventory',()=>{
     ]);
   });
 });
+
+it('classifies new multimodal and specialist families without treating them as interchangeable',()=>{expect(classifyModel('thinkingmachines/inkling-2-mini')).toEqual(['chat','vision']);expect(classifyModel('thinkingmachines/inkling-2-small')).toEqual(['chat','vision']);expect(classifyModel('perplexity-ai/pplx-decider-v1-3')).toEqual(['classification']);expect(classifyModel('fastino/gliner2-pii')).toEqual(['privacy']);});
