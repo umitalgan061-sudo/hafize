@@ -59,6 +59,25 @@ describe('encrypted account conversation sync',()=>{
   const failed=createConversationSyncStore({env,recoveryKey,fetchImpl:async()=>new Response('quota',{status:429})});
   await expect(failed.index('alice')).rejects.toMatchObject({code:'CONVERSATION_SYNC_UNAVAILABLE'});
  });
+ it('answers repeated index polls from a write-through cache instead of Upstash',async()=>{
+  let clock=1_000_000;
+  const f=fixture();const s=createConversationSyncStore({env,recoveryKey,fetchImpl:f.fetchImpl as typeof fetch,now:()=>clock});
+  const scope=s.scope('alice');
+  const hgetall=()=>f.fetchImpl.mock.calls.filter(c=>JSON.parse(String(c[1]?.body))[0]==='HGETALL').length;
+  expect((await s.index('alice')).entries).toEqual([]);
+  expect((await s.index('alice')).entries).toEqual([]);
+  expect(hgetall()).toBe(1);
+  const saved=await s.write('alice','chat-1',{scope,base:null,deleted:false,conversation:chat('chat-1')});
+  expect((await s.index('alice')).entries).toEqual([saved.entry]);
+  expect(hgetall()).toBe(1);
+  // Another writer changed the record behind this server's back: the next conflict drops the cache.
+  for(const [name,hash] of f.hashes)if(name.endsWith(':index'))hash.set('chat-1','a:'+'f'.repeat(32));
+  expect((await s.write('alice','chat-1',{scope,base:saved.entry!.revision,deleted:false,conversation:chat('chat-1','b')})).ok).toBe(false);
+  expect((await s.index('alice')).entries[0]?.revision).toBe('f'.repeat(32));
+  expect(hgetall()).toBe(2);
+  clock+=5*60_000;await s.index('alice');expect(hgetall()).toBe(3);
+  expect((await s.index('bob')).entries).toEqual([]);expect(hgetall()).toBe(4);
+ });
  it('validates IDs, message shape and maximum size without truncation',()=>{
   expect(()=>validateSyncConversation(chat('chat-1'),'other')).toThrow('CONVERSATION_INVALID');
   const bad=chat('chat-1');bad.messages.push(bad.messages[0]!);

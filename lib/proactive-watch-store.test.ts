@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {createWatchRepository,createWatchRuntime,type WatchAdapter,type WatchVersion} from './proactive-watch-store.ts';
+import {createWatchRepository,createWatchRuntime,RESULTS_CACHE_MS,type WatchAdapter,type WatchVersion} from './proactive-watch-store.ts';
 import {WATCH_INTERVAL_MS} from './proactive-watch.ts';
 const spec={condition:'Hizmetin yeniden açıldığı resmi kaynaktan doğrulanmalı.',urls:['https://example.com/status']};
 const sample={url:spec.urls[0]!,quote:'Service restored. All systems are now operational.',observedAt:'2026-12-14T09:00:00.000Z'};
@@ -59,4 +59,15 @@ it('does not push historical results to a new subscription or send expired devic
  await a.create('a',spec);const c=(await a.claimDue())!;await a.finish(c.id,c.lease,sample);
  f.advance(1000);await a.enrollPush('a',endpoint);expect(await a.claimPush()).toBeNull();
  f.advance(31*86400000);expect(await a.pushStatus('a',endpoint)).toBe(false);
+});
+
+it('serves repeated result polls from its own confirmed state for five minutes',async()=>{
+  let reads=0;let time=Date.parse(sample.observedAt);
+  const inner:WatchAdapter={read:async()=>{reads++;return{rev:null,body:null};},cas:async()=>true};
+  const a=createWatchRepository({adapter:inner,key:Buffer.alloc(32,7),now:()=>time});
+  expect(await a.results('a')).toEqual([]);expect(await a.results('a')).toEqual([]);expect(reads).toBe(1);
+  time+=RESULTS_CACHE_MS-1;await a.results('a');expect(reads).toBe(1);
+  time+=1;await a.results('a');expect(reads).toBe(2);
+  // Mutations still read a fresh revision and leave the new state cached for the next poll.
+  await a.create('a',spec);const before=reads;await a.results('a');expect(reads).toBe(before);
 });
