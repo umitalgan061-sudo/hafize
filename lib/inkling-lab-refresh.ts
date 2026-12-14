@@ -1,3 +1,4 @@
+import {isNvidiaLabDeferred} from './nvidia-request-governor.ts';
 import {INKLING_MODELS} from './model-lab-provider-profile.ts';
 import type {createModelLab} from './model-lab.ts';
 /** A single bounded cycle uses the existing shared lab budget, not user content.
@@ -17,7 +18,7 @@ export function createInklingLabRefresh(lab:ReturnType<typeof createModelLab>|nu
     const deep=await lab.deepProbe(model,signal);
     log(JSON.stringify({event:'hafize.inkling_lab',model,status:deep.status,language:deep.language,reasoning:deep.reasoning,coding:deep.coding,streamToolFollowup:deep.toolFollowup,eligibleForAgent:lab.status().verifiedAgentModels.includes(model)}));
    }else log(JSON.stringify({event:'hafize.inkling_lab',model,status:smoke.status,tools:smoke.toolProbeStatus,turkish:smoke.turkish,reasoning:smoke.reasoning,coding:smoke.coding}));
-  }catch{log(JSON.stringify({event:'hafize.inkling_lab',model,status:'interrupted'}));}
+  }catch(error){if(isNvidiaLabDeferred(error)){last.delete(model);log(JSON.stringify({event:'hafize.inkling_lab',model,status:'deferred_foreground'}));}else log(JSON.stringify({event:'hafize.inkling_lab',model,status:'interrupted'}));}
   finally{abort=null;}
  }
  return {tick:()=>{if(!active&&!stopped)active=execute().finally(()=>{active=null;});return active??Promise.resolve();},stop:async()=>{stopped=true;abort?.abort();await active;}};

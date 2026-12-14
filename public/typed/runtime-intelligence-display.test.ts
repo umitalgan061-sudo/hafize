@@ -1,0 +1,6 @@
+import {describe,it,expect} from 'vitest';
+import {runtimeIntelligenceRows} from './runtime-intelligence-display.ts';
+describe('owner runtime metrics',()=>{
+ it('separates local deferrals from provider rejection and reports quota honestly',()=>{const rows=runtimeIntelligenceRows({providerPressure:{foregroundStreams:2,throttles:1,attempts:8},labPressure:{deferred:5,backgroundPausedMs:0},storagePressure:{reason:'quota',pausedMs:3600000,blocked:12},verifiedAgentModels:['a'],requestsRemaining:6});const byLabel=Object.fromEntries(rows.map(r=>[r.label,r.value]));expect(byLabel['NVIDIA aktif yanıt akışı']).toBe('2');expect(byLabel['Yerel laboratuvar ertelemesi']).toBe('5');expect(byLabel['Upstash gözlemi']).toBe('Sağlayıcı kotası dolu');expect(byLabel['Upstash yeniden deneme']).toBe('3600 sn');});
+ it('never renders arbitrary error text or turns missing metrics into success',()=>{const rows=runtimeIntelligenceRows({storagePressure:{reason:'private token',attempts:0},providerPressure:{attempts:-1}});expect(JSON.stringify(rows)).not.toContain('private token');expect(rows.find(x=>x.label==='Upstash gözlemi')?.value).toBe('Doğrulanmadı');expect(rows.find(x=>x.label==='NVIDIA gerçek istek denemesi')?.value).toBe('—');});
+});
