@@ -50,6 +50,7 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
   function remove(ownerId: string, id: string): boolean {
     return Number(db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id = ?').run(ownerId, id).changes) > 0;
   }
-  return Object.freeze({ record, list, markRead, remove });
+  function clear(ownerId:string):number{return Number(db.prepare('DELETE FROM task_results WHERE owner_id=?').run(ownerId).changes);}
+  return Object.freeze({ record, list, markRead, remove, clear });
 }
 export type TaskResults = ReturnType<typeof createTaskResults>;

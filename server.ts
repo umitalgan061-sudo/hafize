@@ -28,6 +28,7 @@ import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
 import {rerankerUrl} from './lib/nvidia-rerank.ts';
 import {createNvidiaRequestGovernor} from './lib/nvidia-request-governor.ts';
 import {createUpstashRestGuard} from './lib/upstash-rest-guard.ts';
+import {WATCH_OFFER_INSTRUCTION} from './lib/proactive-watch.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
 import { createServer } from 'node:http';
@@ -235,7 +236,7 @@ const SCHEDULE_AUTH_SUBJECT = process.env.HAFIZE_SCHEDULE_AUTH_SUBJECT || '';
 // Without a model the schedule worker never starts, and rules would queue tasks nothing ever runs.
 const SCHEDULE_MODEL = (process.env.HAFIZE_SCHEDULE_MODEL || NVIDIA_DEFAULT_MODEL || '').trim();
 const METRICS_TOKEN = (process.env.HAFIZE_METRICS_TOKEN || '').trim();
-const SCHEDULE_TICK_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_TICK_MS, 30_000, 5_000, 300_000);
+const SCHEDULE_TICK_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_TICK_MS, process.env.HAFIZE_SCHEDULE_STORAGE_MODE === 'upstash' ? 300_000 : 30_000, 5_000, 300_000);
 const SCHEDULE_RUN_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_RUN_TIMEOUT_MS, 120_000, 10_000, 300_000);
 const CONTEXT_LIMIT_TOKENS = boundedEnvInteger(process.env.HAFIZE_CONTEXT_LIMIT_TOKENS, 128_000, 16_000, 2_000_000);
 const REQUEST_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_REQUEST_TIMEOUT_MS, 180_000, 30_000, 600_000);
@@ -840,7 +841,10 @@ function startScheduleWorkerLoop() {
 
 function startRuleEngineLoop() {
   if (ruleEngineTimer) return;
+  const runWatches=()=>{void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
+  runWatches();
   ruleEngineTimer = setInterval(() => {
+    runWatches();
     void PLATFORM.ruleEngine.tick().then((outcomes) => {
       for (const outcome of outcomes) console.log(`hafize.rule ${JSON.stringify({ id: outcome.id, fired: outcome.fired, reason: outcome.reason ?? null })}`);
     }).catch(() => {});
@@ -1328,7 +1332,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   agentSpan.setAttribute('prompt.variant', promptVariant?.variant || 'none');
   if(!internalResume)PLATFORM.recordTurn(ownerId, conversationId, 'user', lastUserText);
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: promptVariant?.text || '' }), ...modelMessages],
+    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: [promptVariant?.text||'',ownerId&&!ownerId.startsWith('connector:')&&PLATFORM.watchConfigured?WATCH_OFFER_INSTRUCTION:''].filter(Boolean).join('\n\n') }), ...modelMessages],
     model,
     requestAbort.signal,
     res
@@ -2714,7 +2718,7 @@ async function handleChat(req, res) {
   const visualIndex = messages.findLastIndex(message=>message.role==='user');
   const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...visualMessages],
+    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages],
     model,
     requestAbort.signal,
     res,

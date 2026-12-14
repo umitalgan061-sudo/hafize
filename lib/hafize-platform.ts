@@ -39,6 +39,8 @@ import { createDevTools } from './dev-tools.ts';
 import { createRuleEngine, type Rule, type RuleEngine } from './rule-engine.ts';
 import { createWorkspaceWatcher } from './workspace-watcher.ts';
 import { createTaskResults } from './task-results.ts';
+import {checkPublicWatch, WATCH_TAG} from './proactive-watch.ts';
+import {createPlatformWatches} from './proactive-watch-store.ts';
 import { createAgentTurnCheckpoints, isAgentTurnId } from './agent-turn-checkpoints.ts';
 import {publicJobSnapshot} from './agent-scoped-job.ts';
 import { createUpstashAgentJournal } from './upstash-agent-journal.ts';
@@ -142,6 +144,10 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const remoteBrowser = createRemoteBrowserClient(env);
   const geoCapabilitiesService = createGeoCapabilities();
   const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
+  const watches=createPlatformWatches({env,db,recoveryKey,localKey:master.key,fetchImpl:deps.upstashFetchImpl,check:spec=>checkPublicWatch(spec,{
+    readPage:deps.webTools.readPage,
+    classify:input=>models.chatJson({...input,purpose:'proactive-watch',maxTokens:500})
+  })});
   const durableImages = createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
   const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,kind:'document'});
@@ -425,6 +431,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       },
       ruleCreate: async (args, context) => {
         if (!context.ownerId) throw new HttpRuntimeError('AUTH_REQUIRED', 401);
+        if(String(args.description||'')===WATCH_TAG||String(args.name||'').startsWith('watch-'))throw new HttpRuntimeError('WATCH_CONFIRMATION_REQUIRED',400);
         // An event nothing ever sends would be accepted and then silently never run.
         const trigger = args.trigger as { kind?: unknown; event?: unknown } | undefined;
         if (trigger?.kind === 'event' && trigger.event !== 'file.changed') throw new HttpRuntimeError('RULE_EVENT_NOT_SUPPORTED', 400);
@@ -798,10 +805,50 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if(!turn){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
         sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
       }
+      if(segments[0]==='task-results'&&segments[1]==='watches'){
+        res.setHeader('Cache-Control','no-store');
+        if(ownerId.startsWith('connector:')){sendJson(res,403,{error:'OWNER_ONLY'});return true;}
+        if(!watches){sendJson(res,503,{error:'WATCH_STORAGE_NOT_CONFIGURED'});return true;}
+        try{
+          if(method==='GET'&&segments.length===2){sendJson(res,200,{watches:await watches.store.list(ownerId),backend:watches.backend});return true;}
+          if(method==='POST'&&segments.length===2){
+            const body=await readJson(req,8192);
+            const watch=await watches.store.create(ownerId,body);
+            sendJson(res,201,{watch,backend:watches.backend});
+            void watches.tick(true).catch(()=>console.warn('Hafize public watch tick unavailable'));
+            return true;
+          }
+          if(method==='DELETE'&&segments.length===3){const removed=await watches.store.remove(ownerId,segments[2]!);sendJson(res,removed?200:404,{removed});return true;}
+          sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
+        }catch(error){
+          const code=error instanceof Error?error.message:'WATCH_STORAGE_UNAVAILABLE';
+          const status=code==='WATCH_LIMIT_REACHED'?429:/^INVALID_WATCH|^WEB_URL_|^WEB_ADDRESS_/.test(code)?400:503;
+          sendJson(res,status,{error:status===503?'WATCH_STORAGE_UNAVAILABLE':code});return true;
+        }
+      }
       if (segments[0] === 'task-results') {
-        if (!segments[1] && method === 'GET') { sendJson(res, 200, { results: taskResults.list(ownerId) }); return true; }
-        if (segments[1] === 'read' && method === 'POST') { const body = await readJson(req); sendJson(res, 200, { updated: taskResults.markRead(ownerId, typeof body.id === 'string' ? body.id : undefined) }); return true; }
-        if (segments[1] && method === 'DELETE') { sendJson(res, 200, { removed: taskResults.remove(ownerId, segments[1]) }); return true; }
+        if (!segments[1] && method === 'GET') {
+          const local=taskResults.list(ownerId);
+          let cloud:ReturnType<typeof taskResults.list>=[];
+          let watchResultsAvailable=!watches;
+          if(watches){try{cloud=await watches.store.results(ownerId);watchResultsAvailable=true;}catch{watchResultsAvailable=false;}}
+          sendJson(res,200,{results:[...local,...cloud].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,50),watchResultsAvailable});return true;
+        }
+        if(segments[1]==='read'&&method==='POST'){
+          const body=await readJson(req);
+          const ids=Array.isArray(body.ids)?body.ids.filter((v:unknown):v is string=>typeof v==='string').slice(0,1000):typeof body.id==='string'?[body.id]:undefined;
+          let updated=ids?ids.reduce((n:number,id:string)=>n+taskResults.markRead(ownerId,id),0):taskResults.markRead(ownerId);
+          if(watches&&(!ids||ids.some((id:string)=>id.startsWith('res_watch_')))){try{updated+=await watches.store.markRead(ownerId,ids);}catch{sendJson(res,503,{error:'WATCH_STORAGE_UNAVAILABLE'});return true;}}
+          sendJson(res,200,{updated});return true;
+        }
+        if(!segments[1]&&method==='DELETE'){
+          if(watches){try{await watches.store.removeResults(ownerId);}catch{sendJson(res,503,{error:'WATCH_STORAGE_UNAVAILABLE'});return true;}}
+          const removed=taskResults.clear(ownerId);sendJson(res,200,{removed});return true;
+        }
+        if(segments[1]&&method==='DELETE'){
+          if(watches&&segments[1].startsWith('res_watch_')){try{sendJson(res,200,{removed:(await watches.store.removeResults(ownerId,[segments[1]]))>0});}catch{sendJson(res,503,{error:'WATCH_STORAGE_UNAVAILABLE'});}return true;}
+          sendJson(res,200,{removed:taskResults.remove(ownerId,segments[1])});return true;
+        }
       }
 
       if (segments[0] === 'localhost') {
@@ -1055,6 +1102,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
   return Object.freeze({
     db, telemetry, models, memory, consolidator, approvals, journal, sandbox, images, media, research, orchestrator, experts, localTools, prompts, backup,
     createRunContext, prepareMemory, analyzeAttachments, visualContextFor, wrapDelegation, handle, capabilities, shutdown, ruleEngine, taskResults, agentTurns, agentJournal,
+    watchConfigured:Boolean(watches),
+    watchTick:()=>watches?.tick()??Promise.resolve(),
     nimStatus:()=>nimSpecialists.status(),
     recordTurn: (ownerId: string, conversationId: string, role: 'user' | 'assistant', content: string) => { if (ownerId && CONVERSATION_ID.test(conversationId)) memory.recordTurn({ ownerId, conversationId, role, content }); }
   });
