@@ -1,0 +1,12 @@
+import {describe,it,expect} from 'vitest';
+import {createScheduleResultDelivery} from './schedule-result-delivery.ts';
+import {createTaskResults} from './task-results.ts';
+import {openHafizeDb} from './hafize-db.ts';
+import {createEnvelopeCrypto} from './envelope-crypto.ts';
+import {randomBytes} from 'node:crypto';
+const input={ownerId:'alice',scheduleId:'schedule_1',traceId:'trace-1',task:'daily report',finalAttempt:false};
+function fixture(){const db=openHafizeDb(':memory:'),crypto=createEnvelopeCrypto({db,masterKey:randomBytes(32)});return{db,results:createTaskResults({db,cipherFor:owner=>crypto.forOwner(owner)})};}
+describe('schedule result delivery',()=>{
+ it('retries only storage after a completed answer and reuses the encrypted record after a new runtime',async()=>{const {db,results}=fixture();let writes=0,calls=0;const execute=async()=>{calls++;return{ok:true,content:'answer'};};const delivery=createScheduleResultDelivery({results:{...results,record:(args)=>{if(++writes===1)throw Error('storage');return results.record(args);}},execute});expect(await delivery.run(input)).toMatchObject({ok:false,error:'SCHEDULE_RESULT_STORAGE_UNAVAILABLE'});expect(delivery.status().pending).toBe(1);expect(await delivery.run(input)).toMatchObject({ok:true,content:'answer'});expect(await createScheduleResultDelivery({results,execute}).run(input)).toMatchObject({ok:true,content:'answer'});expect(calls).toBe(1);expect(results.list('alice')).toHaveLength(1);expect(results.list('bob')).toEqual([]);db.close();});
+ it('keeps intermediate failures retryable, isolates owners, and rejects cancelled results',async()=>{const {db,results}=fixture();let calls=0;const delivery=createScheduleResultDelivery({results,execute:async()=>{calls++;return{ok:false,error:'TEMPORARY'};}});await delivery.run(input);expect(results.list('alice')).toEqual([]);await delivery.run({...input,finalAttempt:true});expect(results.list('alice')).toHaveLength(1);await delivery.run({...input,finalAttempt:true});expect(calls).toBe(2);await delivery.run({...input,ownerId:'bob',finalAttempt:true});expect(results.list('bob')).toHaveLength(1);const c=new AbortController();const cancelled=createScheduleResultDelivery({results,execute:async()=>{c.abort();return{ok:true,content:'late'};}});expect(await cancelled.run({...input,traceId:'other',signal:c.signal})).toMatchObject({ok:false,error:'SCHEDULE_LEASE_LOST'});expect(results.list('alice')).toHaveLength(1);db.close();});
+});

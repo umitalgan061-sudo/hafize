@@ -150,3 +150,5 @@ it('derives one recovery ID across timestamp churn, preserving full titles and s
  expect((await stableConflictConversation({...original,id:'original-2'})).id).not.toBe(first.id);
  expect((await stableConflictConversation({...original,messages:[{id:'m1',role:'user',content:'edited'}]})).id).not.toBe(first.id);
 });
+
+it('backs off unconfigured storage without hammering the server',async()=>{const {syncRetryDelay}=await import('./conversation-sync.ts');expect(syncRetryDelay('CONVERSATION_SYNC_NOT_CONFIGURED',1)).toBe(60000);expect(syncRetryDelay('CONVERSATION_SYNC_UNAVAILABLE',20)).toBe(900000);expect(syncRetryDelay('OTHER',1)).toBe(6000);});
