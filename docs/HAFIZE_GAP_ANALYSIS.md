@@ -107,7 +107,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Görev paneli, ilerleme ve geçmiş | TEST | Zamanlanmış görevler çalışma alanı (`scheduled-tasks.ts`): durum filtresi, gece bakımı kartı; ajan görev ilerlemesi (`agent-task-progress.ts`) |
 | Görev durumları (Önerildi → Doğrulandı → İptal) | KISMİ | GitHub geliştirme görevlerinde var; genel otomasyonlarda yok |
 | 04:00 gece bakımı | TEST | `quality.yml` 04:00 zamanlaması, `nightly-maintenance-status.ts`, günlük iyileştirme |
-| Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirmenin son başlangıcı şifreli yedekle taşınıyor ve geri yüklemede yalnız daha yenisi alınıyor (#1470, canlı 671fca8). Yedek hedefi yazılabilir olana kadar (GitHub kurulumu veya 1 Ocak) etkisi yok; izleme takiplerinin kaçırılan çalışma telafisi henüz yok |
+| Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirmenin son başlangıcı şifreli yedekle taşınıyor ve geri yüklemede yalnız daha yenisi alınıyor (#1470, canlı 671fca8). Yedek hedefi yazılabilir olana kadar (GitHub kurulumu veya 1 Ocak) etkisi yok. İzleme takiplerinde telafi zaten var: `nextCheckAt` bulutta kalıcı, uyanınca gecikenler en eskiden başlayarak tek kez kontrol edilir, kaçırılan aralıklar tek kontrole iner, kira çift çalışmayı önler (`proactive-watch-store.ts`) |
 | Öz tanılama | TEST | Sağlayıcı ve CI tanılama modülleri |
 | Kontrollü kendi kendini geliştirme (ayrı dal, PR, CI, insan onayı) | TEST | `github_develop`, `github_release`, kural 8 |
 | Uçtan uca gerçek zamanlanmış test görevi | YOK | |
@@ -127,7 +127,6 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 
 1. Sürekli dinleme servisi için Ümit'in izin kararı (#1468 birleşti).
 2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
-3. İzleme takipleri için kaçırılan çalışma telafisi.
-4. Tarayıcı ajanı eylemleri (izinli alan adları, onay gerektiren gönderim, sonuç doğrulama, acil durdurma).
-5. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
-6. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.
+3. Tarayıcı ajanı eylemleri (izinli alan adları, onay gerektiren gönderim, sonuç doğrulama, acil durdurma).
+4. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
+5. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.
