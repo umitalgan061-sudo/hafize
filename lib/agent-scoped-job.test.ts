@@ -51,7 +51,7 @@ it('does not overlap claims or start after shutdown',async()=>{
 it('reports failed queue reads and does not run an unavailable worker',async()=>{
  const run=vi.fn(async()=>{}),report=vi.fn();
  await createScopedWorker({load:async()=>{throw Error('down');},run,available:()=>true,report}).tick();
- expect(report).toHaveBeenCalledWith('load_failed',{code:'AGENT_JOURNAL_UNAVAILABLE',retryInMs:30000,failures:1});expect(run).not.toHaveBeenCalled();
+ expect(report).toHaveBeenCalledWith('load_failed',{code:'AGENT_JOURNAL_UNAVAILABLE',retryInMs:SCOPED_JOB_POLL_MS,failures:1});expect(run).not.toHaveBeenCalled();
  await createScopedWorker({load:async()=>[1],run,available:()=>false}).tick();
  expect(run).not.toHaveBeenCalled();
 });
