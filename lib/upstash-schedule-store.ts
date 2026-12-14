@@ -21,6 +21,11 @@ const error=(code:string):never=>{throw Error(code);};
 // A store that could not reach Upstash at startup reconnects lazily on first use, at most once
 // per REOPEN_INTERVAL_MS, so a quota outage never crashes the server and never hammers Upstash.
 const REOPEN_INTERVAL_MS=60_000;
+// The worker ticks every few minutes. Reading the whole encrypted schedule from Upstash only to
+// find nothing due wastes free quota, so the store remembers when the next entry is due from the
+// last snapshot it saw. Changes made through this store update that memory at once; anything
+// written elsewhere is picked up within NEXT_DUE_TRUST_MS.
+export const NEXT_DUE_TRUST_MS=15*60_000;
 export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, fetchImpl=globalThis.fetch, now=Date.now}:{
  env:Record<string,string|undefined>;recoveryKey?:Buffer;storeOptions?:StoreOptions;fetchImpl?:typeof fetch;now?:()=>number
 }){
@@ -39,6 +44,8 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
  let lastOpenAttempt=-Infinity;
  let opening:Promise<void>|null=null;
  let queue:Promise<unknown>=Promise.resolve();
+ let nextDue:{readonly at:number|null;readonly seenAt:number}|null=null;
+ const remember=(snapshot:unknown)=>{try{const entries=(snapshot as Snapshot).entries as unknown as readonly {status?:unknown;runAt?:unknown}[];let at:number|null=null;for(const entry of entries){if(entry?.status!=='scheduled')continue;const t=Date.parse(String(entry.runAt));if(!Number.isFinite(t)){nextDue=null;return;}if(at===null||t<at)at=t;}nextDue={at,seenAt:now()};}catch{nextDue=null;}};
  async function cmd(args:(string|number)[]):Promise<unknown>{
   try{
    const response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});
@@ -133,8 +140,9 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
     const candidate=restoreStore({...storeOptions,initialSnapshot:base.snapshot});
     const fn=candidate[method] as (...values:unknown[])=>unknown;
     const result=fn(...args);
-    if(method==='claimDue'&&Array.isArray(result)&&result.length===0)return result;
-    if(await write(base.revision,candidate.snapshot()))return result;
+    if(method==='claimDue'&&Array.isArray(result)&&result.length===0){remember(base.snapshot);return result;}
+    const next=candidate.snapshot();
+    if(await write(base.revision,next)){remember(next);return result;}
    }
    return error('SCHEDULE_CLOUD_CONFLICT');
   });
@@ -143,5 +151,5 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
  }
  async function snapshot(){return (await current()).snapshot;}
  async function read(id:string){const value=await current();return restoreStore({...storeOptions,initialSnapshot:value.snapshot}).read(id);}
- return Object.freeze({open,isOpen:()=>opened,snapshot,read,add:(input:unknown)=>mutate('add',input),claimDue:(input:unknown)=>mutate('claimDue',input),complete:(id:string)=>mutate('complete',id),fail:(id:string,input:unknown)=>mutate('fail',id,input),defer:(id:string,input:unknown)=>mutate('defer',id,input),cancel:(id:string)=>mutate('cancel',id)});
+ return Object.freeze({open,isOpen:()=>opened,snapshot,read,add:(input:unknown)=>mutate('add',input),claimDue:(input:unknown)=>{const hint=nextDue,t=now();if(hint&&t-hint.seenAt>=0&&t-hint.seenAt<NEXT_DUE_TRUST_MS&&(hint.at===null||hint.at>t))return Promise.resolve([]);return mutate('claimDue',input);},complete:(id:string)=>mutate('complete',id),fail:(id:string,input:unknown)=>mutate('fail',id,input),defer:(id:string,input:unknown)=>mutate('defer',id,input),cancel:(id:string)=>mutate('cancel',id)});
 }

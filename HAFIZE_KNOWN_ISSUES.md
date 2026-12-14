@@ -23,7 +23,7 @@
 | 17 | P1 | NVIDIA | Ajan çalıştırması 200 tur / 3 saat; çağrı bütçesi yok | Açık | |
 | 18 | P1 | NVIDIA/Upstash | Saatlik uyanmada canlı model yoklamaları | Açık | |
 | 19 | P1 | Upstash | Beş ayrı yoklayıcı, tek değişiklik akışı yok | Açık | |
-| 20 | P1 | Upstash | Sunucu tıkları vadesi gelmemişken okuyor | Açık | |
+| 20 | P1 | Upstash | Sunucu tıkları vadesi gelmemişken okuyor | PR'da | Zamanlama deposu son gördüğü anlık görüntüden bir sonraki vade zamanını hatırlar; vade gelmemişse tık Upstash'i okumaz. Bu sunucudaki değişiklikler hemen işlenir, başka yerden yazılanlar en geç 15 dk içinde görülür (tek örnek çalıştığı için yeterli). |
 | 21 | P1 | Upstash | Günlük bütçe yok, yalnız 1 saat duraklama | PR'da | Günlük komut sayacı (kaynağa göre), varsayılan 12.000/gün; aşılınca yalnız arka plan tıkları durur; yönetim merkezinde görünür. Sayaç süreç içi: Render yeniden başlarsa sıfırlanır (eksik sayar, fazla saymaz). |
 | 22 | P1 | Görev kurtarma | Duraklamada kurtarma uç noktası 503, kapsüle düşmüyor | Açık | |
 | 23 | P1 | Hafıza | Birleştirme 20 dk boşta bekliyor, Render 15 dk'da uyuyor | Çözüldü (#1418 `3b762c8`) | Sohbet 6 dk sessiz kalınca birleştirilir, arka plan geçişi 3 dk'da bir çalışır; en geç 9. dakikada, uykudan önce biter. HAFIZE_CONSOLIDATE_IDLE_MS ile değiştirilebilir. |

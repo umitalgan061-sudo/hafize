@@ -87,4 +87,20 @@ describe('encrypted cloud schedule store',()=>{
   expect(()=>createUpstashScheduleStore({env:{...env,UPSTASH_REDIS_REST_URL:'https://example.com/'},recoveryKey:key})).toThrow('SCHEDULE_CLOUD_NOT_CONFIGURED');
   await expect(createScheduleStorageRuntime({env:{HAFIZE_SCHEDULE_STORAGE_MODE:'upstash',HAFIZE_SCHEDULE_STORAGE_FILE:'/tmp/old.enc',HAFIZE_SCHEDULE_STORAGE_KEY_BASE64:key.toString('base64')}})).rejects.toThrow('SCHEDULE_STORAGE_MIGRATION_REQUIRED');
  });
+ it('does not read Upstash on every tick when nothing is due yet',async()=>{
+  let t=Date.parse('2026-12-01T12:00:00Z');
+  const r=redis(),a=r.create({},key,()=>t);await a.open();
+  await a.add({...input('later'),runAt:'2026-12-01T12:30:00Z'});
+  const afterAdd=r.calls();
+  t+=5*60_000;expect(await a.claimDue({limit:1})).toEqual([]);
+  t+=5*60_000;expect(await a.claimDue({limit:1})).toEqual([]);
+  expect(r.calls()).toBe(afterAdd);
+  // the remembered due time expires, so changes made elsewhere are still seen
+  t+=6*60_000;expect(await a.claimDue({limit:1})).toEqual([]);
+  expect(r.calls()).toBe(afterAdd+1);
+  // once the entry is due the store reads Upstash again on every tick
+  t=Date.parse('2026-12-01T12:31:00Z');
+  await a.claimDue({limit:1});await a.claimDue({limit:1});
+  expect(r.calls()).toBe(afterAdd+3);
+ });
 });
