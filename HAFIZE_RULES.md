@@ -70,6 +70,7 @@ Güncel aşama sırası `HAFIZE_MASTER_PLAN.md` içindedir. Ürün öncelikleri:
 - Rutin, güvenli, geri alınabilir ve gerekli kontrollerden geçmiş değişiklikler bu politika içinde ek insan onayı olmadan merge edilip yayınlanabilir.
 - Güvenlik politikalarını, kullanıcı izinlerini, ödeme ayarlarını, hassas verileri, imzalama anahtarlarını veya geri alınamaz işlemleri etkileyen değişiklikler insan onayı gerektirir.
 - Platform tarafından zorunlu tutulan onay ve koruma mekanizmaları (dal koruması, gerekli kontroller, izin pencereleri) aşılmaz.
+- `main` "Hafize Main Protection" kural setiyle korunur: doğrudan push, zorla push ve dal silme engellidir; her değişiklik PR ile gelir; PR dalı `main` ile güncel olmalı ve dört kalite denetimi (`Node 24.21.0`, `Node 26.10.0`, `Full regression suite`, `Windows local Chromium startup`) geçmelidir. Kural seti hiçbir gerekçeyle kapatılmaz veya istisna eklenmez.
 
 ## Kalite kuralları
 

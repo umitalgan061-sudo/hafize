@@ -41,4 +41,5 @@ NVIDIA NIM (`lib/model-router.ts` varsayılan zinciri), Groq (gerçek bütçe: `
 - Sağlık ucu (`lib/public-health.ts`, #1434): `production-guard` isteğe sahip/herkese açık kapsamı işler; herkese açık kapsamda yalnız genel durum ve bileşen durumları döner.
 - Statik teslim (`lib/static-delivery.ts`, #1435): 1 MB ve üzeri dosyalar akışla, gerekiyorsa anında brotli/gzip ile gönderilir; küçük dosyaların sıkıştırılmış hali bayt sınırlı LRU önbellekte (toplam 24 MB).
 - Yayın sonrası işlev kontrolü (`scripts/live-function-check.mjs`, #1441): sürüm işi ve gece doğrulaması SHA'dan sonra üç anonim GET yapar; kota kaynaklı 503 uyarı sayılır.
+- Üye durum önbelleği (`lib/member-state-cache.ts`, #1446): cihaz paneli GET 60 sn, üye izin okuması 30 sn. Yetki, CSRF ve hız sınırı önbellekten önce çalışır; yazımlar önbellekten geçmez; askıya alma, iptal, silme ve cihaz değişikliği o üyenin kayıtlarını hemen siler; değişiklikten önce başlamış okuma saklanmaz. Render tek süreç olduğu için bu durumları yalnız bu süreç yazar.
 - Auth hazırlığı (`lib/auth-readiness.ts`, #1437): Upstash devre kesicisi duraklamışken auth bileşeni uyarı verir, ek Upstash çağrısı yapmaz.
