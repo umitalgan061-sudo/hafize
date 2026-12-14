@@ -3,10 +3,13 @@ import type {DatabaseSync} from 'node:sqlite';
 import {readUpstashReply} from './upstash-rest-guard.ts';
 import {normalizeWatch,watchName,WATCH_DAYS,WATCH_INTERVAL_MS,MAX_ACTIVE_WATCHES,checkPublicWatch,type WatchSpec,type WatchEvidence} from './proactive-watch.ts';
 import type {TaskResult} from './task-results.ts';
+import {normalizePushEndpoint,createWatchPushSender,type WatchPushSender} from './watch-web-push.ts';
 
 type Status='active'|'matched'|'expired';
 type Row=WatchSpec&{id:string;ownerId:string;name:string;status:Status;createdAt:number;expiresAt:number;nextCheckAt:number;lastCheckedAt:number|null;checks:number;lease:string|null;leaseUntil:number;lastError:string|null;evidence:WatchEvidence|null;readAt:number|null;watchHidden:boolean;resultHidden:boolean};
-type Snapshot={version:1;rows:Row[]};
+type PushDevice={ownerId:string;endpoint:string;createdAt:number;expiresAt:number;attempted:string[]};
+type Snapshot={version:1;rows:Row[];pushDevices?:PushDevice[]};
+const PUSH_MAX=50,PUSH_OWNER_MAX=3,PUSH_AGE=30*86400000,PUSH_RESULT_AGE=24*3600000;
 export type WatchVersion={rev:string|null;body:string|null};
 export type WatchAdapter={read:()=>Promise<WatchVersion>;cas:(expected:string|null,rev:string,body:string)=>Promise<boolean>};
 const LIMIT=150,OWNER_LIMIT=30,MAX_BYTES=768*1024,LEASE_MS=120000,RETENTION_MS=30*86400000;
@@ -28,6 +31,11 @@ function validateSnapshot(raw:unknown):Snapshot{
     const spec=normalizeWatch({condition:r.condition,urls:r.urls});
     if(watchName(spec)!==r.name||!validDate(r.createdAt)||!validDate(r.expiresAt)||!validDate(r.nextCheckAt)||!validDate(r.leaseUntil)||!finite(r.checks)||!(r.lastCheckedAt===null||validDate(r.lastCheckedAt))||!(r.readAt===null||validDate(r.readAt))||!(r.lease===null||typeof r.lease==='string')||!(r.lastError===null||typeof r.lastError==='string')||typeof r.watchHidden!=='boolean'||typeof r.resultHidden!=='boolean')return fail('WATCH_STORE_CORRUPT');
     if(r.status==='matched'&&(!r.evidence||typeof r.evidence.url!=='string'||typeof r.evidence.quote!=='string'||typeof r.evidence.observedAt!=='string'||!Number.isFinite(Date.parse(r.evidence.observedAt))))return fail('WATCH_STORE_CORRUPT');
+  }
+  if(data.pushDevices!==undefined){
+    if(!Array.isArray(data.pushDevices)||data.pushDevices.length>PUSH_MAX)return fail('WATCH_STORE_CORRUPT');
+    const endpoints=new Set<string>();
+    for(const d of data.pushDevices){if(!d||typeof d.ownerId!=='string'||!d.ownerId||d.ownerId.length>200||normalizePushEndpoint(d.endpoint)!==d.endpoint||endpoints.has(d.endpoint)||!validDate(d.createdAt)||!validDate(d.expiresAt)||!Array.isArray(d.attempted)||d.attempted.length>OWNER_LIMIT||d.attempted.some(id=>typeof id!=='string'||!ID.test(id)))return fail('WATCH_STORE_CORRUPT');endpoints.add(d.endpoint);}
   }
   return data;
 }
@@ -116,6 +124,7 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     const before=data.rows.length;let changed=false;
     data.rows=data.rows.filter(r=>!(r.watchHidden&&(r.status!=='matched'||r.resultHidden))&&!(r.status!=='active'&&r.createdAt+RETENTION_MS<at));
     for(const row of data.rows){if(row.status==='active'&&row.expiresAt<=at){row.status='expired';row.lease=null;row.leaseUntil=0;changed=true;}}
+    if(data.pushDevices){const previous=data.pushDevices.length;const live=new Set(data.rows.map(r=>r.id));data.pushDevices=data.pushDevices.filter(d=>d.expiresAt>at);if(data.pushDevices.length!==previous)changed=true;for(const d of data.pushDevices){const n=d.attempted.length;d.attempted=d.attempted.filter(id=>live.has(id));if(d.attempted.length!==n)changed=true;}}
     return changed||data.rows.length!==before;
   }
   const project=(r:Row)=>({id:r.id,condition:r.condition,urls:[...r.urls],enabled:r.status==='active'&&r.expiresAt>now()&&!r.watchHidden,status:r.status==='active'&&r.expiresAt<=now()?'expired':r.status,createdAt:iso(r.createdAt),expiresAt:iso(r.expiresAt),lastCheckedAt:iso(r.lastCheckedAt),nextCheckAt:iso(r.nextCheckAt),checks:r.checks,lastError:r.lastError});
@@ -166,10 +175,35 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     let count=0;for(const r of data.rows){if(r.ownerId===ownerId&&result(r)&&(!ids||ids.includes(resultId(r)))){r.resultHidden=true;count++;}}
     cleanup(data,now());return{value:count,changed:count>0};
   });}
-  return{create,list,remove,claimDue,finish,results,markRead,removeResults};
+  async function enrollPush(ownerId:string,input:unknown){
+    owner(ownerId);const endpoint=normalizePushEndpoint(input);
+    return mutate(data=>{
+      const at=now();cleanup(data,at);const devices=data.pushDevices??(data.pushDevices=[]);
+      const existing=devices.find(d=>d.endpoint===endpoint);
+      if(existing){if(existing.ownerId!==ownerId)return fail('PUSH_ENDPOINT_OWNED');existing.expiresAt=at+PUSH_AGE;return{value:true,changed:true};}
+      if(devices.length>=PUSH_MAX||devices.filter(d=>d.ownerId===ownerId).length>=PUSH_OWNER_MAX)return fail('PUSH_LIMIT');
+      devices.push({ownerId,endpoint,createdAt:at,expiresAt:at+PUSH_AGE,attempted:[]});return{value:true,changed:true};
+    });
+  }
+  async function pushStatus(ownerId:string,input:unknown){owner(ownerId);const endpoint=normalizePushEndpoint(input);return Boolean((await load()).data.pushDevices?.some(d=>d.ownerId===ownerId&&d.endpoint===endpoint&&d.expiresAt>now()));}
+  async function revokePush(ownerId:string,input:unknown){
+    owner(ownerId);const endpoint=normalizePushEndpoint(input);
+    return mutate(data=>{const devices=data.pushDevices??[];const kept=devices.filter(d=>d.ownerId!==ownerId||d.endpoint!==endpoint);data.pushDevices=kept;return{value:true,changed:kept.length!==devices.length};});
+  }
+  async function claimPush(){
+    return mutate(data=>{
+      const at=now(),changed=cleanup(data,at);
+      for(const d of data.pushDevices??[]){
+        const row=data.rows.find(r=>r.ownerId===d.ownerId&&r.status==='matched'&&!r.resultHidden&&!r.readAt&&r.evidence&&Date.parse(r.evidence.observedAt)>=d.createdAt&&Date.parse(r.evidence.observedAt)>=at-PUSH_RESULT_AGE&&!d.attempted.includes(r.id));
+        if(row){d.attempted.push(row.id);return{value:{endpoint:d.endpoint,ownerId:d.ownerId},changed:true};}
+      }
+      return{value:null,changed};
+    });
+  }
+  return{create,list,remove,claimDue,finish,results,markRead,removeResults,enrollPush,pushStatus,revokePush,claimPush};
 }
 export type WatchRepository=ReturnType<typeof createWatchRepository>;
-export function createWatchRuntime({store,check,now=Date.now}:{store:WatchRepository;check:(spec:WatchSpec,signal?:AbortSignal)=>Promise<WatchEvidence|null>;now?:()=>number}){
+export function createWatchRuntime({store,check,push,now=Date.now}:{store:WatchRepository;check:(spec:WatchSpec,signal?:AbortSignal)=>Promise<WatchEvidence|null>;push?:WatchPushSender;now?:()=>number}){
   let running:Promise<void>|null=null,lastTick=-Infinity,stopped=false;
   let activeAbort:AbortController|null=null;
   let pending:{id:string;lease:string;evidence:WatchEvidence|null;error:string|null}|null=null;
@@ -183,13 +217,20 @@ export function createWatchRuntime({store,check,now=Date.now}:{store:WatchReposi
       // Retrying a terminal CAS is safer than re-reading sources or rerunning a model.
       await settle();
       for(let i=0;i<3&&!stopped;i++){
-        const claim=await store.claimDue();if(!claim)return;
+        const claim=await store.claimDue();if(!claim)break;
         let evidence:WatchEvidence|null=null,error:string|null=null;
         activeAbort=new AbortController();if(stopped)activeAbort.abort();
         try{evidence=await check(claim.spec,activeAbort.signal);if(activeAbort.signal.aborted){evidence=null;error='WATCH_INTERRUPTED';}}
         catch(cause){const code=cause instanceof Error?cause.message:'';error=activeAbort.signal.aborted?'WATCH_INTERRUPTED':['WATCH_SOURCE_UNAVAILABLE','WATCH_EVIDENCE_INVALID','WATCH_VERDICT_INVALID'].includes(code)?code:'WATCH_SOURCE_OR_MODEL_UNAVAILABLE';}
         finally{activeAbort=null;}
         pending={id:claim.id,lease:claim.lease,evidence,error};await settle();
+      }
+      // Reserve before sending. An ambiguous external POST is never blindly replayed.
+      if(push&&!stopped)for(let i=0;i<2&&!stopped;i++){
+        const delivery=await store.claimPush();if(!delivery||stopped)break;
+        activeAbort=new AbortController();
+        try{if(await store.pushStatus(delivery.ownerId,delivery.endpoint)&&!stopped){const outcome=await push.send(delivery.endpoint,activeAbort.signal);if(outcome==='gone')await store.revokePush(delivery.ownerId,delivery.endpoint);}}
+        finally{activeAbort=null;}
       }
     })().finally(()=>{running=null;});
     return running;
@@ -203,6 +244,8 @@ export function createPlatformWatches({env,db,recoveryKey,localKey,fetchImpl,che
     if((env.NODE_ENV==='production'||cloud)&&(!recoveryKey||!cloud))return null;
     const adapter=cloud?createCloudWatchAdapter({env,recoveryKey:recoveryKey!,fetchImpl}):createLocalWatchAdapter(db);
     const store=createWatchRepository({adapter,key:cloud?recoveryKey!:localKey});
-    return{store,backend:cloud?'upstash':'sqlite',...createWatchRuntime({store,check})};
+    // Disabled unless explicitly enabled after real device verification. No extra polling when disabled.
+    const push=cloud&&recoveryKey&&env.HAFIZE_WEB_PUSH_ENABLED==='true'?createWatchPushSender(recoveryKey):undefined;
+    return{store,backend:cloud?'upstash':'sqlite',push,...createWatchRuntime({store,check,push})};
   }catch{return null;}
 }

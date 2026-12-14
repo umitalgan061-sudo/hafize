@@ -815,6 +815,20 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if(!turn){sendJson(res,404,{error:'AGENT_TURN_NOT_FOUND'});return true;}
         sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
       }
+      if(segments[0]==='task-results'&&segments[1]==='push'){
+        res.setHeader('Cache-Control','no-store');
+        if(ownerId.startsWith('connector:')){sendJson(res,403,{error:'OWNER_ONLY'});return true;}
+        if(!watches?.push){sendJson(res,503,{error:'PUSH_NOT_ENABLED'});return true;}
+        try{
+          if(method==='GET'&&segments.length===2){sendJson(res,200,{publicKey:watches.push.publicKey,scope:'public-watch',expiresDays:30});return true;}
+          if(method==='POST'&&segments.length===3&&['enroll','status','revoke'].includes(segments[2]!)){
+            const body=await readJson(req,4096);
+            const active=segments[2]==='enroll'?await watches.store.enrollPush(ownerId,body.endpoint):segments[2]==='status'?await watches.store.pushStatus(ownerId,body.endpoint):!(await watches.store.revokePush(ownerId,body.endpoint));
+            sendJson(res,200,{active});return true;
+          }
+          sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
+        }catch(error){const code=error instanceof Error?error.message:'';const status=code==='PUSH_ENDPOINT_INVALID'?400:code==='PUSH_ENDPOINT_OWNED'?409:code==='PUSH_LIMIT'?429:503;sendJson(res,status,{error:status===503?'PUSH_STORAGE_UNAVAILABLE':code});return true;}
+      }
       if(segments[0]==='task-results'&&segments[1]==='watches'){
         res.setHeader('Cache-Control','no-store');
         if(ownerId.startsWith('connector:')){sendJson(res,403,{error:'OWNER_ONLY'});return true;}

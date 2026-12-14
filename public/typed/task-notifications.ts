@@ -1,4 +1,5 @@
 import {mountWatchManager} from './proactive-watch-ui.ts';
+import {mountWatchPush} from './watch-push-ui.ts';
 // Background work reports here: rule and scheduled-task answers appear in Settings under "Görev
 // sonuçları", and a new one raises a toast plus, if the user allows it, a system notification.
 // Nothing asks for permission on its own; only the button in the panel does.
@@ -294,6 +295,7 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
     list = el('ul', 'settings-memory-list task-result-list');
     panel.append(permissionRow, toolbar, list);
     mountWatchManager(panel,documentRef,api);
+    mountWatchPush(panel,documentRef,root,api);
     const voices = host.querySelector('.voice-library');
     const anchor = voices ?? host.querySelector('.settings-panel');
     if (anchor?.nextSibling) host.insertBefore(panel, anchor.nextSibling); else host.append(panel);
