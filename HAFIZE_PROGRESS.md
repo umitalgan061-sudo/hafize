@@ -18,7 +18,7 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 - PR #1418 (`3b762c8`): sohbetler 6 dk sessizlikten sonra hafızaya işleniyor, Render uykusundan önce (bulgu 23).
 - PR #1419 (`705c24f`): geç kalan zamanlayıcının kaçırdığı cron dakikası telafi ediliyor (bulgu 8).
 - PR #1420 (`2b0e92f`): NVIDIA 429'u anahtar sınırı sayılıyor, tüm model zinciri yakılmıyor (bulgu 10).
-- Bulgu 9 (NVIDIA dakika bütçesi): PR #1421 açık.
+- PR #1421 (`7807055`): NVIDIA isteklerine anahtar başına dakikalık bütçe (varsayılan 36/dk), ön plan en çok 8 sn bekler (bulgu 9).
 - Bulgu 16 (eski Firebase uygulaması): kod `hafize-siteler` deposunda; bu depo bu çalışmaya bağlı değil, ayrı karar gerekiyor.
 
 ## Sıradaki adım
