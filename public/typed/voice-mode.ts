@@ -940,6 +940,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   on(orbButton, 'click', onOrb);
   on(closeBtn, 'click', close);
   on(documentRef,'hafize:camera-talk',()=>open());
+  on(documentRef,'hafize:task-voice-talk',()=>open());
   on($<HTMLButtonElement>('.vm-camera-start'),'click',()=>documentRef.dispatchEvent(new Event('hafize:voice-camera-start')));
   if (typeof root.addEventListener==='function') on(root,'pagehide',close);
   on(micBtn, 'click', () => {

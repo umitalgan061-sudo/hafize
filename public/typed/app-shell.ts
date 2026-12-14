@@ -13,6 +13,7 @@ import { buildRegenerationMessages } from './response-regeneration-options.ts';
 import { mountModelPreferences, type ModelPreferencesUiController } from './model-preferences-ui.ts';
 import { loadModelPreferences } from './model-preferences.ts';
 import { hafizeApi } from './hafize-api.ts';
+import {proposeWatch,mountProactiveOffer} from './proactive-watch-ui.ts';
 import { isLightweightVoiceTurn } from './voice-turn-routing.ts';
 import { handleAgentEvent } from './agent-extras.ts';
 import { HafizeSseClient, type HafizeSseStats, type HafizeSseEvent } from './hafize-sse.ts';
@@ -677,6 +678,17 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const refresh=document.createElement('button');refresh.type='button';refresh.className='message-action';refresh.textContent='Durumu kontrol et';refresh.addEventListener('click',()=>void (isStreaming?refreshActiveCheckpoint(true):recoverAgentCheckpoints(message.id)));
     panel.append(line,details,progress,count,refresh);return panel;
   }
+  function refreshProactiveOffer(){
+    if(isStreaming)return;
+    const messages=getActiveConversation()?.messages??[];
+    const last=messages.at(-1);
+    if(last?.role!=='assistant'||last.worked||last.agentCheckpoint||!last.content)return;
+    const user=[...messages.slice(0,-1)].reverse().find(item=>item.role==='user'&&!item.worked);
+    if(!user)return;
+    const offer=proposeWatch(user.content,last.content);
+    const article=ui.messages.querySelector(`[data-message-id="${CSS.escape(last.id)}"]`);
+    if(offer&&article instanceof HTMLElement)mountProactiveOffer(article,offer);
+  }
   function renderMessages() {
     ui.messages.replaceChildren();
     const conversation = getActiveConversation();
@@ -880,6 +892,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       ui.messages.append(article);
     }
 
+    refreshProactiveOffer();
     // A question left without an answer (the connection dropped, the page was closed) says so and offers one.
     const lastMessage = messages.at(-1);
     if (lastMessage?.role === 'user' && !lastMessage.worked && !isStreaming && !sendingNow && handoff?.userMessageId !== lastMessage.id && !answerPending(lastMessage.id)) {
@@ -1591,6 +1604,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       syncAgentSelect();
       syncToolMode();
     }
+    if(!disabled)refreshProactiveOffer();
   }
 
   async function regenerateAssistantMessage(messageId, instruction = '') {

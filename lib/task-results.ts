@@ -27,11 +27,11 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
     } catch { return null; }
   };
 
-  function record({ ownerId, task, ok, content = '', error = '' }: { readonly ownerId: string; readonly task: string; readonly ok: boolean; readonly content?: string; readonly error?: string }): string | null {
+  function record({ ownerId, task, ok, content = '', error = '', id: requestedId }: { readonly ownerId: string; readonly task: string; readonly ok: boolean; readonly content?: string; readonly error?: string; readonly id?: string }): string | null {
     if (!ownerId) return null;
-    const id = `res_${randomUUID()}`;
+    const id = requestedId && /^res_watch_rule_[a-z0-9-]{1,64}$/i.test(requestedId) ? requestedId : `res_${randomUUID()}`;
     const body = JSON.stringify({ task: String(task).slice(0, 4_000), content: String(content).slice(0, MAX_CONTENT) });
-    db.prepare('INSERT INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)')
+    db.prepare('INSERT OR IGNORE INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)')
       .run(id, ownerId, ok ? 1 : 0, cipherFor(ownerId).encrypt(body), String(error).slice(0, 120), now());
     db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id NOT IN (SELECT id FROM task_results WHERE owner_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').run(ownerId, ownerId, KEEP_PER_OWNER);
     return id;

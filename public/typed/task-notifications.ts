@@ -1,3 +1,4 @@
+import {mountWatchManager} from './proactive-watch-ui.ts';
 // Background work reports here: rule and scheduled-task answers appear in Settings under "Görev
 // sonuçları", and a new one raises a toast plus, if the user allows it, a system notification.
 // Nothing asks for permission on its own; only the button in the panel does.
@@ -176,6 +177,15 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
       // Agent output goes in as plain text, never as markup.
       const body = el('div', 'task-result-body', result.ok ? result.content || 'Görev tamamlandı, yanıt boş.' : errorText(result.error));
       item.append(body);
+      if(result.ok&&result.content.trim()){
+        const listen=el('button','message-action','Türkçe seslendir');listen.type='button';
+        listen.addEventListener('click',()=>documentRef.dispatchEvent(new CustomEvent('hafize:voice-output-speak',{detail:{text:result.content,origin:'task-result'}})));
+        const stop=el('button','message-action','Sesi durdur');stop.type='button';
+        stop.addEventListener('click',()=>documentRef.dispatchEvent(new Event('hafize:voice-output-stop')));
+        const talk=el('button','message-action','Hafize ile sesli görüş');talk.type='button';
+        talk.addEventListener('click',()=>{if(tell([result],true))documentRef.dispatchEvent(new Event('hafize:task-voice-talk'));});
+        const controls=el('div','settings-actions');controls.append(listen,stop,talk);item.append(controls);
+      }
       const remove = el('button', 'task-result-remove', 'Sil');
       remove.type = 'button';
       remove.setAttribute('aria-label', `${taskTitle(result.task)} sonucunu sil`);
@@ -222,6 +232,7 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
     toolbar = el('div', 'settings-actions task-results-toolbar');
     list = el('ul', 'settings-memory-list task-result-list');
     panel.append(permissionRow, toolbar, list);
+    mountWatchManager(panel);
     const voices = host.querySelector('.voice-library');
     const anchor = voices ?? host.querySelector('.settings-panel');
     if (anchor?.nextSibling) host.insertBefore(panel, anchor.nextSibling); else host.append(panel);
