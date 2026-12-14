@@ -20,9 +20,13 @@
 | Şifreli yedeğin geri okunup doğrulanması (1 Ocak sonrası) | `lib/backup-upstash.test.ts`, `public/typed/runtime-intelligence-display.test.ts` | Simülasyon | Var, CI'da (#1430); gerçek doğrulama Upstash kotası açılınca |
 | Tarayıcı işçisi imajının eksik dosyayla çökmesi | `lib/browser-worker-image.test.ts` | Birim | Var (#1427) |
 | Uyanışta arka plan yoklamaları | `lib/background-probe-gate.test.ts` | Birim | Var (#1429) |
+| Ajan çalıştırmasında NVIDIA çağrı bütçesi | `lib/agent-call-budget.test.ts`, `lib/agent-continuation-recovery.test.ts` | Birim | Var (#1433) |
+| Anonim sağlık ucunda yapılandırma sızıntısı | `lib/public-health.test.ts`, `scripts/test-member-access.mjs` | Simülasyon | Var (#1434) |
+| Büyük statik dosyaların akışla gönderilmesi | `lib/static-delivery.test.ts` | Birim (gerçek HTTP) | Var (#1435) |
+| Upstash hesap deposu duraklaması sağlıkta görünür | `lib/auth-readiness.test.ts`, `lib/system-readiness.test.ts` | Birim | Var (#1437) |
 | Android: derleme, birim testleri, lint | `.github/workflows/hafize-android.yml`, `CommandPolicyTest.kt` | Otomatik (GitHub Actions) | #1393 + main ile geçti (koşu 49274855897) |
 | Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Yapılmadı: imzalı APK ve cihaz yok |
 
-## Son yerel koşu (14 Ara, `hafize/claude-backup-verify` + main)
+## Son yerel koşu (14 Ara, `hafize/claude-admin-readiness`)
 
-Tam Vitest: 276 dosya geçti, 8 atlandı; 1993 test geçti, 10 atlandı. typecheck, check:modern, hesap kesintisi testleri, build ve boot smoke geçti. Yerel Node 22.23 (CI Node 24.21 ve 26.10).
+Tam Vitest: 280 dosya geçti, 8 atlandı; 2011 test geçti, 10 atlandı. typecheck, check:modern, hesap kesintisi testleri, üye erişimi, build, boot smoke ve backend doğrulama testleri geçti. Yerel Node 22.23 (CI Node 24.21 ve 26.10).
