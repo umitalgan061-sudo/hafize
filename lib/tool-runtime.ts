@@ -33,6 +33,7 @@ export interface ToolServices {
   readonly webRender?: ToolService;
   readonly geoCapabilities?: ToolService;
   readonly geoCapabilitiesBatch?: ToolService;
+  readonly geoLayerCheck?: ToolService;
   readonly actionUndo?: ToolService;
   readonly workspaceFiles?: ToolService;
   readonly workspaceSqlite?: ToolService;
@@ -548,6 +549,15 @@ const CATALOG = new Map<string, ToolEntry>([
     definition: strictDefinition('geo_capabilities_batch', "En fazla 100 OGC coğrafi servis URL'sine Hafize sunucusunun ağından eşzamanlı GetCapabilities isteği gönderir ve HER servis için ayrı başarı/hata sonucu döndürür. Kullanıcı bir listedeki servislerin her birini/tamamını kontrol etmeyi istediğinde örnekleme yapma; bütün listeyi tek çağrıda bu araçla denetle. Birkaç hatadan listenin tamamına ilişkin sonuç çıkarma. HTTP hatasını servisin küresel olarak kapalı olduğunun kanıtı gibi sunma; 'Hafize sunucusundan erişilemedi' de ve IP/ağ politikasının farklı olabileceğini belirt.", {"services":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","maxLength":200},"url":{"type":"string","maxLength":4096},"service":{"type":"string","enum":["WMS","WFS","WMTS","WCS","CSW"]},"version":{"type":"string","maxLength":12}},"required":["url"]}}}, ["services"]),
     available: (context) => typeof context.services?.geoCapabilitiesBatch === 'function',
     execute: async (args, context) => context.services!.geoCapabilitiesBatch!(args, context)
+  }],
+  ['geo_layer_check', {
+    permission: 'web.read',
+    kind: 'web',
+    timeoutMs: timeout(110000, 110000),
+    activity: { running: 'Harita katmanları tek tek sınanıyor', success: 'Harita katmanları sınandı', failure: 'Harita katmanları sınanamadı' },
+    definition: strictDefinition('geo_layer_check', "Bir WMS veya WFS servisinin katmanlarını TEK TEK sınar: GetCapabilities'ten katman listesini alır, her katmana Hafize sunucusunun ağından tek, küçük ve salt okunur istek gönderir (WMS: 16x16 GetMap, WFS: tek nesnelik GetFeature) ve her katman için ayrı sonuç döndürür. Kullanıcı bir haritadaki/serviste katmanların çalışıp çalışmadığını kontrol etmeni istediğinde kullan. Bir çağrı en fazla 100 katman dener; nextOffset dönerse kalan katmanlar için aynı URL ile offset vererek yeniden çağır ve tamamı bitmeden 'hepsi denetlendi' deme. Hata alan katman için 'çalışmıyor' deme; 'Hafize sunucusundan erişilemedi' de veya servisin hata metnini aktar.", {"url":{"type":"string","maxLength":4096},"service":{"type":"string","enum":["WMS","WFS"]},"version":{"type":"string","maxLength":12},"offset":{"type":"integer","minimum":0,"maximum":300},"limit":{"type":"integer","minimum":1,"maximum":100}}, ["url"]),
+    available: (context) => typeof context.services?.geoLayerCheck === 'function',
+    execute: async (args, context) => context.services!.geoLayerCheck!(args, context)
   }],
   ['action_undo', {
     permission: 'action.undo',
