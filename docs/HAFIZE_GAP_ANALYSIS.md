@@ -64,15 +64,15 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 |---|---|---|
 | Aktif sekme farkındalığı (#1391) | TEST | Kod canlı sürümde. Canlı doğrulama ChatGPT kaydına dayanıyor; bu programda yeniden denenmedi |
 | Uzak etkileşimli tarayıcı (yalnız kentrehberi.ankara.bel.tr) | TEST | `browser-worker/`: koordinatla tıklama, kaydırma, sürükleme, metin; parola ve iframe alanlarına yazmaz |
-| Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | YOK | Bugünkü tarayıcı kullanıcı tarafından sürülüyor; ajanın eylem aracı yok |
+| Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | KISMİ | Adım politikası hazır ve testli (`browser-agent-policy.ts`, #1472): izinli alan adları, hassas alanlara yazmama, gönderim/indirme/yükleme için onay, CAPTCHA'ya dokunmama, bütçe, acil durdurma. Henüz tarayıcı işçisine ve ajan aracına bağlanmadı |
 | DOM ve erişilebilirlik ağacı, element seçimi, tıklama sonucu doğrulama | KISMİ | Salt okunur DOM yapısı ve ağ özeti (#1451); eylem ve doğrulama yok |
 | Çoklu sekme, iframe/Shadow DOM, açılır menü | YOK | |
 | Dosya yükleme/indirme | YOK | İndirme bilerek kapalı (`Page.setDownloadBehavior deny`) |
-| Ağ denetçisi (WMS/WMTS, ArcGIS REST, gizli bilgi sızdırmadan) | KISMİ | Harita servisi denetimi ve iç ağ koruması (#1453) |
+| Ağ denetçisi (WMS/WMTS, ArcGIS REST, gizli bilgi sızdırmadan) | KISMİ | Harita servisi denetimi ve iç ağ koruması (#1453); çerez, yetki başlığı, anahtar ve gizli sorgu parametrelerini gizleyen görünüm (#1472, bağlanmadı) |
 | 254 katman denetim altyapısı | KISMİ | `geo_layer_check` katman katman (#1455), hız sınırlı ve salt okunur. Gerçek 254 katman koşusu yapılmadı: kurum ağı ve yerel bağlantı gerekiyor (**KULLANICI**) |
 | Yerel Windows yardımcısı: eşleştirme, cihaz yetkisi | TEST | `browser-worker/local-companion.mjs`, eşleştirme testleri |
 | Yerel yardımcı: izinli dosya işlemleri, uygulama açma, görev kuyruğu, iptal | YOK | Bilerek dar tutuldu; genişletme her işlem için izin listesiyle yapılacak |
-| Acil durdurma | KISMİ | Oturum kapatma var; tüm görevleri durduran tek düğme yok |
+| Acil durdurma | KISMİ | Oturum kapatma var; politika düzeyinde durdurma #1472'de. Tüm görevleri durduran tek düğme yok |
 | Web sayfası talimatlarını komut saymama | TEST | Sabit ifadeler, araç politikası |
 
 ## Paket 4: Native Android
@@ -127,6 +127,6 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 
 1. Sürekli dinleme servisi için Ümit'in izin kararı (#1468 birleşti).
 2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
-3. Tarayıcı ajanı eylemleri (izinli alan adları, onay gerektiren gönderim, sonuç doğrulama, acil durdurma).
+3. Tarayıcı ajanı: #1472 politikasını tarayıcı işçisine ve onaylı ajan aracına bağlamak, sonuç doğrulama.
 4. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
 5. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.
