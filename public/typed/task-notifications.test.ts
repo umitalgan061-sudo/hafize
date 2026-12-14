@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installTaskNotifications, MUTED_KEY, noticeChat, type TaskResult } from './task-notifications.ts';
+import { installTaskNotifications, MUTED_KEY, noticeChat, noticeLink, noticeId, type TaskResult } from './task-notifications.ts';
 
 const SEEN_KEY = 'hafize.taskResults.seen.v1';
 const result = (index: number): TaskResult => ({ id: `result_${index}`, task: `görev ${index}`, ok: true, content: 'x', error: '', createdAt: '2026-11-09T05:30:00.000Z', readAt: null });
 
 /** A page with the given unread results on the server and notification permission already given. */
-function page(results: TaskResult[], stored: Record<string, string> = { [SEEN_KEY]: '[]' }, visible = false) {
+function page(results: TaskResult[], stored: Record<string, string> = { [SEEN_KEY]: '[]' }, visible = false, behavior={ready:true,readOk:true}) {
   const store = new Map(Object.entries(stored));
   const shown: Array<{ title: string; tag?: string }> = [];
   const chats: Array<Record<string, unknown>> = [];
@@ -19,9 +19,9 @@ function page(results: TaskResult[], stored: Record<string, string> = { [SEEN_KE
   const root = {
     Notification: FakeNotification,
     localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } },
-    fetch: async (path: string, init?: RequestInit) => { if (String(path).endsWith('/read')) { marked.push(JSON.parse(String(init?.body)).ids); return new Response('{}'); } return new Response(JSON.stringify({ results })); },
+    fetch: async (path: string, init?: RequestInit) => { if (String(path).endsWith('/read')) { marked.push(JSON.parse(String(init?.body)).ids); return new Response('{}',{status:behavior.readOk?200:503}); } return new Response(JSON.stringify({ results })); },
     // The chat screen's side: it takes the notice and says it has the conversation.
-    dispatchEvent: (event: CustomEvent) => { chats.push(event.detail); event.detail.found = true; if (event.detail.open) event.detail.opened = true; return true; },
+    dispatchEvent: (event: CustomEvent) => { chats.push(event.detail); event.detail.found = behavior.ready; if (event.detail.open&&behavior.ready) event.detail.opened = true; return true; },
     document: { visibilityState: visible ? 'visible' : 'hidden' },
     setTimeout: () => 0,
     focus: () => undefined
@@ -137,4 +137,20 @@ describe('a finished task as a conversation', () => {
     expect((many?.content.match(/^### /gm) ?? []).length).toBe(8);
     expect(noticeChat([])).toBe(null);
   });
+});
+
+describe('durable notification handoff',()=>{
+ beforeEach(()=>vi.useFakeTimers());afterEach(()=>vi.useRealTimers());
+ it('does not lose an unread result when the chat has not accepted it yet',async()=>{
+  const behavior={ready:false,readOk:true};const p=page([result(1)],{[SEEN_KEY]:'[]'},false,behavior);
+  await vi.advanceTimersByTimeAsync(0);expect(p.marked).toHaveLength(0);expect(p.shown).toHaveLength(0);expect(JSON.parse(p.store.get(SEEN_KEY)!)).toEqual([]);
+  behavior.ready=true;await vi.advanceTimersByTimeAsync(60000);expect(p.marked).toHaveLength(1);expect(p.shown).toHaveLength(1);p.stop?.();
+ });
+ it('retries a failed read acknowledgement without showing the notification twice',async()=>{
+  const behavior={ready:true,readOk:false};const p=page([result(1)],{[SEEN_KEY]:'[]'},false,behavior);
+  await vi.advanceTimersByTimeAsync(0);expect(p.shown).toHaveLength(1);behavior.readOk=true;await vi.advanceTimersByTimeAsync(60000);expect(p.marked.length).toBeGreaterThan(1);expect(p.shown).toHaveLength(1);p.stop?.();
+ });
+ it('routes specific notifications without allowing arbitrary external destinations',()=>{
+  expect(noticeId(noticeLink('bildirim-res_watch_123'))).toBe('bildirim-res_watch_123');expect(noticeId('https://evil.example/?bildirim=bildirim-res_watch_123')).toBe('');expect(noticeId('/admin.html?bildirim=bildirim-res_watch_123')).toBe('');expect(noticeLink('bad/id')).toBe('/?bildirim=1');
+ });
 });

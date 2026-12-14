@@ -2092,7 +2092,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const at = new Date().toISOString();
       conversation = { id, title: String(detail.title || 'Görev sonucu').slice(0, 80), agentId: defaultAgentId, toolsEnabled: true, createdAt: at, updatedAt: at, messages: [{ id: uid(), role: 'assistant', content: detail.content, at }] } as Conversation;
       conversations.unshift(conversation);
-      saveConversations();
+      if(!saveConversations()){
+        // Do not acknowledge a background result that could not be saved locally.
+        conversations=conversations.filter(item=>item.id!==id);
+        detail.created=false;detail.found=false;return;
+      }
       detail.created = true;
     }
     // No id: a tap on a phone notice. It opens where the last result was written — the newest notice chat or the chat
