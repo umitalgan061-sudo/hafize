@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {developmentTaskDigest} from './agent-delivery-resume.ts';
-import {createScopedJob,jobMayResume,scopedInterruptionMayResume,jobQueueScore,nextJobAttempt,publicJobSnapshot,scopedJobRequest,scopedWorkerMode,SCOPED_JOB_MAX_RESTARTS} from './agent-scoped-job.ts';
+import {createScopedJob,jobMayResume,scopedInterruptionMayResume,jobQueueScore,nextJobAttempt,publicJobSnapshot,scopedJobRequest,scopedWorkerMode,SCOPED_JOB_MAX_RESTARTS,SCOPED_JOB_POLL_MS} from './agent-scoped-job.ts';
 import {initialRequestedFileTarget,requestedFileList} from './github-run-evidence.ts';
 import {createScopedWorker,scopedWorkerTransport} from './agent-scoped-worker.ts';
 const request='GitHub deposu: owner/game\nMevcut hafize/auto-game dalında projeyi geliştir.\nAşağıdaki dosyaları düzenle ve commit et:\n1. game/a.js\n2. game/b.js\nYeni dal veya PR oluşturma. Merge ve canlı yayın yapma.';
@@ -9,6 +9,9 @@ const taskDigest=developmentTaskDigest(request);
 const job=createScopedJob(request,model,sessionId,start)!;
 const snapshot={status:'running',pending:[],taskDigest,autoJob:job};
 describe('bounded durable job',()=>{
+ it('limits default idle queue polling to once per two minutes',()=>{
+  expect(SCOPED_JOB_POLL_MS).toBe(120_000);
+ });
  it('recognizes the actual edit-and-commit heading',()=>{
   expect(requestedFileList(request)).toEqual(['game/a.js','game/b.js']);
   expect(initialRequestedFileTarget(request,new Set())).toEqual({repository:'owner/game',branch:'hafize/auto-game',path:'game/a.js'});
