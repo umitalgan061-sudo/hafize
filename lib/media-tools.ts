@@ -11,6 +11,7 @@ import type { HeadlessBrowser } from './headless-browser.ts';
 import type { ModelServices } from './model-services.ts';
 import { parsePublicUrl } from './web-tools.ts';
 import { redactPlaintextCredentials } from './plaintext-credential-policy.ts';
+import { parseBrowseSteps, runBrowseSteps } from './web-browse-session.ts';
 import { DOM_SNAPSHOT_EXPRESSION, NETWORK_ENTRIES_EXPRESSION, sanitizeDomSnapshot, summarizeNetwork } from './page-inspection.ts';
 import type { createDurableImageStore } from './durable-image-store.ts';
 
@@ -219,6 +220,25 @@ export function createMediaTools({ models, images, browser }: { readonly models:
     }
   }
 
-  return Object.freeze({ generateImage, analyze, renderDiagram, renderPage });
+  async function browsePage({ url, steps }: { readonly ownerId: string; readonly url: unknown; readonly steps?: unknown }) {
+    let plan: ReturnType<typeof parseBrowseSteps>;
+    try { plan = parseBrowseSteps(steps); } catch { throw new MediaToolError('BROWSE_STEPS_INVALID', 400); }
+    const target = parsePublicUrl(String(url || ''));
+    if (target.protocol !== 'https:') throw new MediaToolError('BROWSE_HTTPS_REQUIRED', 400);
+    const page = await browser.openPage({ guardNetwork: true });
+    try {
+      const loaded = page.waitForLoad(15_000);
+      const navigation = await page.send('Page.navigate', { url: target.toString() }) as { errorText?: string };
+      if (navigation.errorText) throw new MediaToolError('WEB_RENDER_FAILED', 502);
+      const loadEventObserved = await loaded;
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      const result = await runBrowseSteps(page, plan, { startUrl: target });
+      return { ...result, mode: 'background_browse', interactive: false, loadEventObserved, note: 'Sunucudaki anonim tarayıcıda yapıldı; kullanıcının oturumu yoktu. Form gönderme, satın alma, silme, yükleme ve indirme yapılmadı; onay gereken adımlar çalıştırılmadı. changed alanı adımdan sonra sayfanın gerçekten değişip değişmediğini gösterir.' };
+    } finally {
+      await page.close();
+    }
+  }
+
+  return Object.freeze({ generateImage, analyze, renderDiagram, renderPage, browsePage });
 }
 export type MediaTools = ReturnType<typeof createMediaTools>;

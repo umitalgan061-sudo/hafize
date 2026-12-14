@@ -64,6 +64,7 @@ assert.deepEqual(listToolPermissions().map(({ permission, name }) => ({ permissi
   { permission: 'image.generate', name: 'image_generate' },
   { permission: 'diagram.render', name: 'diagram_render' },
   { permission: 'web.render', name: 'web_page_render' },
+  { permission: 'web.render', name: 'web_page_browse' },
   { permission: 'web.read', name: 'geo_capabilities' },
   { permission: 'web.read', name: 'geo_capabilities_batch' },
   { permission: 'web.read', name: 'geo_layer_check' },
