@@ -105,5 +105,5 @@ Program sonlandırılmadı. Dokuz madde ve durumları:
 5. Zekâ motoru: yapılacak.
 6. Tarayıcı ve bilgisayar kullanımı (gezinme, tıklama, form, sekmeler, dosya, yerel Windows bağlantısı, 254 Başkent CBS katmanı denetim altyapısı): yapılacak.
 7. Proaktif Hafize (sohbette tıklanabilir görev önerileri, ilerleme paneli, geçmiş, onay): yapılacak.
-8. Altı paketin tam eksik analizi (yedi durum sınıfı): yapılacak; tamamlanınca bu dosyaya tablo olarak eklenecek.
+8. Altı paketin tam eksik analizi: ilk tam geçiş `docs/HAFIZE_GAP_ANALYSIS.md` (yedi durum sınıfı, kanıtlı); sonraki uygulama sırası oradadır.
 9. Sürekli geliştirme: rutin, güvenli, geri alınabilir kararlar sorulmadan; ücret, veri kaybı, güvenlik riski ve yeni hassas izin Ümit'e soruluyor.
