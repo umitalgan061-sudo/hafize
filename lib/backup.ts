@@ -125,6 +125,16 @@ export function upstashTarget({ env, fetchImpl = globalThis.fetch }: { readonly 
   };
 }
 
+export const BACKUP_VERIFY_EVERY_MS = 24 * 60 * 60_000;
+export type BackupVerification = {
+  /** never: no upload or check yet (e.g. Upstash quota closed); verified: read back, decrypted and identical. */
+  readonly state: 'never' | 'verified' | 'mismatch' | 'unreadable';
+  readonly at: string | null; readonly name: string | null; readonly code: string | null;
+  readonly counts: Record<string, number> | null;
+  /** The newest snapshot was merged back at start-up, which is itself a working restore. */
+  readonly restoredAtBoot: boolean;
+};
+
 /** Creation time encoded in a snapshot name, or null for a name this service did not write. */
 export function snapshotTime(name: string | undefined): number | null {
   const match = /^hafize-backup-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})\.hzb$/.exec(name ?? '');
@@ -135,16 +145,46 @@ export function snapshotTime(name: string | undefined): number | null {
 
 type RuleBackup = { all(): readonly unknown[]; adopt(rule: unknown): boolean };
 type ResultBackup = { exportAll(limit?: number): readonly unknown[]; adopt(result: unknown): boolean };
-export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults }: {
+export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, verifyEveryMs = BACKUP_VERIFY_EVERY_MS }: {
   readonly db: DatabaseSync; readonly memory: MemoryBackend; readonly imagesDir: string; readonly userSkillsDir: string;
   readonly target: BackupTarget | null; readonly passphrase: string; readonly now?: () => Date;
   /** Images already have their own durable store on Upstash; leave them out of small targets. */
   readonly includeImages?: boolean; readonly rules?: RuleBackup; readonly taskResults?: ResultBackup;
+  /** How often an upload is read back and decrypted to prove it can be restored. */
+  readonly verifyEveryMs?: number;
 }) {
   let lastResult: Record<string, unknown> | null = null;
   let lastError: string | null = null;
   let lastFingerprint = '';
   let lastUploadAt = -Infinity;
+  let lastVerifyAt = -Infinity;
+  let verification: BackupVerification = { state: 'never', at: null, name: null, code: null, counts: null, restoredAtBoot: false };
+  const counts = (snapshot: Record<string, unknown>) => Object.fromEntries(['memories', 'rules', 'taskResults', 'orchestratorRuns', 'skills', 'images'].map(k => [k, Array.isArray(snapshot[k]) ? (snapshot[k] as unknown[]).length : 0]));
+  function record(next: Omit<BackupVerification, 'at' | 'restoredAtBoot'>) {
+    verification = { ...next, at: now().toISOString(), restoredAtBoot: verification.restoredAtBoot };
+    // Counts and codes only: never names of owners, memory text or keys.
+    console.info(JSON.stringify({ event: 'hafize.backup.verify', state: verification.state, code: verification.code, target: target?.kind ?? null, counts: verification.counts }));
+    return verification;
+  }
+  /** Reads a snapshot back from the target, decrypts it and compares it with what was sent. Changes nothing. */
+  async function verify(name: string, expected: string | null) {
+    lastVerifyAt = now().getTime();
+    let decoded: Record<string, unknown>;
+    try { decoded = decryptSnapshot(await target!.get(name), passphrase); }
+    catch (error) { return record({ state: 'unreadable', name, code: error instanceof BackupError ? error.code : 'BACKUP_VERIFY_FAILED', counts: null }); }
+    if (decoded.format !== 'hafize-backup/v1') return record({ state: 'mismatch', name, code: 'BACKUP_FORMAT_INVALID', counts: null });
+    const same = expected === null || fingerprint(decoded as ReturnType<typeof collect>) === expected;
+    return record({ state: same ? 'verified' : 'mismatch', name, code: same ? null : 'BACKUP_CONTENT_MISMATCH', counts: counts(decoded) });
+  }
+  /** Owner-triggered check of the newest snapshot: one list and one read on the target. */
+  async function verifyLatest() {
+    if (!target || !passphrase) throw new BackupError('BACKUP_TARGET_NOT_CONFIGURED', 503);
+    let latest: string | undefined;
+    try { latest = (await target.list()).at(-1); }
+    catch (error) { return record({ state: 'unreadable', name: null, code: error instanceof BackupError ? error.code : 'BACKUP_VERIFY_FAILED', counts: null }); }
+    if (!latest) return record({ state: 'unreadable', name: null, code: 'BACKUP_NOT_FOUND', counts: null });
+    return verify(latest, null);
+  }
 
   function collect() {
     const owners = (db.prepare("SELECT DISTINCT owner_id FROM memories WHERE owner_id NOT LIKE '\\_\\_%' ESCAPE '\\'").all() as Array<{ owner_id: string }>).map((row) => row.owner_id);
@@ -180,6 +220,8 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
       for (const old of all.slice(0, Math.max(0, all.length - (target.keep ?? KEEP_SNAPSHOTS)))) await target.remove(old).catch(() => {});
     } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_FAILED'; throw error; }
     lastError = null; lastFingerprint = fingerprint(snapshot); lastUploadAt = now().getTime();
+    // The first upload of a process, then one a day, is read back to prove it restores.
+    if (now().getTime() - lastVerifyAt >= verifyEveryMs) await verify(name, lastFingerprint);
     lastResult = { name, bytes: data.length, memories: snapshot.memories.length, images: snapshot.images.length, skills: snapshot.skills.length, orchestratorRuns:snapshot.orchestratorRuns.length, rules: snapshot.rules.length, taskResults: snapshot.taskResults.length, at: snapshot.createdAt, target: target.kind };
     return lastResult;
   }
@@ -217,7 +259,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     let restored: Awaited<ReturnType<typeof restore>> | null = null;
     if (!baselineMerged) {
       try {
-        if ((await target.list()).length) restored = await restore(undefined, { deferEmbedding: true });
+        if ((await target.list()).length) { restored = await restore(undefined, { deferEmbedding: true }); verification = { ...verification, restoredAtBoot: true }; }
         baselineMerged = true;
         lastFingerprint = '';
       } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_RESTORE_FAILED'; throw error; }
@@ -298,6 +340,6 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
 
   async function list() { return target ? target.list() : []; }
 
-  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
+  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
 }
 export type BackupService = ReturnType<typeof createBackupService>;
