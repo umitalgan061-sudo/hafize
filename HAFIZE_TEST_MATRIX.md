@@ -30,6 +30,8 @@
 | Yayın sonrası gerçek işlev kontrolü | `scripts/live-function-check.test.mjs`, sürüm işi | Birim + canlı | Var (#1441); canlıda geçti (49283092927) |
 | Android APK imza ve bütünlük | `hafize-android.yml` (apksigner, aapt2, SHA256SUMS) | Otomatik | Var (#1442); koşu 49283061994 geçti |
 | Üye durum önbelleği (süre, temizleme, yarış) | `lib/member-state-cache.test.ts`, `scripts/test-member-access.mjs` | Birim + simülasyon | Var (#1446) |
+| Araştırma: sayısal iddia yalnız sayıyı içeren kaynağa atıf yapar | `lib/research-agent.test.ts` | Birim + boru hattı | Var (#1448) |
+| Belge bölüm seçimi: nadir terimler ağır basar | `lib/document-context.test.ts` (eski puanlamada başarısız, yenisinde geçer) | Birim | Var (#1449) |
 | `main` dal koruması | GitHub kural seti (`rules/branches/main`) | Platform | Etkin (14 Ara) |
 | Android: derleme, birim testleri, lint | `.github/workflows/hafize-android.yml`, `CommandPolicyTest.kt` | Otomatik (GitHub Actions) | #1393 + main ile geçti (koşu 49274855897) |
 | Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Yapılmadı: imzalı APK ve cihaz yok |
