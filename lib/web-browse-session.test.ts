@@ -3,21 +3,29 @@ import { parseBrowseSteps, runBrowseSteps, STATE_EXPRESSION } from './web-browse
 import type { PageSession } from './headless-browser.ts';
 
 type Element = { text: string; tag: string; inputType?: string; role?: string; href?: string; download?: boolean; onClick?: () => void };
-function fakePage(initial: { url: string; text: string; elements: Element[] }) {
-  const state = { ...initial, scrollY: 0, clicks: [] as string[] };
+type Field = { label: string; inputType?: string; autocomplete?: string; name?: string; value?: string };
+function fakePage(initial: { url: string; text: string; elements: Element[]; fields?: Field[] }) {
+  const state = { ...initial, fields: initial.fields ?? [], scrollY: 0, clicks: [] as string[] };
   let marked: Element | null = null;
+  let markedField: Field | null = null;
   const page: PageSession = {
     async send() { return {}; },
     async waitForLoad() { return true; },
     async close() {},
     async evaluate<T>(expression: string): Promise<T> {
+      expect(() => new Function(`return ${expression}`)).not.toThrow();
       if (expression === STATE_EXPRESSION) return { url: state.url, title: 'T', ready: 'complete', scrollY: state.scrollY, text: state.text } as T;
       if (expression.startsWith('window.scrollBy')) { state.scrollY += Number(/scrollBy\(0, (-?\d+)\)/.exec(expression)![1]); return undefined as T; }
-      if (expression.includes('data-hafize-step=')) {
-        if (!marked) return false as T;
-        state.clicks.push(marked.text); marked.onClick?.(); marked = null; return true as T;
-      }
+      if (expression.includes('HTMLTextAreaElement')) { if (!markedField) return false as T; markedField.value = JSON.parse(/\.call\(el, (".*?")\);/.exec(expression)![1]!); markedField = null; return true as T; }
+      if (expression.includes('el.click()')) { if (!marked) return false as T; state.clicks.push(marked.text); marked.onClick?.(); marked = null; return true as T; }
+      if (expression.includes('removeAttribute')) { marked = null; markedField = null; return true as T; }
       const want = JSON.parse(/const want = (".*?")\.toLocaleLowerCase/.exec(expression)![1]!).toLocaleLowerCase('tr');
+      if (expression.includes('CSS.escape')) {
+        const hits = state.fields.filter((field) => field.label.toLocaleLowerCase('tr') === want);
+        if (hits.length !== 1) return { found: hits.length } as T;
+        markedField = hits[0]!;
+        return { found: 1, tag: 'input', inputType: markedField.inputType ?? 'text', autocomplete: markedField.autocomplete ?? '', fieldName: markedField.name ?? '', name: markedField.label } as T;
+      }
       const hits = state.elements.filter((el) => el.text.toLocaleLowerCase('tr') === want);
       if (hits.length !== 1) return { found: hits.length } as T;
       marked = hits[0]!;
@@ -31,7 +39,7 @@ const opts = { startUrl: new URL('https://kentrehberi.ankara.bel.tr/'), sleep: a
 describe('web page browse session', () => {
   it('validates the step plan', () => {
     expect(parseBrowseSteps([{ kind: 'click', text: '  Katmanlar ' }, { kind: 'scroll', dy: 400 }])).toEqual([{ kind: 'click', text: 'Katmanlar' }, { kind: 'scroll', dy: 400 }]);
-    for (const bad of [[{ kind: 'type', text: 'x' }], [{ kind: 'click', text: '' }], [{ kind: 'scroll', dy: 99999 }], Array(7).fill({ kind: 'scroll', dy: 10 }), [{ kind: 'click', text: 'a', role: 'input' }]]) expect(() => parseBrowseSteps(bad)).toThrow('BROWSE_STEPS_INVALID');
+    for (const bad of [[{ kind: 'type', field: 'Ara' }], [{ kind: 'type', field: 'Ara', value: 'x'.repeat(501) }], [{ kind: 'press', key: 'Enter' }], [{ kind: 'click', text: '' }], [{ kind: 'scroll', dy: 99999 }], Array(7).fill({ kind: 'scroll', dy: 10 }), [{ kind: 'click', text: 'a', role: 'input' }]]) expect(() => parseBrowseSteps(bad)).toThrow('BROWSE_STEPS_INVALID');
   });
 
   it('runs safe clicks and scrolls and reports what really changed', async () => {
@@ -86,5 +94,45 @@ describe('web page browse session', () => {
     const result = await runBrowseSteps(page, [{ kind: 'click', text: 'Git' }], opts);
     expect(result.url).toBe('https://kentrehberi.ankara.bel.tr/harita');
     expect(result.steps[0]!.url).toBe('https://kentrehberi.ankara.bel.tr/harita');
+  });
+
+  it('types into an ordinary field but never into password, card or code fields', async () => {
+    const { page, state } = fakePage({ url: 'https://kentrehberi.ankara.bel.tr/', text: 'x', elements: [], fields: [
+      { label: 'Ara' }, { label: 'Parola', inputType: 'password' }, { label: 'Kart numarası' }, { label: 'Kod', autocomplete: 'one-time-code' }
+    ] });
+    const ok = await runBrowseSteps(page, [{ kind: 'type', field: 'Ara', value: 'imar planı' }], opts);
+    expect(ok.steps[0]).toMatchObject({ status: 'done', changed: true });
+    expect(state.fields[0]!.value).toBe('imar planı');
+    for (const field of ['Parola', 'Kart numarası', 'Kod']) {
+      const refused = await runBrowseSteps(page, [{ kind: 'type', field, value: '1234' }], opts);
+      expect(refused.steps[0]!.code).toBe('BROWSER_SENSITIVE_FIELD');
+    }
+    expect(state.fields.slice(1).every((field) => field.value === undefined)).toBe(true);
+  });
+
+  it('runs one consequential click only after the user says yes, showing what was typed', async () => {
+    const { page, state } = fakePage({ url: 'https://kentrehberi.ankara.bel.tr/', text: 'Arama', elements: [
+      { text: 'Ara', tag: 'button', inputType: 'submit', onClick: () => { state.text = '3 sonuç'; } },
+      { text: 'Yeniden ara', tag: 'button', inputType: 'submit' }
+    ], fields: [{ label: 'Adres' }] });
+    const asked: unknown[] = [];
+    const declined = await runBrowseSteps(page, [{ kind: 'type', field: 'Adres', value: 'Kızılay' }, { kind: 'click', text: 'Ara' }], { ...opts, approve: async (request) => { asked.push(request); return false; } });
+    expect(declined.steps.map((s) => s.status)).toEqual(['done', 'declined']);
+    expect(state.clicks).toEqual([]);
+    expect(asked).toEqual([{ host: 'kentrehberi.ankara.bel.tr', label: 'Ara', typed: [{ field: 'Adres', value: 'Kızılay' }] }]);
+    const approved = await runBrowseSteps(page, [{ kind: 'click', text: 'Ara' }, { kind: 'click', text: 'Yeniden ara' }], { ...opts, approve: async () => true });
+    // Only one consequential step per session; the second is not even asked about.
+    expect(approved.steps.map((s) => [s.status, s.code])).toEqual([['done', 'APPROVED'], ['needs_approval', 'BROWSER_ACTION_NEEDS_APPROVAL']]);
+    expect(approved.content).toBe('3 sonuç');
+    expect(state.clicks).toEqual(['Ara']);
+  });
+
+  it('never asks to run a download, even with an approver', async () => {
+    const { page, state } = fakePage({ url: 'https://kentrehberi.ankara.bel.tr/', text: 'x', elements: [{ text: 'PDF', tag: 'a', href: 'https://kentrehberi.ankara.bel.tr/a.pdf', download: true }] });
+    let asked = false;
+    const result = await runBrowseSteps(page, [{ kind: 'click', text: 'PDF' }], { ...opts, approve: async () => { asked = true; return true; } });
+    expect(result.steps[0]!.status).toBe('needs_approval');
+    expect(asked).toBe(false);
+    expect(state.clicks).toEqual([]);
   });
 });
