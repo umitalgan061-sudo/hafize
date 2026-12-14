@@ -750,6 +750,7 @@ function createOptionalScheduleAuthenticator() {
 }
 
 const SCHEDULE_STORAGE = await createScheduleStorageRuntime({fetchImpl:UPSTASH_GUARD.transport});
+if (SCHEDULE_STORAGE.degraded) console.warn('Hafize schedule storage: Upstash unavailable at startup; schedules are paused and will reconnect automatically');
 const SCHEDULE_LEASE_RUNTIME = await createRedisScheduleLeaseRuntime();
 const TASK_SCHEDULE_STORE = SCHEDULE_STORAGE.store;
 const SCHEDULE_COMMANDS = createScheduleCommandBoundary({
@@ -3038,6 +3039,7 @@ const server = createServer(async (req, res) => {
         scheduleWorkerConfigured: Boolean(NVIDIA_API_KEY && SCHEDULE_EXECUTION_RUNTIME.configured),
         scheduleApiConfigured: Boolean(SCHEDULE_HTTP_API),
         scheduleStorageDurable: SCHEDULE_STORAGE.durable,
+        scheduleStorageConnected: SCHEDULE_STORAGE.backend === 'upstash' ? SCHEDULE_STORAGE.store.isOpen() : SCHEDULE_STORAGE.durable,
         scheduleLeaseConfigured: Boolean(SCHEDULE_LEASE_RUNTIME.configured && SCHEDULE_EXECUTION_RUNTIME.leaseGuarded),
         nvidiaCircuit: NVIDIA_CIRCUIT.snapshot(),
         agents: AGENT_REGISTRY.agents.length,
