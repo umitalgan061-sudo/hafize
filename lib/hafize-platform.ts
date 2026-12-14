@@ -1102,6 +1102,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   return Object.freeze({
     db, telemetry, models, memory, consolidator, approvals, journal, sandbox, images, media, research, orchestrator, experts, localTools, prompts, backup,
     createRunContext, prepareMemory, analyzeAttachments, visualContextFor, wrapDelegation, handle, capabilities, shutdown, ruleEngine, taskResults, agentTurns, agentJournal,
+    watchConfigured:Boolean(watches),
     watchTick:()=>watches?.tick()??Promise.resolve(),
     nimStatus:()=>nimSpecialists.status(),
     recordTurn: (ownerId: string, conversationId: string, role: 'user' | 'assistant', content: string) => { if (ownerId && CONVERSATION_ID.test(conversationId)) memory.recordTurn({ ownerId, conversationId, role, content }); }

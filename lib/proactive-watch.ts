@@ -2,6 +2,8 @@ import {createHash} from 'node:crypto';
 import {parsePublicUrl} from './web-tools.ts';
 import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 export const WATCH_TAG='hafize-public-watch-v1';
+// One small instruction in the existing completion, not a second model request.
+export const WATCH_OFFER_INSTRUCTION='Kullanıcının mevcut hedefinde gelecekte doğrulanabilir ve hâlâ belirsiz bir gelişme varsa, ancak gerçekten uygun olduğunda yanıtın sonunda tek cümleyle koşula bağlı kamuya açık web takibi önerebilirsin. Örnek: “Infinall yeniden açıldığında ve ücretsiz API erişimi doğrulandığında haber verebilirim.” Kaynak olarak yalnız kullanıcının verdiği veya gerçekten okuduğun, güvenilir herkese açık HTTPS adreslerini tam olarak yaz. Yoksa adres uydurma ve takip önerme. Bu bir öneridir; görev oluşturulduğunu, arama yapılacağını veya bildirimin garanti olduğunu söyleme. Kullanıcı onayı olmadan görev kurma. Gelişme yoksa veya konu zaten tamamlandıysa önerme. Özel hesap, parola, kişi takibi, sağlık ve diğer hassas veriler için bu özelliği önerme.';
 export const WATCH_DAYS=7;
 export const WATCH_INTERVAL_MS=60*60*1000;
 export const MAX_ACTIVE_WATCHES=5;

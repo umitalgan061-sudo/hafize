@@ -3,10 +3,12 @@ type WatchOffer={condition:string;urls:string[]};
 type WatchView={id:string;condition:string;urls:string[];enabled:boolean;createdAt:string;expiresAt:string;lastCheckedAt:string|null;checks:number;status?:string;nextCheckAt?:string;lastError?:string|null};
 const API='/api/task-results/watches';
 const authFetch=(path:string,init?:RequestInit)=>((globalThis as typeof globalThis & {HafizeAuth?:{fetch:typeof fetch}}).HafizeAuth?.fetch??globalThis.fetch.bind(globalThis))(path,init);
-const pending=/\b(bakım|henüz|bekleniyor|beklemede|duyurulmadı|açıklanmadı|yeniden açıl|yeniden aktif|tekrar açıl|when available|under maintenance|pending|not yet)\b/iu;
-const future=/\b(açıldığında|açılırsa|aktif olduğunda|yayınlandığında|duyurulduğunda|erişim sağlandığında|başladığında|sonuçlandığında|onaylandığında|gelişme olduğunda|haber ver|takip edebilirim|kontrol edebilirim)\b/iu;
+const pending=/(?:bakım|henüz|bekleniyor|beklemede|duyurulmadı|açıklanmadı|doğrulanmadı|doğrulanamadı|yeniden açıl|yeniden aktif|tekrar açıl|stokta yok|satışa çıkmadı|erişime kapalı|erişim sağlanamadı|belli değil|when available|under maintenance|pending|not yet)/iu;
+const future=/(?:açıldığında|açılırsa|aktif olduğunda|yayınlandığında|yayımlandığında|duyurulduğunda|erişim sağlandığında|başladığında|sonuçlandığında|onaylandığında|doğrulandığında|stoğa girdiğinde|satışa çıktığında|gelişme olduğunda|haber ver|bildirebilirim|takip edebilirim|kontrol edebilirim)/iu;
+const sensitive=/(?:parola|şifre|api\s*key\s*[:=]|access\s*token\s*[:=]|özel\s*hesap|kişinin\s*konumu|telefon\s*numarası|sağlık\s*kaydı|tıbbi\s*dosya)/iu;
+const noOffer=/(?:takip etme|haber verme|bildirim gönderme|görev oluşturma)\s*[.!?]?\s*$/iu;
 export function proposeWatch(user:string,answer:string):WatchOffer|null{
-  if(!user.trim()||!answer.trim()||!pending.test(answer)||!future.test(answer))return null;
+  if(!user.trim()||!answer.trim()||!pending.test(answer)||!future.test(answer)||sensitive.test(user)||noOffer.test(user))return null;
   const urls:string[]=[];
   for(const text of [answer,user]){
     for(const m of text.matchAll(/https:\/\/[^\s<>"'\x60\]\)]+/giu)){
@@ -24,8 +26,9 @@ export function proposeWatch(user:string,answer:string):WatchOffer|null{
   const lines=answer.split(/[\n.!?]+/u).map(s=>s.replace(/[*#]/g,'').trim()).filter(s=>s.length>=12&&s.length<=260);
   const phrase=lines.find(s=>future.test(s)&&/haber ver|bildir|kontrol/iu.test(s))??lines.find(s=>future.test(s));
   if(!phrase)return null;
-  const context=user.replace(/https?:\/\/\S+/gu,'').replace(/\s+/gu,' ').trim().slice(0,320);
-  return {condition:(phrase+(context?' · İlgili istek: '+context:'')).slice(0,850),urls};
+  // Only the proposed condition is sent to the watch store. Never copy the user's full message into background storage.
+  if(sensitive.test(phrase))return null;
+  return {condition:phrase.slice(0,850),urls};
 }
 const make=<K extends keyof HTMLElementTagNameMap>(doc:Document,tag:K,text='')=>{const node=doc.createElement(tag);node.textContent=text;return node;};
 function button(doc:Document,label:string){const b=make(doc,'button',label);b.type='button';b.className='message-action';return b;}
@@ -75,6 +78,7 @@ export function mountWatchManager(host:HTMLElement,doc:Document=host.ownerDocume
       for(const watch of data.watches as WatchView[]){
         const item=make(doc,'article');item.className='task-result';
         const state=watch.enabled?'Etkin':watch.status==='matched'?'Kaynak kanıtı bulundu':'Sona erdi';
+        if(watch.enabled&&watch.nextCheckAt)item.append(make(doc,'small','Sonraki hedef kontrol: '+new Date(watch.nextCheckAt).toLocaleString('tr-TR')));
         item.append(make(doc,'strong',watch.condition),make(doc,'p',state+' · '+watch.checks+' kontrol · '+(watch.lastCheckedAt?new Date(watch.lastCheckedAt).toLocaleString('tr-TR'):'Henüz kontrol edilmedi')),make(doc,'p',watch.urls.join(' · ')));
         if(watch.lastError)item.append(make(doc,'small','Son kontrol tamamlanamadı; sonraki kontrolde tekrar denenecek.'));
         const stop=button(doc,'Takibi kaldır');stop.addEventListener('click',async()=>{stop.disabled=true;try{const response=await api(API+'/'+encodeURIComponent(watch.id),{method:'DELETE'});if(!response.ok)throw Error();await load();}catch{status.textContent='Takip kaldırılamadı.';stop.disabled=false;}});item.append(stop);list.append(item);

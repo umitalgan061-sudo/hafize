@@ -6,6 +6,13 @@ describe('proactive watch suggestion',()=>{
    expect(offer?.urls).toEqual(['https://infinall.ai/']);
    expect(offer?.condition).toContain('yeniden açıldığında');
  });
+ it('supports Turkish availability phrases without retaining the entire user message',()=>{
+   const offer=proposeWatch('Bir ürün hakkında araştırma yap. Özel not: bu metin saklanmasın.','Ürün şu anda stokta yok. Tekrar stoğa girdiğinde haber verebilirim. https://example.com/product');
+   expect(offer?.condition).toContain('stoğa girdiğinde');
+   expect(offer?.condition).not.toContain('Özel not');
+   expect(proposeWatch('Bu konuda takip etme','Henüz erişime kapalı. Açıldığında haber verebilirim. https://example.com/')).toBeNull();
+   expect(proposeWatch('Parola durumumu kontrol et','Henüz açılmadı. Açıldığında haber verebilirim. https://example.com/')).toBeNull();
+ });
  it('does not offer ordinary answers, vague offers or private URL',()=>{
    expect(proposeWatch('Selam','Merhaba!')).toBeNull();
    expect(proposeWatch('Takip et','Bakım sürüyor. Haber ver.')).toBeNull();
