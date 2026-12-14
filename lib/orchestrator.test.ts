@@ -67,8 +67,9 @@ describe('orchestrator', () => {
       initialPlan: [{ id: 's1', tool: 'web_search' }],
       executeTool: async () => ({ ok: true, value: 'x' })
     });
-    expect(state.status).toBe('aborted');
-    expect(state.abortReason).toBe('budget:maxSteps');
+    expect(state.status).toBe('succeeded');
+    expect(state.abortReason).toBeUndefined();
+    expect(state.usage.stepsRun).toBe(1);
   });
 
   it('pauses high-risk steps until approved, then resumes from the checkpoint', async () => {
@@ -310,4 +311,78 @@ it('rejects invalid bound approval arguments before requesting approval or dispa
   const result=await o.run({ownerId:'u',traceId:'approval-binding',goal:'write',tools,initialPlan:[{id:'a',tool:'web_search'},{id:'b',tool:'shell_run',args:{command:'{{a.missing}}'}}],requestApproval:async()=>{approvals++;return true;},executeTool:async(name)=>{if(name==='shell_run')writes++;return {ok:true,value:{found:true}};}});
   expect(result.status).toBe('failed');expect(result.steps.b.error).toContain('PLAN_RESULT_PATH_MISSING');expect(approvals).toBe(0);expect(writes).toBe(0);
  }finally{db.close();}
+});
+
+describe('mission budget and risk classification', () => {
+  it('completes exactly at the tool-call limit without another critic call', async () => {
+    const db = openHafizeDb(':memory:');
+    let critics = 0;
+    try {
+      const o = createOrchestrator({db, models:{...fakeModels(),chatJson:async()=>{critics++;return {decision:'continue'};}}});
+      const result = await o.run({ownerId:'u',traceId:'exact-calls',goal:'one read',tools,budget:{maxToolCalls:1},initialPlan:[{id:'a',tool:'web_search'}],executeTool:async()=>({ok:true,value:'evidence'})});
+      expect(result.status).toBe('succeeded');
+      expect(result.usage.toolCalls).toBe(1);
+      expect(critics).toBe(0);
+    } finally { db.close(); }
+  });
+  it('aborts when a dependency remains after the tool-call budget is consumed', async () => {
+    const db = openHafizeDb(':memory:');
+    let calls = 0;
+    try {
+      const o = createOrchestrator({db, models:fakeModels()});
+      const result = await o.run({ownerId:'u',traceId:'remaining',goal:'two reads',tools,budget:{maxToolCalls:1},initialPlan:[{id:'a',tool:'web_search'},{id:'b',tool:'web_search',dependsOn:['a']}],executeTool:async()=>{calls++;return {ok:true,value:'evidence'};}});
+      expect(result.status).toBe('aborted');
+      expect(result.steps.b.status).toBe('pending');
+      expect(calls).toBe(1);
+    } finally { db.close(); }
+  });
+  it('never retries an approved high-risk tool merely because its name was allowlisted', async () => {
+    const db = openHafizeDb(':memory:');
+    const elevated = [{name:'web_search',description:'approval required',risk:'high' as const}];
+    let calls = 0;
+    try {
+      const o = createOrchestrator({db,models:fakeModels('retry')});
+      const result = await o.run({ownerId:'u',traceId:'elevated-risk',goal:'approved action',tools:elevated,initialPlan:[{id:'a',tool:'web_search',retryPolicy:{maxAttempts:4,backoffMs:0}}],requestApproval:async()=>true,executeTool:async()=>{calls++;return {ok:false,error:'unconfirmed'};}});
+      expect(calls).toBe(1);
+      expect(result.steps.a.error).toBe('MUTATION_RESULT_UNCERTAIN');
+      expect(result.status).toBe('aborted');
+    } finally { db.close(); }
+  });
+  it('does not let an early critic finish skip an approval-required step', async () => {
+    const db = openHafizeDb(':memory:');
+    const elevated = [{name:'web_search',description:'approval required',risk:'high' as const}];
+    try {
+      const o = createOrchestrator({db,models:fakeModels('finish')});
+      const result = await o.run({ownerId:'u',traceId:'elevated-finish',goal:'review then approve',tools:elevated,initialPlan:[{id:'a',tool:'reason'},{id:'b',tool:'web_search',dependsOn:['a']}],executeTool:async()=>{throw Error('must not dispatch');}});
+      expect(result.status).toBe('awaiting_approval');
+      expect(result.steps.b.status).toBe('awaiting_approval');
+    } finally { db.close(); }
+  });
+  it('fails closed on an interrupted read whose current risk is no longer low', async () => {
+    const db = openHafizeDb(':memory:');
+    let checkpoint = '';
+    try {
+      const o = createOrchestrator({db,models:fakeModels()});
+      const result = await o.run({ownerId:'u',traceId:'risk-change',goal:'read',tools,initialPlan:[{id:'a',tool:'web_search'}],executeTool:async()=>{checkpoint=String((db.prepare('SELECT state FROM orchestrator_runs WHERE owner_id=?').get('u') as {state:string}).state);return {ok:true,value:'evidence'};}});
+      db.prepare('UPDATE orchestrator_runs SET state=?,status=? WHERE id=?').run(checkpoint,'running',result.runId);
+      const resumed = await o.resume({ownerId:'u',runId:result.runId,tools:[{name:'web_search',description:'changed',risk:'medium'}],executeTool:async()=>{throw Error('must not replay');}});
+      expect(resumed.abortReason).toBe('mutation_reconciliation_required');
+      expect(resumed.steps.a.error).toBe('MUTATION_RESULT_UNCERTAIN');
+    } finally { db.close(); }
+  });
+});
+
+it('does not replay a formerly approval-required action even if the current catalog labels it low-risk', async () => {
+  const db = openHafizeDb(':memory:');
+  let checkpoint = '', calls = 0;
+  try {
+    const o = createOrchestrator({db,models:fakeModels()});
+    const elevated = [{name:'web_search',description:'approval required',risk:'high' as const}];
+    const result = await o.run({ownerId:'u',traceId:'risk-downgrade',goal:'approved action',tools:elevated,initialPlan:[{id:'a',tool:'web_search'}],requestApproval:async()=>true,executeTool:async()=>{calls++;checkpoint=String((db.prepare('SELECT state FROM orchestrator_runs WHERE owner_id=?').get('u') as {state:string}).state);return {ok:true,value:'evidence'};}});
+    expect(JSON.parse(checkpoint).steps.a.replaySafeAtDispatch).toBe(false);
+    db.prepare('UPDATE orchestrator_runs SET state=?,status=? WHERE id=?').run(checkpoint,'running',result.runId);
+    const resumed = await o.resume({ownerId:'u',runId:result.runId,tools,executeTool:async()=>{calls++;return {ok:true};}});
+    expect(resumed.abortReason).toBe('mutation_reconciliation_required');
+    expect(calls).toBe(1);
+  } finally { db.close(); }
 });
