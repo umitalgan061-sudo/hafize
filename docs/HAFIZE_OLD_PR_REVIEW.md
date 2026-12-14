@@ -12,7 +12,7 @@ Yöntem (ilk geçiş): her PR'ın kendi eklediği satırlar GitHub'daki farkınd
 | #1315 | Adobe PDF Services (yalnız sahip) | %3 | Yeni dış hizmet ve anahtar gerektiriyor. Adobe'nin ücretsiz kotası ölçülmeden açılmamalı. | Bekliyor: yeni hizmet ve izin, Ümit'in kararı. |
 | #1286 | Geliştirme yanıtlarını kısa tutma | Kısmen | Main istemci tarafında kuyruk ve devam metinlerini zaten kısalttı. Kalan kısım sunucudaki ayrıntılı GitHub kanıtını sohbetten kaldırır. | Ümit'in tercihi bekleniyor: kısa özet mi, ayrıntılı kanıt mı. Açık bırakıldı. |
 | #1283 | Model güvenilirliği ve test bütünlüğü | Kısmen | Python test koruması #1475 ile taşındı (silinen test, kaldırılan sabit doğrulama, yalnız `assert True` olan test). Aday yarışında süre aşımı ayrımı ve inceleyici geçerliliğine göre yönlendirme, değişen kodla yeniden incelenecek. | Açık; kalan iki parça Zekâ motoru işinde. |
-| #1278 | Hayvan 3B hareketi | %4 | Özellik, öncelik düşük. | İncelenecek. |
+| #1278 | Hayvan 3B hareketi | Ertelendi | Tek seferlik hareket kliplerini olay penceresine bağlıyor; üretimde 3B model kaydı boş olduğu için bugün görünür etkisi küçük. İşaretçi takibi düzeltmesi 2.5D görünümü etkiler. | Açık kalıyor, düşük öncelik. 3B model eklenince veya hayvan görünümü işi açılınca taşınacak. |
 | #1272 | Windows ekran imleci (TASLAK, BEKLET) | %0 | Uç nokta güvenlik incelemesi isteniyor; başlığı kendisi "HOLD". | Bekletiliyor, dokunulmadı. |
 | #1271 | Kapsamlı CI kanıtı | %4 | Doğrulanmış teslim (madde 5) ile ilgili. | Taşınacak aday. |
 | #1255 | Türkçe çoktan seçmeli soru güvenilirliği | %0 | Hâlâ gerekliydi. | **Taşınıyor: #1466.** Canlı model doğruluğu henüz ölçülmedi. |
@@ -22,9 +22,9 @@ Yöntem (ilk geçiş): her PR'ın kendi eklediği satırlar GitHub'daki farkınd
 | #1057 | Açık PR ve yayın komutlarını yönlendirme | %53 | main'de parseExplicitReleaseCommand ile var; PR'daki firebase hedefi Render kararıyla örtüşmüyor. | **Kapatıldı**, neden PR'da. |
 | #1038 | GitHub geliştirme parametre hatalarını kurtarma | %64 | main'de daha gelişmiş ipuçları ve yazım öncesi onarım var. | **Kapatıldı**, neden PR'da. |
 | #1100 | GitHub kanıtı | Taşındı | Var olan PR veya birleştirme bu turda yapılmış gibi gösteriliyordu; dal kapsamı eksikti. | #1474 ile taşındı, kapatıldı. |
-| #1015 | Tarayıcı kalite denetimi | %6 | Paket 3 (tarayıcı) ile ilgili. | Taşınacak aday. |
-| #1006 | iOS imleç ve Borsa yayın teşhisi | %6 | Kısmen başka işlerle örtüşüyor. | İncelenecek. |
-| #974 | V11 canlı doğrulama | %37 | Canlı doğrulama artık sürüm iş akışında. | İncelenecek. |
+| #1015 | Tarayıcı kalite denetimi | Taşındı | Mobil/tablet/masaüstü görünüm ve salt okunur kalite denetimi eksikti; oturuma özel yükleme olayı, otomatik dal adı ve araç başına argüman sınırı zaten main'deydi. | #1484 ile taşındı, kapatıldı. |
+| #1006 | iOS imleç ve Borsa yayın teşhisi | Kısmen taşındı | Telefonda sohbet açılınca veya yanıt gelince klavyenin kendiliğinden açılması düzeltildi. VisualViewport ve doğal imleç zaten main'deydi; Borsa adres sırası ve PWA sürüm artışı güncel main'e uymuyor. | #1485 ile taşındı, kapatıldı. |
+| #974 | V11 canlı doğrulama | Kapatıldı | Zamanlama API'si sahip oturumunu zaten kabul ediyor; arka uç duman testi ve her Render yayınındaki SHA ve işlev denetimi main'de. | Taşınacak bir şey kalmadı, kapatıldı. |
 | #916 (taslak) | Klasik arayüz | %62 | Görünüm geçişi düğmesi ve `data-hafize-layout` main'de yok; varsayılan görünümü değiştirir. | Bekliyor: arayüz kararı. |
 | #915 (taslak) | Firebase site kurtarma | %4 | Ümit'in 12:20 kararı: eski site kalıyor, yalnız dal akışı durdu. | İncelenecek; büyük olasılıkla eskidi. |
 | #914 (taslak) | Kamera oturumu güvenliği | %78 | Davranışların tümü main'de daha gelişmiş haliyle var; yalnız belge eksikti. | **Kapatıldı**; belge `docs/VOICE_ASSISTANT.md`'ye eklendi. |
