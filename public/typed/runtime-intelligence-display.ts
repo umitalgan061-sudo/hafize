@@ -39,6 +39,13 @@ function backupProof(input:unknown){
  if(v.state==='never')return 'Henüz yükleme yok'+boot;
  return '—';
 }
+/** Wake catch-up of scheduled rules (Render Free sleeps): fixed words, counts only. */
+export function ruleWakeRow(input:unknown):{label:string;value:string}[]{
+ const w=object(input);if(!Object.keys(w).length)return [];
+ const at=when(w.lastWakeAt);
+ const value=w.waitingForRestore===true?'Yedek birleştirilmesi bekleniyor':!at?'Henüz uyanma yok':'Son uyanma '+at+' · telafi edilen '+number(w.caughtUp)+' · kaçırılan '+number(w.missed)+(w.pending===true?' · sırada bekleyen var':'');
+ return [{label:'Zamanlanmış kural telafisi',value}];
+}
 export function runtimeIntelligenceRows(input:unknown):{label:string;value:string}[]{
  const d=object(input),p=object(d.providerPressure),lab=object(d.labPressure),s=object(d.storagePressure),w=object(d.scopedWorker);
  const reasons:Record<string,string>={quota:'Sağlayıcı kotası dolu',auth:'Kimlik doğrulama reddi',rate_limit:'İstek sınırı'};
@@ -59,6 +66,7 @@ export function runtimeIntelligenceRows(input:unknown):{label:string;value:strin
  {label:'En çok Upstash kullanan',value:topSource(s.daily)},
  {label:'Ajan görev kurtarma beklemesi',value:duration(w.retryInMs)},
  {label:'Şifreli hafıza yedeği',value:backupProof(d.backupVerification)},
- ...backupHealthRows(d.backupHealth)
+ ...backupHealthRows(d.backupHealth),
+ ...ruleWakeRow(d.ruleWake)
  ];
 }
