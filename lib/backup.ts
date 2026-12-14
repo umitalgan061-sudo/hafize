@@ -207,11 +207,14 @@ export function snapshotTime(name: string | undefined): number | null {
 
 type RuleBackup = { all(): readonly unknown[]; adopt(rule: unknown): boolean };
 type ResultBackup = { exportAll(limit?: number): readonly unknown[]; adopt(result: unknown): boolean };
-export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, verifyEveryMs = BACKUP_VERIFY_EVERY_MS, secrets = [] }: {
+type DailyBackup = { exportAll(): unknown; adopt(value: unknown): { claim: boolean; history: number } };
+export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, dailyImprovement, verifyEveryMs = BACKUP_VERIFY_EVERY_MS, secrets = [] }: {
   readonly db: DatabaseSync; readonly memory: MemoryBackend; readonly imagesDir: string; readonly userSkillsDir: string;
   readonly target: BackupTarget | null; readonly passphrase: string; readonly now?: () => Date;
   /** Images already have their own durable store on Upstash; leave them out of small targets. */
   readonly includeImages?: boolean; readonly rules?: RuleBackup; readonly taskResults?: ResultBackup;
+  /** When the daily self-improvement cycle last started, so a disk wipe does not run it twice a day. */
+  readonly dailyImprovement?: DailyBackup;
   /** How often an upload is read back and decrypted to prove it can be restored. */
   readonly verifyEveryMs?: number;
   /** The server's own secret values; any copy of them in user data is replaced before encryption. */
@@ -268,7 +271,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const runs = db.prepare('SELECT id, owner_id, trace_id, goal, status, state, created_at, updated_at FROM orchestrator_runs ORDER BY updated_at DESC LIMIT 200').all();
     const ruleRows = rules ? [...rules.all()] : [];
     const resultRows = taskResults ? [...taskResults.exportAll(2_000)] : [];
-    const clean = redactSecrets({ memories: [...memories, ...shared], skills, orchestratorRuns: runs as unknown[], rules: ruleRows, taskResults: resultRows }, secrets);
+    const clean = redactSecrets({ memories: [...memories, ...shared], skills, orchestratorRuns: runs as unknown[], rules: ruleRows, taskResults: resultRows, ...(dailyImprovement ? { dailyImprovement: dailyImprovement.exportAll() } : {}) }, secrets);
     lastRedacted = clean.redacted;
     return { format: 'hafize-backup/v1', createdAt: now().toISOString(), images, ...clean.value };
   }
@@ -426,7 +429,9 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     let restoredRules = 0, restoredResults = 0;
     if (rules && Array.isArray(snapshot.rules)) for (const rule of snapshot.rules.slice(0, 1_000)) if (rules.adopt(rule)) restoredRules += 1;
     if (taskResults && Array.isArray(snapshot.taskResults)) for (const result of snapshot.taskResults.slice(0, 10_000)) if (taskResults.adopt(result)) restoredResults += 1;
-    return { ...runs, rules: restoredRules, taskResults: restoredResults, restored: chosen, memories: restoredMemories, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
+    let daily = { claim: false, history: 0 };
+    if (dailyImprovement && snapshot.dailyImprovement) { try { daily = dailyImprovement.adopt(snapshot.dailyImprovement); } catch { /* a bad ledger never blocks a restore */ } }
+    return { ...runs, dailyImprovement: daily, rules: restoredRules, taskResults: restoredResults, restored: chosen, memories: restoredMemories, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
   }
 
   async function list() { return target ? target.list() : []; }
