@@ -79,7 +79,7 @@ jobs:
             echo "- Signature verified by apksigner: $(grep -E 'Verified using v[0-9] scheme' "$out/apk-signing.txt" | grep true | sed 's/ (.*//' | tr '\n' ',' | sed 's/,$//')"
             echo "- Signer: $kind; certificate SHA-256 \`$certsha\`"
             echo "- Release signing: none. This APK is not for distribution."
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: steps.project.outputs.present == 'true'
         with:
