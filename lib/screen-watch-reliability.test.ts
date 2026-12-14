@@ -87,3 +87,13 @@ describe('capture cancellation',()=>{
    watch.close();
  });
 });
+
+describe('explicit per-turn evidence freshness',()=>{
+ it('does not label old data now when the browser failed to upload its current frame',async()=>{
+  const watch=createScreenWatch({vision:async()=>({text:'prior frame'})});
+  await watch.observe(frame);
+  const context=watch.contextFor(frame.ownerId,false);
+  expect(context).toContain('Son soru için yeni görüntü doğrulanamadı');
+  expect(context).not.toContain('[şimdi]');
+ });
+});

@@ -1491,7 +1491,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
       .catch(() => undefined);
   }
 
-  async function streamAssistantReply(maxTokens = 4096, voiceConversation = false) {
+  function activeVisualEvidence(evidence) {
+    return evidence?.screenCaptureId && evidence.screenCaptureId === globalThis.HafizeLiveScreen?.captureId?.() ? evidence : {};
+  }
+
+  async function streamAssistantReply(maxTokens = 4096, voiceConversation = false, visualEvidence = undefined) {
     const model = ui.modelSelect.value;
     if (!model) throw new Error('MODEL_REQUIRED');
 
@@ -1504,7 +1508,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const assistantId = addMessage('assistant', '', { persist: false });
     const stats = await consumeAssistantStream(
       '/api/chat',
-      { model, agentId, messages: requestMessages, memory: memoryForRequest(), screenCaptureId: globalThis.HafizeLiveScreen?.captureId?.() || undefined, max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
+      { model, agentId, messages: requestMessages, memory: memoryForRequest(), ...activeVisualEvidence(visualEvidence), max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
       assistantId,
       ui.providerSelect.value === 'local' ? 'Yerel model boş bir yanıt döndürdü.' : 'Model boş bir yanıt döndürdü.',
       ui.providerSelect.value === 'local' ? 180_000 : voiceConversation ? 35_000 : 60_000
@@ -1523,7 +1527,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     }
   }
 
-  async function runAssistantWithTools() {
+  async function runAssistantWithTools(visualEvidence = undefined) {
     const model = ui.modelSelect.value;
     if (!model) throw new Error('MODEL_REQUIRED');
 
@@ -1537,7 +1541,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const assistantId = addMessage('assistant', '', { persist: false });
     const stats = await consumeAssistantStream(
       '/api/agent/run',
-      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), screenCaptureId: globalThis.HafizeLiveScreen?.captureId?.() || undefined, max_tokens: 4096 },
+      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), ...activeVisualEvidence(visualEvidence), max_tokens: 4096 },
       assistantId,
       'Ajan araçları çalıştırdı ancak model boş bir yanıt döndürdü.',
       AGENT_RUN_TIMEOUT_MS,
@@ -1740,7 +1744,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
     const turn = currentTurn;
     try {
-      if (clean) await globalThis.HafizeLiveScreen?.beforeSend?.(clean);
+      const visualEvidence = clean ? await globalThis.HafizeLiveScreen?.beforeSend?.(clean) : undefined;
+      if (getActiveConversation()?.id !== turnChat?.id) return;
       const taskText = clean || turnChat?.messages.findLast(m=>m.role==='user')?.content || '';
       if(isExplicitProjectTask(taskText) && (turnChat?.toolsEnabled===false || ui.providerSelect.value==='local')){
         if(ui.providerSelect.value==='local'){
@@ -1752,24 +1757,24 @@ interface JsonPayload { readonly [key: string]: unknown; }
           if(getActiveConversation()?.id===turnChat?.id)addMessage('assistant','Araçlar kapalı ve bu görev için izin verilmedi. GitHub üzerinde herhangi bir işlem yapılmadı.');
           return;
         }
-        await runAssistantWithTools();
+        await runAssistantWithTools(visualEvidence);
       } else if(isExplicitProjectTask(taskText)){
-        await runAssistantWithTools();
+        await runAssistantWithTools(visualEvidence);
       } else
       // A greeting never needs the multi-tool agent loop. Keep the full conversation
       // history and agent persona, but stream a short reply directly for voice small talk.
       if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
-        await streamAssistantReply(192, true);
+        await streamAssistantReply(192, true, visualEvidence);
       } else if (isSimpleChatTurn(clean)) {
-        await streamAssistantReply(512);
+        await streamAssistantReply(512, false, visualEvidence);
       } else if (isDirectQuizTurn(clean)) {
-        await streamAssistantReply(2048);
+        await streamAssistantReply(2048, false, visualEvidence);
       } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
         const voice = document.documentElement.dataset.voiceMode === 'true';
-        await streamAssistantReply(voice ? 384 : 2048, voice);
-      } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools();
-      else await streamAssistantReply();
+        await streamAssistantReply(voice ? 384 : 2048, voice, visualEvidence);
+      } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools(visualEvidence);
+      else await streamAssistantReply(4096, false, visualEvidence);
       // Stopping a stream ends it quietly, so a takeover by the cloud lands here too: the half answer makes way.
       if (turn && cloudTakesOver === turn.userMessageId) {
         const conversation = getActiveConversation();

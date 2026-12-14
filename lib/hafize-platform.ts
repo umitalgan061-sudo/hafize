@@ -149,10 +149,10 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const nimSpecialists = createNimSpecialists({env});
   const media = createMediaTools({ models, images, browser });
   const screenWatch = createScreenWatch({ vision: models.vision });
-  const visualContextFor = (principal: Principal | null | undefined, captureId: unknown) => {
+  const visualContextFor = (principal: Principal | null | undefined, captureId: unknown, fresh: unknown) => {
     const scope = screenCaptureScope(principal?.ownerId, principal?.sessionId, captureId);
     if (!scope) return '';
-    return screenWatch.contextFor(scope) || '\n\n[Bu istek için paylaşılan görüntü sunucuda doğrulanamadı. Ekranı veya kamerayı görmüş gibi konuşma.]';
+    return screenWatch.contextFor(scope, fresh === true) || '\n\n[Bu istek için paylaşılan görüntü sunucuda doğrulanamadı. Ekranı veya kamerayı görmüş gibi konuşma.]';
   };
   const research = createResearchAgent({ webTools: deps.webTools, sources: createResearchSources(), models });
   const orchestrator = createOrchestrator({ db, models });
@@ -538,7 +538,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
    * Expands document references and runs the vision model on referenced images. Returns the text to
    * append to the user message plus whether outside (untrusted) data entered the prompt.
    */
-  async function analyzeAttachments(ownerId: string, userText: string, traceId: string, signal: AbortSignal, principal?: Principal | null, captureId?: unknown): Promise<{ text: string; untrusted: boolean }> {
+  async function analyzeAttachments(ownerId: string, userText: string, traceId: string, signal: AbortSignal, principal?: Principal | null, captureId?: unknown, fresh?: unknown): Promise<{ text: string; untrusted: boolean }> {
     if (!ownerId) return { text: '', untrusted: false };
     // Uploaded documents: the composer only carries a reference, the content is expanded here so the
     // chat never shows the raw file while the model still receives it.
@@ -591,7 +591,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         parts.push('\n\n[Ekli görsel analiz edilemedi.]');
       }
     }
-    const screen = visualContextFor(principal, captureId);
+    const screen = visualContextFor(principal, captureId, fresh);
     if (screen) { parts.push(screen); untrusted = true; }
     return { text: parts.join(''), untrusted };
   }

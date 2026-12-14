@@ -91,6 +91,9 @@ function install(documentRef: Document, root: typeof globalThis): void {
     if (notify && old) void api('/api/screen?captureId='+encodeURIComponent(old), {method:'DELETE',keepalive:true}).catch(()=>{});
   };
   const newCapture = () => { retireCapture(); captureId = root.crypto.randomUUID(); };
+  const resetCaptureEvidence = () => {
+    frameRequest?.abort(); frameRequest = null; newCapture(); signature=null; lastSentAt=0;
+  };
   let frameRequest: AbortController | null = null;
   let secondaryVersion = 0;
   let secondary: HTMLVideoElement | null = null;
@@ -279,7 +282,7 @@ function install(documentRef: Document, root: typeof globalThis): void {
       both.type='button'; both.className='live-camera-flip'; both.textContent='İkinci kamerayı aç';
       both.dataset.secondCamera='true';
       both.addEventListener('click', async () => {
-        if (secondary) { dropSecondary(); both.textContent='İkinci kamerayı aç'; signature=null; return; }
+        if (secondary) { dropSecondary(); resetCaptureEvidence(); both.textContent='İkinci kamerayı aç'; return; }
         const track=stream?.getVideoTracks()[0]; if (!track) return;
         const actual=track.getSettings().facingMode || facing;
         const other=actual==='user'?'environment':'user';
@@ -295,10 +298,10 @@ function install(documentRef: Document, root: typeof globalThis): void {
           preview.setAttribute('aria-label','İkinci kamera');preview.style.maxWidth='96px';
           secondary=preview;extra=null;chip?.append(preview);await preview.play();
           if(token!==secondaryVersion)return;
-          second.addEventListener('ended',()=>{if(secondary===preview){dropSecondary();both.textContent='İkinci kamerayı aç';}});
-          both.textContent='İkinci kamerayı kapat';signature=null;lastSentAt=0;
+          second.addEventListener('ended',()=>{if(secondary===preview){dropSecondary();resetCaptureEvidence();both.textContent='İkinci kamerayı aç';}});
+          both.textContent='İkinci kamerayı kapat';resetCaptureEvidence();
         } catch {
-          if(token===secondaryVersion){dropSecondary();setStatus('İki kamera birlikte açılamadı. Kamera değiştirmek için Çevir’e dokun.');}
+          if(token===secondaryVersion){dropSecondary();resetCaptureEvidence();setStatus('İki kamera birlikte açılamadı. Kamera değiştirmek için Çevir’e dokun.');}
         } finally { release(extra); both.disabled=false; }
       });
       actions.append(both);
@@ -464,10 +467,11 @@ function install(documentRef: Document, root: typeof globalThis): void {
 
   (root as typeof globalThis & { HafizeLiveScreen?: unknown }).HafizeLiveScreen = Object.freeze({
     captureId: () => stream && !(source === 'camera' && documentRef.hidden) ? captureId : '',
-    /** Called right before a message goes out, so the answer is about what is on screen now. */
-    async beforeSend(question: string): Promise<void> {
-      if (!stream || (source === 'camera' && documentRef.hidden)) return;
+    /** Bind the evidence to this turn only, not to future retries or another chat. */
+    async beforeSend(question: string): Promise<{screenCaptureId:string;screenCaptureFresh:boolean}|undefined> {
+      if (!stream || !captureId || (source === 'camera' && documentRef.hidden)) return;
       const ticket = generation;
+      const id = captureId;
       setStatus(source === 'camera' ? 'Kameraya bakıyor…' : 'Ekrana bakıyor…');
       waitingForQuestion = true;
       let ok = false;
@@ -478,8 +482,9 @@ function install(documentRef: Document, root: typeof globalThis): void {
       } finally {
         if (ticket === generation) waitingForQuestion = false;
       }
-      if (isCurrent(ticket)) {
+      if (isCurrent(ticket) && id===captureId) {
         setStatus(ok ? 'Son görüntü gönderildi' : 'Yeni görüntü doğrulanamadı; varsa önceki gözlem kullanılabilir');
+        return {screenCaptureId:id,screenCaptureFresh:ok};
       }
     }
   });
