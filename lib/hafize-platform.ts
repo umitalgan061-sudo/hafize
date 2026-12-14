@@ -257,6 +257,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   journal.registerCompensator('memory.restore', async (payload, { ownerId }) => memory.put({ ownerId, id: String(payload.id), content: payload.content, kind: payload.kind, tags: payload.tags, source: String(payload.source || 'agent'), sourceRef: String(payload.sourceRef || '') }));
   journal.registerCompensator('workspace.restore', async (payload) => localTools.restore(payload));
   journal.registerCompensator('image.delete', async (payload, { ownerId }) => ({ removed: images.remove(String(payload.id), ownerId) }));
+  journal.registerCompensator('skill.remove', async (payload, { ownerId }) => skillAuthoring.undo({name:payload.name,revision:payload.revision,ownerId}));
 
   function recordAction(context: ToolRuntimeContext & { emit?: Emit }, tool: string, summary: string, compensation: { type: string; payload: Json }): string {
     if (!context.ownerId) return '';
@@ -411,13 +412,21 @@ export function createHafizePlatform(deps: PlatformDeps) {
       },
       ...(deps.githubDevelopment ? { githubDevelopment: deps.githubDevelopment } : {}),
       skillCreate: async (args, context) => {
+        if (!context.ownerId) throw new HttpRuntimeError('AUTH_REQUIRED',401);
         const result = await skillAuthoring.create({
           manifest: args.manifest as Json,
           ...(typeof args.code === 'string' ? { code: args.code } : {}),
           ...(args.healthCheck && typeof args.healthCheck === 'object' ? { healthCheck: args.healthCheck as Json } : {})
-        }, (tool) => authorizeAgentTool(context.agent as AgentDefinition, tool, { approvalGranted: false }));
-        // The previous version stays undoable: the journal restores the backed-up manifest.
-        recordAction(context, 'skill_create', `Skill kaydedildi: ${result.name} v${result.version}`, { type: 'skill.remove', payload: { name: result.name, version: result.version } });
+        }, (tool) => authorizeAgentTool(context.agent as AgentDefinition, tool, { approvalGranted: false }), context.ownerId);
+        let actionId: string;
+        const summary = `Skill kaydedildi: ${result.name} v${result.version}`;
+        try {
+          actionId = journal.record({ownerId:context.ownerId,traceId:context.traceId,tool:'skill_create',summary,compensation:{type:'skill.remove',payload:{name:result.name,revision:result.revision}}});
+        } catch(error) {
+          skillAuthoring.undo({name:result.name,revision:result.revision,ownerId:context.ownerId});
+          throw error;
+        }
+        try { (context as {emit?:Emit}).emit?.('hafize-action',{id:actionId,tool:'skill_create',summary}); } catch { /* delivery cannot undo a committed skill */ }
         return {
           created: true,
           skill: result.name,
@@ -426,7 +435,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
           riskLevel: result.riskLevel,
           sideEffects: result.sideEffects,
           tools: result.tools,
-          undo: 'action_undo ile kaldırılabilir.',
+          actionId,
+          undo: 'action_undo ile bu değişiklik geri alınabilir.',
           next: `Artık skill_invoke ile "${result.name}" çağrılabilir.`
         };
       },
@@ -661,8 +671,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     return installBundle({
       raw, trustedKeys: loadTrustedKeys(trustedKeysDir), dir: userSkillsDir, sandbox,
       onInstalled: (manifest) => {
-        deps.skillsRuntime.registry.unregister(String(manifest.name));
-        deps.skillsRuntime.registry.register(manifest, { source: 'user' });
+        deps.skillsRuntime.registry.replaceUser(manifest);
       }
     });
   }
