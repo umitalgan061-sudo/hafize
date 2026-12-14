@@ -60,15 +60,15 @@ export function mountProactiveOffer(article:HTMLElement,offer:WatchOffer){
   });
   article.append(card);
 }
-export function mountWatchManager(host:HTMLElement){
-  const doc=host.ownerDocument,section=make(doc,'section');section.className='hafize-watch-manager';
+export function mountWatchManager(host:HTMLElement,doc:Document=host.ownerDocument,api=authFetch){
+  const section=make(doc,'section');section.className='hafize-watch-manager';
   const list=make(doc,'div'),status=make(doc,'p');status.setAttribute('role','status');
   const refresh=button(doc,'Takipleri yenile');section.append(make(doc,'h3','Koşula bağlı takipler'),make(doc,'p','Hafize’nin kullanıcı onayıyla oluşturduğu, herkese açık kaynakları izleyen görevler.'),refresh,status,list);
   let request=0;
   async function load(){
     const ticket=++request;refresh.disabled=true;
     try{
-      const r=await authFetch(API,{cache:'no-store'});const data=await readJson(r);
+      const r=await api(API,{cache:'no-store'});const data=await readJson(r);
       if(!r.ok||!Array.isArray(data?.watches))throw Error();
       if(ticket!==request)return;
       list.replaceChildren();status.textContent=data.watches.length?'':'Henüz takip oluşturulmadı.';
@@ -76,9 +76,9 @@ export function mountWatchManager(host:HTMLElement){
         const item=make(doc,'article');item.className='task-result';
         const state=watch.enabled?'Etkin':'Sona erdi';
         item.append(make(doc,'strong',watch.condition),make(doc,'p',state+' · '+watch.checks+' kontrol · '+(watch.lastCheckedAt?new Date(watch.lastCheckedAt).toLocaleString('tr-TR'):'Henüz kontrol edilmedi')),make(doc,'p',watch.urls.join(' · ')));
-        const stop=button(doc,'Takibi kaldır');stop.addEventListener('click',async()=>{stop.disabled=true;try{const response=await authFetch(API+'/'+encodeURIComponent(watch.id),{method:'DELETE'});if(!response.ok)throw Error();await load();}catch{status.textContent='Takip kaldırılamadı.';stop.disabled=false;}});item.append(stop);list.append(item);
+        const stop=button(doc,'Takibi kaldır');stop.addEventListener('click',async()=>{stop.disabled=true;try{const response=await api(API+'/'+encodeURIComponent(watch.id),{method:'DELETE'});if(!response.ok)throw Error();await load();}catch{status.textContent='Takip kaldırılamadı.';stop.disabled=false;}});item.append(stop);list.append(item);
       }
     }catch{if(ticket===request)status.textContent='Takip kayıtları şu anda alınamadı.';}finally{if(ticket===request)refresh.disabled=false;}
   }
-  refresh.addEventListener('click',()=>void load());doc.addEventListener('hafize:watches-changed',()=>{if(section.isConnected)void load();});host.append(section);void load();
+  refresh.addEventListener('click',()=>void load());doc.addEventListener?.('hafize:watches-changed',()=>{if(section.isConnected)void load();});host.append(section);void load();
 }

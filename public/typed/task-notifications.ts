@@ -232,7 +232,7 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
     toolbar = el('div', 'settings-actions task-results-toolbar');
     list = el('ul', 'settings-memory-list task-result-list');
     panel.append(permissionRow, toolbar, list);
-    mountWatchManager(panel);
+    mountWatchManager(panel,documentRef,api);
     const voices = host.querySelector('.voice-library');
     const anchor = voices ?? host.querySelector('.settings-panel');
     if (anchor?.nextSibling) host.insertBefore(panel, anchor.nextSibling); else host.append(panel);
