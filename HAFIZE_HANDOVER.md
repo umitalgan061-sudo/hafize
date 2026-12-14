@@ -18,7 +18,8 @@ Ek bulgular:
 
 - 14 Aralık sabahı #1394–#1408 (15 PR) merge edildi; ChatGPT konuşmasında anılmıyor olabilir. Bunlar korunuyor.
 - #1408 kırmızı CI ile merge edildi ve `main`'i kırdı; #1409 ile onarıldı.
-- ChatGPT paylaşım bağlantısı (kullanıcının verdiği) bu ortamdan okunamadı: sayfa yalnızca başlık döndürüyor, konuşma metni JavaScript ile yükleniyor. Konuşmadaki kararlar bu nedenle doğrulanamadı.
+- ChatGPT paylaşım bağlantısı bu ortamdan okunamadı; kullanıcı konuşmayı metin dosyası olarak verdi (14 Ara 11:16 UTC). Dosya okundu, GitHub ile karşılaştırıldı ve kapsam `HAFIZE_MASTER_PLAN.md` içine işlendi.
+- Android SDK bu ortamda yok; Android derleme ve testleri GitHub Actions'ta (`hafize-android.yml`) koşar. #1393'ü güncel `main` ile denemek için `hafize/claude-android-build-check` dalı açıldı; #1393'ün kendisine yazılmadı.
 - Render'a bu ortamdan doğrudan erişim yok (ağ politikası). Canlı SHA, Render sürüm iş akışının günlüğünden okunuyor.
 - Upstash ücretsiz kotası 10 Aralık'ta doldu, 1 Ocak'ta sıfırlanıyor (kullanıcının e-postaları).
 

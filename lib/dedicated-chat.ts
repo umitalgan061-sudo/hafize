@@ -1,3 +1,4 @@
+import {GPT_OSS_120B} from './model-ids.ts';
 import {isIP} from 'node:net';
 import {normalizeNvidiaChatCompletion} from './model-response-contract.ts';
 import {markCompletionOrigin} from './model-response-origin.ts';
@@ -5,7 +6,7 @@ import {portableAgentInput,portableAgentOutput,portableReadOnlyDeferred} from '.
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 import {contractInstruction,normalizeCodeProposal} from './agent-code-contract.ts';
 import {prepareVerifiedFileProposal} from './agent-file-patch-proposal.ts';
-const MODELS=new Set(['hafize-gemma-e4b','hafize-gemma-26b','hafize-gemma-31b','hafize-qwen-80b','openai/gpt-oss-120b']);
+const MODELS=new Set(['hafize-gemma-e4b','hafize-gemma-26b','hafize-gemma-31b','hafize-qwen-80b',GPT_OSS_120B]);
 // Operator-configured public IPv4 only; never accept private or special-use destinations.
 function publicIPv4(host:string){
   if(isIP(host)!==4)return false;
@@ -17,7 +18,7 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
   const requested=env.HAFIZE_DEDICATED_CHAT_ENABLED==='true';
   const MODEL=String(env.HAFIZE_DEDICATED_CHAT_MODEL??'hafize-gemma-26b');
   const raw=String(env.HAFIZE_DEDICATED_CHAT_URL||'').trim(),key=String(env.HAFIZE_DEDICATED_CHAT_KEY||'');
-  const amd=MODEL==='openai/gpt-oss-120b';
+  const amd=MODEL===GPT_OSS_120B;
   const expiry=amd?Date.parse(String(env.HAFIZE_DEDICATED_CHAT_EXPIRES_AT??'')):Infinity;
   const approvedIP=String(env.HAFIZE_DEDICATED_CHAT_AMD_IP??'').trim();
   let base='';

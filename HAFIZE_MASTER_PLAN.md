@@ -23,10 +23,10 @@ Kaynak: Ümit ALGAN'ın 14 Aralık 2026 tarihli altı paketlik geliştirme taleb
 
 | Aşama | Kapsam | Bağımlı olduğu | Durum |
 |---|---|---|---|
-| 1 | Devir teslim, kırmızı `main`'in onarımı, kritik altyapı (Upstash tek hata noktası, /tmp SQLite kaybı, yönetim merkezi, ajan/model listeleri, görev kurtarma) | — | Devam ediyor |
+| 1 | Devir teslim, kırmızı `main`'in onarımı, kritik altyapı (Upstash tek hata noktası, /tmp SQLite kaybı, yönetim merkezi, ajan/model listeleri, görev kurtarma) | — | Kod işleri tamam (14 Ara); insan kararı bekleyen 13, 16, 25, 26 |
 | 2 | Yapay zekâ çekirdeği: model yönlendirme, NVIDIA kota yöneticisi, çok ajanlı sistem, hafıza motoru, RAG, yanıt motoru | Aşama 1 (kalıcı veri ve kota bütçesi olmadan hafıza ve ajan kurtarma kalıcı olamaz) | Başlamadı |
 | 3 | Tarayıcı ve bilgisayar kullanımı (DOM, ağ denetçisi, local-companion, 254 katman denetimi) | Aşama 1 (bellek), Aşama 2 (ajan bütçesi) | Başlamadı |
-| 4 | Native Android, Hey Hafize, turuncu kenar animasyonu | PR #1393 (açık, derlenmemiş); Android SDK ve gerçek cihaz | Engelli: derleme ortamı ve cihaz |
+| 4 | Native Android (30 alt sistem), Hey Hafize, turuncu kenar animasyonu | PR #1393 (açık); gerçek cihaz | Derleme altyapısı hazır (#1431): #1393 güncel `main` ile GitHub Actions'ta derlendi, birim testleri ve lint geçti. İmza ve gerçek cihaz testi yapılmadı |
 | 5 | Proaktif otomasyon, görev yaşam döngüsü, gece bakımı | Aşama 1 (bulgu 8: kaçırılan cron), Aşama 2 | Başlamadı |
 | 6 | Nihai üretim denetimi, performans, güvenlik | Hepsi | Başlamadı |
 
@@ -35,14 +35,14 @@ Kullanıcının ilk paketindeki "Aşama 2–7" (35 bulgu, kalıcı veri, Upstash
 ## Aşama 1 iş listesi (öncelik sırasıyla)
 
 1. Kırmızı `main`'i onar, bugünkü 15 PR'ın canlıya çıkabilmesini sağla (PR #1409). ✔
-2. Bulgu 1: polling başına Upstash denetim yazımını kaldır, tek Upstash devre kesicisi (PR #1410).
+2. Bulgu 1: polling başına Upstash denetim yazımını kaldır, tek Upstash devre kesicisi (PR #1410). ✔
 3. Bulgu 4: sahip oturumunun Render uykusundan sonra Upstash'e bağımlı olmadan doğrulanması; `/api/models` ve `/api/agents` için hesap deposu kesintisinde kontrollü davranış.
-4. Bulgu 7: zamanlama deposu kotadayken sunucunun açılışta çökmemesi.
-5. Bulgu 2, 19, 20, 21: istemci yoklamalarını görünürlüğe bağla; merkezi Upstash günlük bütçesi; yönetim merkezinde kota göstergesi.
-6. Bulgu 6, 23: kalıcı verinin /tmp'ye bağımlılığını kaldır (şifreli anlık görüntü + açılışta otomatik geri yükleme). Ücretsiz kalıcı depolama seçenekleri `HAFIZE_ARCHITECTURE.md` içinde.
-7. Bulgu 5, 14: model/ajan listeleri için önbellek, zaman aşımı, yeniden deneme.
-8. Bulgu 9, 10, 17: NVIDIA anahtar başına RPM kovası, 429'u anahtar geneli sinyal sayma, çalıştırma başına çağrı bütçesi.
-9. Bulgu 11, 12: bellek sınırları (NODE_OPTIONS, Chromium bayrakları).
+4. Bulgu 7: zamanlama deposu kotadayken sunucunun açılışta çökmemesi. ✔
+5. Bulgu 2, 19, 20, 21: istemci yoklamalarını görünürlüğe bağla; merkezi Upstash günlük bütçesi; yönetim merkezinde kota göstergesi. (19, 20, 21 ✔; 2 kısmen: cihaz paneli)
+6. Bulgu 6, 23: kalıcı verinin /tmp'ye bağımlılığını kaldır (şifreli anlık görüntü + açılışta otomatik geri yükleme). Ücretsiz kalıcı depolama seçenekleri `HAFIZE_ARCHITECTURE.md` içinde. ✔
+7. Bulgu 5, 14: model/ajan listeleri için önbellek, zaman aşımı, yeniden deneme. ✔
+8. Bulgu 9, 10, 17: NVIDIA anahtar başına RPM kovası, 429'u anahtar geneli sinyal sayma, çalıştırma başına çağrı bütçesi. ✔
+9. Bulgu 11, 12: bellek sınırları (NODE_OPTIONS, Chromium bayrakları). ✔
 10. Bulgu 13: self-development kuralındaki 3000+ satır şartının kaldırılması (insan onayı gerektirir: kural dosyası).
 11. Hata senaryosu regresyon testleri (kullanıcı listesi `HAFIZE_TEST_MATRIX.md`).
 
@@ -50,3 +50,46 @@ Kullanıcının ilk paketindeki "Aşama 2–7" (35 bulgu, kalıcı veri, Upstash
 
 - `main` için zorunlu kalite kontrolü: #1408 kırmızı CI ile merge edildi. Dal koruması GitHub ayarıdır; kullanıcıya önerilecek.
 - Gece kalite işinin (`quality.yml` schedule) ve Render sürüm cron'unun aynı `main`'i doğrulaması zaten var; ikinci bir bakım sistemi kurulmayacak.
+
+## ChatGPT geliştirme geçmişinden gelen kapsam (14 Aralık 2026)
+
+Kaynak: Ümit ALGAN'ın paylaştığı `Hafize_ChatGPT_Gelistirme_Gecmisi.txt`. Dosyadaki iddialar GitHub ile karşılaştırıldı; tamamlanmış işler tekrarlanmayacak.
+
+| Konu | Dosyadaki durum | GitHub'da doğrulanan durum (14 Ara) |
+|---|---|---|
+| PR #1391 aktif sekme bağlamı | Merge, canlı | Merge `15eba12`; şu anki canlı sürümün içinde |
+| PR #1392 görsel bağlam güvenilirliği | Merge, canlı doğrulama bekliyor | Merge `ca42b01`; `5ae3516` ve sonraki sürümlerle canlıya çıktı |
+| PR #1393 native Android temeli | Açık, Android derlemesi yok | Açık (`hafize/auto-native-android-foundation-20261211`, `83fb378`). Güncel `main` ile birleştirilmiş kopyası GitHub Actions'ta derlendi: birim testleri, debug APK ve lint geçti (koşu 49274855897). İmzalanmadı, cihazda denenmedi. PR'ın kendisi Hafize otomasyonuna ait; üzerine zorla yazılmadı |
+| DOM analizi, otonom bilgisayar kullanımı, Network Inspector, 254 katmanın otomatik testi | Tamamlanmadı | Kodda üretim bileşeni yok (Aşama 3) |
+| Hey Hafize uyandırma motoru | Tasarım | Kodda yok (Aşama 4) |
+
+### 30 alt sistem (Aşama 4 ve 5'in hedef mimarisi)
+
+Hafize Core, Wake Intelligence, Voice, Orange Edge, System Assistant, Screen Intelligence, Computer Use, Application Intelligence, Context, Visual, Task Orchestrator, Reasoning, Model Router, Verification, Recovery, Learning, Memory, Predictive, Proactive, Notification, Network, Device, Cross-Device, Offline, Energy, Security, Permission, Privacy, Self-Diagnostics, Update.
+
+Backend'de zaten karşılığı olanlar (yeniden yazılmayacak, mobil istemci bunlara bağlanacak): Model Router (`lib/model-router.ts`), Memory (hafıza motoru ve şifreli yedek), Proactive (izleyiciler, zamanlamalar), Recovery (görev kapsülü, ajan günlüğü), Notification (web push). Mobilde sıfırdan yazılacaklar: Wake, Voice (yerel), Orange Edge, System Assistant, Screen, Device, Cross-Device kimliği, Offline, Energy, Permission ve Privacy merkezi.
+
+### Teknik kararlar (dosyadan, korunuyor)
+
+- Uyandırma: üç katman (ses etkinliği algılama, anahtar kelime tespiti, uyandırma doğrulaması), cihaz üzerinde sherpa-onnx / ONNX Runtime. Sürekli `SpeechRecognizer` yok; buluta sürekli ses gönderilmez. OpenWakeWord kullanılacaksa önce lisansı kontrol edilir. Eğitilmemiş model "hazır" gösterilmez.
+- Üç uyandırma yolu: `VoiceInteractionService` (sistem asistanı), yerel mikrofon servisi, kısayollar. Cihaz yetenek kaydı hangisinin kullanılacağını seçer.
+- Ekran: AssistStructure / AssistContent, OCR ve görsel; MediaProjection her oturumda ayrı onayla. Sınırsız Erişilebilirlik denetimi yok (Play politikası).
+- Uygulama bağdaştırıcı SDK'sı; görev yaşam döngüsü ALGILA → … → RAPORLA; doğrulama motoru Planlandı → Başlatıldı → Uygulandı → Doğrulandı.
+- Cihazlar arası: cihaz başına kimlik; "hepsini durdur" komutu; gizlilik merkezi.
+- APK yayın zinciri backend dağıtımından ayrı; imzalama anahtarı CI'a konmaz, uygulama kendi APK'sını değiştiremez.
+- Ücretsiz yığın: Kotlin, Compose, ONNX, NVIDIA NIM, Groq, Render, FCM, GitHub Actions.
+
+### Gerçek cihazda ilk kanıtlanacak dört şey
+
+1. Hafize sistem asistanı olarak seçilebiliyor.
+2. "Hey Hafize" algılanıyor.
+3. Turuncu kenar animasyonu açılıyor.
+4. Ses backend'e ulaşıp yanıt dönüyor.
+
+### Üretim hedefleri (ölçülmeden "başarılı" denmeyecek)
+
+Uyandırma doğruluğu ≥ %95; 10 saatte birden az yanlış uyanma; animasyon başlangıcı < 150 ms; ≥ 60 FPS; yerel komut < 500 ms; günlük ek pil tüketimi < %3.
+
+### Android derleme altyapısı (karar)
+
+Bu çalışma ortamında Android SDK yok. Depo herkese açık olduğundan GitHub Actions dakikaları ücretsiz: `.github/workflows/hafize-android.yml` (#1431) `mobile/android` değiştiğinde birim testlerini, lint'i ve imzasız debug APK'yı çalıştırır, APK'yı 7 gün saklar. Gizli anahtar kullanmaz. İmzalı sürüm ve gerçek cihaz testi ayrı ve insan onaylı adımlardır.

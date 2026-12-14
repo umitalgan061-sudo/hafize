@@ -1,7 +1,8 @@
+import {GPT_OSS_120B,GPT_OSS_20B,QWEN_GROQ_27B} from './model-ids.ts';
 // Shared admission guard for the existing Groq credential. Local caps are deliberately
 // below the published free tier; they do not verify the account's actual billing plan.
 const MINUTE=60_000,DAY=86_400_000;
-export const FREE_GROQ_MODELS=['openai/gpt-oss-120b','openai/gpt-oss-20b','qwen/qwen3.8-27b'] as const;
+export const FREE_GROQ_MODELS=[GPT_OSS_120B,GPT_OSS_20B,QWEN_GROQ_27B] as const;
 type Entry={at:number;tokens:number};
 type Bucket={entries:Entry[];active:number;pausedUntil:number;remainingTokens:number|null;remainingRequests:number|null;tokensReset:number;requestsReset:number};
 type Lane='chat'|'agent'|'probe';
@@ -41,7 +42,7 @@ export function createFreeGroqBudget({send=fetch,now=Date.now,rpm=24,tpm=7000,rp
     if(!Number.isSafeInteger(output)||output<1)return new Response(null,{status:400});
     const tokens=Math.ceil(new TextEncoder().encode(JSON.stringify(p)).length/3)+output;
     // Keep one transport slot and a modest token/request reserve on the two chat models.
-    const reserve=lane!=='chat'&&p.model!=='qwen/qwen3.8-27b';
+    const reserve=lane!=='chat'&&p.model!==QWEN_GROQ_27B;
     const tokenCap=reserve?Math.max(1,tpm-1000):tpm;
     const requestCap=reserve?Math.max(1,rpm-3):rpm;
     // No paid-tier spillover.

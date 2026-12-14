@@ -4,6 +4,21 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14
 
+- PR #1433 (`cf37d14`): ajan çalıştırması başına NVIDIA çağrı bütçesi (bulgu 17).
+- PR #1434 (`f51eeee`): anonim /api/health yalnız kısa genel görünüm (bulgu 35).
+- PR #1435 (`88480fc`): büyük statik dosyalar akışla, sıkıştırma önbelleği bayt sınırlı (bulgu 27).
+- PR #1436 (`de88f21`): kalıcı görsel ve belge hesap sınırları ücretsiz Upstash boyutuna göre düşürüldü, veri silinmedi (bulgu 30).
+- PR #1437 (`1fe4c2f`): Upstash hesap deposu duraklamışken sağlık ucunda auth uyarısı (bulgu 29).
+- Bulgu 34 için karar: değiştirilmedi (gerekçe `HAFIZE_KNOWN_ISSUES.md`). 24, 28 → 2. aşama; 32 → 3. aşama; 31, 33 → 6. aşama.
+- PR #1425 (`37df4e4`): kalıcı kayıt erişilemezken görev kurtarma, tarayıcının şifreli kapsülüne "doğrulanmamış" işaretiyle düşüyor (bulgu 22).
+- PR #1426 (`15ed1ff`): sohbet eşitleme dizini ve izleme sonuçları 5 dk önbellekten; yoklamalar her seferinde Upstash'e gitmiyor (bulgu 19).
+- PR #1427 (`d840284`): tarayıcı işçisi imajı bellek modülünü kopyalıyor; imaj içe aktarma testi (bulgu 12).
+- PR #1428 (`44debf6`): kişinin seçtiği model varsayılan zincirden önce deneniyor (bulgu 15).
+- PR #1429 (`e63774c`): arka plan model yoklamaları uyanışta değil, ilk oturum açmış istekten sonra başlıyor (bulgu 18).
+- PR #1430 (`511816a`): 1 Ocak sonrası şifreli yedeğin gerçekten çalıştığının kanıtı: yükleme geri okunup çözülüyor ve karşılaştırılıyor; yönetim merkezinde görünür, sahip elle de denetleyebilir.
+- PR #1431 (`74fa8d5`): ücretsiz Android derleme ve test iş akışı (GitHub Actions, imzasız debug APK, gizli anahtar yok).
+- ChatGPT geliştirme geçmişi dosyası okundu ve GitHub ile karşılaştırıldı; plan `HAFIZE_MASTER_PLAN.md` içinde güncellendi. #1391 ve #1392 canlı sürümün içinde; #1393 açık.
+- #1393 güncel `main` ile birleştirilip (`hafize/claude-android-build-check`) GitHub Actions'ta derlendi: birim testleri, debug APK ve lint geçti (koşu 49274855897). İmza ve gerçek cihaz testi yapılmadı.
 - Devir doğrulaması yapıldı (ayrıntı `HAFIZE_HANDOVER.md`).
 - PR #1409 merge edildi (`db41b19`): #1408'in kırdığı hesap kesintisi testi onarıldı; yönetim merkezi kesintide açıklayıcı 503 sayfası gösteriyor; istemci oturum kontrolü 20 sn bekliyor ve 2/5/15/30 sn aralıklarla yeniden deniyor. Bulgu 3 tamamlandı, bulgu 5 kısmen.
 - PR #1410 merge edildi (`1042067`): polling isteklerinde Upstash denetim yazımı 15 dakikada bire indi, tüm Upstash çağrıları tek devre kesicisinden geçiyor. Bulgu 1.
@@ -26,4 +41,4 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## Sıradaki adım
 
-1. aşamanın kalanları: bulgu 19 (tek değişiklik akışı), 22 (duraklamada kurtarma uç noktası), 12 (tarayıcı işçisi bellek koruması), 2'nin kalanı (cihaz paneli uç noktası), arıza senaryosu testleri. Bulgu 16 ayrı depoda (`hafize-siteler`), karar bekliyor. Ardından 2. aşama (yapay zekâ çekirdeği).
+1. aşama kod işleri bitti; ara rapor kullanıcıya gönderilecek. İnsan kararı bekleyenler: 13 (kural dosyası), 16 (`hafize-siteler` deposu), 25 (dal koruması), 26 (sürüm onayı); bulgu 2'nin kalanı (cihaz paneli) zamana bağlı okuma nedeniyle açık. Ardından 2. aşama (yapay zekâ çekirdeği: 24, 28 dahil).

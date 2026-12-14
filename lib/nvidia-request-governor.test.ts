@@ -37,3 +37,27 @@ it('reads the minute limit from the environment within safe bounds',async()=>{
   expect(nvidiaRpmFromEnv('2')).toBe(DEFAULT_NVIDIA_RPM);
   expect(nvidiaRpmFromEnv(undefined)).toBe(DEFAULT_NVIDIA_RPM);
 });
+it('gives background work a daily allowance per UTC day and never stops a person at it',async()=>{
+ const {isLocallyDeferredNvidiaResponse}=await import('./nvidia-request-governor.ts');
+ let clock=Date.UTC(2026,11,14,23,0,0);const fetchImpl=vi.fn(async()=>new Response(null,{status:200}));
+ const g=createNvidiaRequestGovernor({fetchImpl,now:()=>clock,backgroundDaily:2});
+ for(let i=0;i<2;i++){await g.transport('background')(url);clock+=61000;}
+ const capped=await g.transport('background')(url);
+ expect(isLocallyDeferredNvidiaResponse(capped)).toBe(true);
+ expect(Number(capped.headers.get('retry-after'))).toBeGreaterThanOrEqual(60);
+ expect(fetchImpl).toHaveBeenCalledTimes(2);
+ await g.transport('foreground')(url);
+ expect(fetchImpl).toHaveBeenCalledTimes(3);
+ expect(g.status().daily).toEqual({date:'2026-12-14',foreground:1,background:2,throttles:0,backgroundLimit:2,backgroundCapped:1});
+ clock=Date.UTC(2026,11,15,0,0,30);
+ await g.transport('background')(url);
+ expect(fetchImpl).toHaveBeenCalledTimes(4);
+ expect(g.status().daily).toMatchObject({date:'2026-12-15',background:1,backgroundCapped:0});
+});
+it('reads the daily background allowance from the environment within safe bounds',async()=>{
+ const {nvidiaBackgroundDailyFromEnv,DEFAULT_NVIDIA_BACKGROUND_DAILY}=await import('./nvidia-request-governor.ts');
+ expect(nvidiaBackgroundDailyFromEnv(undefined)).toBe(DEFAULT_NVIDIA_BACKGROUND_DAILY);
+ expect(nvidiaBackgroundDailyFromEnv('500')).toBe(500);
+ expect(nvidiaBackgroundDailyFromEnv('50')).toBe(DEFAULT_NVIDIA_BACKGROUND_DAILY);
+ expect(nvidiaBackgroundDailyFromEnv('1e9')).toBe(DEFAULT_NVIDIA_BACKGROUND_DAILY);
+});

@@ -1,7 +1,9 @@
 # Free Android build and unit tests for Hafize Mobile (mobile/android).
 # Runs on GitHub-hosted Ubuntu, which ships the Android SDK; the repository is public, so these
-# minutes are free. It builds an UNSIGNED debug APK only: no signing key, secret or store upload
-# is used or needed here. Release signing stays a separate, human-approved step.
+# minutes are free. It builds a DEBUG APK only. Gradle signs every debug build with the Android
+# debug key that the build machine generates on the spot; that key is public knowledge, so the APK
+# is for testing, not for distribution or Play. No release key, secret or store upload is used
+# here: release signing stays a separate, human-approved step.
 name: Hafize Android
 
 on:
@@ -48,27 +50,46 @@ jobs:
       - name: Unit tests
         if: steps.project.outputs.present == 'true'
         run: gradle --no-daemon --stacktrace -p mobile/android testDebugUnitTest
-      - name: Build unsigned debug APK
+      - name: Build debug APK
         if: steps.project.outputs.present == 'true'
         run: gradle --no-daemon --stacktrace -p mobile/android assembleDebug
       - name: Android lint
         if: steps.project.outputs.present == 'true'
         run: gradle --no-daemon -p mobile/android lintDebug
-      - name: Record APK digest
+      - name: Verify the APK and record its signing state and digest
         if: steps.project.outputs.present == 'true'
         run: |
+          set -euo pipefail
           apk=$(find mobile/android/app/build/outputs/apk/debug -name '*.apk' | head -1)
           test -n "$apk"
-          echo "APK: $apk ($(stat -c %s "$apk") bytes)" >> "$GITHUB_STEP_SUMMARY"
-          echo "SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
-          echo "Unsigned debug build for testing only, not for distribution." >> "$GITHUB_STEP_SUMMARY"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          out=mobile/android/app/build/outputs/apk/debug
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          echo "$sha  $(basename "$apk")" > "$out/SHA256SUMS.txt"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$out/apk-signing.txt"
+          "$tools/aapt2" dump badging "$apk" | head -1 > "$out/apk-badging.txt"
+          subject=$(grep -m1 'certificate DN' "$out/apk-signing.txt" | sed 's/.*certificate DN: //')
+          certsha=$(grep -m1 'certificate SHA-256 digest' "$out/apk-signing.txt" | sed 's/.*digest: //')
+          case "$subject" in *"CN=Android Debug"*) kind="debug key (test only)";; *) kind="NOT the Android debug key: check before use";; esac
+          {
+            echo "### Hafize Mobile debug APK"
+            echo "- File: $(basename "$apk"), $(stat -c %s "$apk") bytes"
+            echo "- SHA-256: \`$sha\`"
+            echo "- Package: $(cat "$out/apk-badging.txt")"
+            echo "- Signature verified by apksigner: $(grep -E 'Verified using v[0-9] scheme' "$out/apk-signing.txt" | grep true | sed 's/ (.*//' | tr '\n' ',' | sed 's/,$//')"
+            echo "- Signer: $kind; certificate SHA-256 \`$certsha\`"
+            echo "- Release signing: none. This APK is not for distribution."
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: steps.project.outputs.present == 'true'
         with:
           name: hafize-mobile-debug-apk
           path: |
             mobile/android/app/build/outputs/apk/debug/*.apk
+            mobile/android/app/build/outputs/apk/debug/SHA256SUMS.txt
+            mobile/android/app/build/outputs/apk/debug/apk-signing.txt
+            mobile/android/app/build/outputs/apk/debug/apk-badging.txt
             mobile/android/app/build/reports/lint-results-debug.html
             mobile/android/app/build/reports/tests/
-          retention-days: 7
+          retention-days: 30
           if-no-files-found: error

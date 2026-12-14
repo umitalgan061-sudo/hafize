@@ -16,7 +16,7 @@ globalThis.fetch=async(url,init)=>{
 };
 await import('./lib/production-guard.ts');
 const {createServer}=await import('node:http');
-const s=createServer((req,res)=>res.end('ok'));
+const s=createServer((req,res)=>res.end(req.url==='/api/health'?'scope:'+String(req.__hafizeHealthScope):'ok'));
 s.listen(0,'127.0.0.1',()=>process.send(s.address().port));`;
 const child=spawn(process.execPath,['--input-type=module','-e',server],{stdio:['ignore','ignore','inherit','ipc'],env:{
   PATH:process.env.PATH,HOST:'127.0.0.1',NODE_ENV:'production',HAFIZE_DATA_DIR:dir,HAFIZE_AUTH_REQUIRED:'true',HAFIZE_AUTH_TOKEN:'x'.repeat(64),
@@ -53,6 +53,9 @@ try{
   assert.equal((await req('/api/agent/run',member,'POST')).status,403);
   assert.equal((await req('/api/backup',member)).status,403);
   assert.equal((await req('/api/chat',member,'POST')).status,403);
+  assert.equal(await(await req('/api/health')).text(),'scope:public');
+  assert.equal(await(await req('/api/health',owner)).text(),'scope:owner');
+  assert.equal((await req('/api/health',member)).status,403);
   const {csrf}=await(await req('/api/auth/session',member)).json();
   assert.equal((await req('/api/chat',member,'POST',csrf)).status,200);
   const records=await(await req('/api/admin/directory',owner)).json();

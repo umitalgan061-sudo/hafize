@@ -15,3 +15,16 @@ describe('owner Upstash daily meter',()=>{
   expect(runtimeIntelligenceRows({}).find(x=>x.label==='Upstash bugünkü komut (bu çalışma)')?.value).toBe('—');
  });
 });
+
+describe('encrypted backup proof row',()=>{
+ const row=(v:unknown)=>runtimeIntelligenceRows({backupVerification:v}).find(r=>r.label==='Şifreli hafıza yedeği')!.value;
+ it('says verified only when a copy was read back and matched',()=>{
+  expect(row({state:'verified',at:'2027-01-01T09:00:00.000Z',restoredAtBoot:true})).toBe('Doğrulandı · '+new Date('2027-01-01T09:00:00.000Z').toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})+' · açılışta geri yüklendi');
+  expect(row({state:'never',restoredAtBoot:false})).toBe('Henüz yükleme yok');
+  expect(row(null)).toBe('—');
+ });
+ it('names problems with fixed words, never the raw code',()=>{
+  expect(row({state:'unreadable',code:'UPSTASH_BACKUP_UNAVAILABLE'})).toBe('Sorun: Upstash erişilemedi');
+  expect(row({state:'mismatch',code:'<script>'})).toBe('Sorun: Doğrulanamadı');
+ });
+});

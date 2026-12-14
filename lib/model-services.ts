@@ -1,3 +1,4 @@
+import {EMBED_3_1B,LLAMA_VISION_11B,NEMOTRON_LIGHTNING,NEMOTRON_SUPER_VL} from './model-ids.ts';
 import {configuredReranker,rerankerUrl} from './nvidia-rerank.ts';
 // Model calls Hafize makes for itself (planning, claim extraction, summaries, critique), plus
 // embeddings, vision, image generation and the content-safety classifier. NVIDIA is the primary
@@ -34,9 +35,9 @@ export class ModelServiceError extends Error {
 }
 
 export const MODEL_SERVICE_DEFAULTS = Object.freeze({
-  fastModel: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-  embedModel: 'nvidia/nemotron-3-embed-1b',
-  visionModels: Object.freeze(['nvidia/nemotron-3.5-super-vl-120b-a12b', 'meta/llama-3.2-11b-vision-instruct']),
+  fastModel: NEMOTRON_LIGHTNING,
+  embedModel: EMBED_3_1B,
+  visionModels: Object.freeze([NEMOTRON_SUPER_VL, LLAMA_VISION_11B]),
   imageModel: 'black-forest-labs/flux.2-klein-4b',
   safetyModel: 'nvidia/nemotron-3.5-content-safety'
 });

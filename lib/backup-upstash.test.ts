@@ -102,3 +102,48 @@ describe('automatic Upstash backup (audit finding 6)', () => {
     expect(upstashTarget({ env: { ...env, UPSTASH_REDIS_REST_URL: 'https://evil.example.com/' } })).toBeNull();
   });
 });
+
+describe('backup verification after the quota returns', () => {
+  it('reads the first upload back, decrypts it and reports counts only', async () => {
+    const r = redis(), clock = { t: Date.parse('2027-01-01T00:05:00Z') };
+    const target = upstashTarget({ env, fetchImpl: r.fetchImpl })!;
+    const a = install(target, clock);
+    expect(a.service.verification).toMatchObject({ state: 'never', restoredAtBoot: false });
+    await a.memory.put({ ownerId: 'u1', content: 'Gizli not metni' });
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+    await a.service.autoSync(300_000);
+    expect(a.service.verification).toMatchObject({ state: 'verified', code: null, counts: { memories: 1 } });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('Gizli');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('u1');
+    // A later upload within a day is not read back again.
+    const reads = () => (r.fetchImpl as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => String((c[1] as RequestInit).body).startsWith('["HGET"')).length;
+    const before = reads();
+    await a.memory.put({ ownerId: 'u1', content: 'İkinci not' });clock.t += 300_000;
+    await a.service.autoSync(300_000);
+    expect(reads()).toBe(before);
+    // A restart merges the newest copy back, which also proves it restores.
+    const b = install(target, clock);
+    await b.service.autoSync(300_000);
+    expect(b.service.verification.restoredAtBoot).toBe(true);
+  });
+
+  it('reports a copy that cannot be decrypted or is missing, and an owner check changes nothing', async () => {
+    const r = redis(), clock = { t: Date.parse('2027-01-01T00:05:00Z') };
+    const target = upstashTarget({ env, fetchImpl: r.fetchImpl })!;
+    const a = install(target, clock);
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'BACKUP_NOT_FOUND' });
+    await a.memory.put({ ownerId: 'u1', content: 'Not' });
+    await a.service.autoSync(300_000);
+    const stored = [...r.hashes.values()][0]!;
+    const name = [...stored.keys()][0]!;
+    const snapshot = stored.get(name);
+    expect(await a.service.verifyLatest()).toMatchObject({ state: 'verified' });
+    stored.set(name, Buffer.from('bozuk').toString('base64'));
+    expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'BACKUP_FORMAT_INVALID' });
+    stored.set(name, snapshot!);
+    r.offline(true);
+    expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'UPSTASH_BACKUP_UNAVAILABLE' });
+    expect(stored.get(name)).toBe(snapshot);
+  });
+});

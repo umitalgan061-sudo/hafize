@@ -12,6 +12,16 @@ function topSource(input:unknown){
  const rows=Object.entries(object(object(input).bySource)).filter((r):r is [string,number]=>typeof r[1]==='number'&&r[1]>0).sort((a,b)=>b[1]-a[1]);
  if(!rows.length)return '—';const [key,count]=rows[0]!;return (SOURCES[key]??'Diğer')+' · '+number(count);
 }
+const BACKUP_CODES:Record<string,string>={UPSTASH_BACKUP_UNAVAILABLE:'Upstash erişilemedi',BACKUP_NOT_FOUND:'Kopya yok',BACKUP_FORMAT_INVALID:'Kopya bozuk',BACKUP_DECRYPT_FAILED:'Şifre çözülemedi',BACKUP_CONTENT_MISMATCH:'İçerik gönderilenle aynı değil'};
+/** Encrypted memory backup proof: read back, decrypted and compared, or merged back at start-up. */
+function backupProof(input:unknown){
+ const v=object(input);const at=typeof v.at==='string'&&!Number.isNaN(Date.parse(v.at))?new Date(v.at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):'';
+ const boot=v.restoredAtBoot===true?' · açılışta geri yüklendi':'';
+ if(v.state==='verified')return 'Doğrulandı'+(at?' · '+at:'')+boot;
+ if(v.state==='mismatch'||v.state==='unreadable')return 'Sorun: '+(typeof v.code==='string'&&Object.hasOwn(BACKUP_CODES,v.code)?BACKUP_CODES[v.code]:'Doğrulanamadı')+(at?' · '+at:'');
+ if(v.state==='never')return 'Henüz yükleme yok'+boot;
+ return '—';
+}
 export function runtimeIntelligenceRows(input:unknown):{label:string;value:string}[]{
  const d=object(input),p=object(d.providerPressure),lab=object(d.labPressure),s=object(d.storagePressure),w=object(d.scopedWorker);
  const reasons:Record<string,string>={quota:'Sağlayıcı kotası dolu',auth:'Kimlik doğrulama reddi',rate_limit:'İstek sınırı'};
@@ -30,6 +40,7 @@ export function runtimeIntelligenceRows(input:unknown):{label:string;value:strin
  {label:'Engellenen gereksiz Upstash isteği',value:number(s.blocked)},
  {label:'Upstash bugünkü komut (bu çalışma)',value:upstashDaily(s.daily)},
  {label:'En çok Upstash kullanan',value:topSource(s.daily)},
- {label:'Ajan görev kurtarma beklemesi',value:duration(w.retryInMs)}
+ {label:'Ajan görev kurtarma beklemesi',value:duration(w.retryInMs)},
+ {label:'Şifreli hafıza yedeği',value:backupProof(d.backupVerification)}
  ];
 }

@@ -1,6 +1,7 @@
+import {NEMOTRON_ULTRA} from './model-ids.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 
-export const OPENROUTER_FREE_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
+export const OPENROUTER_FREE_MODEL = `${NEMOTRON_ULTRA}:free` as const;
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 type Env = Record<string, unknown>;
 type Message = {role:string;content:string};

@@ -1,6 +1,7 @@
+import {GPT_OSS_120B,GPT_OSS_20B} from './model-ids.ts';
 import { waitForFirstVoiceText } from './voice-first-text.ts';
 
-export const GROQ_CHAT_MODELS = { text: 'openai/gpt-oss-120b', voice: 'openai/gpt-oss-20b' } as const;
+export const GROQ_CHAT_MODELS = { text: GPT_OSS_120B, voice: GPT_OSS_20B } as const;
 type Lane = keyof typeof GROQ_CHAT_MODELS;
 
 interface ChatPayload {
