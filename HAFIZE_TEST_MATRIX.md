@@ -24,6 +24,11 @@
 | Anonim sağlık ucunda yapılandırma sızıntısı | `lib/public-health.test.ts`, `scripts/test-member-access.mjs` | Simülasyon | Var (#1434) |
 | Büyük statik dosyaların akışla gönderilmesi | `lib/static-delivery.test.ts` | Birim (gerçek HTTP) | Var (#1435) |
 | Upstash hesap deposu duraklaması sağlıkta görünür | `lib/auth-readiness.test.ts`, `lib/system-readiness.test.ts` | Birim | Var (#1437) |
+| Model kimliklerinin tek yerde kalması | `lib/model-ids.test.ts` | Birim | Var (#1439) |
+| NVIDIA arka plan günlük payı | `lib/nvidia-request-governor.test.ts` | Birim | Var (#1440) |
+| Kural dosyasındaki güvenlik ve test kuralları | `lib/hafize-rules.test.ts` | Birim | Var (#1443) |
+| Yayın sonrası gerçek işlev kontrolü | `scripts/live-function-check.test.mjs`, sürüm işi | Birim + canlı | Var (#1441); canlıda geçti (49283092927) |
+| Android APK imza ve bütünlük | `hafize-android.yml` (apksigner, aapt2, SHA256SUMS) | Otomatik | Var (#1442); koşu 49283061994 geçti |
 | Android: derleme, birim testleri, lint | `.github/workflows/hafize-android.yml`, `CommandPolicyTest.kt` | Otomatik (GitHub Actions) | #1393 + main ile geçti (koşu 49274855897) |
 | Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Yapılmadı: imzalı APK ve cihaz yok |
 
