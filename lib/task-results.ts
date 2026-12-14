@@ -28,7 +28,7 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
   };
 
   function executionId(ownerId:string,executionKey:string){return 'res_exec_'+createHash('sha256').update(JSON.stringify([ownerId,executionKey])).digest('hex');}
-  function readExecution(ownerId:string,executionKey:string):TaskResult|null{const row=db.prepare('SELECT * FROM task_results WHERE owner_id=? AND id=?').get(ownerId,executionId(ownerId,executionKey)) as Row|undefined;return row?toResult(row):null;}
+  function readExecution(ownerId:string,executionKey:string):TaskResult|null{const row=db.prepare('SELECT * FROM task_results WHERE owner_id=? AND id=?').get(ownerId,executionId(ownerId,executionKey)) as Row|undefined;if(!row)return null;const decoded=toResult(row);if(!decoded)throw Error('TASK_RESULT_UNCONFIRMED');return decoded;}
   function record({ ownerId, task, ok, content = '', error = '',executionKey }: { readonly ownerId: string; readonly task: string; readonly ok: boolean; readonly content?: string; readonly error?: string;readonly executionKey?:string }): string | null {
     if (!ownerId) return null;
     const id = executionKey?executionId(ownerId,executionKey):`res_${randomUUID()}`;
