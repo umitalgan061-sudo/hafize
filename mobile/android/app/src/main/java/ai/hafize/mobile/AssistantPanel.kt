@@ -27,6 +27,8 @@ class AssistantPanel(
     private val speech = SpeechInput(context)
     private val device = DeviceActions(context,launch)
     private val edge = OrangeEdgeView(context)
+    private val speaker = ReplySpeaker(context)
+    private var speakReplies = false
     val root = FrameLayout(context).apply { setBackgroundColor(Color.rgb(23,22,20)) }
     private val status = TextView(context).apply {
         text = "Hazır · mikrofon yalnızca dinleme başlatıldığında açılır."
@@ -65,6 +67,19 @@ class AssistantPanel(
             }
         })
         content.addView(button("Mikrofon izni") { stop(); requestMic() })
+        content.addView(Button(context).apply {
+            text = "Sesli yanıt: kapalı"
+            setOnClickListener {
+                stop()
+                if (!speakReplies && !speaker.available()) {
+                    show(Phase.ERROR, "Cihazda yüklü Türkçe yerel ses yok; sesli yanıt kapalı kaldı. Android metin okuma ayarlarından Türkçe ses verisini indirebilirsin.")
+                    return@setOnClickListener
+                }
+                speakReplies = !speakReplies
+                text = if (speakReplies) "Sesli yanıt: açık" else "Sesli yanıt: kapalı"
+                show(Phase.REVIEW, if (speakReplies) "Sesli yanıt açık. Yanıtlar cihazdaki Türkçe sesle okunur." else "Sesli yanıt kapalı.")
+            }
+        })
         content.addView(button("Cihaz yetenekleri") { stop(); show(Phase.REVIEW, capabilities()) })
         content.addView(button("Komutu incele") { stop(); review(input.text.toString()) })
         content.addView(confirm)
@@ -103,7 +118,11 @@ class AssistantPanel(
             }
         }
     }
-    private fun show(phase: Phase, text: String) { life.update(phase); status.text=text; edge.render(phase) }
+    private fun show(phase: Phase, text: String) {
+        life.update(phase); status.text=text; edge.render(phase)
+        // Never speak while listening, so the reply cannot feed back into the microphone.
+        if(speakReplies && (phase == Phase.REVIEW || phase == Phase.HANDED_OFF || phase == Phase.ERROR)) speaker.speak(text)
+    }
     private fun listen(local: Boolean) {
         stop()
         if(context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false) {
@@ -139,12 +158,13 @@ class AssistantPanel(
         val role=context.getSystemService(android.app.role.RoleManager::class.java)
         val assistant=role?.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)==true
         val local=runCatching { speech.localAvailable() }.getOrDefault(false)
-        return "Android API "+android.os.Build.VERSION.SDK_INT+" · Mikrofon: "+(if(mic) "izinli" else "izinsiz")+" · Yerel ses hizmeti: "+(if(local) "var (Türkçe henüz doğrulanmadı)" else "yok")+" · Asistan rolü: "+(if(assistant) "seçili" else "seçili değil")+" · Hey Hafize: henüz yok."
+        return "Android API "+android.os.Build.VERSION.SDK_INT+" · Mikrofon: "+(if(mic) "izinli" else "izinsiz")+" · Yerel ses hizmeti: "+(if(local) "var (Türkçe henüz doğrulanmadı)" else "yok")+" · Asistan rolü: "+(if(assistant) "seçili" else "seçili değil")+" · Türkçe yerel ses: "+(if(speaker.available()) "var" else "yok")+" · Hey Hafize: henüz yok."
     }
     fun activate() { hide(); show(Phase.READY,"Hafize hazır. Dinlemek için düğmeye dokun."); handler.postDelayed(readyTimeout,1800) }
     fun stop() {
         handler.removeCallbacks(readyTimeout); systemConsentUntil=0
-        life.stop(); speech.stop(); pending=null; confirm.isEnabled=false; edge.render(Phase.IDLE)
+        life.stop(); speech.stop(); speaker.stop(); pending=null; confirm.isEnabled=false; edge.render(Phase.IDLE)
     }
     fun hide() { stop(); input.setText(""); show(Phase.IDLE,"Hazır.") }
+    fun release() { hide(); speaker.shutdown() }
 }
