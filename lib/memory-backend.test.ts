@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { openHafizeDb } from './hafize-db.ts';
 import { createEnvelopeCrypto } from './envelope-crypto.ts';
-import { createMemoryBackend, tokenize } from './memory-backend.ts';
+import { CONSOLIDATE_IDLE_MS, CONSOLIDATE_TICK_MS, createMemoryBackend, tokenize } from './memory-backend.ts';
 
 // Deterministic toy embedder: a bag of folded tokens hashed into 64 buckets.
 async function fakeEmbed(texts: readonly string[]) {
@@ -84,6 +84,19 @@ describe('memory backend', () => {
     expect(turns.map((turn) => turn.content)).toEqual(['Merhaba', 'Selam!']);
     backend.markConsolidated(turns.map((turn) => turn.id));
     expect(backend.pendingConversations()).toHaveLength(0);
+  });
+
+  it('consolidates a quiet conversation well before Render Free sleeps (15 minutes)', () => {
+    let clock = 5_000_000;
+    const db = openHafizeDb(':memory:');
+    const backend = createMemoryBackend({ db, crypto: createEnvelopeCrypto({ db, masterKey: randomBytes(32) }), now: () => clock });
+    backend.recordTurn({ ownerId: 'u1', conversationId: 'c1', role: 'user', content: 'Yarın toplantı var' });
+    clock += 5 * 60 * 1000;
+    expect(backend.pendingConversations()).toHaveLength(0);
+    clock += 60 * 1000;
+    expect(backend.pendingConversations()).toHaveLength(1);
+    // the latest pass that can still pick it up runs before the 15 minute sleep
+    expect(CONSOLIDATE_IDLE_MS + CONSOLIDATE_TICK_MS).toBeLessThan(15 * 60 * 1000);
   });
 });
 

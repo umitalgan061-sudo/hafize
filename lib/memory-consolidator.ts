@@ -1,7 +1,7 @@
 // Consolidation pipeline: raw conversation turns -> model summary -> episodic memory (searchable
 // later: "geçen hafta ne konuşmuştuk?"), plus durable facts the user stated about themself ->
 // semantic memory. Runs on idle conversations in the background and on demand (memory_consolidate).
-import { tokenize, type MemoryBackend } from './memory-backend.ts';
+import { CONSOLIDATE_IDLE_MS, tokenize, type MemoryBackend } from './memory-backend.ts';
 import type { ModelServices } from './model-services.ts';
 
 const MAX_TURN_CHARS = 1_500;
@@ -74,7 +74,7 @@ export function createMemoryConsolidator({ backend, models, now = () => Date.now
   }
 
   /** Background pass over idle conversations; never runs twice concurrently. */
-  async function runPending({ idleMs = 20 * 60 * 1000, limit = 3 }: { readonly idleMs?: number; readonly limit?: number } = {}) {
+  async function runPending({ idleMs = CONSOLIDATE_IDLE_MS, limit = 3 }: { readonly idleMs?: number; readonly limit?: number } = {}) {
     if (running) return { processed: 0, skipped: true };
     running = true;
     let processed = 0;
