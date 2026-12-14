@@ -26,7 +26,7 @@
 | 20 | P1 | Upstash | Sunucu tıkları vadesi gelmemişken okuyor | Açık | |
 | 21 | P1 | Upstash | Günlük bütçe yok, yalnız 1 saat duraklama | PR'da | Günlük komut sayacı (kaynağa göre), varsayılan 12.000/gün; aşılınca yalnız arka plan tıkları durur; yönetim merkezinde görünür. Sayaç süreç içi: Render yeniden başlarsa sıfırlanır (eksik sayar, fazla saymaz). |
 | 22 | P1 | Görev kurtarma | Duraklamada kurtarma uç noktası 503, kapsüle düşmüyor | Açık | |
-| 23 | P1 | Hafıza | Birleştirme 20 dk boşta bekliyor, Render 15 dk'da uyuyor | Açık | |
+| 23 | P1 | Hafıza | Birleştirme 20 dk boşta bekliyor, Render 15 dk'da uyuyor | PR'da | Sohbet 6 dk sessiz kalınca birleştirilir, arka plan geçişi 3 dk'da bir çalışır; en geç 9. dakikada, uykudan önce biter. HAFIZE_CONSOLIDATE_IDLE_MS ile değiştirilebilir. |
 | 24 | P1 | Paralel ajanlar | Tek işlikli arka plan işçisi | Açık | |
 | 25 | P1 | Test | Birleştirme kapısı zayıf; #1408 kırmızı CI ile merge edildi | Açık (dal koruması GitHub ayarı) | |
 | 26 | P1 | Dağıtım | Sürüm cron'u onaysız dağıtıyor | Açık (kullanıcı kararı: şimdilik otomatik yayın isteniyor) | |

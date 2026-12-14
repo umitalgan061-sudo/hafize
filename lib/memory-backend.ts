@@ -86,6 +86,14 @@ const KEY_OWNER: Readonly<Record<MemoryNamespace, (ownerId: string) => string>> 
   public: () => '__public__'
 });
 
+/**
+ * A conversation is consolidated once it has been quiet this long. Render Free sleeps
+ * after 15 minutes without traffic, so this must leave room for a background pass
+ * (every CONSOLIDATE_TICK_MS) before the instance goes to sleep.
+ */
+export const CONSOLIDATE_IDLE_MS = 6 * 60 * 1000;
+export const CONSOLIDATE_TICK_MS = 3 * 60 * 1000;
+
 export function createMemoryBackend({ db, crypto, embed = null, now = () => Date.now() }: { readonly db: DatabaseSync; readonly crypto: EnvelopeCrypto; readonly embed?: Embedder | null; readonly now?: () => number }) {
   const vectorCache=new Map<string,{model:string;vectors:Map<string,Float32Array>}>();
   const MAX_SCOPE_COORDINATES=500_000,MAX_CACHED_SCOPES=3;
@@ -399,7 +407,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       .run(ownerId, conversationId, role, crypto.forOwner(ownerId).encrypt(text.slice(0, 12_000)), now());
   }
 
-  function pendingConversations({ idleMs = 20 * 60 * 1000, limit = 5 }: { readonly idleMs?: number; readonly limit?: number } = {}) {
+  function pendingConversations({ idleMs = CONSOLIDATE_IDLE_MS, limit = 5 }: { readonly idleMs?: number; readonly limit?: number } = {}) {
     const rows = db.prepare('SELECT owner_id, conversation_id, MAX(created_at) AS last, COUNT(*) AS n FROM episodes WHERE consolidated_at IS NULL GROUP BY owner_id, conversation_id HAVING last <= ? ORDER BY last LIMIT ?')
       .all(now() - idleMs, limit) as Array<{ owner_id: string; conversation_id: string; last: number; n: number }>;
     return rows.map((row) => ({ ownerId: row.owner_id, conversationId: row.conversation_id, lastActivity: Number(row.last), turns: Number(row.n) }));

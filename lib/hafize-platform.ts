@@ -13,7 +13,7 @@ import { openHafizeDb } from './hafize-db.ts';
 import { createEnvelopeCrypto, loadMasterKey } from './envelope-crypto.ts';
 import { createTelemetry } from './telemetry.ts';
 import { createModelServices, MODEL_SERVICE_DEFAULTS } from './model-services.ts';
-import { createMemoryBackend, MEMORY_KINDS } from './memory-backend.ts';
+import { CONSOLIDATE_IDLE_MS, CONSOLIDATE_TICK_MS, createMemoryBackend, MEMORY_KINDS } from './memory-backend.ts';
 import { createMemoryConsolidator } from './memory-consolidator.ts';
 import { createApprovalGate } from './approval-gate.ts';
 import { createActionJournal } from './action-journal.ts';
@@ -653,7 +653,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     timers.push(timer);
   };
   every(60_000, () => screenWatch.prune());
-  every(10 * 60 * 1000, () => consolidator.runPending({ idleMs: boundedInt(env.HAFIZE_CONSOLIDATE_IDLE_MS, 20 * 60 * 1000, 60_000, 24 * 60 * 60 * 1000) }));
+  every(CONSOLIDATE_TICK_MS, () => consolidator.runPending({ idleMs: boundedInt(env.HAFIZE_CONSOLIDATE_IDLE_MS, CONSOLIDATE_IDLE_MS, 60_000, 24 * 60 * 60 * 1000) }));
   const embeddingMaintenanceAbort=new AbortController();
   let embeddingMaintenance:Promise<number>|null=null;
   every(15*60*1000,()=>{if(embeddingMaintenance||embeddingMaintenanceAbort.signal.aborted)return;memory.pruneExpired();embeddingMaintenance=memory.backfillEmbeddings(8,AbortSignal.any([embeddingMaintenanceAbort.signal,AbortSignal.timeout(45000)])).finally(()=>{embeddingMaintenance=null;});return embeddingMaintenance;});
