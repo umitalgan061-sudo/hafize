@@ -24,7 +24,7 @@ export interface PlanStep {
   readonly timeoutMs: number;
   readonly checkpoint: boolean;
 }
-interface StepState { status: StepStatus; attempts: number; output?: unknown; error?: string; startedAt?: number; endedAt?: number; approved?: boolean }
+interface StepState { status: StepStatus; attempts: number; output?: unknown; error?: string; startedAt?: number; endedAt?: number; approved?: boolean; replaySafeAtDispatch?: boolean }
 export interface Budget { readonly maxSteps: number; readonly maxWallMs: number; readonly maxTokens: number; readonly maxToolCalls: number }
 export interface RunState {
   runId: string;
@@ -206,6 +206,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
           info.status = 'pending'; save(state); return;
         }
         info.attempts += 1;
+        info.replaySafeAtDispatch = replaySafe(step.tool);
         // Persist the in-flight state before dispatch, regardless of planner checkpoint flag.
         save(state);
         const stepSignal = AbortSignal.any([signal, AbortSignal.timeout(step.timeoutMs)]);
@@ -413,7 +414,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     for (const [id, info] of Object.entries(state.steps)) {
       if (info.status === 'running') {
         const step = state.plan.find(item => item.id === id);
-        if (step && canReplay(step.tool, input.tools.find(tool=>tool.name===step.tool)?.risk)) state.steps[id] = { ...info, status: 'pending', attempts: Math.max(0, info.attempts - 1) };
+        if (step && info.replaySafeAtDispatch !== false && !info.approved && canReplay(step.tool, input.tools.find(tool=>tool.name===step.tool)?.risk)) state.steps[id] = { ...info, status: 'pending', attempts: Math.max(0, info.attempts - 1) };
         else state.steps[id] = { ...info, status: 'failed', approved: false, error: 'MUTATION_RESULT_UNCERTAIN' };
       }
       if (info.status === 'awaiting_approval') state.steps[id] = { ...info, status: 'pending', ...(input.approveStepIds?.includes(id) ? { approved: true } : {}) };

@@ -371,3 +371,18 @@ describe('mission budget and risk classification', () => {
     } finally { db.close(); }
   });
 });
+
+it('does not replay a formerly approval-required action even if the current catalog labels it low-risk', async () => {
+  const db = openHafizeDb(':memory:');
+  let checkpoint = '', calls = 0;
+  try {
+    const o = createOrchestrator({db,models:fakeModels()});
+    const elevated = [{name:'web_search',description:'approval required',risk:'high' as const}];
+    const result = await o.run({ownerId:'u',traceId:'risk-downgrade',goal:'approved action',tools:elevated,initialPlan:[{id:'a',tool:'web_search'}],requestApproval:async()=>true,executeTool:async()=>{calls++;checkpoint=String((db.prepare('SELECT state FROM orchestrator_runs WHERE owner_id=?').get('u') as {state:string}).state);return {ok:true,value:'evidence'};}});
+    expect(JSON.parse(checkpoint).steps.a.replaySafeAtDispatch).toBe(false);
+    db.prepare('UPDATE orchestrator_runs SET state=?,status=? WHERE id=?').run(checkpoint,'running',result.runId);
+    const resumed = await o.resume({ownerId:'u',runId:result.runId,tools,executeTool:async()=>{calls++;return {ok:true};}});
+    expect(resumed.abortReason).toBe('mutation_reconciliation_required');
+    expect(calls).toBe(1);
+  } finally { db.close(); }
+});
