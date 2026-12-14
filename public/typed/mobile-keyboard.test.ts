@@ -64,4 +64,15 @@ describe('advanced view on phones',()=>{
   expect(read('./legacy/composer-history-settings.ts')).toContain("if (historyPanel) historyPanel.append(panel); else form.after(panel);");
   expect(read('../composer-history.css')).toMatch(/#composerHistoryPanel\.composer-history-panel\{position:fixed;[^}]*bottom:calc\(var\(--composer-rise,200px\) \+ 8px\)/);
  });
+ it('does not reopen the phone keyboard when a chat opens or a reply arrives',()=>{
+  const shell=read('./app-shell.ts');
+  const helper=shell.slice(shell.indexOf('function focusComposer'),shell.indexOf('function createConversation'));
+  expect(helper).toContain("if (passive && window.matchMedia?.('(pointer: coarse)').matches) return;");
+  expect(helper).toContain('preventScroll: true');
+  const create=shell.slice(shell.indexOf('function createConversation'),shell.indexOf('function deleteConversation'));
+  expect(create).toContain('focusComposer(true)');
+  expect(create).not.toContain('messageInput.focus()');
+  expect(shell.match(/focusComposer\(true\)/g)?.length).toBe(5);
+ });
 });
+
