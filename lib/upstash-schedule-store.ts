@@ -18,8 +18,11 @@ type Method='add'|'claimDue'|'complete'|'fail'|'defer'|'cancel';
 type RestoredStore=Record<Method,(...args:unknown[])=>unknown>&{snapshot:()=>Snapshot;read:(id:string)=>unknown};
 const restoreStore=createTaskScheduleStore as unknown as (options:StoreOptions&{initialSnapshot:unknown})=>RestoredStore;
 const error=(code:string):never=>{throw Error(code);};
-export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, fetchImpl=globalThis.fetch}:{
- env:Record<string,string|undefined>;recoveryKey?:Buffer;storeOptions?:StoreOptions;fetchImpl?:typeof fetch
+// A store that could not reach Upstash at startup reconnects lazily on first use, at most once
+// per REOPEN_INTERVAL_MS, so a quota outage never crashes the server and never hammers Upstash.
+const REOPEN_INTERVAL_MS=60_000;
+export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, fetchImpl=globalThis.fetch, now=Date.now}:{
+ env:Record<string,string|undefined>;recoveryKey?:Buffer;storeOptions?:StoreOptions;fetchImpl?:typeof fetch;now?:()=>number
 }){
  const namespace=env.HAFIZE_SCHEDULE_CLOUD_NAMESPACE?.trim()||'';
  const token=env.UPSTASH_REDIS_REST_TOKEN?.trim()||'';
@@ -33,6 +36,8 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
  const redisKey='hafize:schedules:v1:{'+namespace+'}';
  const aad=(rev:string)=>Buffer.from(JSON.stringify([redisKey,rev]));
  let opened=false;
+ let lastOpenAttempt=-Infinity;
+ let opening:Promise<void>|null=null;
  let queue:Promise<unknown>=Promise.resolve();
  async function cmd(args:(string|number)[]):Promise<unknown>{
   try{
@@ -94,7 +99,13 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
   if(result!==0&&result!==1)return error('SCHEDULE_CLOUD_WRITE_UNCERTAIN');
   return result===1;
  }
- async function open(){
+ function open(){
+  if(opened)return Promise.resolve();
+  lastOpenAttempt=now();
+  opening??=openOnce().finally(()=>{opening=null;});
+  return opening;
+ }
+ async function openOnce(){
   const value=await load();
   if(value.revision===null){
    if(env.HAFIZE_SCHEDULE_CLOUD_INITIALIZE_EMPTY!=='1')return error('SCHEDULE_CLOUD_UNINITIALIZED');
@@ -106,7 +117,11 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
   opened=true;
  }
  async function current(){
-  if(!opened)return error('SCHEDULE_CLOUD_NOT_OPEN');
+  if(!opened){
+   const elapsed=now()-lastOpenAttempt;
+   if(!opening&&elapsed>=0&&elapsed<REOPEN_INTERVAL_MS)return error('SCHEDULE_CLOUD_NOT_OPEN');
+   await open();
+  }
   const value=await load();
   if(value.revision===null)return error('SCHEDULE_CLOUD_UNINITIALIZED');
   return value;
@@ -128,5 +143,5 @@ export function createUpstashScheduleStore({env, recoveryKey, storeOptions={}, f
  }
  async function snapshot(){return (await current()).snapshot;}
  async function read(id:string){const value=await current();return restoreStore({...storeOptions,initialSnapshot:value.snapshot}).read(id);}
- return Object.freeze({open,snapshot,read,add:(input:unknown)=>mutate('add',input),claimDue:(input:unknown)=>mutate('claimDue',input),complete:(id:string)=>mutate('complete',id),fail:(id:string,input:unknown)=>mutate('fail',id,input),defer:(id:string,input:unknown)=>mutate('defer',id,input),cancel:(id:string)=>mutate('cancel',id)});
+ return Object.freeze({open,isOpen:()=>opened,snapshot,read,add:(input:unknown)=>mutate('add',input),claimDue:(input:unknown)=>mutate('claimDue',input),complete:(id:string)=>mutate('complete',id),fail:(id:string,input:unknown)=>mutate('fail',id,input),defer:(id:string,input:unknown)=>mutate('defer',id,input),cancel:(id:string)=>mutate('cancel',id)});
 }
