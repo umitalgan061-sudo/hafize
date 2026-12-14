@@ -120,7 +120,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Regresyon (2.066 Vitest testi, backend doğrulama, araç çalışma zamanı) | TEST | Her PR'da dört zorunlu denetim |
 | Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | YOK | |
 | Güvenlik denetimi (SSRF, XSS, CSRF, prompt injection, izolasyon) | KISMİ | Parça parça testler var; bütünsel denetim yapılmadı |
-| Ücretsiz kaynak denetimi | KISMİ | Render, Upstash, GitHub, NVIDIA, Firebase incelendi; Firebase Hosting iş akışı push'larda hâlâ çalışıyor (eski site kararı gereği korunuyor) |
+| Ücretsiz kaynak denetimi | TEST | `docs/HAFIZE_FREE_RESOURCE_AUDIT.md`: otomatik ücretli yol yok; Render ayında 30 yükleme (500 dakikanın yaklaşık 45'i); Render faturalama ve Firebase planı Ümit'in panelinden doğrulanmalı; NVIDIA ölçülemedi |
 | Nihai rapor | YOK | |
 
 ## Sonraki uygulama sırası
