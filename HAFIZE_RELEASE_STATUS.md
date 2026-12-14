@@ -2,12 +2,12 @@
 
 | Alan | Değer | Kaynak | Zaman (UTC) |
 |---|---|---|---|
-| Canlı (Render) commit | `5ae3516` (#1423) | Render sürüm işi 49269470551: "Doğrulandı: ... yayında ve /api/health/live yanıt veriyor" | 2026-12-14 10:54 |
-| Önceki canlı | `f454acb` | Aynı günlük: "canlı f454acb, main 5ae3516, kalite success, karar deploy" | 2026-12-14 10:54 |
-| `main` | `5ae3516` (#1423) | GitHub | 2026-12-14 10:54 |
-| `main` kalite | Başarılı | Hafize quality push koşusu (5ae3516) | 2026-12-14 10:54 |
-| Canlıda olmayan merge'ler | Yok (bu belge güncellemesi hariç; belgeler dağıtım tetiklemez) | | |
-| Android APK | Derlenmedi (bu ortamda Android SDK yok), imzalanmadı, cihazda test edilmedi | PR #1393 | |
+| Canlı (Render) commit | `511816a` (#1430; #1425–#1431 dahil) | Render sürüm işi 49275317455: "Doğrulandı: Hafize Render 511816a… yayında ve /api/health/live yanıt veriyor" | 2026-12-14 11:27 |
+| Önceki canlı | `5ae3516` (#1423) | Aynı günlük: "canlı 5ae3516, main 511816a, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 11:25 |
+| `main` | `511816a` | GitHub | 2026-12-14 11:25 |
+| `main` kalite | Başarılı | Hafize quality push koşusu (511816a) | 2026-12-14 11:24 |
+| Canlıda olmayan merge'ler | Yok (belge güncellemeleri hariç; belgeler dağıtım tetiklemez) | | |
+| Android APK | İmzasız debug APK GitHub Actions'ta derlendi (#1393 + main, koşu 49274855897; birim testleri ve lint geçti). İmzalanmadı, dağıtılmadı, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 11:24 |
 
 ## Nasıl doğrulanır
 

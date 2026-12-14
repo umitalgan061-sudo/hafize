@@ -17,8 +17,12 @@
 | Veri migrasyonu hatası | — | — | Eksik |
 | Başarısız dağıtım | `scripts/render-release-plan.test.mjs` | Birim | Var |
 | Birden fazla sağlayıcının aynı anda devre dışı kalması | — | — | Eksik |
-| Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Derlenmedi, cihaz yok |
+| Şifreli yedeğin geri okunup doğrulanması (1 Ocak sonrası) | `lib/backup-upstash.test.ts`, `public/typed/runtime-intelligence-display.test.ts` | Simülasyon | Var, CI'da (#1430); gerçek doğrulama Upstash kotası açılınca |
+| Tarayıcı işçisi imajının eksik dosyayla çökmesi | `lib/browser-worker-image.test.ts` | Birim | Var (#1427) |
+| Uyanışta arka plan yoklamaları | `lib/background-probe-gate.test.ts` | Birim | Var (#1429) |
+| Android: derleme, birim testleri, lint | `.github/workflows/hafize-android.yml`, `CommandPolicyTest.kt` | Otomatik (GitHub Actions) | #1393 + main ile geçti (koşu 49274855897) |
+| Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Yapılmadı: imzalı APK ve cihaz yok |
 
-## Son yerel koşu (14 Ara, `hafize/claude-audit-quota`)
+## Son yerel koşu (14 Ara, `hafize/claude-backup-verify` + main)
 
-Tam Vitest: 269 dosya geçti, 8 atlandı; 1944 test geçti, 10 atlandı. typecheck, check:modern, hesap kesintisi testleri, boot smoke geçti. Yerel Node 22.23 (CI Node 24.21 ve 26.10).
+Tam Vitest: 276 dosya geçti, 8 atlandı; 1993 test geçti, 10 atlandı. typecheck, check:modern, hesap kesintisi testleri, build ve boot smoke geçti. Yerel Node 22.23 (CI Node 24.21 ve 26.10).

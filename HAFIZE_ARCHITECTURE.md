@@ -18,7 +18,11 @@ Ayrıntılı alt sistem belgeleri `docs/` altında. Bu dosya yalnızca devralan 
 - Upstash çağrıları `lib/upstash-rest-guard.ts` devre kesicisinden geçer (kota: 1 saat duraklama). PR #1410 ile süreç başına tek devre (`sharedUpstashRestGuard`).
 - Render uyandıktan sonra yerel hesap dizini boştur; sahip oturumu Upstash'teki karma anahtarlı kayıttan kurtarılır. Upstash kotadaysa bütün özel API'ler 503 döner (bulgu 4, açık).
 
-## Ücretsiz kalıcı depolama seçenekleri (değerlendirme, henüz uygulanmadı)
+## Ücretsiz kalıcı depolama
+
+Uygulanan: Upstash'te şifreli anlık görüntü (#1417), açılışta önce birleştirme, sonra 5 dakikada bir yalnız değişiklik varsa yükleme; ilk yükleme ve sonra günde bir kez geri okunup doğrulanır (#1430, `lib/backup.ts`). Upstash kotası 1 Ocak'a kadar dolu.
+
+Değerlendirilen diğer seçenekler:
 
 - Upstash'te tek şifreli anlık görüntü anahtarı (debounce ile, ör. 10 dakikada en fazla bir yazım) ve açılışta otomatik geri yükleme. Ek servis gerektirmez, kota etkisi küçük.
 - Özel bir GitHub deposuna şifreli anlık görüntü (GitHub App zaten var). Komut kotası yok; gecikme ve API limiti var.
@@ -26,9 +30,10 @@ Ayrıntılı alt sistem belgeleri `docs/` altında. Bu dosya yalnızca devralan 
 
 ## Modeller
 
-NVIDIA NIM (`lib/model-router.ts` varsayılan zinciri), Groq (gerçek bütçe: `lib/free-groq-budget.ts`), OpenRouter, isteğe bağlı Ollama ve AMD yolu. NVIDIA için ön plan RPM sınırı yok (bulgu 9).
+NVIDIA NIM (`lib/model-router.ts` varsayılan zinciri), Groq (gerçek bütçe: `lib/free-groq-budget.ts`), OpenRouter, isteğe bağlı Ollama ve AMD yolu. NVIDIA için anahtar başına dakikalık bütçe var (#1421). Kişinin seçtiği model, katalogda varsa zincirden önce denenir (#1428). Arka plan model yoklamaları ilk oturum açmış istekten sonra başlar ve 30 dk etkinlik yoksa durur (`lib/background-probe-gate.ts`, #1429).
 
 ## Diğer bileşenler
 
 - `browser-worker/`: ayrı Render servisi; politika gereği yalnızca `kentrehberi.ankara.bel.tr`.
-- `mobile/android/`: PR #1393'te (açık). Derlenmedi, cihazda test edilmedi.
+- `mobile/android/`: PR #1393'te (açık, Hafize otomasyonunun dalı). `.github/workflows/hafize-android.yml` (#1431) her değişiklikte ücretsiz GitHub Actions'ta birim testi, lint ve imzasız debug APK üretir; #1393 güncel `main` ile bu yoldan derlendi. İmzalanmadı, cihazda test edilmedi. Hedef mimari (30 alt sistem) `HAFIZE_MASTER_PLAN.md` içinde.
+- `browser-worker/Dockerfile` sabit bir `lib/` dosya listesi kopyalar; `lib/browser-worker-image.test.ts` kopyalanan her dosyanın içe aktardıklarının da kopyalandığını denetler.
