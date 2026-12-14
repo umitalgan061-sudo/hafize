@@ -1,0 +1,172 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { createBackupService, decryptSnapshot, replicatedTarget, upstashTarget, type BackupTarget } from './backup.ts';
+import { githubTarget } from './backup-github.ts';
+import { redactSecrets, REDACTED, secretValues } from './backup-redact.ts';
+import { openHafizeDb } from './hafize-db.ts';
+import { createEnvelopeCrypto } from './envelope-crypto.ts';
+import { createMemoryBackend } from './memory-backend.ts';
+
+const TOKEN = 'github_pat_backuponly_0123456789';
+const env = { HAFIZE_BACKUP_GITHUB_REPO: 'umit/hafize-yedek', HAFIZE_BACKUP_GITHUB_TOKEN: TOKEN };
+
+/** In-memory GitHub git database: blobs, trees, commits and refs, as the REST git API exposes them. */
+function fakeGithub({ repo = { private: true, visibility: 'private', full_name: 'umit/hafize-yedek', permissions: { admin: false, push: true, pull: true } } as Record<string, unknown>, empty = false } = {}) {
+  const blobs = new Map<string, string>(), trees = new Map<string, Array<{ path: string; sha: string }>>(), commits = new Map<string, { tree: string; parents: string[] }>(), refs = new Map<string, string>();
+  const sha = (x: string) => createHash('sha1').update(x).digest('hex');
+  let down = false; const seen: string[] = [];
+  const fetchImpl = vi.fn(async (url: unknown, init?: RequestInit) => {
+    if (down) throw new TypeError('network');
+    const auth = (init?.headers as Record<string, string>).Authorization;
+    if (auth !== `Bearer ${TOKEN}`) return Response.json({}, { status: 401 });
+    const path = new URL(String(url)).pathname.replace('/repos/umit/hafize-yedek', '');
+    const method = init?.method ?? 'GET'; seen.push(`${method} ${path}`);
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    if (method === 'GET' && path === '') return Response.json(repo);
+    if (method === 'POST' && path === '/git/blobs') { if (empty) return Response.json({}, { status: 409 }); const s = sha(body.content); blobs.set(s, body.content); return Response.json({ sha: s }, { status: 201 }); }
+    if (method === 'POST' && path === '/git/trees') { const s = sha(JSON.stringify(body.tree)); trees.set(s, body.tree); return Response.json({ sha: s }, { status: 201 }); }
+    if (method === 'POST' && path === '/git/commits') { const s = sha(JSON.stringify(body) + Math.random()); commits.set(s, { tree: body.tree, parents: body.parents }); return Response.json({ sha: s }, { status: 201 }); }
+    const ref = /^\/git\/refs\/heads\/(.+)$/.exec(path)?.[1];
+    if (ref && method === 'PATCH') { if (!refs.has(ref)) return Response.json({}, { status: 422 }); refs.set(ref, body.sha); return Response.json({}, { status: 200 }); }
+    if (ref && method === 'DELETE') { refs.delete(ref); return new Response(null, { status: 204 }); }
+    if (method === 'POST' && path === '/git/refs') { refs.set(body.ref.replace('refs/heads/', ''), body.sha); return Response.json({}, { status: 201 }); }
+    const treeOf = /^\/git\/trees\/(.+)$/.exec(path)?.[1];
+    if (treeOf && method === 'GET') { if (empty) return Response.json({}, { status: 409 }); const head = refs.get(decodeURIComponent(treeOf)); if (!head) return Response.json({}, { status: 404 }); return Response.json({ tree: trees.get(commits.get(head)!.tree)!.map((e) => ({ ...e, type: 'blob', mode: '100644' })) }); }
+    const blob = /^\/git\/blobs\/(\w+)$/.exec(path)?.[1];
+    if (blob && method === 'GET') return Response.json({ content: blobs.get(blob)!.replace(/(.{60})/g, '$1\n'), encoding: 'base64' });
+    return Response.json({}, { status: 404 });
+  });
+  const branchFiles = () => { const head = refs.get('hafize-backups'); return head ? trees.get(commits.get(head)!.tree)!.map((e) => e.path) : []; };
+  return { fetchImpl: fetchImpl as unknown as typeof fetch, refs, commits, blobs, branchFiles, seen, offline: (v: boolean) => { down = v; } };
+}
+function install(target: BackupTarget, clock: { t: number }, secrets: readonly string[] = []) {
+  const db = openHafizeDb(':memory:');
+  const crypto = createEnvelopeCrypto({ db, masterKey: randomBytes(32) });
+  const memory = createMemoryBackend({ db, crypto });
+  const service = createBackupService({ db, memory, imagesDir: mkdtempSync(join(tmpdir(), 'hz-img-')), userSkillsDir: mkdtempSync(join(tmpdir(), 'hz-sk-')), target, passphrase: 'otomatik-yedek-anahtari', includeImages: false, now: () => new Date(clock.t), secrets });
+  return { db, memory, service };
+}
+const name = (t: number) => `hafize-backup-${new Date(t).toISOString().replace(/[:.]/g, '-').slice(0, 19)}.hzb`;
+
+describe('GitHub backup target: refuses unsafe settings before sending anything', () => {
+  it('needs both a repository and its own token', () => {
+    expect(githubTarget({ env: {} })).toBeNull();
+    expect(githubTarget({ env: { HAFIZE_BACKUP_GITHUB_REPO: 'umit/hafize-yedek' } })).toBeNull();
+    expect(githubTarget({ env: { ...env, HAFIZE_BACKUP_GITHUB_REPO: 'https://github.com/umit/x' } })).toBeNull();
+  });
+  it.each([
+    ['public repository', { repo: { private: false, visibility: 'public', permissions: { admin: false, push: true } } }, {}, 'BACKUP_GITHUB_REPO_NOT_PRIVATE'],
+    ['token with admin rights', { repo: { private: true, permissions: { admin: true, push: true } } }, {}, 'BACKUP_GITHUB_TOKEN_TOO_BROAD'],
+    ['source repository', {}, { HAFIZE_SOURCE_REPO: 'umit/hafize-yedek' }, 'BACKUP_GITHUB_REPO_IS_SOURCE'],
+    ['token shared with the code agent', {}, { GITHUB_TOKEN: TOKEN }, 'BACKUP_GITHUB_TOKEN_SHARED'],
+    ['repository without a first commit', { empty: true }, {}, 'BACKUP_GITHUB_REPO_EMPTY']
+  ])('%s', async (_label, fake, extraEnv, code) => {
+    const gh = fakeGithub(fake as Parameters<typeof fakeGithub>[0]);
+    const target = githubTarget({ env: { ...env, ...extraEnv }, fetchImpl: gh.fetchImpl })!;
+    await expect(target.put(name(Date.parse('2026-12-14T10:00:00Z')), Buffer.from('x'))).rejects.toMatchObject({ code });
+    expect(gh.seen.filter((x) => x.startsWith('POST /git/commits'))).toEqual([]);
+  });
+});
+
+describe('GitHub backup target: storage and history', () => {
+  it('keeps seven snapshots on one parentless commit, so removed ones leave the branch history', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-14T10:00:00Z') };
+    const { memory, service } = install(target, clock);
+    for (let i = 0; i < 9; i++) { await memory.put({ ownerId: 'u1', content: `not ${i}` }); clock.t += 600_000; await service.backupNow(); }
+    const files = gh.branchFiles();
+    expect(files).toHaveLength(7);
+    expect(files[0]).toBe(name(Date.parse('2026-12-14T10:30:00Z')));
+    expect(gh.commits.get(gh.refs.get('hafize-backups')!)!.parents).toEqual([]);
+    expect(service.verification.state).toBe('verified');
+    expect([...gh.blobs.values()].map((b) => Buffer.from(b, 'base64').toString('latin1')).join('')).not.toContain('not 8');
+  });
+  it('survives a wiped disk through the GitHub copy and never uploads a server secret (memory already refuses credential shapes)', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-14T10:00:00Z') };
+    const secrets = secretValues({ ...env, HAFIZE_ADMIN_PASSWORD: 'kahverengi-dag-yolu-2026', PORT: '10000' });
+    const before = install(target, clock, secrets);
+    await before.memory.put({ ownerId: 'u1', content: 'Ümit sabah toplantılarını sevmez.' });
+    await before.memory.put({ ownerId: 'u1', content: 'Yönetici parolası kahverengi-dag-yolu-2026 diye not etmiştim' });
+    const first = await before.service.autoSync(600_000);
+    expect(first.uploaded).toMatchObject({ memories: 2, target: 'github', redactedSecrets: 1 });
+    const stored = decryptSnapshot(await target.get(gh.branchFiles()[0]!), 'otomatik-yedek-anahtari');
+    expect(JSON.stringify(stored)).not.toContain('kahverengi-dag-yolu');
+    expect(JSON.stringify(stored)).toContain(REDACTED);
+    const after = install(target, clock);
+    expect((await after.service.autoSync(600_000)).restored).toMatchObject({ memories: 2 });
+    expect(after.memory.list('u1', { namespace: 'private' }).map((m) => m.content)).toContain('Ümit sabah toplantılarını sevmez.');
+  });
+  it('a GitHub outage fails visibly and uploads nothing until the copy can be read', async () => {
+    const gh = fakeGithub(); gh.offline(true);
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-14T10:00:00Z') };
+    const { memory, service } = install(target, clock);
+    await memory.put({ ownerId: 'u1', content: 'kayıt' });
+    await expect(service.autoSync(600_000)).rejects.toMatchObject({ code: 'BACKUP_GITHUB_UNAVAILABLE' });
+    expect(service.health.lastError).toBe('BACKUP_GITHUB_UNAVAILABLE');
+    gh.offline(false);
+    expect((await service.autoSync(600_000)).uploaded).toMatchObject({ memories: 1 });
+    expect(service.health.lastError).toBeNull();
+  });
+});
+
+describe('GitHub primary with Upstash second copy (reconciliation after the quota returns)', () => {
+  function redis() {
+    const h = new Map<string, string>(); let down = true; let writes = 0;
+    const fetchImpl = vi.fn(async (_u: unknown, init?: RequestInit) => {
+      if (down) return Response.json({ error: 'ERR max requests limit exceeded' }, { status: 400 });
+      const [cmd, , field, value] = JSON.parse(String(init?.body)) as string[];
+      if (cmd === 'HSET') { writes++; h.set(field!, value!); return Response.json({ result: 1 }); }
+      if (cmd === 'HGET') return Response.json({ result: h.get(field!) ?? null });
+      if (cmd === 'HKEYS') return Response.json({ result: [...h.keys()] });
+      if (cmd === 'HDEL') return Response.json({ result: h.delete(field!) ? 1 : 0 });
+      throw Error('unexpected');
+    });
+    return { fetchImpl: fetchImpl as unknown as typeof fetch, h, online: () => { down = false; }, writes: () => writes };
+  }
+  it('writes nothing to Upstash until its older records are merged, then keeps both copies', async () => {
+    const r = redis(), gh = fakeGithub();
+    const clock = { t: Date.parse('2026-12-14T10:00:00Z') };
+    const upstash = upstashTarget({ env: { UPSTASH_REDIS_REST_URL: 'https://test.upstash.io', UPSTASH_REDIS_REST_TOKEN: 'test' }, fetchImpl: r.fetchImpl })!;
+    // A note that only the older Upstash copy holds (written before the quota ran out).
+    const old = install(upstash, clock); r.online();
+    await old.memory.put({ ownerId: 'u1', content: 'Yalnızca Upstash kopyasında olan not' });
+    await old.service.backupNow();
+    const upstashOnly = [...r.h.keys()];
+    const down = redis(); // a second view of the same store, still over quota
+    for (const [k, v] of r.h) down.h.set(k, v);
+    const offlineUpstash = upstashTarget({ env: { UPSTASH_REDIS_REST_URL: 'https://test.upstash.io', UPSTASH_REDIS_REST_TOKEN: 'test' }, fetchImpl: down.fetchImpl })!;
+    const target = replicatedTarget(githubTarget({ env, fetchImpl: gh.fetchImpl })!, [offlineUpstash], () => new Date(clock.t));
+    const { memory, service } = install(target, clock);
+    await memory.put({ ownerId: 'u1', content: 'Yeni not' });
+    clock.t += 600_000;
+    expect((await service.autoSync(600_000)).uploaded).toMatchObject({ memories: 1, target: 'replicated' });
+    expect(down.writes()).toBe(0);
+    expect(service.health.replicas).toMatchObject([{ kind: 'github', state: 'ok', merged: true }, { kind: 'upstash', state: 'waiting', merged: false }]);
+    down.online(); clock.t += 600_000;
+    const next = await service.autoSync(600_000);
+    expect(next.restored).toMatchObject({ memories: 1 });
+    expect(memory.list('u1', { namespace: 'private' }).map((m) => m.content).sort()).toEqual(['Yalnızca Upstash kopyasında olan not', 'Yeni not']);
+    expect(next.uploaded).toMatchObject({ memories: 2 });
+    expect(down.writes()).toBe(1);
+    expect([...down.h.keys()]).toContain(upstashOnly[0]);
+    expect(service.health.replicas).toMatchObject([{ state: 'ok' }, { kind: 'upstash', state: 'ok', merged: true }]);
+    expect(gh.branchFiles()).toHaveLength(2);
+  });
+});
+
+describe('secret redaction', () => {
+  it('replaces server secrets and credential shapes, leaves ordinary text', () => {
+    const secrets = secretValues({ HAFIZE_MASTER_KEY: 'a'.repeat(64), SHORT_TOKEN: 'abc', HAFIZE_SITE: 'https://example.org/long-url' });
+    expect(secrets).toEqual(['a'.repeat(64)]);
+    const { value, redacted } = redactSecrets({ m: ['x' + 'a'.repeat(64), 'sk-proj-abcdefghijklmnopqrstuvwx', 'Merhaba dünya', '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----'] }, secrets);
+    expect(redacted).toBe(3);
+    expect(value.m).toEqual(['x' + REDACTED, REDACTED, 'Merhaba dünya', REDACTED]);
+  });
+});

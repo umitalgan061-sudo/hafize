@@ -12,6 +12,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {REPLAY_SAFE,ORCHESTRATOR_MAX_STEPS,ORCHESTRATOR_MAX_WALL_MS,ORCHESTRATOR_MAX_TOOL_CALLS,type RunState} from './orchestrator.ts';
 import {validatePlan} from './task-plan.ts';
 import type { MemoryBackend } from './memory-backend.ts';
+import { redactSecrets } from './backup-redact.ts';
 
 const MAGIC = Buffer.from('HZB1');
 const MAX_IMAGE_BYTES = 200 * 1024 * 1024;
@@ -51,7 +52,7 @@ export function decryptSnapshot(buffer: Buffer, passphrase: string): Record<stri
 }
 
 export interface BackupTarget {
-  readonly kind: 'folder' | 'webdav' | 'upstash';
+  readonly kind: 'folder' | 'webdav' | 'upstash' | 'github' | 'replicated';
   /** Largest snapshot the target accepts; bigger snapshots fail loudly instead of being cut. */
   readonly maxBytes?: number;
   /** How many snapshots to keep on the target. */
@@ -125,6 +126,67 @@ export function upstashTarget({ env, fetchImpl = globalThis.fetch }: { readonly 
   };
 }
 
+export type ReplicaHealth = {
+  readonly kind: BackupTarget['kind'];
+  /** waiting: its newest snapshot is not merged yet, so nothing is written to it (an upload would push out records not yet merged). */
+  readonly state: 'unknown' | 'ok' | 'failed' | 'waiting';
+  readonly code: string | null; readonly at: string | null; readonly merged: boolean; readonly lastOkAt: string | null;
+};
+export type ReplicatedTarget = BackupTarget & {
+  readonly replicas: readonly BackupTarget[];
+  health(): ReplicaHealth[];
+  /** Called after a replica's newest snapshot was merged into the local database. */
+  markMerged(index: number): void;
+  note(index: number, code: string | null): void;
+};
+/** Writes every snapshot to the primary (must succeed) and to each secondary that is reachable and
+ * already reconciled. Each replica keeps its own number of snapshots. A failing secondary never
+ * fails the backup; its state is shown in the admin centre. */
+export function replicatedTarget(primary: BackupTarget, secondaries: readonly BackupTarget[], now: () => Date = () => new Date()): ReplicatedTarget {
+  const replicas = [primary, ...secondaries];
+  const health: ReplicaHealth[] = replicas.map((r) => ({ kind: r.kind, state: 'unknown', code: null, at: null, merged: false, lastOkAt: null }));
+  // A secondary that is not reconciled yet reads as waiting, with the reason it could not be read.
+  const note = (i: number, code: string | null) => {
+    const at = now().toISOString();
+    const state = code && i > 0 && !health[i]!.merged ? 'waiting' : code ? 'failed' : 'ok';
+    health[i] = { ...health[i]!, state, code, at, lastOkAt: code ? health[i]!.lastOkAt : at };
+  };
+  const codeOf = (error: unknown) => error instanceof BackupError ? error.code : 'BACKUP_FAILED';
+  async function prune(r: BackupTarget) {
+    const all = await r.list();
+    for (const old of all.slice(0, Math.max(0, all.length - (r.keep ?? KEEP_SNAPSHOTS)))) await r.remove(old).catch(() => {});
+  }
+  return {
+    kind: 'replicated', replicas, maxBytes: primary.maxBytes, keep: Number.MAX_SAFE_INTEGER,
+    health: () => health.map((h) => ({ ...h })),
+    markMerged(i) { if (health[i]) health[i] = { ...health[i]!, merged: true }; },
+    note(i, code) { note(i, code); },
+    async put(name, data) {
+      try { await primary.put(name, data); await prune(primary); note(0, null); } catch (error) { note(0, codeOf(error)); throw error; }
+      for (const [offset, r] of secondaries.entries()) {
+        const i = offset + 1;
+        if (!health[i]!.merged) { if (!health[i]!.code) note(i, 'BACKUP_RECONCILE_PENDING'); continue; }
+        if (r.maxBytes && data.length > r.maxBytes) { note(i, 'BACKUP_TOO_LARGE'); continue; }
+        try { await r.put(name, data); await prune(r); note(i, null); } catch (error) { note(i, codeOf(error)); }
+      }
+    },
+    async get(name) {
+      let last: unknown = new BackupError('BACKUP_NOT_FOUND', 404);
+      for (const r of replicas) { try { return await r.get(name); } catch (error) { last = error; } }
+      throw last;
+    },
+    async list() {
+      const names = new Set<string>();
+      try { for (const n of await primary.list()) names.add(n); } catch (error) { note(0, codeOf(error)); throw error; }
+      for (const [offset, r] of secondaries.entries()) { try { for (const n of await r.list()) names.add(n); } catch (error) { note(offset + 1, codeOf(error)); } }
+      return [...names].sort();
+    },
+    // Each replica prunes itself on put; the service-level prune never removes anything here.
+    async remove() {}
+  };
+}
+const isReplicated = (t: BackupTarget | null): t is ReplicatedTarget => Boolean(t && t.kind === 'replicated' && 'replicas' in t);
+
 export const BACKUP_VERIFY_EVERY_MS = 24 * 60 * 60_000;
 export type BackupVerification = {
   /** never: no upload or check yet (e.g. Upstash quota closed); verified: read back, decrypted and identical. */
@@ -145,14 +207,17 @@ export function snapshotTime(name: string | undefined): number | null {
 
 type RuleBackup = { all(): readonly unknown[]; adopt(rule: unknown): boolean };
 type ResultBackup = { exportAll(limit?: number): readonly unknown[]; adopt(result: unknown): boolean };
-export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, verifyEveryMs = BACKUP_VERIFY_EVERY_MS }: {
+export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, verifyEveryMs = BACKUP_VERIFY_EVERY_MS, secrets = [] }: {
   readonly db: DatabaseSync; readonly memory: MemoryBackend; readonly imagesDir: string; readonly userSkillsDir: string;
   readonly target: BackupTarget | null; readonly passphrase: string; readonly now?: () => Date;
   /** Images already have their own durable store on Upstash; leave them out of small targets. */
   readonly includeImages?: boolean; readonly rules?: RuleBackup; readonly taskResults?: ResultBackup;
   /** How often an upload is read back and decrypted to prove it can be restored. */
   readonly verifyEveryMs?: number;
+  /** The server's own secret values; any copy of them in user data is replaced before encryption. */
+  readonly secrets?: readonly string[];
 }) {
+  let lastRedacted = 0;
   let lastResult: Record<string, unknown> | null = null;
   let lastError: string | null = null;
   let lastFingerprint = '';
@@ -203,7 +268,9 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const runs = db.prepare('SELECT id, owner_id, trace_id, goal, status, state, created_at, updated_at FROM orchestrator_runs ORDER BY updated_at DESC LIMIT 200').all();
     const ruleRows = rules ? [...rules.all()] : [];
     const resultRows = taskResults ? [...taskResults.exportAll(2_000)] : [];
-    return { format: 'hafize-backup/v1', createdAt: now().toISOString(), memories: [...memories, ...shared], images, skills, orchestratorRuns: runs, rules: ruleRows, taskResults: resultRows };
+    const clean = redactSecrets({ memories: [...memories, ...shared], skills, orchestratorRuns: runs as unknown[], rules: ruleRows, taskResults: resultRows }, secrets);
+    lastRedacted = clean.redacted;
+    return { format: 'hafize-backup/v1', createdAt: now().toISOString(), images, ...clean.value };
   }
   // The same content gives the same fingerprint whatever the time it was collected.
   const fingerprint = (snapshot: ReturnType<typeof collect>) => createHash('sha256').update(JSON.stringify({ ...snapshot, createdAt: '' })).digest('hex');
@@ -222,7 +289,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     lastError = null; lastFingerprint = fingerprint(snapshot); lastUploadAt = now().getTime();
     // The first upload of a process, then one a day, is read back to prove it restores.
     if (now().getTime() - lastVerifyAt >= verifyEveryMs) await verify(name, lastFingerprint);
-    lastResult = { name, bytes: data.length, memories: snapshot.memories.length, images: snapshot.images.length, skills: snapshot.skills.length, orchestratorRuns:snapshot.orchestratorRuns.length, rules: snapshot.rules.length, taskResults: snapshot.taskResults.length, at: snapshot.createdAt, target: target.kind };
+    lastResult = { name, bytes: data.length, memories: snapshot.memories.length, images: snapshot.images.length, skills: snapshot.skills.length, orchestratorRuns:snapshot.orchestratorRuns.length, rules: snapshot.rules.length, taskResults: snapshot.taskResults.length, redactedSecrets: lastRedacted, at: snapshot.createdAt, target: target.kind };
     return lastResult;
   }
 
@@ -257,7 +324,30 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
   async function autoSync(minIntervalMs: number) {
     if (!target || !passphrase) return { restored: null, uploaded: null };
     let restored: Awaited<ReturnType<typeof restore>> | null = null;
-    if (!baselineMerged) {
+    if (isReplicated(target)) {
+      // Reconcile replica by replica: the primary must merge before anything is uploaded; a
+      // secondary that cannot be read yet (Upstash quota) stays "waiting" and gets no writes until
+      // its own newest snapshot has been merged, so none of its records is pushed out unread.
+      for (const [i, replica] of target.replicas.entries()) {
+        if (target.health()[i]!.merged) continue;
+        try {
+          const newest = (await replica.list()).at(-1);
+          if (newest) {
+            const result = await restore(newest, { deferEmbedding: true, from: replica });
+            restored = restored ? { ...result, memories: restored.memories + result.memories, rules: restored.rules + result.rules, taskResults: restored.taskResults + result.taskResults, restoredRuns: restored.restoredRuns + result.restoredRuns } : result;
+            verification = { ...verification, restoredAtBoot: true };
+          }
+          target.markMerged(i); target.note(i, null);
+          if (i === 0) { baselineMerged = true; lastFingerprint = ''; }
+        } catch (error) {
+          const code = error instanceof BackupError ? error.code : 'BACKUP_RESTORE_FAILED';
+          target.note(i, code);
+          if (i === 0) { lastError = code; throw error; }
+        }
+      }
+      // A replica merged just now has not received the current state yet.
+      if (restored) lastFingerprint = '';
+    } else if (!baselineMerged) {
       try {
         if ((await target.list()).length) { restored = await restore(undefined, { deferEmbedding: true }); verification = { ...verification, restoredAtBoot: true }; }
         baselineMerged = true;
@@ -296,12 +386,13 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     }
     return {restoredRuns,historyOnlyRuns,skippedRuns};
   }
-  async function restore(name?: string, { deferEmbedding = false }: { readonly deferEmbedding?: boolean } = {}) {
-    if (!target) throw new BackupError('BACKUP_TARGET_NOT_CONFIGURED', 503);
-    const names = await target.list();
+  async function restore(name?: string, { deferEmbedding = false, from }: { readonly deferEmbedding?: boolean; readonly from?: BackupTarget } = {}) {
+    const source = from ?? target;
+    if (!source) throw new BackupError('BACKUP_TARGET_NOT_CONFIGURED', 503);
+    const names = await source.list();
     const chosen = name ? names.find((item) => item === basename(name)) : names.at(-1);
     if (!chosen) throw new BackupError('BACKUP_NOT_FOUND', 404);
-    const snapshot = decryptSnapshot(await target.get(chosen), passphrase);
+    const snapshot = decryptSnapshot(await source.get(chosen), passphrase);
     if (snapshot.format !== 'hafize-backup/v1') throw new BackupError('BACKUP_FORMAT_INVALID');
     let restoredMemories = 0; let skipped = 0; let restoredImages = 0;
     for (const item of (snapshot.memories as Array<Record<string, unknown>>) || []) {
@@ -340,6 +431,6 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
 
   async function list() { return target ? target.list() : []; }
 
-  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
+  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, get health() { return { lastError, lastUploadAt: Number.isFinite(lastUploadAt) ? new Date(lastUploadAt).toISOString() : null, redactedSecrets: lastRedacted, replicas: isReplicated(target) ? target.health() : null }; }, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
 }
 export type BackupService = ReturnType<typeof createBackupService>;

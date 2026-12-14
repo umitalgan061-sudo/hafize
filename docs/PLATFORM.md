@@ -100,6 +100,7 @@ Uygulama kabuğu servis çalışanıyla önbelleğe alınır.
 
 - `data/master.key` (veya `HAFIZE_MASTER_KEY`) şifreli hafızanın anahtarıdır; kaybolursa hafıza okunamaz. Güvenli bir yere kopyala.
 - Yedekler `HAFIZE_BACKUP_PASSPHRASE` ile şifrelenir; geri yüklemek için aynı parola gerekir.
+- Otomatik kopya için ayrı ve gizli bir GitHub deposu kullanılabilir; kurulum adımları `docs/HAFIZE_BACKUP_GITHUB.md` dosyasında.
 
 ### Canlı görüntü kanıtı dayanıklılığı
 

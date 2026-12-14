@@ -12,7 +12,24 @@ function topSource(input:unknown){
  const rows=Object.entries(object(object(input).bySource)).filter((r):r is [string,number]=>typeof r[1]==='number'&&r[1]>0).sort((a,b)=>b[1]-a[1]);
  if(!rows.length)return '—';const [key,count]=rows[0]!;return (SOURCES[key]??'Diğer')+' · '+number(count);
 }
-const BACKUP_CODES:Record<string,string>={UPSTASH_BACKUP_UNAVAILABLE:'Upstash erişilemedi',BACKUP_NOT_FOUND:'Kopya yok',BACKUP_FORMAT_INVALID:'Kopya bozuk',BACKUP_DECRYPT_FAILED:'Şifre çözülemedi',BACKUP_CONTENT_MISMATCH:'İçerik gönderilenle aynı değil'};
+const BACKUP_CODES:Record<string,string>={UPSTASH_BACKUP_UNAVAILABLE:'Upstash erişilemedi',BACKUP_NOT_FOUND:'Kopya yok',BACKUP_FORMAT_INVALID:'Kopya bozuk',BACKUP_DECRYPT_FAILED:'Şifre çözülemedi',BACKUP_CONTENT_MISMATCH:'İçerik gönderilenle aynı değil',
+ BACKUP_TOO_LARGE:'Kopya hedef için çok büyük',BACKUP_GITHUB_UNAVAILABLE:'GitHub erişilemedi',BACKUP_GITHUB_RATE_LIMITED:'GitHub istek sınırı',BACKUP_GITHUB_AUTH:'GitHub anahtarı reddedildi veya yazma izni yok',
+ BACKUP_GITHUB_REPO_NOT_FOUND:'Yedek deposu bulunamadı',BACKUP_GITHUB_REPO_NOT_PRIVATE:'Yedek deposu gizli değil, yükleme durduruldu',BACKUP_GITHUB_REPO_IS_SOURCE:'Yedek deposu kaynak kod deposu olamaz',
+ BACKUP_GITHUB_TOKEN_TOO_BROAD:'Anahtarın yetkisi fazla (yönetici), yükleme durduruldu',BACKUP_GITHUB_TOKEN_SHARED:'Yedek için ayrı anahtar gerekli',BACKUP_GITHUB_REPO_EMPTY:'Yedek deposu boş: README ile başlatın',
+ BACKUP_GITHUB_WRITE_FAILED:'GitHub yazma işlemi başarısız',BACKUP_RECONCILE_PENDING:'Önce eski kopya birleştirilecek',BACKUP_RESTORE_FAILED:'Geri yükleme başarısız',BACKUP_FAILED:'Yükleme başarısız'};
+const REPLICA_LABELS:Record<string,string>={github:'GitHub yedeği',upstash:'Upstash yedeği'};
+const when=(v:unknown)=>typeof v==='string'&&!Number.isNaN(Date.parse(v))?new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):'';
+const problem=(code:unknown)=>'Sorun: '+(typeof code==='string'&&Object.hasOwn(BACKUP_CODES,code)?BACKUP_CODES[code]:'Doğrulanamadı');
+/** Upload state and one row per copy, so a failed backup is visible instead of silent. */
+export function backupHealthRows(input:unknown):{label:string;value:string}[]{
+ const h=object(input);if(!Object.keys(h).length)return [];
+ const rows=[{label:'Son yedek yüklemesi',value:h.lastError?problem(h.lastError):when(h.lastUploadAt)?'Başarılı · '+when(h.lastUploadAt):'Henüz yükleme yok'}];
+ for(const r of Array.isArray(h.replicas)?h.replicas:[]){const x=object(r);const label=typeof x.kind==='string'&&Object.hasOwn(REPLICA_LABELS,x.kind)?REPLICA_LABELS[x.kind]!:null;if(!label)continue;
+  const value=x.state==='ok'?'Çalışıyor'+(when(x.at)?' · '+when(x.at):''):x.state==='failed'?problem(x.code)+(when(x.lastOkAt)?' · son başarılı '+when(x.lastOkAt):''):x.state==='waiting'?'Bekliyor: önce eski kopya birleştirilecek'+(typeof x.code==='string'&&x.code!=='BACKUP_RECONCILE_PENDING'&&Object.hasOwn(BACKUP_CODES,x.code)?' ('+BACKUP_CODES[x.code]+')':''):'Henüz denenmedi';
+  rows.push({label,value});}
+ if(typeof h.redactedSecrets==='number'&&h.redactedSecrets>0)rows.push({label:'Yedekten çıkarılan gizli değer',value:number(h.redactedSecrets)});
+ return rows;
+}
 /** Encrypted memory backup proof: read back, decrypted and compared, or merged back at start-up. */
 function backupProof(input:unknown){
  const v=object(input);const at=typeof v.at==='string'&&!Number.isNaN(Date.parse(v.at))?new Date(v.at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):'';
@@ -41,6 +58,7 @@ export function runtimeIntelligenceRows(input:unknown):{label:string;value:strin
  {label:'Upstash bugünkü komut (bu çalışma)',value:upstashDaily(s.daily)},
  {label:'En çok Upstash kullanan',value:topSource(s.daily)},
  {label:'Ajan görev kurtarma beklemesi',value:duration(w.retryInMs)},
- {label:'Şifreli hafıza yedeği',value:backupProof(d.backupVerification)}
+ {label:'Şifreli hafıza yedeği',value:backupProof(d.backupVerification)},
+ ...backupHealthRows(d.backupHealth)
  ];
 }

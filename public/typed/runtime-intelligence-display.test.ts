@@ -28,3 +28,16 @@ describe('encrypted backup proof row',()=>{
   expect(row({state:'mismatch',code:'<script>'})).toBe('Sorun: Doğrulanamadı');
  });
 });
+
+describe('backup upload and copy health rows',()=>{
+ const rows=(v:unknown)=>Object.fromEntries(runtimeIntelligenceRows({backupHealth:v}).map(r=>[r.label,r.value]));
+ it('shows a failed upload and each copy with fixed words',()=>{
+  const r=rows({lastError:'BACKUP_GITHUB_REPO_NOT_PRIVATE',lastUploadAt:null,redactedSecrets:2,replicas:[{kind:'github',state:'failed',code:'BACKUP_GITHUB_REPO_NOT_PRIVATE',at:'2026-12-14T10:00:00Z',lastOkAt:null},{kind:'upstash',state:'waiting',code:'UPSTASH_BACKUP_UNAVAILABLE'},{kind:'<b>',state:'ok'}]});
+  expect(r['Son yedek yüklemesi']).toBe('Sorun: Yedek deposu gizli değil, yükleme durduruldu');
+  expect(r['GitHub yedeği']).toBe('Sorun: Yedek deposu gizli değil, yükleme durduruldu');
+  expect(r['Upstash yedeği']).toBe('Bekliyor: önce eski kopya birleştirilecek (Upstash erişilemedi)');
+  expect(r['Yedekten çıkarılan gizli değer']).toBe('2');
+  expect(JSON.stringify(r)).not.toContain('<b>');
+ });
+ it('adds nothing when the server sends no health',()=>{expect(rows(null)['Son yedek yüklemesi']).toBeUndefined();expect(rows({lastError:null,lastUploadAt:null})['Son yedek yüklemesi']).toBe('Henüz yükleme yok');});
+});
