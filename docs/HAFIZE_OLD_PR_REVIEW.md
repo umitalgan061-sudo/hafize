@@ -15,16 +15,20 @@ Yöntem (ilk geçiş): her PR'ın kendi eklediği satırlar GitHub'daki farkınd
 | #1278 | Hayvan 3B hareketi | %4 | Özellik, öncelik düşük. | İncelenecek. |
 | #1272 | Windows ekran imleci (TASLAK, BEKLET) | %0 | Uç nokta güvenlik incelemesi isteniyor; başlığı kendisi "HOLD". | Bekletiliyor, dokunulmadı. |
 | #1271 | Kapsamlı CI kanıtı | %4 | Doğrulanmış teslim (madde 5) ile ilgili. | Taşınacak aday. |
-| #1255 | Türkçe çoktan seçmeli soru güvenilirliği | %0 | Kullanıcıya doğrudan yarar. | Taşınacak aday. |
-| #1135 | Render yayınında yarım ajan işlerini koruma | %3 | Yayın sırasında veri kaybını önler. | Taşınacak aday (öncelikli). |
-| #1100, #1071, #1066, #1057, #1038 | GitHub kanıtı ve yayın yolu | %0–76 | Yayın artık GitHub Actions iş akışıyla; Render "deploy hook" yolu eskimiş olabilir. | İncelenecek; eskiyenler nedeniyle kapatılacak. |
+| #1255 | Türkçe çoktan seçmeli soru güvenilirliği | %0 | Hâlâ gerekliydi. | **Taşınıyor: #1466.** Canlı model doğruluğu henüz ölçülmedi. |
+| #1135 | Render yayınında yarım ajan işlerini koruma | %3 | Hâlâ gerekliydi. | **Taşındı: #1465 birleşti**, #1135 nedeniyle kapatıldı. |
+| #1071 | Mevcut geliştirme dalını koruma, yarım işi kurtarma | %76 | main'de daha kapsamlı kurtarma akışı var. | **Kapatıldı**, neden PR'da. |
+| #1066 | Render deploy hook ile yayın | %76 | main'de render hedefi canlı SHA ve sağlık kontrolüyle; elle yayın kapılı iş akışıyla. | **Kapatıldı**, neden PR'da. |
+| #1057 | Açık PR ve yayın komutlarını yönlendirme | %53 | main'de parseExplicitReleaseCommand ile var; PR'daki firebase hedefi Render kararıyla örtüşmüyor. | **Kapatıldı**, neden PR'da. |
+| #1038 | GitHub geliştirme parametre hatalarını kurtarma | %64 | main'de daha gelişmiş ipuçları ve yazım öncesi onarım var. | **Kapatıldı**, neden PR'da. |
+| #1100 | GitHub kanıtı | %0 | İncelenecek. | İncelenecek. |
 | #1015 | Tarayıcı kalite denetimi | %6 | Paket 3 (tarayıcı) ile ilgili. | Taşınacak aday. |
 | #1006 | iOS imleç ve Borsa yayın teşhisi | %6 | Kısmen başka işlerle örtüşüyor. | İncelenecek. |
 | #974 | V11 canlı doğrulama | %37 | Canlı doğrulama artık sürüm iş akışında. | İncelenecek. |
-| #916 (taslak) | Klasik arayüz | %62 | Büyük bölümü `main`'de. | İncelenecek. |
+| #916 (taslak) | Klasik arayüz | %62 | Görünüm geçişi düğmesi ve `data-hafize-layout` main'de yok; varsayılan görünümü değiştirir. | Bekliyor: arayüz kararı. |
 | #915 (taslak) | Firebase site kurtarma | %4 | Ümit'in 12:20 kararı: eski site kalıyor, yalnız dal akışı durdu. | İncelenecek; büyük olasılıkla eskidi. |
-| #914 (taslak) | Kamera oturumu güvenliği | %78 | Kalan satırlar zaman aşımı ve eski yanıt koruması. | Taşınacak aday. |
-| #909 (taslak) | GitHub CI paneli | %78 | Büyük bölümü `main`'de. | İncelenecek. |
+| #914 (taslak) | Kamera oturumu güvenliği | %78 | Davranışların tümü main'de daha gelişmiş haliyle var; yalnız belge eksikti. | **Kapatıldı**; belge `docs/VOICE_ASSISTANT.md`'ye eklendi. |
+| #909 (taslak) | GitHub CI paneli | %78 (belge ve test hariç) | `lib/github-app-ci.ts` ve panel main'de yok; özellik eklemesi. | Bekliyor: paket 2 sonrası değerlendirilecek. |
 | #906 (taslak) | GitHub App kimliği | %37 | Yeni GitHub App izni gerektiriyor. | Bekliyor: yeni hassas izin, Ümit'in kararı. |
 
 Hiçbir PR topluca birleştirilmedi. Bir PR'ın işi taşındığında yeni PR numarası ve kapatma nedeni bu tabloya yazılacak.

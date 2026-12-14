@@ -70,3 +70,15 @@ Tüm animasyonlar `prefers-reduced-motion: reduce` altında durur.
 - `mergeTranscript` / `normalizeTranscript` — birleştirme ve uzunluk bütçesi
 - `normalizeSpeechText` — kod bloğu, bağlantı ve markdown temizliği
 - `splitSpeechText` — cümle sınırlarını koruyarak parçalama
+
+## Kamera ve ekran karesi oturumu
+
+`public/typed/live-screen.ts` sesli görüşmedeki kamerayı ve ekran paylaşımını aynı sohbet bağlamına bağlar. Bu sürekli video çözümlemesi değildir: görüntü değişince ve gönderim aralığı dolunca bir JPEG kare gönderilir; kullanıcı soru sorduğunda o anın karesi ayrıca alınmaya çalışılır.
+
+- Her kare isteği gerçek bir `AbortController` zaman aşımıyla iptal edilir.
+- Kamera değişince, kapanınca veya yeni paylaşım başlayınca eski oturumun geç gelen yanıtları durumu güncelleyemez.
+- Başarısız gönderilen kare gönderilmiş sayılmaz; sonraki örneklemede yeniden denenir.
+- Kamera açıkken sekme arka plana geçerse kamera kapanır ve sunucudaki son kare temizlenir. Bilerek başlatılan ekran paylaşımı bu kurala tabi değildir.
+- Ekrandaki durum metni kare analizi yapıldığını açıkça söyler.
+
+Testler: `public/typed/live-screen-lifecycle.test.ts`. Gerçek iOS/Android kamera izinleri, iki kamera desteği ve mikrofonla eşzamanlı davranış cihazda ayrıca doğrulanmalıdır; bunlar henüz denenmedi. (Eski PR #914'ün belgesi; kod zaten main'deydi.)
