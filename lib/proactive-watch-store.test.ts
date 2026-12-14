@@ -45,3 +45,18 @@ it('records a failed source observation separately and permits a fresh explicitl
 it('retries pending result settlement without rechecking the source',async()=>{const f=fake(),a=f.make();await a.create('a',spec);let checks=0,fail=true;const runtime=createWatchRuntime({store:{...a,finish:async(...args)=>{if(fail)throw Error('temporary');return a.finish(...args);}},check:async()=>{checks++;return sample;},now:f.time});await expect(runtime.tick()).rejects.toThrow('temporary');fail=false;f.advance(60000);await runtime.tick();expect(checks).toBe(1);expect(await a.results('a')).toHaveLength(1);await runtime.stop();await runtime.tick(true);expect(checks).toBe(1);});
 
 it('aborts active checks on shutdown and does not publish a late positive verdict',async()=>{const f=fake(),a=f.make();await a.create('a',spec);let begin!:()=>void;const started=new Promise<void>(r=>begin=r);const runtime=createWatchRuntime({store:a,now:f.time,check:async(_spec,signal)=>{begin();await new Promise<void>(r=>signal?.addEventListener('abort',()=>r(),{once:true}));return sample;}});const pending=runtime.tick();await started;await runtime.stop();await pending;expect(await a.results('a')).toEqual([]);expect((await a.list('a'))[0]?.lastError).toBe('WATCH_INTERRUPTED');});
+
+it('only claims new unread results for explicitly enrolled owner devices, once across workers',async()=>{
+ const f=fake(),a=f.make(),b=f.make(),endpoint='https://fcm.googleapis.com/fcm/send/abcdefghijklmnop1234';
+ await a.enrollPush('a',endpoint);await expect(a.enrollPush('b',endpoint)).rejects.toThrow('PUSH_ENDPOINT_OWNED');
+ expect(await b.pushStatus('b',endpoint)).toBe(false);await a.create('a',spec);const claim=(await a.claimDue())!;await a.finish(claim.id,claim.lease,sample);
+ const claims=await Promise.all([a.claimPush(),b.claimPush()]);expect(claims.filter(Boolean)).toHaveLength(1);
+ expect(await b.claimPush()).toBeNull();await b.revokePush('a',endpoint);expect(await f.make().pushStatus('a',endpoint)).toBe(false);
+ expect(f.body()).not.toContain(endpoint);
+});
+it('does not push historical results to a new subscription or send expired devices',async()=>{
+ const f=fake(),a=f.make(),endpoint='https://fcm.googleapis.com/fcm/send/abcdefghijklmnop1234';
+ await a.create('a',spec);const c=(await a.claimDue())!;await a.finish(c.id,c.lease,sample);
+ f.advance(1000);await a.enrollPush('a',endpoint);expect(await a.claimPush()).toBeNull();
+ f.advance(31*86400000);expect(await a.pushStatus('a',endpoint)).toBe(false);
+});

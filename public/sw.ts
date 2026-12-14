@@ -48,7 +48,7 @@ self.addEventListener('fetch', (event) => {
   if (strategy === 'shell') event.respondWith(matchShell(event.request));
 });
 
-// A push carries nothing (see hafize-worker/src/push.js), so the line is fixed and the result is read in the app.
+// Empty Web Push: never display task or account content outside the authenticated app.
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
