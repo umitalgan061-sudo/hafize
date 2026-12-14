@@ -78,6 +78,9 @@ export interface RuleEngineDeps {
   readonly guard?: (context: RuleRunContext) => boolean | Promise<boolean>;
 }
 
+/** How many minutes a late timer may look back for a missed cron minute. */
+export const CRON_CATCH_UP_MINUTES = 5;
+
 /** Parses a 5-field cron expression (minute hour day-of-month month day-of-week). */
 export function parseCron(expression: string): { readonly minute: readonly number[]; readonly hour: readonly number[]; readonly dom: readonly number[]; readonly month: readonly number[]; readonly dow: readonly number[] } {
   const parts = String(expression || '').trim().split(/\s+/);
@@ -261,14 +264,30 @@ export function createRuleEngine(deps: RuleEngineDeps) {
     }finally{inFlight.delete(rule.id);}
   }
 
+  // Minute index of the last sweep in this process; a timer that fires late (busy event loop,
+  // throttled container) must not silently skip a cron minute. Catch-up is bounded so a long
+  // sleep does not replay stale runs, and only the newest missed minute of a rule fires.
+  let lastSweepMinute: number | null = null;
+
   /** Time sweep: call on a timer (e.g. every minute) to run cron rules that are due. */
   async function tick(at: Date = now()): Promise<readonly { readonly id: string; readonly fired: boolean; readonly reason?: string }[]> {
     const results: Array<{ id: string; fired: boolean; reason?: string }> = [];
+    const minute = Math.floor(at.getTime() / 60_000);
+    const from = lastSweepMinute === null || lastSweepMinute >= minute ? minute : Math.max(lastSweepMinute + 1, minute - CRON_CATCH_UP_MINUTES + 1);
+    lastSweepMinute = Math.max(lastSweepMinute ?? minute, minute);
     for (const rule of [...rules.values()]) {
       if (rule.trigger.kind !== 'cron') continue;
       const parsed = compiled.get(rule.id);
-      if (!parsed || !cronMatches(parsed, at)) continue;
-      results.push({ id: rule.id, ...(await fire(rule, 'cron', at)) });
+      if (!parsed) continue;
+      const created = Math.floor(Date.parse(rule.createdAt) / 60_000);
+      let due: Date | null = null;
+      for (let m = minute; m >= from; m -= 1) {
+        if (m < minute && Number.isFinite(created) && m < created) break;
+        const candidate = m === minute ? at : new Date(m * 60_000);
+        if (cronMatches(parsed, candidate)) { due = candidate; break; }
+      }
+      if (!due) continue;
+      results.push({ id: rule.id, ...(await fire(rule, 'cron', due)) });
     }
     return Object.freeze(results);
   }
