@@ -4,7 +4,7 @@ import {selectDocumentContext} from './document-context.ts';
 // backup, prompt registry), provides the per-request context the agent route needs (tool services,
 // inline approvals, memory recall, image analysis) and serves the platform's HTTP API.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
+import { hkdfSync, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AgentDefinition, AgentRegistry } from './agent-runtime.ts';
@@ -51,7 +51,7 @@ import { createScreenWatch, SCREEN_LIMITS } from './screen-watch.ts';
 import { screenCaptureScope } from './screen-capture-scope.ts';
 import { createIdempotencyStore } from './skill-idempotency.ts';
 import { createSkillUpdateChannel, installBundle, loadTrustedKeys } from './skill-bundles.ts';
-import { createBackupService, folderTarget, webdavTarget, type BackupTarget } from './backup.ts';
+import { createBackupService, folderTarget, upstashTarget, webdavTarget, type BackupTarget } from './backup.ts';
 import type { MemoryPersistence, MemoryNote } from './memory-tools.ts';
 import type { ToolRuntimeContext, ToolServices, ToolExecutionResult, ToolDefinition } from './tool-runtime.ts';
 import { HttpRuntimeError, readJson, sendJson, setSecurityHeaders } from './http-runtime.ts';
@@ -209,11 +209,21 @@ export function createHafizePlatform(deps: PlatformDeps) {
     isToolAvailable: (permission) => !['repo.read', 'pr.read', 'test.run', 'test.read_result', 'repo.write_branch'].includes(permission) || Boolean(env.GITHUB_TOKEN)
   });
   const skillIdempotency = createIdempotencyStore({ ttlMs: 10 * 60 * 1000, maxEntries: 2_000 });
-  const backupPassphrase = env.HAFIZE_BACKUP_PASSPHRASE || '';
   let backupTarget: BackupTarget | null = null;
   if (env.HAFIZE_BACKUP_WEBDAV_URL) backupTarget = webdavTarget({ url: env.HAFIZE_BACKUP_WEBDAV_URL, username: env.HAFIZE_BACKUP_WEBDAV_USER || '', password: env.HAFIZE_BACKUP_WEBDAV_PASSWORD || '' });
   else if (env.HAFIZE_BACKUP_DIR) backupTarget = folderTarget(env.HAFIZE_BACKUP_DIR);
-  const backup = createBackupService({ db, memory, imagesDir: images.dir, userSkillsDir, target: backupPassphrase ? backupTarget : null, passphrase: backupPassphrase });
+  // Without a chosen target, keep an automatic encrypted copy on the existing Upstash so a Render
+  // sleep no longer erases memories, rules and task results (audit finding 6). Opt out with
+  // HAFIZE_BACKUP_UPSTASH=off. Its key comes from HAFIZE_BACKUP_PASSPHRASE or, failing that, from
+  // the HAFIZE_MASTER_KEY environment secret; a file-based master key changes on every restart,
+  // so it is never used for this.
+  else if (env.HAFIZE_BACKUP_UPSTASH !== 'off') backupTarget = upstashTarget({ env, fetchImpl: deps.upstashFetchImpl });
+  const backupPassphrase = env.HAFIZE_BACKUP_PASSPHRASE
+    || (backupTarget?.kind === 'upstash' && master.source === 'env' ? Buffer.from(hkdfSync('sha256', master.key, Buffer.alloc(0), 'hafize-backup-upstash-v1', 32)).toString('hex') : '');
+  const backup = createBackupService({
+    db, memory, imagesDir: images.dir, userSkillsDir, target: backupPassphrase ? backupTarget : null, passphrase: backupPassphrase,
+    includeImages: backupTarget?.kind !== 'upstash', rules: ruleEngine, taskResults
+  });
   const primaryAgent = deps.registry.agents.find((agent) => agent.id === deps.registry.defaultAgent)!;
 
   // --- per-request context propagation (skills and compensations need the caller's tool context)
@@ -658,7 +668,14 @@ export function createHafizePlatform(deps: PlatformDeps) {
   let embeddingMaintenance:Promise<number>|null=null;
   every(15*60*1000,()=>{if(embeddingMaintenance||embeddingMaintenanceAbort.signal.aborted)return;memory.pruneExpired();embeddingMaintenance=memory.backfillEmbeddings(8,AbortSignal.any([embeddingMaintenanceAbort.signal,AbortSignal.timeout(45000)])).finally(()=>{embeddingMaintenance=null;});return embeddingMaintenance;});
   every(6 * 60 * 60 * 1000, () => telemetry.prune());
-  if (backup.configured) {
+  if (backup.configured && backup.targetKind === 'upstash') {
+    const changedEveryMs = 5 * 60 * 1000;
+    const runSync = () => backup.autoSync(changedEveryMs)
+      .then(({ restored }) => { if (restored) console.info(JSON.stringify({ event: 'hafize.backup.restored', memories: restored.memories, rules: restored.rules, taskResults: restored.taskResults, restoredRuns: restored.restoredRuns })); })
+      .catch((error: unknown) => console.warn('hafize.backup failed', String((error as { code?: string })?.code || 'BACKUP_FAILED')));
+    setTimeout(runSync, 5_000).unref?.();
+    every(changedEveryMs, runSync);
+  } else if (backup.configured) {
     const backupIntervalMs = boundedInt(env.HAFIZE_BACKUP_INTERVAL_HOURS, 24, 1, 24 * 30) * 60 * 60 * 1000;
     const runBackup = () => backup.backupIfDue(backupIntervalMs).catch((error: unknown) => console.warn('hafize.backup failed', String((error as Error)?.message || error)));
     setTimeout(runBackup, 30_000).unref?.();

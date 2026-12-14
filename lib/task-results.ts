@@ -55,6 +55,26 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
     return Number(db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id = ?').run(ownerId, id).changes) > 0;
   }
   function clear(ownerId:string):number{return Number(db.prepare('DELETE FROM task_results WHERE owner_id=?').run(ownerId).changes);}
-  return Object.freeze({ record,readExecution,list, markRead, remove, clear });
+  /** Decrypted results of every owner, newest first, for the encrypted backup snapshot. */
+  function exportAll(limit = 2_000) {
+    const rows = db.prepare('SELECT * FROM task_results ORDER BY created_at DESC, rowid DESC LIMIT ?').all(Math.min(Math.max(limit, 1), 10_000)) as unknown as Row[];
+    return rows.flatMap((row) => { const result = toResult(row); return result ? [{ ownerId: row.owner_id, ...result }] : []; });
+  }
+  /** Re-inserts one result from this server's own authenticated backup; never overwrites. */
+  function adopt(raw: unknown): boolean {
+    if (!raw || typeof raw !== 'object') return false;
+    const item = raw as Record<string, unknown>;
+    const ownerId = typeof item.ownerId === 'string' ? item.ownerId : '';
+    const id = typeof item.id === 'string' ? item.id : '';
+    const created = typeof item.createdAt === 'string' ? Date.parse(item.createdAt) : NaN;
+    const read = typeof item.readAt === 'string' ? Date.parse(item.readAt) : null;
+    if (!ownerId || ownerId.length > 200 || !/^res_[A-Za-z0-9_-]{1,80}$/.test(id) || !Number.isFinite(created) || (read !== null && !Number.isFinite(read))) return false;
+    if (db.prepare('SELECT 1 FROM task_results WHERE id = ?').get(id)) return false;
+    const body = JSON.stringify({ task: String(item.task ?? '').slice(0, 4_000), content: String(item.content ?? '').slice(0, MAX_CONTENT) });
+    db.prepare('INSERT OR IGNORE INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(id, ownerId, item.ok === true ? 1 : 0, cipherFor(ownerId).encrypt(body), String(item.error ?? '').slice(0, 120), created, read);
+    return true;
+  }
+  return Object.freeze({ record,readExecution,list, markRead, remove, clear, exportAll, adopt });
 }
 export type TaskResults = ReturnType<typeof createTaskResults>;

@@ -3,7 +3,8 @@
 // Google Drive, iCloud Drive, NAS share) or a WebDAV server (Nextcloud, NAS). Snapshots are gzip +
 // AES-256-GCM with a key derived from HAFIZE_BACKUP_PASSPHRASE (scrypt). Restore merges per record,
 // last writer wins, so restoring an older snapshot never overwrites newer notes.
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
+import { readUpstashReply } from './upstash-rest-guard.ts';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -50,7 +51,11 @@ export function decryptSnapshot(buffer: Buffer, passphrase: string): Record<stri
 }
 
 export interface BackupTarget {
-  readonly kind: 'folder' | 'webdav';
+  readonly kind: 'folder' | 'webdav' | 'upstash';
+  /** Largest snapshot the target accepts; bigger snapshots fail loudly instead of being cut. */
+  readonly maxBytes?: number;
+  /** How many snapshots to keep on the target. */
+  readonly keep?: number;
   put(name: string, data: Buffer): Promise<void>;
   get(name: string): Promise<Buffer>;
   list(): Promise<string[]>;
@@ -89,6 +94,37 @@ export function webdavTarget({ url, username = '', password = '', fetchImpl = gl
   };
 }
 
+/** Automatic snapshot target on the Upstash Redis the server already uses (audit finding 6):
+ * Render Free wipes the SQLite file on every sleep, so memories, rules and task results need a
+ * copy elsewhere. One hash key holds the newest two snapshots (base64). The snapshot is already
+ * encrypted with the backup passphrase before it gets here. Calls go through the shared Upstash
+ * circuit, so a quota outage pauses backups instead of hammering Upstash. */
+export const UPSTASH_BACKUP_MAX_BYTES = 700 * 1024;
+export function upstashTarget({ env, fetchImpl = globalThis.fetch }: { readonly env: Record<string, string | undefined>; readonly fetchImpl?: typeof fetch }): BackupTarget | null {
+  let endpoint: URL;
+  try { endpoint = new URL(env.UPSTASH_REDIS_REST_URL || ''); } catch { return null; }
+  const token = env.UPSTASH_REDIS_REST_TOKEN?.trim() || '';
+  if (endpoint.protocol !== 'https:' || !/^[a-z0-9-]+\.upstash\.io$/i.test(endpoint.hostname) || endpoint.port || endpoint.pathname !== '/' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || !token || token.length > 4096) return null;
+  const namespace = /^[a-z0-9-]{1,40}$/.test(env.HAFIZE_BACKUP_UPSTASH_NAMESPACE || '') ? env.HAFIZE_BACKUP_UPSTASH_NAMESPACE! : 'default';
+  const key = `hafize:backup:v1:{${namespace}}`;
+  async function cmd(args: (string | number)[]): Promise<unknown> {
+    let response: Response;
+    try { response = await fetchImpl(endpoint, { method: 'POST', redirect: 'error', cache: 'no-store', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(20_000) }); }
+    catch { throw new BackupError('UPSTASH_BACKUP_UNAVAILABLE', 503); }
+    const { data } = await readUpstashReply(response);
+    if (!response.ok || !data || typeof data !== 'object' || (data as { error?: unknown }).error || !Object.hasOwn(data, 'result')) throw new BackupError('UPSTASH_BACKUP_UNAVAILABLE', 503);
+    return (data as { result: unknown }).result;
+  }
+  const valid = (name: string) => snapshotTime(name) !== null;
+  return {
+    kind: 'upstash', maxBytes: UPSTASH_BACKUP_MAX_BYTES, keep: 2,
+    async put(name, data) { if (!valid(name)) throw new BackupError('BACKUP_NAME_INVALID'); await cmd(['HSET', key, name, data.toString('base64')]); },
+    async get(name) { const raw = await cmd(['HGET', key, basename(name)]); if (typeof raw !== 'string') throw new BackupError('BACKUP_NOT_FOUND', 404); return Buffer.from(raw, 'base64'); },
+    async list() { const raw = await cmd(['HKEYS', key]); return Array.isArray(raw) ? raw.filter((name): name is string => typeof name === 'string' && valid(name)).sort() : []; },
+    async remove(name) { await cmd(['HDEL', key, basename(name)]); }
+  };
+}
+
 /** Creation time encoded in a snapshot name, or null for a name this service did not write. */
 export function snapshotTime(name: string | undefined): number | null {
   const match = /^hafize-backup-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})\.hzb$/.exec(name ?? '');
@@ -97,18 +133,25 @@ export function snapshotTime(name: string | undefined): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date() }: {
+type RuleBackup = { all(): readonly unknown[]; adopt(rule: unknown): boolean };
+type ResultBackup = { exportAll(limit?: number): readonly unknown[]; adopt(result: unknown): boolean };
+export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults }: {
   readonly db: DatabaseSync; readonly memory: MemoryBackend; readonly imagesDir: string; readonly userSkillsDir: string;
   readonly target: BackupTarget | null; readonly passphrase: string; readonly now?: () => Date;
+  /** Images already have their own durable store on Upstash; leave them out of small targets. */
+  readonly includeImages?: boolean; readonly rules?: RuleBackup; readonly taskResults?: ResultBackup;
 }) {
   let lastResult: Record<string, unknown> | null = null;
+  let lastError: string | null = null;
+  let lastFingerprint = '';
+  let lastUploadAt = -Infinity;
 
   function collect() {
     const owners = (db.prepare("SELECT DISTINCT owner_id FROM memories WHERE owner_id NOT LIKE '\\_\\_%' ESCAPE '\\'").all() as Array<{ owner_id: string }>).map((row) => row.owner_id);
     const memories = owners.flatMap((ownerId) => memory.list(ownerId, { namespace: 'private', limit: 5_000 }).map((record) => ({ ownerId, ...record })));
     const shared = memory.list('', { namespace: 'shared', limit: 5_000 }).map((record) => ({ ownerId: '', ...record }));
     let imageBytes = 0;
-    const images = (db.prepare('SELECT * FROM images ORDER BY created_at DESC').all() as Array<Record<string, unknown>>).flatMap((row) => {
+    const images = !includeImages ? [] : (db.prepare('SELECT * FROM images ORDER BY created_at DESC').all() as Array<Record<string, unknown>>).flatMap((row) => {
       const file = readdirSync(imagesDir).find((name) => name.startsWith(String(row.id)));
       if (!file) return [];
       const size = statSync(join(imagesDir, file)).size;
@@ -118,19 +161,39 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     });
     const skills = existsSync(userSkillsDir) ? readdirSync(userSkillsDir).filter((name) => /\.(json|js)$/.test(name)).map((name) => ({ name, content: readFileSync(join(userSkillsDir, name), 'utf8') })) : [];
     const runs = db.prepare('SELECT id, owner_id, trace_id, goal, status, state, created_at, updated_at FROM orchestrator_runs ORDER BY updated_at DESC LIMIT 200').all();
-    return { format: 'hafize-backup/v1', createdAt: now().toISOString(), memories: [...memories, ...shared], images, skills, orchestratorRuns: runs };
+    const ruleRows = rules ? [...rules.all()] : [];
+    const resultRows = taskResults ? [...taskResults.exportAll(2_000)] : [];
+    return { format: 'hafize-backup/v1', createdAt: now().toISOString(), memories: [...memories, ...shared], images, skills, orchestratorRuns: runs, rules: ruleRows, taskResults: resultRows };
   }
+  // The same content gives the same fingerprint whatever the time it was collected.
+  const fingerprint = (snapshot: ReturnType<typeof collect>) => createHash('sha256').update(JSON.stringify({ ...snapshot, createdAt: '' })).digest('hex');
 
-  async function backupNow() {
+  async function backupNow(collected?: ReturnType<typeof collect>) {
     if (!target) throw new BackupError('BACKUP_TARGET_NOT_CONFIGURED', 503);
-    const snapshot = collect();
+    const snapshot = collected ?? collect();
     const name = `hafize-backup-${now().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.hzb`;
     const data = encryptSnapshot(snapshot, passphrase);
-    await target.put(name, data);
-    const all = await target.list();
-    for (const old of all.slice(0, Math.max(0, all.length - KEEP_SNAPSHOTS))) await target.remove(old).catch(() => {});
-    lastResult = { name, bytes: data.length, memories: snapshot.memories.length, images: snapshot.images.length, skills: snapshot.skills.length, orchestratorRuns:snapshot.orchestratorRuns.length, at: snapshot.createdAt, target: target.kind };
+    try {
+      if (target.maxBytes && data.length > target.maxBytes) throw new BackupError('BACKUP_TOO_LARGE', 507);
+      await target.put(name, data);
+      const all = await target.list();
+      for (const old of all.slice(0, Math.max(0, all.length - (target.keep ?? KEEP_SNAPSHOTS)))) await target.remove(old).catch(() => {});
+    } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_FAILED'; throw error; }
+    lastError = null; lastFingerprint = fingerprint(snapshot); lastUploadAt = now().getTime();
+    lastResult = { name, bytes: data.length, memories: snapshot.memories.length, images: snapshot.images.length, skills: snapshot.skills.length, orchestratorRuns:snapshot.orchestratorRuns.length, rules: snapshot.rules.length, taskResults: snapshot.taskResults.length, at: snapshot.createdAt, target: target.kind };
     return lastResult;
+  }
+
+  /** Uploads only when something changed, at most once per minIntervalMs. Costs nothing remote
+   * when nothing changed, so it can run often enough to beat Render's 15-minute sleep. */
+  async function backupIfChanged(minIntervalMs: number) {
+    if (!target || !passphrase) return null;
+    if (now().getTime() - lastUploadAt < minIntervalMs) return null;
+    const snapshot = collect();
+    // An empty disk has nothing worth keeping; uploading it would only push a real copy out.
+    if (!snapshot.memories.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) return null;
+    if (fingerprint(snapshot) === lastFingerprint) return null;
+    return backupNow(snapshot);
   }
 
   // The newest snapshot on the target decides, not process uptime: a timer alone would never fire
@@ -140,6 +203,27 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const latest = snapshotTime((await target.list()).at(-1));
     if (latest != null && now().getTime() - latest < intervalMs) return null;
     return backupNow();
+  }
+
+  let baselineMerged = false;
+  /** Automatic cycle for small always-on targets (Upstash). First merges the newest snapshot into
+   * the local database (a record never replaces a newer one, so this is safe also when the disk
+   * was not wiped), and only after that merge succeeded uploads changes. While the target cannot
+   * be read nothing is uploaded, so an older good copy is never pushed out by a partial one.
+   * Restored notes keep their text search; embeddings are rebuilt by the slow background backfill
+   * instead of one NVIDIA call per note at start-up. */
+  async function autoSync(minIntervalMs: number) {
+    if (!target || !passphrase) return { restored: null, uploaded: null };
+    let restored: Awaited<ReturnType<typeof restore>> | null = null;
+    if (!baselineMerged) {
+      try {
+        if ((await target.list()).length) restored = await restore(undefined, { deferEmbedding: true });
+        baselineMerged = true;
+        lastFingerprint = '';
+      } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_RESTORE_FAILED'; throw error; }
+    }
+    const uploaded = await backupIfChanged(minIntervalMs);
+    return { restored, uploaded };
   }
 
   // Snapshots may predate a successful external mutation. Import only missing
@@ -170,7 +254,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     }
     return {restoredRuns,historyOnlyRuns,skippedRuns};
   }
-  async function restore(name?: string) {
+  async function restore(name?: string, { deferEmbedding = false }: { readonly deferEmbedding?: boolean } = {}) {
     if (!target) throw new BackupError('BACKUP_TARGET_NOT_CONFIGURED', 503);
     const names = await target.list();
     const chosen = name ? names.find((item) => item === basename(name)) : names.at(-1);
@@ -186,7 +270,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
       if (existing && existing.updatedAt >= String(item.updatedAt)) { skipped += 1; continue; }
       if (existing) memory.remove(ownerId, [existing.id]);
       try {
-        await memory.put({ ownerId: ownerId || 'restore', content: item.content, namespace, consentScope: namespace, kind: item.kind, tags: item.tags, source: String(item.source || 'restore'), sourceRef: String(item.sourceRef || ''), id: String(item.id) });
+        await memory.put({ ownerId: ownerId || 'restore', content: item.content, namespace, consentScope: namespace, kind: item.kind, tags: item.tags, source: String(item.source || 'restore'), sourceRef: String(item.sourceRef || ''), id: String(item.id), deferEmbedding });
         restoredMemories += 1;
       } catch { skipped += 1; }
     }
@@ -206,11 +290,14 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
       restoredSkills += 1;
     }
     const runs=restoreRuns(snapshot.orchestratorRuns);
-    return { ...runs, restored: chosen, memories: restoredMemories, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
+    let restoredRules = 0, restoredResults = 0;
+    if (rules && Array.isArray(snapshot.rules)) for (const rule of snapshot.rules.slice(0, 1_000)) if (rules.adopt(rule)) restoredRules += 1;
+    if (taskResults && Array.isArray(snapshot.taskResults)) for (const result of snapshot.taskResults.slice(0, 10_000)) if (taskResults.adopt(result)) restoredResults += 1;
+    return { ...runs, rules: restoredRules, taskResults: restoredResults, restored: chosen, memories: restoredMemories, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
   }
 
   async function list() { return target ? target.list() : []; }
 
-  return Object.freeze({ backupNow, backupIfDue, restore, list, collect, get last() { return lastResult; }, configured: Boolean(target && passphrase) });
+  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
 }
 export type BackupService = ReturnType<typeof createBackupService>;
