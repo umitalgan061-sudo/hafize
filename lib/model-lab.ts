@@ -192,8 +192,16 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
         result = { ...result, status: msg && typeof msg.content === 'string' && msg.content.trim() ? 'passed' : 'invalid_response', chat: Boolean(typeof msg?.content === 'string' && msg.content.trim()), turkish: typeof answer?.capital === 'string' && answer.capital.trim().toLocaleLowerCase('tr-TR') === 'ankara', reasoning: answer?.math === 383, coding: answer?.code === 12 };
         if (result.chat&&!textOnlyLabModel(model)) {
           result = { ...result, requests: 2 };
-          const toolResponse = await call('/chat/completions', { model, stream: false, max_tokens: 256, temperature: 0, tools: [TEST_TOOL], tool_choice: 'auto', messages: [{ role: 'user', content: 'benchmark_echo aracını value=42 ile çağır. Metinle cevap verme.' }] }, signal);
-          if (toolResponse.ok) {
+          const toolResponse = await call('/chat/completions', { model, stream: isInklingModel(model), max_tokens: 256, temperature: 0, tools: [TEST_TOOL], tool_choice: 'auto', messages: [{ role: 'user', content: 'benchmark_echo aracını value=42 ile çağır. Metinle cevap verme.' }] }, signal);
+          if (toolResponse.ok && isInklingModel(model)) {
+            let tools=false;
+            if(toolResponse.body&&toolResponse.headers.get('content-type')?.includes('text/event-stream')){
+              const streamed=await readNvidiaStream(toolResponse.body as unknown as AsyncIterable<Uint8Array>,()=>{});
+              const fn=streamed.toolCalls[0];const args=parseAnswer(fn?.arguments);
+              tools=!streamed.error&&streamed.finishReason==='tool_calls'&&streamed.toolCalls.length===1&&fn?.name==='benchmark_echo'&&args?.value===42&&Object.keys(args).length===1;
+            }else await toolResponse.body?.cancel().catch(()=>{});
+            result={...result,tools,toolProbeStatus:tools?'passed':'invalid_response'};
+          } else if (toolResponse.ok) {
             const calls = message(await toolResponse.json())?.tool_calls;
             const tools = Array.isArray(calls) && calls.length === 1 && (() => { const fn = object(object(calls[0])?.function); const args = parseAnswer(fn?.arguments); return fn?.name === 'benchmark_echo' && args?.value === 42 && Object.keys(args).length === 1; })();
             result = { ...result, tools, toolProbeStatus: tools ? 'passed' : 'invalid_response' };

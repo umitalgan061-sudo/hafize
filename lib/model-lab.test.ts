@@ -341,3 +341,31 @@ it('uses the available request window for a full audit rather than stopping afte
  expect(audit.requestsRemaining).toBe(0);expect(audit.allCatalogVerified).toBe(false);
  expect(request).toHaveBeenCalledTimes(12);
 });
+
+
+describe('Inkling exact streaming evidence',()=>{
+ const model='thinkingmachines/inkling-2-mini';
+ const deep={content:JSON.stringify({language:"Ankara'ya gittim.",reasoning:17.5,coding:[1,9,25]})};
+ const stream=(delta:object,finish_reason:string)=>new Response('data: '+JSON.stringify({choices:[{delta,finish_reason}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+ const nativeCall={tool_calls:[{index:0,id:'probe-1',function:{name:'benchmark_echo',arguments:'{"value":42}'}}]};
+ it.each([true,false])('promotes only after a correct streamed tool result (correct=%s)',async correct=>{
+  const lab=createModelLab({allowed:[model],request:async(_path,body)=>{
+   const messages=JSON.stringify(body?.messages);
+   if(messages.includes('benchmark_call_1')){expect(body?.stream).toBe(true);return stream({content:correct?'{"answer":45}':'{"answer":44}'},'stop');}
+   if(messages.includes('Ankaraya'))return reply(deep);
+   if(body?.tools){expect(body.stream).toBe(true);return stream(nativeCall,'tool_calls');}
+   return reply(valid);
+  }});
+  expect(await lab.probe(model)).toMatchObject({status:'passed',tools:true});
+  expect(lab.preferred('agent',[model])).toEqual([]);
+  const result=await lab.deepProbe(model);
+  expect(result.toolFollowup).toBe(correct);
+  expect(lab.preferred('agent',[model])).toEqual(correct?[model]:[]);
+  expect(lab.preferred('general',[model])).toEqual(correct?[model]:[]);
+ });
+ it('rejects a nonstreaming tool response for a streaming-only promotion test',async()=>{
+  const lab=createModelLab({allowed:[model],request:async(_path,body)=>reply(body?.tools?tool:valid)});
+  expect(await lab.probe(model)).toMatchObject({status:'passed',tools:false,toolProbeStatus:'invalid_response'});
+  expect(lab.preferred('agent',[model])).toEqual([]);
+ });
+});

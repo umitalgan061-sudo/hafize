@@ -7,14 +7,14 @@ export function createInklingLabRefresh(lab:ReturnType<typeof createModelLab>|nu
  async function execute(){
   if(!lab||stopped)return;
   const s=lab.status();if(s.running||s.blockedUntil||s.requestsRemaining<4)return;
-  const model=INKLING_MODELS.find(id=>s.eligible.includes(id)&&(!last.has(id)||now()-last.get(id)!>=6*60*60_000)&&!s.taskLeaders.agent.includes(id));
+  const model=INKLING_MODELS.find(id=>s.eligible.includes(id)&&(!last.has(id)||now()-last.get(id)!>=6*60*60_000)&&!s.verifiedAgentModels.includes(id));
   if(!model)return;last.set(model,now());abort=new AbortController();
   const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(180_000)]);
   try{
    const smoke=await lab.probe(model,signal);
    if(smoke.status==='passed'&&smoke.chat&&smoke.tools&&!lab.status().blockedUntil&&lab.status().requestsRemaining>=2){
     const deep=await lab.deepProbe(model,signal);
-    log(JSON.stringify({event:'hafize.inkling_lab',model,status:deep.status,streamToolFollowup:deep.toolFollowup,eligibleForAgent:lab.status().taskLeaders.agent.includes(model)}));
+    log(JSON.stringify({event:'hafize.inkling_lab',model,status:deep.status,streamToolFollowup:deep.toolFollowup,eligibleForAgent:lab.status().verifiedAgentModels.includes(model)}));
    }else log(JSON.stringify({event:'hafize.inkling_lab',model,status:smoke.status,tools:smoke.toolProbeStatus}));
   }catch{log(JSON.stringify({event:'hafize.inkling_lab',model,status:'interrupted'}));}
   finally{abort=null;}
