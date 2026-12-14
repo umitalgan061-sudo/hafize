@@ -1,10 +1,12 @@
-// Short read cache for the member device panel. The panel polls GET /api/account/device every
-// 30 seconds while visible; each poll was one Upstash command. Only successful reads are cached,
-// every change for a member drops that member's entries, and a read that started before a change
-// is never stored, so a write is visible on the next poll. Writes are never served from here.
-export type DeviceStateCache = ReturnType<typeof createDeviceStateCache>;
+// Short in-process read cache for per-member state that is polled often: the device panel
+// (GET /api/account/device every 30 s while visible) and the member policy read on every
+// member request. Each read was one Upstash command. Only successful reads are cached, every
+// change for a member drops that member's entries, and a read that started before a change is
+// never stored, so a change is visible on the next request. Writes never go through here.
+// Render runs one instance, so every suspension, revocation or device change passes this process.
+export type MemberStateCache = ReturnType<typeof createMemberStateCache>;
 
-export function createDeviceStateCache(options: { ttlMs?: number; maxEntries?: number; now?: () => number } = {}) {
+export function createMemberStateCache(options: { ttlMs?: number; maxEntries?: number; now?: () => number } = {}) {
   const ttlMs = Math.max(1000, Math.min(options.ttlMs ?? 60_000, 300_000));
   const maxEntries = Math.max(1, Math.min(options.maxEntries ?? 2000, 20_000));
   const now = options.now ?? Date.now;

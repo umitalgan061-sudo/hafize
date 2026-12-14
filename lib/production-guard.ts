@@ -1,7 +1,7 @@
 import {createNightlyMaintenanceStatus} from './nightly-maintenance-status.ts';
 import {installationAtLogin,installationIdFromCookie,deviceRef,type DeviceAction} from './account-device-summary.ts';
 import {projectSharedLocation} from './shared-location-view.ts';
-import {createDeviceStateCache} from './device-state-cache.ts';
+import {createMemberStateCache} from './member-state-cache.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
 import { createDurableAuditPolicy } from './durable-audit-policy.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
@@ -90,7 +90,9 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   const loginLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5, maxConcurrent: 1, maxEntries: 5000 });
   const apiLimit = createRateLimiter({ windowMs: 60 * 1000, max: 120, maxConcurrent: 8, maxEntries: 20000 });
   // Member device panel reads only; any change for that member drops the entry (finding 2).
-  const deviceStates = createDeviceStateCache({ ttlMs: 60_000, maxEntries: 2000 });
+  const deviceStates = createMemberStateCache({ ttlMs: 60_000, maxEntries: 2000 });
+  // Member suspension/revocation reads; suspend, restore, revoke and erasure drop the entry first (finding 4 quota).
+  const memberPolicies = createMemberStateCache({ ttlMs: 30_000, maxEntries: 5000 });
   const chatLimit = createRateLimiter({ windowMs: 60 * 1000, max: 20, maxConcurrent: 2, maxEntries: 20000 });
   const localSessionId = createHash('sha256').update(randomUUID()).digest('hex');
   const http = createRequire(import.meta.url)('node:http') as { createServer: (...args: unknown[]) => unknown };
@@ -132,7 +134,11 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       const admin=Boolean(member && google.isOwner(member.sub,member.email) && auth?.authenticate(req.headers).ok);
       if(member&&!google.isOwner(member.sub,member.email)){
         try{
-          const state=audit?await audit.policy(member.sub):directory().policy(member.sub);
+          let state:{suspended:boolean;revokedAt:number};
+          const cachedPolicy=audit?memberPolicies.get(member.sub,'policy') as typeof state|undefined:undefined;
+          if(cachedPolicy)state=cachedPolicy;
+          else if(audit){const token=memberPolicies.begin(member.sub);state=await audit.policy(member.sub);memberPolicies.set(member.sub,'policy',{suspended:state.suspended,revokedAt:state.revokedAt},token);}
+          else state=directory().policy(member.sub);
           if(state.suspended||state.revokedAt>=member.issuedAt){
             res.setHeader('Set-Cookie',directory().logout(req.headers.cookie));
             if(path==='/api/auth/session')return send(res,200,{required:true,authenticated:false,csrf:'',googleEnabled:true,keyEnabled:false});
@@ -171,7 +177,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof email!=='string'||email.length>254)return send(res,400,{error:'INVALID_DELETE'});
           if(sub===member.sub||email.toLowerCase()===member.email.toLowerCase())return send(res,403,{error:'OWNER_PROTECTED'});
           const local=directory();
-          deviceStates.invalidate(sub);
+          deviceStates.invalidate(sub);memberPolicies.invalidate(sub);
           if(audit){
             const result=await audit.deleteAccount(sub,member.email,email);
             if(result!=='OK')return send(res,result==='OWNER_PROTECTED'?403:result==='NOT_FOUND'?404:409,{error:result});
@@ -233,8 +239,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||!(action==='suspend'||action==='restore'||action==='revoke'))return send(res,400,{error:'INVALID_CONTROL_REQUEST'});
         if(sub===member.sub)return send(res,403,{error:'OWNER_PROTECTED'});
         try{
-          deviceStates.invalidate(sub);
-          const outcome=audit?await audit.control(sub,action,member.email):directory().control(sub,action,member.email);
+          deviceStates.invalidate(sub);memberPolicies.invalidate(sub);
+          let outcome:string;
+          try{outcome=audit?await audit.control(sub,action,member.email):directory().control(sub,action,member.email);}
+          finally{memberPolicies.invalidate(sub);}
           if(outcome==='NOT_FOUND')return send(res,404,{error:outcome});
           if(outcome==='OWNER_PROTECTED')return send(res,403,{error:outcome});
           if(outcome!=='OK')return send(res,503,{error:'CONTROL_UNAVAILABLE'});
