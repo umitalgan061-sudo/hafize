@@ -82,8 +82,8 @@ describe('model router', () => {
   });
 
   it('still tries everything when the whole chain is cooling down', async () => {
-    const { router, deliver, calls } = setup({ top: () => answer(429), middle: () => answer(429), bottom: () => answer(429) });
-    expect((await router.send(request(), deliver)).status).toBe(429);
+    const { router, deliver, calls } = setup({ top: () => answer(503), middle: () => answer(503), bottom: () => answer(503) });
+    expect((await router.send(request(), deliver)).status).toBe(503);
     calls.length = 0;
     await router.send(request(), deliver);
     expect(calls).toEqual(['top', 'middle', 'bottom']);
@@ -383,4 +383,19 @@ it('prioritizes other configured chat models only for tool-history rounds during
  expect(preferHealthyAgentModels(p,[slow],[slow,fast,vision],1000,500)).toEqual([fast,slow]);
  expect(preferHealthyAgentModels(p,[slow],[slow,fast],1000,1001)).toEqual([slow]);
  expect(preferHealthyAgentModels({messages:[{role:'user',content:'hi'}]},[slow],[slow,fast],1000,500)).toEqual([slow]);
+});
+
+it('stops after two rate limits instead of burning the whole chain, and keeps the top model ready',async()=>{
+  const {router,deliver,calls,logs}=setup({top:()=>answer(429),middle:()=>answer(429),bottom:()=>answer(200)});
+  expect((await router.send(request(),deliver)).status).toBe(429);
+  expect(calls).toEqual(['top','middle']);
+  expect(logs.some(line=>line.includes('key_rate_limited_stop'))).toBe(true);
+  // a key-wide limit is not a model failure: the next question still starts at the top
+  expect(router.status().chain.map(entry=>entry.ready)).toEqual([true,true,true]);
+});
+
+it('still falls one step when only one model is rate limited',async()=>{
+  const {router,deliver,calls}=setup({top:()=>answer(429)});
+  expect((await router.send(request(),deliver)).status).toBe(200);
+  expect(calls).toEqual(['top','middle']);
 });
