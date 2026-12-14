@@ -8,7 +8,7 @@ import { createSkillSelector } from './skill-selector.ts';
 import { randomUUID } from 'node:crypto';
 import { createFileSkillAuditSink, createSkillAuditLog, hashSkillAuditValue } from './skill-audit.ts';
 import { createSkillConsentRuntime } from './skill-consent-runtime.ts';
-import { createIdempotencyStore, hashInvocation } from './skill-idempotency.ts';
+import { hashInvocation } from './skill-idempotency.ts';
 
 const DEFAULT_BUILTIN_URL = new URL('../skills/builtin.json', import.meta.url);
 const MAX_SKILLS = 64;
@@ -30,7 +30,7 @@ function readBuiltinManifests(value) {
   return value;
 }
 
-function buildRuntime(raw, allowedProjects, createRegistry = createSkillsRegistry, auditLog = createSkillAuditLog(), consentRuntime = createSkillConsentRuntime(), idempotencyStore = createIdempotencyStore()) {
+function buildRuntime(raw, allowedProjects, createRegistry = createSkillsRegistry, auditLog = createSkillAuditLog(), consentRuntime = createSkillConsentRuntime(), _idempotencyStore = undefined) {
   const registry = createRegistry({ allowedProjects: normalizeProjectList(allowedProjects) });
   for (const manifest of readBuiltinManifests(raw)) registry.register(manifest, { source: 'builtin' });
 
@@ -59,12 +59,8 @@ function buildRuntime(raw, allowedProjects, createRegistry = createSkillsRegistr
       if (!registered) fail('UNKNOWN_SKILL');
       const manifest = registered.manifest;
       const consentRequired = manifest.riskLevel !== 'low' || manifest.sideEffects.mutates;
-      // The cached result may only short-circuit skills that need no consent; otherwise a revoked
-      // or "never" consent would be bypassed for the cache lifetime.
-      if (!consentRequired && idempotencyStore?.has(idemKeyEffective)) {
-        auditLog.record({ stage: 'resolved', traceId, agentId: agent?.id, skillId: id, arguments: args, result: { idempotent: true } });
-        return idempotencyStore.get(idemKeyEffective);
-      }
+      // Authorization, parameters and the current manifest are re-evaluated on
+      // every invocation. A cached resolution is not an authorization receipt.
       const scopes = manifest.requiredScopes.length ? manifest.requiredScopes : manifest.allowedTools;
       const invocation = Object.freeze(registry.resolveInvocation({
         agent,
@@ -100,7 +96,6 @@ function buildRuntime(raw, allowedProjects, createRegistry = createSkillsRegistr
         result: { tools: invocation.tools, riskLevel: invocation.riskLevel, sideEffects: invocation.sideEffects }
       });
       const result = Object.freeze({ ...invocation, consentId: consent.consentId || '', idemKey: idemKeyEffective });
-      if (idempotencyStore) idempotencyStore.set(idemKeyEffective, result);
       return result;
     } catch (error) {
       auditLog.record({ stage: 'denied', traceId, agentId: agent?.id, skillId: id, arguments: args, result: { error: error?.code || error?.message || 'SKILL_RESOLUTION_FAILED' } });
