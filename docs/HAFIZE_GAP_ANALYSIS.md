@@ -99,10 +99,12 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Gereksinim | Durum | Kanıt / eksik |
 |---|---|---|
 | Cron ve olay tetikli kurallar, duraklatma, silme | TEST | `rule-engine.ts`, `rule_create`, `rule_set_enabled`, `rule_remove` |
-| Tek seferlik, aralıklı, koşullu, dosya ve GitHub olayı tetikleyicileri | KISMİ | Yalnız `cron` ve `event` türü var |
+| Tek seferlik zamanlanmış görevler (durum, deneme, iptal, sonuç teslimi) | TEST | `/api/schedules`, `task-schedule-store.ts`, `schedule-worker.ts`, kiralama ve sonuç teslimi; depolama Upstash'e bağlı ve 1 Ocak'a kadar kotada |
+| Aralıklı, koşullu, dosya ve GitHub olayı tetikleyicileri | KISMİ | Kurallarda yalnız `cron` ve `event` türü var |
 | Kaçırılan zamanlamaları telafi, tekrar engelleme | TEST | #1463 (canlıda var, uyanma kaynağı için **KULLANICI** cron-job.org kurulumu önerildi) |
 | İzleyiciler (watch) ve web push bildirimi | TEST | `proactive-watch*.ts`, `watch-web-push.ts`, `proactive-watch-wake.yml` |
-| Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | KISMİ | İzleme teklif talimatı (`WATCH_OFFER_INSTRUCTION`) ve araç önerileri var; görev kartı, ilerleme paneli ve geçmiş yok |
+| Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | KISMİ | İzleme için var: `proactive-watch-ui.ts` öneri kartı tıklanmadan hiçbir kayıt oluşturmaz. Hatırlatma ve zamanlanmış görev için sohbet içi öneri kartı yok |
+| Görev paneli, ilerleme ve geçmiş | TEST | Zamanlanmış görevler çalışma alanı (`scheduled-tasks.ts`): durum filtresi, gece bakımı kartı; ajan görev ilerlemesi (`agent-task-progress.ts`) |
 | Görev durumları (Önerildi → Doğrulandı → İptal) | KISMİ | GitHub geliştirme görevlerinde var; genel otomasyonlarda yok |
 | 04:00 gece bakımı | TEST | `quality.yml` 04:00 zamanlaması, `nightly-maintenance-status.ts`, günlük iyileştirme |
 | Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirme yalnız kullanıcı etkinliğiyle çalışır; SQLite silinince aynı gün yeniden çalışabilir (`HAFIZE_KNOWN_ISSUES.md`) |
@@ -125,7 +127,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 
 1. Android uyandırma motorunun birleşmesi (#1468) ve sürekli dinleme servisi için Ümit'in izin kararı.
 2. Gece bakımı ve günlük iyileştirme için kalıcı son çalışma kaydı (yedeğe dahil) ve günlük bütçe.
-3. Proaktif görev kartı: sohbette öneri, onayla gerçek kural oluşturma, ilerleme ve geçmiş.
+3. Sohbette hatırlatma ve zamanlanmış görev önerisi kartı: tıklanınca gerçek kayıt, mevcut görev paneline bağlı.
 4. Tarayıcı ajanı eylemleri (izinli alan adları, onay gerektiren gönderim, sonuç doğrulama, acil durdurma).
 5. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
 6. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.
