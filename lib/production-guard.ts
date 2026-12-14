@@ -1,6 +1,7 @@
 import {createNightlyMaintenanceStatus} from './nightly-maintenance-status.ts';
 import {installationAtLogin,installationIdFromCookie,deviceRef,type DeviceAction} from './account-device-summary.ts';
 import {projectSharedLocation} from './shared-location-view.ts';
+import {createDeviceStateCache} from './device-state-cache.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
 import { createDurableAuditPolicy } from './durable-audit-policy.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
@@ -88,6 +89,8 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   const security = createSecurityEventLogger();
   const loginLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5, maxConcurrent: 1, maxEntries: 5000 });
   const apiLimit = createRateLimiter({ windowMs: 60 * 1000, max: 120, maxConcurrent: 8, maxEntries: 20000 });
+  // Member device panel reads only; any change for that member drops the entry (finding 2).
+  const deviceStates = createDeviceStateCache({ ttlMs: 60_000, maxEntries: 2000 });
   const chatLimit = createRateLimiter({ windowMs: 60 * 1000, max: 20, maxConcurrent: 2, maxEntries: 20000 });
   const localSessionId = createHash('sha256').update(randomUUID()).digest('hex');
   const http = createRequire(import.meta.url)('node:http') as { createServer: (...args: unknown[]) => unknown };
@@ -168,6 +171,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof email!=='string'||email.length>254)return send(res,400,{error:'INVALID_DELETE'});
           if(sub===member.sub||email.toLowerCase()===member.email.toLowerCase())return send(res,403,{error:'OWNER_PROTECTED'});
           const local=directory();
+          deviceStates.invalidate(sub);
           if(audit){
             const result=await audit.deleteAccount(sub,member.email,email);
             if(result!=='OK')return send(res,result==='OWNER_PROTECTED'?403:result==='NOT_FOUND'?404:409,{error:result});
@@ -229,6 +233,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||!(action==='suspend'||action==='restore'||action==='revoke'))return send(res,400,{error:'INVALID_CONTROL_REQUEST'});
         if(sub===member.sub)return send(res,403,{error:'OWNER_PROTECTED'});
         try{
+          deviceStates.invalidate(sub);
           const outcome=audit?await audit.control(sub,action,member.email):directory().control(sub,action,member.email);
           if(outcome==='NOT_FOUND')return send(res,404,{error:outcome});
           if(outcome==='OWNER_PROTECTED')return send(res,403,{error:outcome});
@@ -258,6 +263,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           const ref=deviceRef(installation.id);
           const existing=await (audit?audit.deviceAction(member.sub,ref,'get',{}):directory().deviceAction(member.sub,ref,'get',{}));
           if(existing.code==='NOT_FOUND'){
+            deviceStates.invalidate(member.sub);
             const device=requestGeo(req).device;
             await audit?.record(member.sub,'device.register',200,0,'','',{device,installationId:installation.id});
             if(directory().registerDevice(member.sub,installation.id,device)!=='OK')return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});
@@ -287,7 +293,16 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           if((action==='share_persistent'||action==='refresh_persistent')&&(ownerRoute||!admin||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf)))return send(res,403,{error:'OWNER_PERSISTENT_SHARE_REQUIRED'});
           // The administrator may request a one-time share from their own opted-in installation.
           // The device-side opt-in, request cooldown, CSRF and explicit share remain mandatory.
-          const result=await (audit?audit.deviceAction(sub,ref,action as DeviceAction,body):directory().deviceAction(sub,ref,action as DeviceAction,body));
+          if(action==='get'&&!ownerRoute){
+            const cached=deviceStates.get(sub,ref) as {code:string}|undefined;
+            if(cached){res.setHeader('Cache-Control','no-store');return send(res,200,{...cached,ref});}
+          }
+          const token=deviceStates.begin(sub);
+          if(action!=='get')deviceStates.invalidate(sub);
+          let result:Awaited<ReturnType<NonNullable<typeof audit>['deviceAction']>>;
+          try{result=await (audit?audit.deviceAction(sub,ref,action as DeviceAction,body):directory().deviceAction(sub,ref,action as DeviceAction,body));}
+          finally{if(action!=='get')deviceStates.invalidate(sub);}
+          if(action==='get'&&!ownerRoute&&result.code==='OK')deviceStates.set(sub,ref,result,token);
           return send(res,result.code==='OK'?200:result.code==='NOT_FOUND'?404:409,!ownerRoute&&result.code==='OK'?{...result,ref}:{code:result.code,request:result.request});
         }catch{return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});}
       }
