@@ -398,6 +398,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       },
       diagramRender: async (args, context) => media.renderDiagram({ ownerId: owner(context), kind: args.kind, source: args.source }),
       webRender: async (args, context) => media.renderPage({ ownerId: owner(context), url: args.url, screenshot: args.screenshot, dom: args.dom, network: args.network }),
+      webBrowse: async (args, context) => media.browsePage({ ownerId: owner(context), url: args.url, steps: args.steps }),
       geoCapabilities: async (args) => geoCapabilitiesService.capabilities({ url: args.url, service: args.service, version: args.version }),
       geoCapabilitiesBatch: async (args) => geoCapabilitiesService.batch({ services: args.services }),
       geoLayerCheck: async (args) => geoCapabilitiesService.layerCheck({ url: args.url, service: args.service, version: args.version, offset: args.offset, limit: args.limit }),
