@@ -1,3 +1,4 @@
+import {GLM_FLASH,MISTRAL_LARGE_4,NEMOTRON_LIGHTNING,NEMOTRON_ULTRA} from './model-ids.ts';
 import type {RuntimeAttempt} from './model-runtime-evidence.ts';
 import {isInklingModel} from './model-lab-provider-profile.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
@@ -12,9 +13,9 @@ export const DEFAULT_MODEL_CHAIN = Object.freeze([
   // reliably for multi-step agentic work. Mistral Large 4 has a published
   // deprecation notice (2026-12-14 snapshot); explicit operator overrides remain.
   // Kimi remains out (preview-only quota). New Inkling models need lab evidence.
-  'nvidia/nemotron-3-ultra-550b-a55b',
-  'z-ai/glm-5.3-flash',
-  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  NEMOTRON_ULTRA,
+  GLM_FLASH,
+  NEMOTRON_LIGHTNING,
   'nvidia/nemotron-3.5-bolt-e4b',
   'stepfun-ai/step-5-preview',
   'minimaxai/minimax-m3.1-flash'
@@ -110,7 +111,7 @@ export async function compatibilityFailure(response: Response): Promise<Compatib
 // but place them at the beginning of the provider-only copy. Never change
 // tool call IDs, tool results, arguments or the canonical conversation.
 export function normalizeMistralAgentMessages(payload:Record<string,unknown>,model:string):Record<string,unknown>{
-  if(model!=='mistralai/mistral-large-4-1t-a52b'||!Array.isArray(payload.messages))return payload;
+  if(model!==MISTRAL_LARGE_4||!Array.isArray(payload.messages))return payload;
   const rows=payload.messages as Record<string,unknown>[];
   if(rows.some(r=>!r||typeof r!=='object'||!['system','user','assistant','tool'].includes(String(r.role))))return payload;
   const misplaced=rows.some((r,i)=>r.role==='system'&&i>0&&['assistant','tool'].includes(String(rows[i-1]?.role)));
@@ -121,7 +122,7 @@ export function normalizeMistralAgentMessages(payload:Record<string,unknown>,mod
 // A failed synthetic tool-history probe is request-lane evidence, not a
 // global model outage. Prefer existing configured alternatives temporarily.
 export function preferHealthyAgentModels(payload:Record<string,unknown>,ranked:readonly string[],configured:readonly string[],pauseUntil:number,now=Date.now()):string[]{
- const slow='mistralai/mistral-large-4-1t-a52b';
+ const slow=MISTRAL_LARGE_4;
  if(now>=pauseUntil||!Array.isArray(payload.tools)||!payload.tools.length||!Array.isArray(payload.messages)||!payload.messages.some(m=>m?.role==='tool'))return [...ranked];
  const alternatives=configured.filter(m=>m!==slow&&!SINGLE_PURPOSE.test(m));
  // Prefer the configured lightweight models over another large, slow model.

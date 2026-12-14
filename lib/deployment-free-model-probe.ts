@@ -1,7 +1,8 @@
+import {EMBED_35_1B,EMBED_35_8B,RIVA_TRANSLATE} from './model-ids.ts';
 import type {DatabaseSync} from 'node:sqlite';
 import type {createModelLab} from './model-lab.ts';
 import {GEMMA_4,OMNI} from './model-lab-provider-profile.ts';
-const targets=[{model:GEMMA_4,kind:'text'},{model:OMNI,kind:'text'},{model:'nvidia/riva-translate-4b-instruct-v2',kind:'translation'},{model:'nvidia/nemotron-3.5-embed-1b',kind:'embedding'},{model:'nvidia/nemotron-3.5-embed-8b',kind:'embedding'}] as const;
+const targets=[{model:GEMMA_4,kind:'text'},{model:OMNI,kind:'text'},{model:RIVA_TRANSLATE,kind:'translation'},{model:EMBED_35_1B,kind:'embedding'},{model:EMBED_35_8B,kind:'embedding'}] as const;
 /** Operator-requested, fixed synthetic suite. No arbitrary URLs, user content, response bodies or keys. */
 export async function deploymentFreeModelProbe({db,lab,until,now=Date.now,log=console.log}:{db:DatabaseSync;lab:ReturnType<typeof createModelLab>|null;until?:string;now?:()=>number;log?:(line:string)=>void}){
  const started=now();

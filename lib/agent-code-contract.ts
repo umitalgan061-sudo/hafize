@@ -1,3 +1,4 @@
+import {GPT_OSS_120B} from './model-ids.ts';
 import {applyStructuredEdit,numberedSource} from './agent-structured-edit.ts';
 export type CodeContract='hunks_json'|'hunks_text'|'full_json'|'full_text'|'anchor_json';
 /** A single unambiguous response grammar per attempt. Do not ask for one
@@ -75,7 +76,7 @@ export function normalizeCodeProposal(contract:CodeContract,answer:unknown,sourc
  * large sources use a unique exact anchor rather than an entire rewrite.
  * Explicit single-grammar parsing and all downstream gates remain mandatory. */
 export function deliveryCodeContract(model:string,attempt:number,previous:string|null,sourceLength:number,path:string,dedicated:boolean):CodeContract{
- if(dedicated&&model==='openai/gpt-oss-120b'){
+ if(dedicated&&model===GPT_OSS_120B){
   if(attempt===0)return sourceLength<=12000?'full_json':'anchor_json';
   if(previous==='invalid_shape'||previous==='no_proposal'||previous==='invalid_json')return sourceLength<=12000?'anchor_json':'hunks_json';
   return sourceLength<=12000?'full_text':'hunks_json';
@@ -98,5 +99,5 @@ export function retakeSourceGoal(repository:string,path:string,source:string):st
  * genuinely different envelope. Never repeat a timeout or a valid refusal
  * outside an owner-authorized broad task. No retry may reuse a write. */
 export function mayRetryDedicatedCode(previous:string|null,previousModel:string|null,dedicated:boolean,broad:boolean,retried:boolean):boolean{
- return dedicated&&broad&&!retried&&previousModel==='openai/gpt-oss-120b'&&['invalid_shape','invalid_json','no_proposal','invalid_syntax','invalid_block','missing_anchor','ambiguous_anchor'].includes(previous??'');
+ return dedicated&&broad&&!retried&&previousModel===GPT_OSS_120B&&['invalid_shape','invalid_json','no_proposal','invalid_syntax','invalid_block','missing_anchor','ambiguous_anchor'].includes(previous??'');
 }

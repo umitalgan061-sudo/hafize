@@ -1,3 +1,4 @@
+import {QWEN_GROQ_27B} from './model-ids.ts';
 import {normalizeNvidiaChatCompletion} from './model-response-contract.ts';
 import {markCompletionOrigin} from './model-response-origin.ts';
 
@@ -80,7 +81,7 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
     try{
       const r=await send('https://api.groq.com/openai/v1/chat/completions',{method:'POST',redirect:'error',signal:combined,
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},
-        body:JSON.stringify(s.model==='qwen/qwen3.8-27b'?{...p,model:s.model,include_reasoning:undefined,reasoning_format:'hidden',reasoning_effort:'low'}:{...p,model:s.model})});
+        body:JSON.stringify(s.model===QWEN_GROQ_27B?{...p,model:s.model,include_reasoning:undefined,reasoning_format:'hidden',reasoning_effort:'low'}:{...p,model:s.model})});
       if(!r.ok){
         if(r.status===401||r.status===403)authPauseUntil=Math.max(authPauseUntil,now()+MINUTE);
         else if(r.status===429)s.pauseUntil=Math.max(s.pauseUntil,now()+retryMs(r.headers.get('retry-after'),now()));
@@ -120,7 +121,7 @@ export function createGroqAgentRouter({key=process.env.GROQ_API_KEY?.trim(),enab
     try{
       const raw=await request(s,probePayload,signal,true);
       let ok=Boolean(raw);
-      if(raw&&s.model==='qwen/qwen3.8-27b'){
+      if(raw&&s.model===QWEN_GROQ_27B){
         // Preview model must also consume a real tool result and follow the exact output contract.
         const normalized=normalizeNvidiaChatCompletion(raw);
         const call=normalized.toolCalls[0];
