@@ -5,12 +5,12 @@
 | No | Öncelik | Alan | Sorun (kısa) | Durum | Kanıt |
 |---|---|---|---|---|---|
 | 1 | P0 | Upstash | Her korumalı API isteğinde denetim EVAL'i, devre kesiciyi atlıyor | Çözüldü (canlı doğrulama bekliyor) | #1410 `1042067` |
-| 2 | P0 | Upstash | Avatar 45 sn, cihaz paneli 30 sn, görev bildirimi 60 sn yoklama, gizli sekmede de | Açık | |
+| 2 | P0 | Upstash | Avatar 45 sn, cihaz paneli 30 sn, görev bildirimi 60 sn yoklama, gizli sekmede de | Kısmen | Doğrulama: avatar ve cihaz paneli gizli sekmede zaten duruyor; görev bildirimi gizli sekmede masaüstü bildirimi için bilerek sürüyor ve izleme deposu 30 sn önbellekli. Avatar ayarı her yoklamada Upstash GET yapıyordu: 5 dk sunucu önbelleği eklendi (sekme başına günde ~1.900 komut yerine ~290). Cihaz paneli uç noktası incelenecek. |
 | 3 | P0 | Yönetim merkezi | Kesintide /admin.html sessizce ana sayfaya gidiyor | Çözüldü | #1409, `db41b19` |
 | 4 | P0 | Oturum | Uyku sonrası sahip oturumu yalnız Upstash'ten kurtarılıyor; Upstash hatasında tüm /api 503 | Kısmen (karar) | Upstash'siz imzalı oturum yedeği çıkış (logout) iptalini zayıflatır; kural gereği yapılmadı. Kesintide Google ile yeniden giriş yerel sahip oturumu açıyor. Asıl çözüm: kota tüketimini düşürmek (#1410) ve kalıcı yerel anlık görüntü (bulgu 6). |
 | 5 | P0 | Listeler | 5 sn oturum zaman aşımı, tek deneme | Kısmen (oturum: 20 sn + geri çekilme; liste yeniden denemesi açık) | #1409 |
 | 6 | P0 | Kalıcı hafıza | Hafıza, kural, görev sonuçları /tmp SQLite'ta | Açık | |
-| 7 | P0 | Görev kurtarma | Zamanlama deposu kotadayken açılışta çökme | PR'da | Açılış "bozulmuş" modda tamamlanır, depo en çok dakikada bir yeniden bağlanır, kayıt yapılmadıysa hata döner |
+| 7 | P0 | Görev kurtarma | Zamanlama deposu kotadayken açılışta çökme | Çözüldü (#1412 `e6147d0`, canlı doğrulama bekliyor) | Açılış "bozulmuş" modda tamamlanır, depo en çok dakikada bir yeniden bağlanır, kayıt yapılmadıysa hata döner |
 | 8 | P0 | Proaktif | Kaçırılan cron dakikası telafi edilmiyor | Açık | |
 | 9 | P0 | NVIDIA | Ön plan için anahtar başına RPM sınırı yok | Açık | |
 | 10 | P0 | NVIDIA | 429 "sonraki modele geç" sayılıyor, tüm zincir yanıyor | Açık | |
