@@ -177,7 +177,7 @@ export function createWatchRuntime({store,check,now=Date.now}:{store:WatchReposi
   function tick(force=false){
     if(stopped)return Promise.resolve();
     if(running)return running;
-    if(!force&&now()-lastTick<5*60000)return Promise.resolve();
+    if(!force&&now()-lastTick<(pending?30000:5*60000))return Promise.resolve();
     lastTick=now();
     running=(async()=>{
       // Retrying a terminal CAS is safer than re-reading sources or rerunning a model.
