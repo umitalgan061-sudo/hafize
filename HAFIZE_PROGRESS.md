@@ -4,6 +4,7 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14
 
+- PR #1453 (`c7a8ec9`): harita servisi denetimi (`geo_capabilities`, `geo_capabilities_batch`) artık yalnız herkese açık adreslere bağlanıyor; her yönlendirmede ve bağlantı anında denetleniyor (önceden yönlendirme veya özel adrese çözülen ad ile iç ağa ulaşılabiliyordu). Toplu denetim bir harita sunucusuna aynı anda en fazla 3 istek gönderiyor; süre sınırında denenemeyen servisler "denenmedi" olarak raporlanıyor, "tamamlandı" denmiyor (3. aşama). Canlı: sürüm işi 49292899117, üç işlev kontrolü geçti.
 - PR #1451 (`5e37eba`): `web_page_render` isteğe bağlı salt okunur sayfa yapısı (`dom`: başlık, bağlantı, düğme, form alanı; alan değerleri okunmaz) ve ağ özeti (`network`: ana makine, yol, tür, durum, boyut; engellenen istek sayısı) veriyor. Sorgu dizeleri, başlıklar ve çerezler dönmüyor (bulgu 32, 3. aşama). Gerçek Chromium testi CI'da koştu. Canlı: sürüm işi 49290974241, üç işlev kontrolü geçti.
 - Not: `scripts/test-tool-runtime.mjs` güncel `main`'de de başarısız (araç listesi beklentisi eski: github_inspect/develop/release eklenmemiş); CI'da çalışmıyor. 6. aşamadaki kod sağlığı denetimine eklendi.
 - PR #1448 (`a53d75d`): derin araştırmada sayısal bir iddia, yalnız o sayıyı metninde gerçekten içeren kaynağa atıf yapabiliyor; desteksiz iddia rapordan çıkıyor ve "boşluklar" kısmında sayısı yazılıyor (2. aşama).
