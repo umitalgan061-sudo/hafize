@@ -47,6 +47,19 @@ describe('buildSystemReadiness', () => {
     expect(report.releaseable).toBe(false);
   });
 
+  it('shows a paused account store as an auth warning, not as ready', () => {
+    const report = buildSystemReadiness({
+      env: { HOST: '127.0.0.1', NODE_ENV: 'development' },
+      runtime: { ...allReadyRuntime, auth: { status: 'warning', detail: 'account store paused (quota)' } },
+      pwaReady: true,
+      releaseReady: true,
+      releaseChecksPass: true
+    });
+    expect(report.components.auth).toBe('warning');
+    expect(report.state).toBe('degraded');
+    expect(report.releaseable).toBe(false);
+  });
+
   it('maps runtime warnings to user-visible warning states', () => {
     const report = buildSystemReadiness({
       env: { HOST: '127.0.0.1', NODE_ENV: 'development' },
