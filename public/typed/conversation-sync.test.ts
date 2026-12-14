@@ -1,9 +1,15 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
-import {chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution,conflictContentFingerprint,stableConflictConversation} from './conversation-sync.ts';
+import {conversationPollMs,chooseConversationSync,conflictConversation,conversationFingerprint,rotateSyncIds,mountConversationSync,appendOnlyResolution,conflictContentFingerprint,stableConflictConversation} from './conversation-sync.ts';
 const revision='a'.repeat(32),next='b'.repeat(32);
 const remote={id:'chat-1',revision,deleted:false},newRemote={...remote,revision:next};
 const known={revision,fingerprint:'old',deleted:false};
 describe('cross-device sync decisions',()=>{
+ it('bounds passive cloud polling while preserving a faster recent-activity window',()=>{
+  expect(conversationPollMs(0)).toBe(60_000);
+  expect(conversationPollMs(119_999)).toBe(60_000);
+  expect(conversationPollMs(120_000)).toBe(300_000);
+  expect(conversationPollMs(86_400_000)).toBe(300_000);
+ });
  it('imports local-only chats and restores an absent cache without deleting cloud history',()=>{
   expect(chooseConversationSync('new',undefined,undefined)).toBe('push');
   expect(chooseConversationSync(null,undefined,remote)).toBe('pull');
@@ -144,3 +150,5 @@ it('derives one recovery ID across timestamp churn, preserving full titles and s
  expect((await stableConflictConversation({...original,id:'original-2'})).id).not.toBe(first.id);
  expect((await stableConflictConversation({...original,messages:[{id:'m1',role:'user',content:'edited'}]})).id).not.toBe(first.id);
 });
+
+it('backs off unconfigured storage without hammering the server',async()=>{const {syncRetryDelay}=await import('./conversation-sync.ts');expect(syncRetryDelay('CONVERSATION_SYNC_NOT_CONFIGURED',1)).toBe(60000);expect(syncRetryDelay('CONVERSATION_SYNC_UNAVAILABLE',20)).toBe(900000);expect(syncRetryDelay('OTHER',1)).toBe(6000);});

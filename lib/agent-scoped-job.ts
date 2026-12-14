@@ -7,7 +7,8 @@ import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 
 export const SCOPED_JOB_MAX_MS=3*60*60_000;
 export const SCOPED_JOB_MAX_RESTARTS=8;
-export const SCOPED_JOB_POLL_MS=30_000;
+// Empty queue polls consume a remote Redis command even when no work exists.
+export const SCOPED_JOB_POLL_MS=120_000;
 export type ScopedJob={request:string;model:string;sessionId:string;createdAt:number;deadline:number;restarts:number};
 type JobSnapshot={progress?:unknown;status:string;pending:readonly unknown[];taskDigest?:string;autoJob?:ScopedJob;receipts?:readonly {kind:string;repository?:string;branch?:string;path?:string;commitSha?:string;blobSha?:string}[];resumeFiles?:readonly {path:string;commitSha:string;blobSha:string}[]};
 export type ScopedWorkerMode='embedded'|'web'|'worker'|'off';

@@ -14,7 +14,7 @@ function fixture(){
   else throw Error('unexpected command');
   return Response.json({result});
  });
- return {make:()=>createAvatarPreferencesStore({env,recoveryKey,fetchImpl:fetchImpl as typeof fetch}),data};
+ return {make:(now?:()=>number)=>createAvatarPreferencesStore({env,recoveryKey,fetchImpl:fetchImpl as typeof fetch,now}),data,fetchImpl};
 }
 describe('voice avatar account settings',()=>{
  it('persists isolated settings and rejects stale writes',async()=>{
@@ -26,6 +26,19 @@ describe('voice avatar account settings',()=>{
   await expect(s.write('b',{scope:initial.scope,base:null,preferences:prefs})).rejects.toMatchObject({status:409});
   expect(await s.write('a',{scope:initial.scope,base:null,preferences:{...prefs,avatar:'owl'}})).toEqual({ok:false});
   expect((await s.read('a')).preferences).toEqual(prefs);
+ });
+ it('serves repeated polls from a short cache that every successful write updates',async()=>{
+  let t=1_000;const f=fixture(),s=f.make(()=>t),first=await s.read('a');
+  const gets=()=>f.fetchImpl.mock.calls.filter(c=>JSON.parse(String(c[1]?.body))[0]==='GET').length;
+  for(let i=0;i<7;i++){t+=45_000;await s.read('a');}
+  expect(gets()).toBe(2);
+  await s.write('a',{scope:first.scope,base:null,preferences:prefs});
+  const afterWrite=gets();
+  expect((await s.read('a')).preferences).toEqual(prefs);
+  expect(gets()).toBe(afterWrite);
+  const other=f.make(()=>t),seen=await other.read('a');
+  await other.write('a',{scope:seen.scope,base:seen.revision,preferences:{...prefs,avatar:'owl'}});
+  t+=5*60_000;expect((await s.read('a')).preferences?.avatar).toBe('owl');
  });
  it('validates the complete preference shape and fails closed without storage',async()=>{
   expect(validateAvatarPreferences(prefs)).toEqual(prefs);

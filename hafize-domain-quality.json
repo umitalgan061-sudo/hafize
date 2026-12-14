@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "revision": null,
+  "generatedAt": "2026-12-14T10:24:06.537Z",
+  "source": "offline_ci",
+  "reportAvailable": false,
+  "domains": [
+    {
+      "id": "voice",
+      "label": "Sesli sohbet ve ses motoru",
+      "files": 0,
+      "passed": 0,
+      "failed": 0,
+      "other": 0,
+      "state": "unmeasured"
+    },
+    {
+      "id": "models",
+      "label": "Model ve NVIDIA altyapısı",
+      "files": 0,
+      "passed": 0,
+      "failed": 0,
+      "other": 0,
+      "state": "unmeasured"
+    },
+    {
+      "id": "memory",
+      "label": "Hafıza ve bağlam",
+      "files": 0,
+      "passed": 0,
+      "failed": 0,
+      "other": 0,
+      "state": "unmeasured"
+    },
+    {
+      "id": "agents",
+      "label": "Ajanlar ve araçlar",
+      "files": 0,
+      "passed": 0,
+      "failed": 0,
+      "other": 0,
+      "state": "unmeasured"
+    },
+    {
+      "id": "security",
+      "label": "Güvenlik ve erişim",
+      "files": 0,
+      "passed": 0,
+      "failed": 0,
+      "other": 0,
+      "state": "unmeasured"
+    },
+    {
+      "id": "interface",
+      "label": "Arayüz ve PWA",
+      "files": 0,
+      "passed": 0,
+      "failed": 0,
+      "other": 0,
+      "state": "unmeasured"
+    },
+    {
+      "id": "reliability",
+      "label": "Platform ve güvenilirlik",
+      "files": 0,
+      "passed": 0,
+      "failed": 0,
+      "other": 0,
+      "state": "unmeasured"
+    }
+  ],
+  "liveInferenceTested": false,
+  "codeChanged": false
+}

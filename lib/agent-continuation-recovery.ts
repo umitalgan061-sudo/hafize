@@ -45,7 +45,7 @@ export function isEmptyOrProgressOnlyAnswer(value: unknown): boolean {
 }
 
 export function incompleteAgentRunAnswer(
-  outcomes: readonly AgentToolOutcome[], reason: 'tool_budget' | 'no_progress' | 'empty_response' | 'interrupted'
+  outcomes: readonly AgentToolOutcome[], reason: 'tool_budget' | 'no_progress' | 'empty_response' | 'interrupted' | 'call_budget'
 ): string {
   const successes = outcomes.filter((item) => item.ok).length;
   const failures = outcomes.length - successes;
@@ -57,6 +57,7 @@ export function incompleteAgentRunAnswer(
   const cause = reason === 'tool_budget'
     ? 'Araç turu sınırına ulaştım.'
     : reason === 'no_progress' ? 'Ardışık araç çağrıları ilerleme sağlamadığı için döngü durduruldu; bu, araç bütçesinin tükendiği anlamına gelmez.'
+    : reason === 'call_budget' ? 'Bu görev için ayrılan model çağrısı bütçesi doldu; ücretsiz kotayı korumak için durdum. Devam etmemi istersen söyle, yeni bir çalıştırmayla sürdürürüm.'
     : reason === 'interrupted' ? 'Bağlantı, sağlayıcı veya çalışma süresi nedeniyle görev kesildi.' : 'Modelden tamamlanmış bir yanıt alınamadı.';
   const parts = [
     'İstediğin görevi tamamladığımı doğrulayamıyorum.',

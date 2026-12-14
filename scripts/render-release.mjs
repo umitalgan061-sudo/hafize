@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { deploymentActivityVerdict, hookForCommit, planRelease, qualityVerdict, RENDER_ORIGIN, validateDeployHook } from './render-release-plan.mjs';
+import { runLiveFunctionCheck } from './live-function-check.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY || 'umitalgan061-sudo/hafize';
 const token = process.env.GH_TOKEN || '';
@@ -12,6 +13,15 @@ const expectedNightlySha=process.env.EXPECTED_NIGHTLY_SHA||'';
 const summary = (line) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n'); console.log(line); };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const verifiedOutput = sha => { if(process.env.GITHUB_OUTPUT&&/^[a-f0-9]{40}$/.test(sha)) appendFileSync(process.env.GITHUB_OUTPUT,'verified_sha='+sha+'\n'); };
+// After the revision is confirmed, prove the service still works for real: home page, public health
+// view and the auth wall. A failure marks the run red; a known account-store outage is a warning.
+async function checkLiveFunctions() {
+  const verdict = await runLiveFunctionCheck(RENDER_ORIGIN);
+  for (const line of verdict.passed) summary('İşlev doğrulandı: ' + line + '.');
+  for (const line of verdict.warnings) summary('::warning::' + line + '.');
+  for (const line of verdict.failures) console.error('::error::Canlı işlev doğrulanamadı: ' + line + '.');
+  if (!verdict.ok) process.exitCode = 1;
+}
 
 async function github(path) {
   const response = await fetch('https://api.github.com/repos/' + repo + path, {
@@ -112,7 +122,7 @@ async function main() {
     await sleep(30000);
     if ((await liveCommit(1)) === head) {
       const live = await fetch(RENDER_ORIGIN + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) }).catch(() => null);
-      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); return; }
+      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); await checkLiveFunctions(); return; }
     }
   }
   console.error(`::error::Render 30 dk içinde ${head.slice(0, 7)} sürümünü yayınlamadı; Render panelindeki Deploys sayfasına bakın.`);

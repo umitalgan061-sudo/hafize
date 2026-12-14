@@ -2,6 +2,7 @@
 // and diagram_render (Mermaid / Vega-Lite / Graphviz -> SVG/PNG). One browser process is reused and
 // shut down when idle. When guardNetwork is on, every request the page makes is intercepted and
 // only public internet addresses are allowed, so a page cannot reach the LAN or this machine.
+import { browserStartMinFreeBytes, containerMemoryHeadroom, type MemoryHeadroom } from './memory-headroom.ts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
@@ -84,6 +85,8 @@ export interface PageSession {
   evaluate<T = unknown>(expression: string): Promise<T>;
   waitForLoad(timeoutMs: number): Promise<boolean>;
   close(): Promise<void>;
+  /** How many requests the network guard refused on this page so far. */
+  blockedRequests?(): number;
 }
 
 async function hostIsPublic(hostname: string): Promise<boolean> {
@@ -96,7 +99,7 @@ async function hostIsPublic(hostname: string): Promise<boolean> {
   } catch { return false; }
 }
 
-export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSandbox = false, approvedPrivateMapOrigin }: { readonly idleMs?: number; readonly isolatedProxy?: string; readonly localSandbox?: boolean; readonly approvedPrivateMapOrigin?: 'https://kentrehberi.ankara.bel.tr' } = {}) {
+export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSandbox = false, approvedPrivateMapOrigin, headroom = () => containerMemoryHeadroom(), minFreeBytes = browserStartMinFreeBytes(process.env.HAFIZE_BROWSER_MIN_FREE_MB) }: { readonly idleMs?: number; readonly isolatedProxy?: string; readonly localSandbox?: boolean; readonly approvedPrivateMapOrigin?: 'https://kentrehberi.ankara.bel.tr'; readonly headroom?: () => MemoryHeadroom | null; readonly minFreeBytes?: number } = {}) {
   if(approvedPrivateMapOrigin&&(!localSandbox||!isolatedProxy||approvedPrivateMapOrigin!=='https://kentrehberi.ankara.bel.tr'))throw Error('LOCAL_MAP_ORIGIN_INVALID');
   if(localSandbox&&!isolatedProxy)throw Error('LOCAL_BROWSER_PROXY_REQUIRED');
   if(isolatedProxy && !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(isolatedProxy)) throw Error('BROWSER_PROXY_INVALID');
@@ -136,11 +139,19 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     // Never start a second process while retaining the first profile/process.
     if(child||socket||profile)shutdown();
     starting = (async () => {
+      // A memory-limited container (Render Free: 512 MB for everything) must keep the API alive:
+      // refuse to start Chromium when there is not enough room instead of being killed with it.
+      if (!localSandbox) {
+        const room = headroom();
+        if (room && room.freeBytes < minFreeBytes) throw Object.assign(new Error('BROWSER_MEMORY_PRESSURE'), { code: 'BROWSER_MEMORY_PRESSURE', status: 503 });
+      }
       const executable = findBrowser();
       if (!executable) throw Object.assign(new Error('BROWSER_NOT_FOUND'), { code: 'BROWSER_NOT_FOUND', status: 503 });
       profile = mkdtempSync(join(tmpdir(), 'hafize-headless-'));
+      // Lean flags for server-side browsing: one renderer, a capped JS heap, no GPU or background work.
+      const leanArgs=localSandbox?[]:['--renderer-process-limit=1','--js-flags=--max-old-space-size=128','--disable-gpu','--disable-background-networking','--disable-component-update','--disable-breakpad','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints'];
       const isolatedArgs=isolatedProxy?['--renderer-process-limit=2','--disable-extensions','--disable-default-apps','--disable-accelerated-video-decode','--disable-accelerated-video-encode','--disable-breakpad','--disable-crash-reporter','--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,WebRtcHideLocalIpsWithMdns','--proxy-server='+isolatedProxy,'--proxy-bypass-list=<-loopback>','--disable-quic','--disable-background-networking','--disable-component-update','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']:[];
-      child = spawn(executable, [...isolatedArgs,'--headless=new', ...(localSandbox?[]:['--no-sandbox']), '--disable-dev-shm-usage', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', ...(localSandbox&&process.platform==='win32'?['--enable-logging=stderr']:[]), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(localSandbox&&process.platform==='win32'?{detached:true}:{}), ...(isolatedProxy?{env:isolatedBrowserEnv(process.env,profile,process.platform)}:{}) });
+      child = spawn(executable, [...leanArgs,...isolatedArgs,'--headless=new', ...(localSandbox?[]:['--no-sandbox']), '--disable-dev-shm-usage', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', ...(localSandbox&&process.platform==='win32'?['--enable-logging=stderr']:[]), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, ...(localSandbox&&process.platform==='win32'?{detached:true}:{}), ...(isolatedProxy?{env:isolatedBrowserEnv(process.env,profile,process.platform)}:{}) });
       const wsUrl = await waitForDevToolsEndpoint(child,profile,localSandbox?30000:15000);
       const connection = new WebSocket(wsUrl);
       socket = connection;
@@ -203,6 +214,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     // backing surface lowers screenshot and map texture pressure on the worker.
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy&&!localSandbox?0.8:1, mobile: false });
     let listener: Listener | null = null;
+    let blocked = 0;
     if (guardNetwork) {
       await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
       listener = (method, params, eventSession) => {
@@ -215,6 +227,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
             const parsed = new URL(url);
             allowed = parsed.protocol === 'data:' || parsed.protocol === 'blob:' || ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && (!parsed.port || ['80', '443'].includes(parsed.port)) && (Boolean(approvedPrivateMapOrigin&&parsed.origin===approvedPrivateMapOrigin&&!parsed.username&&!parsed.password)||await hostIsPublic(parsed.hostname)));
           } catch { allowed = false; }
+          if(!allowed)blocked+=1;
           if(socket===connection)await rawSend(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? { requestId } : { requestId, errorReason: 'BlockedByClient' }, sessionId).catch(() => {});
         })();
       };
@@ -224,6 +237,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     let closed=false;
     return {
       send,
+      blockedRequests: () => blocked,
       waitForLoad(timeoutMs: number): Promise<boolean> {
         return new Promise(resolve => {
           const finish = (observed: boolean) => { clearTimeout(timer); listeners.delete(onLoad); loadWaiters.delete(cancel); resolve(observed); };

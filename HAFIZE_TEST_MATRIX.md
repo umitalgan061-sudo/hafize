@@ -1,0 +1,46 @@
+# Hafize test matrisi
+
+"Otomatik" = CI'da koşan test. "Simülasyon" = sahte sağlayıcıyla. "Gerçek" = canlı ortam veya fiziksel cihaz.
+
+| Senaryo (kullanıcı listesi) | Test | Tür | Durum |
+|---|---|---|---|
+| Upstash kotasının dolması | `scripts/test-owner-login-quota-outage.mjs`, `lib/upstash-rest-guard.test.ts` | Simülasyon | Var, CI'da |
+| Upstash bağlantısının kesilmesi | `scripts/test-account-session-shell-outage.mjs` (hesap dizini erişilemez) | Simülasyon | Var, CI'da; ağ kesintisi ayrıca eklenecek |
+| Polling başına denetim yazımı | `lib/durable-audit-policy.test.ts` | Birim | #1410 |
+| Render yeniden başlatılması / SQLite kaybı | — | — | Eksik (bulgu 4, 6 ile eklenecek) |
+| NVIDIA ve Groq kesintileri, 429/5xx | `lib/model-router*.test.ts` ve ilgili | Simülasyon | Kısmen; 429'un anahtar geneli davranışı eksik |
+| Oturum süresinin dolması | `scripts/test-member-access.mjs` | Simülasyon | Kısmen |
+| Yetkisiz yönetim merkezi erişimi | `scripts/test-account-session-shell-outage.mjs`, `scripts/test-member-access.mjs` | Simülasyon | Var |
+| Bellek yetersizliği | — | — | Eksik |
+| Eş zamanlı kullanıcı istekleri | `lib/rate-limit.test.ts` | Birim | Kısmen |
+| Yarım kalan ajan görevleri | ajan günlüğü testleri | Simülasyon | Kısmen |
+| Veri migrasyonu hatası | — | — | Eksik |
+| Başarısız dağıtım | `scripts/render-release-plan.test.mjs` | Birim | Var |
+| Birden fazla sağlayıcının aynı anda devre dışı kalması | — | — | Eksik |
+| Şifreli yedeğin geri okunup doğrulanması (1 Ocak sonrası) | `lib/backup-upstash.test.ts`, `public/typed/runtime-intelligence-display.test.ts` | Simülasyon | Var, CI'da (#1430); gerçek doğrulama Upstash kotası açılınca |
+| Tarayıcı işçisi imajının eksik dosyayla çökmesi | `lib/browser-worker-image.test.ts` | Birim | Var (#1427) |
+| Uyanışta arka plan yoklamaları | `lib/background-probe-gate.test.ts` | Birim | Var (#1429) |
+| Ajan çalıştırmasında NVIDIA çağrı bütçesi | `lib/agent-call-budget.test.ts`, `lib/agent-continuation-recovery.test.ts` | Birim | Var (#1433) |
+| Anonim sağlık ucunda yapılandırma sızıntısı | `lib/public-health.test.ts`, `scripts/test-member-access.mjs` | Simülasyon | Var (#1434) |
+| Büyük statik dosyaların akışla gönderilmesi | `lib/static-delivery.test.ts` | Birim (gerçek HTTP) | Var (#1435) |
+| Upstash hesap deposu duraklaması sağlıkta görünür | `lib/auth-readiness.test.ts`, `lib/system-readiness.test.ts` | Birim | Var (#1437) |
+| Model kimliklerinin tek yerde kalması | `lib/model-ids.test.ts` | Birim | Var (#1439) |
+| NVIDIA arka plan günlük payı | `lib/nvidia-request-governor.test.ts` | Birim | Var (#1440) |
+| Kural dosyasındaki güvenlik ve test kuralları | `lib/hafize-rules.test.ts` | Birim | Var (#1443) |
+| Yayın sonrası gerçek işlev kontrolü | `scripts/live-function-check.test.mjs`, sürüm işi | Birim + canlı | Var (#1441); canlıda geçti (49283092927) |
+| Android APK imza ve bütünlük | `hafize-android.yml` (apksigner, aapt2, SHA256SUMS) | Otomatik | Var (#1442); koşu 49283061994 geçti |
+| Üye durum önbelleği (süre, temizleme, yarış) | `lib/member-state-cache.test.ts`, `scripts/test-member-access.mjs` | Birim + simülasyon | Var (#1446) |
+| Araştırma: sayısal iddia yalnız sayıyı içeren kaynağa atıf yapar | `lib/research-agent.test.ts` | Birim + boru hattı | Var (#1448) |
+| Belge bölüm seçimi: nadir terimler ağır basar | `lib/document-context.test.ts` (eski puanlamada başarısız, yenisinde geçer) | Birim | Var (#1449) |
+| Sayfa yapısı ve ağ özeti: değer ve sorgu dizesi sızmaz | `lib/page-inspection.test.ts` (gerçek Chromium dahil) | Birim + tarayıcı | Var (#1451); CI'da 6/6 koştu |
+| Harita servisi: iç ağ adresleri engellenir, sunucu başına 3 istek, denenmeyen "denenmedi" | `lib/geo-capabilities.test.ts` (yeni üç test eski kodda başarısız) | Birim | Var (#1453) |
+| Katman denetimi: katman başına sonuç, istek biçimi, sayfalama, en fazla 2 eşzamanlı istek, süre sınırı | `lib/geo-capabilities.test.ts` (beş yeni test) | Birim | Var (#1455) |
+| `main` dal koruması | GitHub kural seti (`rules/branches/main`) | Platform | Etkin (14 Ara) |
+| Android: derleme, birim testleri, lint | `.github/workflows/hafize-android.yml`, `CommandPolicyTest.kt` | Otomatik (GitHub Actions) | #1393 + main ile geçti (koşu 49274855897) |
+| Android: sesli yanıt metin bölme | `SpeechTextTest.kt` | Otomatik (GitHub Actions) | Geçti (koşu 49296534936, `claude-android-tts` dalı) |
+| Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Yapılmadı: imzalı APK ve cihaz yok |
+| Android: gerçek telefonda yapılacaklar | — | Gerçek cihaz | Yapılmadı. Liste: APK kurulumu; Android 10/12/14/15 ve farklı üreticilerde asistan rolü seçimi; yan tuş veya uzun basışla açılma; mikrofon izni ver, reddet, sonradan geri al; yerel Türkçe ses tanıma var ve yok; sistem ses tanıma onayı; kilitli ekranda engelleme; ekran döndürme ve arka plana alma; WhatsApp, alarm, zamanlayıcı, pil, ayarlar komutları; turuncu kenarın dinleme sırasında sese tepki vermesi; Türkçe yerel ses yüklü ve yüklü değilken sesli yanıt; pil tüketimi |
+
+## Son yerel koşu (14 Ara, `hafize/claude-admin-readiness`)
+
+Tam Vitest: 280 dosya geçti, 8 atlandı; 2011 test geçti, 10 atlandı. typecheck, check:modern, hesap kesintisi testleri, üye erişimi, build, boot smoke ve backend doğrulama testleri geçti. Yerel Node 22.23 (CI Node 24.21 ve 26.10).

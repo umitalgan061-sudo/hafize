@@ -18,7 +18,16 @@ function waitForLogin():Promise<void>{
   return loginWaiter;
 }
 const AUTH_PATHS=new Set(['/api/auth/session','/api/auth/login','/api/auth/logout','/api/auth/google/start','/api/auth/google/callback']);
-const SESSION_TIMEOUT_MS=5000;
+// Render Free cold starts take 30-60 s; a 5 s budget made every wake-up look like a
+// permanent session failure (audit finding 5). Retry transient failures with backoff.
+const SESSION_TIMEOUT_MS=20000;
+const SESSION_RETRY_DELAYS_MS=[2000,5000,15000,30000];
+let sessionRetryIndex=0,sessionRetryTimer:ReturnType<typeof setTimeout>|null=null;
+function scheduleSessionRetry(){
+ if(sessionRetryTimer||sessionRetryIndex>=SESSION_RETRY_DELAYS_MS.length)return;
+ const delay=SESSION_RETRY_DELAYS_MS[sessionRetryIndex++];
+ sessionRetryTimer=globalThis.setTimeout(()=>{sessionRetryTimer=null;if(typeof document!=='undefined'&&document.hidden)return;void refresh().catch(()=>{});},delay);
+}
 
 function apiPath(value:RequestInfo|URL):boolean{try{const u=new URL(typeof value==='string'?value:value instanceof URL?value.toString():value.url,location.href);return u.origin===location.origin&&u.pathname.startsWith('/api/');}catch{return false;}}
 function authPath(value:RequestInfo|URL):boolean{try{const u=new URL(typeof value==='string'?value:value instanceof URL?value.toString():value.url,location.href);return AUTH_PATHS.has(u.pathname);}catch{return false;}}
@@ -72,9 +81,20 @@ async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('AUTH_SESSION_FAILED');const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';verifyAdminMenu(payload);if(payload?.admin===true)startOwnerDevicePanel();if(payload?.member===true&&location.pathname!=='/member.html')location.replace('/member.html');return state;})();
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok){const failure=await response.json().catch(()=>null);state.required=true;state.authenticated=false;state.csrf='';if(failure?.error==='ACCOUNT_SESSION_UNAVAILABLE'||failure?.error==='ACCOUNT_POLICY_UNAVAILABLE'){state.googleEnabled=failure.googleEnabled===true;state.keyEnabled=failure.keyEnabled===true;
+ if(failure.error==='ACCOUNT_SESSION_UNAVAILABLE'&&state.googleEnabled){
+   openLogin();
+   const modal=openModal();
+   modal.error.textContent='Önceki oturum geri yüklenemedi. Google ile yeniden giriş yap veya bağlantıyı tekrar dene.';
+   if(!modal.form.querySelector('[data-session-retry]')){
+     const retry=document.createElement('button');
+     retry.type='button';retry.dataset.sessionRetry='true';retry.textContent='Tekrar dene';
+     retry.onclick=()=>location.reload();modal.form.append(retry);
+   }
+   return state;
+ }}throw new Error('AUTH_SESSION_FAILED');}const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';verifyAdminMenu(payload);if(payload?.admin===true){try{startOwnerDevicePanel();}catch{console.warn('Cihaz paneli başlatılamadı.');}}if(payload?.member===true&&location.pathname!=='/member.html')location.replace('/member.html');return state;})();
  state.loading=pending;
- try{return await pending;}catch(error){setAdminMenu(false,true);throw error;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
+ try{const value=await pending;sessionRetryIndex=0;return value;}catch(error){state.required=true;state.authenticated=false;state.csrf='';setAdminMenu(false,true);scheduleSessionRetry();throw error;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }
 async function ensureAuth():Promise<void>{
   try{await refresh();}
@@ -89,7 +109,7 @@ async function ensureAuth():Promise<void>{
   await waitForLogin();
 }
 async function hafizeFetch(input:RequestInfo|URL,init:RequestInit={}){if(!apiPath(input)||authPath(input))return rawFetch(input,init);await ensureAuth();const next:RequestInit={...init,credentials:'same-origin'};const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();if(!['GET','HEAD'].includes(method)){const headers=new Headers(next.headers||{});if(state.csrf)headers.set('X-Hafize-CSRF',state.csrf);next.headers=headers;}let response=await rawFetch(input,next);if(response.status!==401)return response;state.authenticated=false;state.csrf='';setAdminMenu(false);await ensureAuth();if(!['GET','HEAD'].includes(method)){const headers=new Headers(next.headers||{});if(state.csrf)headers.set('X-Hafize-CSRF',state.csrf);next.headers=headers;}return rawFetch(input,next);}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh().catch(()=>{});});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){sessionRetryIndex=0;void refresh().catch(()=>{});}});
 window.addEventListener('pageshow',()=>{void refresh().catch(()=>{});});
 window.addEventListener('hafize:settings-admin-ready',()=>paintAdminMenu());
 window.addEventListener('hafize:refresh-admin-session',()=>{adminMenuState='checking';paintAdminMenu();void refresh().catch(()=>{});});

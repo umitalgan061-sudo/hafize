@@ -1,7 +1,9 @@
 import {createNightlyMaintenanceStatus} from './nightly-maintenance-status.ts';
 import {installationAtLogin,installationIdFromCookie,deviceRef,type DeviceAction} from './account-device-summary.ts';
 import {projectSharedLocation} from './shared-location-view.ts';
+import {createMemberStateCache} from './member-state-cache.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
+import { createDurableAuditPolicy } from './durable-audit-policy.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
 import { memberDirectory } from './member-directory.ts';
 import { requestGeo } from './geo-locate.ts';
@@ -16,6 +18,17 @@ import { createBearerPrincipalAuthenticator } from './server-auth.ts';
 import { createRateLimiter } from './rate-limit.ts';
 import { createSecurityEventLogger } from './security-observability.ts';
 import { parseRuntimeConfig } from './runtime-config.ts';
+import { SHELL_ASSETS } from '../public/sw-policy.ts';
+
+// These are public build artifacts, never account data. Avoid account-store I/O
+// on each asset request; keep navigation role redirects on healthy sessions.
+const publicShellAssets = new Set<string>(SHELL_ASSETS.filter(path=>path!=='/'&&path!=='/index.html'));
+publicShellAssets.add('/typed-build/sw.js');
+publicShellAssets.add('/release.json');
+function isPublicShellAsset(path:string):boolean {
+  return publicShellAssets.has(path) || /^\/typed-build\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:js|css|woff2)$/.test(path);
+}
+
 
 declare global { var __HAFIZE_PRODUCTION_GUARD__: boolean | undefined; }
 
@@ -43,6 +56,12 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   let accounts:ReturnType<typeof memberDirectory>|undefined;
   const directory=()=>accounts??=memberDirectory(resolve(process.env.HAFIZE_DATA_DIR||'data'));
   const audit=google.members&&google.configured?createMemberAuditStore(process.env):null;
+  // Only freshly Google-verified owners may use a local-only session during a
+  // durable store outage. Track hashes for sessions never written to Redis.
+  const localOnlyOwnerSessions=new Map<string,number>();
+  // Durable (Upstash) audit: successful polling no longer writes one EVAL per request,
+  // which was the largest Upstash consumer (audit finding 1). Writes and failures are kept.
+  const durableAudit=createDurableAuditPolicy();
   function ownerRecoveryKey(header:string|undefined,csrf:string|undefined){
     const token=header?.split(';').map(s=>s.trim()).find(s=>s.startsWith('__Host-hafize_account='))?.slice('__Host-hafize_account='.length);
     return token&&/^[a-f0-9]{64}$/.test(token)&&csrf?createHash('sha256').update('hafize-owner-recovery-v1:'+token+':'+csrf).digest('hex'):'';
@@ -70,6 +89,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   const security = createSecurityEventLogger();
   const loginLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5, maxConcurrent: 1, maxEntries: 5000 });
   const apiLimit = createRateLimiter({ windowMs: 60 * 1000, max: 120, maxConcurrent: 8, maxEntries: 20000 });
+  // Member device panel reads only; any change for that member drops the entry (finding 2).
+  const deviceStates = createMemberStateCache({ ttlMs: 60_000, maxEntries: 2000 });
+  // Member suspension/revocation reads; suspend, restore, revoke and erasure drop the entry first (finding 4 quota).
+  const memberPolicies = createMemberStateCache({ ttlMs: 30_000, maxEntries: 5000 });
   const chatLimit = createRateLimiter({ windowMs: 60 * 1000, max: 20, maxConcurrent: 2, maxEntries: 20000 });
   const localSessionId = createHash('sha256').update(randomUUID()).digest('hex');
   const http = createRequire(import.meta.url)('node:http') as { createServer: (...args: unknown[]) => unknown };
@@ -93,18 +116,35 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if (path === '/api/auth/login' && req.method === 'POST') return login(req, res);
       if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, res);
 
+      const publicRead=req.method==='GET'||req.method==='HEAD';
+      const homeShell=publicRead&&(path==='/'||path==='/index.html');
+      if(publicRead&&isPublicShellAsset(path))return listener(req,res);
+      function unavailable(errorCode:'ACCOUNT_SESSION_UNAVAILABLE'|'ACCOUNT_POLICY_UNAVAILABLE') {
+        // No cookie, identity, upstream error body or credential is logged.
+        try{security.record({event:'account.store.unavailable',route:path,method:req.method,outcome:'unavailable',metadata:{reason:errorCode}});}catch{}
+        // Private pages fail closed with an explanatory, self-retrying page instead of a silent
+        // redirect: the owner must see why the Management Centre is not opening (audit finding 3).
+        if(publicRead&&(path==='/admin.html'||path==='/member.html'))return outagePage(res,path);
+        if(homeShell)return (listener as (request:IncomingMessage,response:ServerResponse)=>unknown)(req,res); // static HTML only; private API calls still fail closed
+        res.setHeader('Retry-After','15');
+        return send(res,503,{error:errorCode,...(path==='/api/auth/session'?{required:true,authenticated:false,csrf:'',googleEnabled:google.configured,keyEnabled:!google.googleOnly}: {})});
+      }
       let member:Awaited<ReturnType<typeof account>>;
-      try{member=await account(req);}catch{return send(res,503,{error:'ACCOUNT_SESSION_UNAVAILABLE'});}
+      try{member=await account(req);}catch{return unavailable('ACCOUNT_SESSION_UNAVAILABLE');}
       const admin=Boolean(member && google.isOwner(member.sub,member.email) && auth?.authenticate(req.headers).ok);
       if(member&&!google.isOwner(member.sub,member.email)){
         try{
-          const state=audit?await audit.policy(member.sub):directory().policy(member.sub);
+          let state:{suspended:boolean;revokedAt:number};
+          const cachedPolicy=audit?memberPolicies.get(member.sub,'policy') as typeof state|undefined:undefined;
+          if(cachedPolicy)state=cachedPolicy;
+          else if(audit){const token=memberPolicies.begin(member.sub);state=await audit.policy(member.sub);memberPolicies.set(member.sub,'policy',{suspended:state.suspended,revokedAt:state.revokedAt},token);}
+          else state=directory().policy(member.sub);
           if(state.suspended||state.revokedAt>=member.issuedAt){
             res.setHeader('Set-Cookie',directory().logout(req.headers.cookie));
             if(path==='/api/auth/session')return send(res,200,{required:true,authenticated:false,csrf:'',googleEnabled:true,keyEnabled:false});
             return send(res,403,{error:state.suspended?'ACCOUNT_SUSPENDED':'SESSION_REVOKED'});
           }
-        }catch{return send(res,503,{error:'ACCOUNT_POLICY_UNAVAILABLE'});}
+        }catch{return unavailable('ACCOUNT_POLICY_UNAVAILABLE');}
       }
       if(path==='/api/auth/session' && req.method==='GET')return session(req,res,member);
       if(path==='/api/admin/nightly-maintenance'){
@@ -137,6 +177,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||typeof email!=='string'||email.length>254)return send(res,400,{error:'INVALID_DELETE'});
           if(sub===member.sub||email.toLowerCase()===member.email.toLowerCase())return send(res,403,{error:'OWNER_PROTECTED'});
           const local=directory();
+          deviceStates.invalidate(sub);memberPolicies.invalidate(sub);
           if(audit){
             const result=await audit.deleteAccount(sub,member.email,email);
             if(result!=='OK')return send(res,result==='OWNER_PROTECTED'?403:result==='NOT_FOUND'?404:409,{error:result});
@@ -198,7 +239,10 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         if(typeof sub!=='string'||!/^\d{1,64}$/.test(sub)||!(action==='suspend'||action==='restore'||action==='revoke'))return send(res,400,{error:'INVALID_CONTROL_REQUEST'});
         if(sub===member.sub)return send(res,403,{error:'OWNER_PROTECTED'});
         try{
-          const outcome=audit?await audit.control(sub,action,member.email):directory().control(sub,action,member.email);
+          deviceStates.invalidate(sub);memberPolicies.invalidate(sub);
+          let outcome:string;
+          try{outcome=audit?await audit.control(sub,action,member.email):directory().control(sub,action,member.email);}
+          finally{memberPolicies.invalidate(sub);}
           if(outcome==='NOT_FOUND')return send(res,404,{error:outcome});
           if(outcome==='OWNER_PROTECTED')return send(res,403,{error:outcome});
           if(outcome!=='OK')return send(res,503,{error:'CONTROL_UNAVAILABLE'});
@@ -227,6 +271,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           const ref=deviceRef(installation.id);
           const existing=await (audit?audit.deviceAction(member.sub,ref,'get',{}):directory().deviceAction(member.sub,ref,'get',{}));
           if(existing.code==='NOT_FOUND'){
+            deviceStates.invalidate(member.sub);
             const device=requestGeo(req).device;
             await audit?.record(member.sub,'device.register',200,0,'','',{device,installationId:installation.id});
             if(directory().registerDevice(member.sub,installation.id,device)!=='OK')return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});
@@ -256,7 +301,16 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
           if((action==='share_persistent'||action==='refresh_persistent')&&(ownerRoute||!admin||!ownerSession?.ok||!checkCsrf(req,ownerSession.csrf)))return send(res,403,{error:'OWNER_PERSISTENT_SHARE_REQUIRED'});
           // The administrator may request a one-time share from their own opted-in installation.
           // The device-side opt-in, request cooldown, CSRF and explicit share remain mandatory.
-          const result=await (audit?audit.deviceAction(sub,ref,action as DeviceAction,body):directory().deviceAction(sub,ref,action as DeviceAction,body));
+          if(action==='get'&&!ownerRoute){
+            const cached=deviceStates.get(sub,ref) as {code:string}|undefined;
+            if(cached){res.setHeader('Cache-Control','no-store');return send(res,200,{...cached,ref});}
+          }
+          const token=deviceStates.begin(sub);
+          if(action!=='get')deviceStates.invalidate(sub);
+          let result:Awaited<ReturnType<NonNullable<typeof audit>['deviceAction']>>;
+          try{result=await (audit?audit.deviceAction(sub,ref,action as DeviceAction,body):directory().deviceAction(sub,ref,action as DeviceAction,body));}
+          finally{if(action!=='get')deviceStates.invalidate(sub);}
+          if(action==='get'&&!ownerRoute&&result.code==='OK')deviceStates.set(sub,ref,result,token);
           return send(res,result.code==='OK'?200:result.code==='NOT_FOUND'?404:409,!ownerRoute&&result.code==='OK'?{...result,ref}:{code:result.code,request:result.request});
         }catch{return send(res,503,{error:'DEVICE_STORE_UNAVAILABLE'});}
       }
@@ -324,7 +378,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         const start=Date.now();
         const event=path==='/api/chat'?'chat':path==='/api/agent/run'?'agent':platformPath(path)?'workspace':'api';
         const geo=requestGeo(req);
-        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);directory().touch(member.sub,geo);void audit?.record(member.sub,event,res.statusCode,ms,'','',geo).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
+        res.once('finish',()=>{try{const ms=Date.now()-start;directory().record(member.sub,event,res.statusCode,ms);directory().touch(member.sub,geo);if(audit&&durableAudit.shouldWrite(member.sub,req.method,res.statusCode,Date.now()))void audit.record(member.sub,event,res.statusCode,ms,'','',geo).catch(()=>console.warn('account audit unavailable'));}catch{console.warn('account audit unavailable');}});
       }
       if (required && protectedPath(path)) {
         const current = member && !admin ? {ok:true,session:true,subject:'google:'+member.sub,csrf:member.csrf} : protectedAuth(req, path);
@@ -368,6 +422,11 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         if (!decision.ok) return rate(res, decision.retryAfterSeconds);
         res.once('close', decision.release);
         res.once('finish', decision.release);
+      }
+      // Full health detail (models, circuits, limits, budgets) is for the owner; anyone else
+      // gets the short public view (audit finding 35). Members never reach here for /api/health.
+      if (required && path === '/api/health') {
+        Object.defineProperty(req, '__hafizeHealthScope', { value: admin ? 'owner' : 'public', configurable: false, enumerable: false });
       }
 
       return listener(req, res);
@@ -428,6 +487,16 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   function send(res: ServerResponse,status:number,body:unknown):void{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
   async function readBody(req:IncomingMessage,max=8192):Promise<Record<string,unknown>>{const chunks:Buffer[]=[];let size=0;for await(const chunk of req){const data=Buffer.isBuffer(chunk)?chunk:Buffer.from(String(chunk));size+=data.length;if(size>max)throw new Error('BODY_TOO_LARGE');chunks.push(data);}const value=Buffer.concat(chunks).toString('utf8');return(value?JSON.parse(value):{}) as Record<string,unknown>;}
   function session(_req:IncomingMessage,res:ServerResponse,member:Awaited<ReturnType<typeof account>>):void{if(!required)return send(res,200,{required:false,authenticated:true,csrf:''});if(member && !google.isOwner(member.sub,member.email))return send(res,200,{required:true,authenticated:true,csrf:member.csrf,member:true,googleEnabled:true,keyEnabled:false});const current=auth?.authenticate(_req.headers);send(res,200,{required:true,authenticated:Boolean(current?.ok),csrf:current?.ok?current.csrf:'',admin:Boolean(current?.ok&&member&&google.isOwner(member.sub,member.email)),googleAccountVerificationRequired:Boolean(google.configured&&google.members&&((current?.ok&&!member)||(member&&google.isOwner(member.sub,member.email)&&!current?.ok))),googleEnabled:google.configured,keyEnabled:!google.googleOnly});}
+  function outagePage(res:ServerResponse,path:string){
+    const target=path==='/admin.html'?'/admin.html':'/member.html';
+    const title=path==='/admin.html'?'Yönetim merkezi şu anda açılamıyor':'Hesap sayfası şu anda açılamıyor';
+    const html='<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="20;url='+target+'"><title>Hafize</title>'
+      +'<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#f7f4ef;color:#222;padding:24px;box-sizing:border-box}main{max-width:460px}h1{font-size:1.3rem}p{line-height:1.55}a{display:inline-block;margin:8px 12px 0 0;padding:10px 16px;border-radius:12px;background:#c2410c;color:#fff;text-decoration:none;font-weight:600}a.secondary{background:transparent;color:#c2410c;border:1px solid #c2410c}@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}}</style></head>'
+      +'<body><main><h1>'+title+'</h1><p>Hafize hesap oturumunu şu anda doğrulayamıyor. Oturum deposu geçici olarak yanıt vermiyor ya da sunucu yeni uyanıyor. Hiçbir veri silinmedi; güvenlik nedeniyle bu sayfa doğrulama olmadan açılmıyor.</p>'
+      +'<p>Sayfa 20 saniye sonra kendiliğinden yeniden denenecek.</p><a href="'+target+'">Tekrar dene</a><a class="secondary" href="/">Sohbete dön</a></main></body></html>';
+    res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'15','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Hafize-Error':'ACCOUNT_SESSION_UNAVAILABLE'});
+    res.end(html);
+  }
   function redirect(res:ServerResponse,location:string,cookies:string[]){
     res.writeHead(303,{'Location':location,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});res.end();
   }
@@ -450,14 +519,27 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if(google.members){
         const issuedAt=Date.now(),device=requestGeo(req).device;
         const installation=installationAtLogin(req.headers.cookie,user.sub,secret);
-        await audit?.record(user.sub,'login',200,0,user.email,'',{device,installationId:installation.id});
+        let localOnly=false;
+        try{await audit?.record(user.sub,'login',200,0,user.email,'',{device,installationId:installation.id});}
+        catch(error){
+          // Do not bypass member policy or an explicit denial. Google has just
+          // verified the configured owner; SQLite must still successfully record login.
+          if(!user.owner||!google.isOwner(user.sub,user.email)||!(error instanceof Error)||error.message!=='ACCOUNT_STORE_UNAVAILABLE')throw error;
+          localOnly=true;
+        }
         const accountCookie=directory().login(user,issuedAt,device,installation.id);
         cookies.push(installation.cookie);
         if(user.owner&&audit){
           const ownerSession=auth.verifySessionCookie(ownerToken),member=directory().current(accountCookie);
           const key=ownerSession.ok?ownerRecoveryKey(accountCookie,ownerSession.csrf):'';
           if(!key||!member)throw Error('OWNER_SESSION_STORE_FAILED');
-          await audit.saveOwnerSession(key,member);
+          if(localOnly){
+            const now=Date.now();
+            for(const [hash,until] of localOnlyOwnerSessions)if(until<=now)localOnlyOwnerSessions.delete(hash);
+            if(localOnlyOwnerSessions.size>=4096)throw Error('OWNER_SESSION_STORE_FAILED');
+            localOnlyOwnerSessions.set(key,member.issuedAt+7*86400000);
+            try{security.record({event:'account.owner.local_session',route:'/api/auth/google/callback',method:'GET',outcome:'degraded',metadata:{durableRecovery:false}});}catch{}
+          }else await audit.saveOwnerSession(key,member);
         }
         cookies.push(accountCookie);directory().touch(user.sub,{device});
       }
@@ -476,7 +558,8 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
       if(!checkCsrf(req,member.csrf)&&!(ownerSession?.ok&&checkCsrf(req,ownerSession.csrf)))return send(res,403,{error:'CSRF_REQUIRED'});
       if(audit&&google.isOwner(member.sub,member.email)&&ownerSession?.ok){
         const key=ownerRecoveryKey(req.headers.cookie,ownerSession.csrf);
-        try{if(key)await audit.deleteOwnerSession(key);}catch{return send(res,503,{error:'ACCOUNT_SESSION_UNAVAILABLE'});}
+        try{if(key&&!localOnlyOwnerSessions.has(key))await audit.deleteOwnerSession(key);}catch{return send(res,503,{error:'ACCOUNT_SESSION_UNAVAILABLE'});}
+        if(key)localOnlyOwnerSessions.delete(key);
       }
       directory().record(member.sub,'logout',200);void audit?.record(member.sub,'logout',200).catch(()=>console.warn('account audit unavailable'));
       res.setHeader('Set-Cookie',[directory().logout(req.headers.cookie),auth!.clearCookieHeader()]);

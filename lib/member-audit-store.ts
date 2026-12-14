@@ -2,6 +2,7 @@ import {deviceSummary,changeDevice,type DeviceAction} from './account-device-sum
 // Redis stores account metadata, bounded audit events and hashed-key owner session recovery records.
 import {nextLocationRequest,locationRequestState,type LocationRequestAction} from './location-request.ts';
 import {randomUUID} from 'node:crypto';
+import {readUpstashReply,sharedUpstashRestGuard} from './upstash-rest-guard.ts';
 import {analyticsWindow, summarizeSample, eventFilter, SAMPLE_LIMIT, DAY} from './admin-analytics.ts';
 import type {AuditSample} from './admin-analytics.ts';
 const writeScript=`
@@ -42,15 +43,16 @@ if ARGV[2]=='events' then redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',tonumber(
 local rows=redis.call('ZREVRANGE',KEYS[1],ARGV[1],tonumber(ARGV[1])+199)
 if ARGV[2]=='users' and #rows>0 then rows=redis.call('HMGET',KEYS[2],unpack(rows)) end
 return {redis.call('ZCARD',KEYS[1]),rows}`;
-export function createMemberAuditStore(env:Record<string,string|undefined>){
+export function createMemberAuditStore(env:Record<string,string|undefined>,fetchImpl:typeof fetch=sharedUpstashRestGuard().transport){
   const url=env.UPSTASH_REDIS_REST_URL,token=env.UPSTASH_REDIS_REST_TOKEN;
   if(!url&&!token)return null;
   if(!url||!token||!/^https:\/\/[a-zA-Z0-9-]+\.upstash\.io\/?$/.test(url))throw Error('INVALID_ACCOUNT_STORE');
   const base='hafize:accounts:v1:',profiles=base+'profiles',users=base+'users',events=base+'events';
   async function cmd(args:(number|string)[]){
-    const response=await fetch(url!,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)});
-    if(!response.ok)throw Error('ACCOUNT_STORE_UNAVAILABLE');
-    const data=await response.json();if(typeof data.error==='string'&&/\bACCOUNT_SUSPENDED\b/.test(data.error))throw Error('ACCOUNT_SUSPENDED');
+    // Routed through the shared Upstash circuit: quota pressure seen here pauses every store.
+    const response=await fetchImpl(url!,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)});
+    const {data}=await readUpstashReply(response);
+    if(!response.ok||!data||typeof data!=='object')throw Error('ACCOUNT_STORE_UNAVAILABLE');if(typeof data.error==='string'&&/\bACCOUNT_SUSPENDED\b/.test(data.error))throw Error('ACCOUNT_SUSPENDED');
     if(data.error||data.result==null)throw Error('ACCOUNT_STORE_UNAVAILABLE');
     return data.result;
   }

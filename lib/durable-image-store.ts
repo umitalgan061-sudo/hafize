@@ -1,3 +1,4 @@
+import {readUpstashReply} from './upstash-rest-guard.ts';
 import {createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes} from 'node:crypto';
 const CHUNK=3*1024*1024;
 const IMAGE_MIME=/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/;
@@ -8,11 +9,22 @@ const fail=(code:string,status=503):never=>{throw Object.assign(new Error(code),
 // an image ID; all quota, metadata and chunk persistence changes are atomic.
 const COMMIT="local n=tonumber(ARGV[4]); if redis.call('EXISTS',KEYS[1])==1 then return 0 end; for i=4,#KEYS do if redis.call('EXISTS',KEYS[i])==0 then return -1 end end; local used=tonumber(redis.call('GET',KEYS[3]) or '0'); if used+n>tonumber(ARGV[5]) then return -2 end; if tonumber(ARGV[6])>0 and redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[6]) then return -2 end; redis.call('SET',KEYS[1],ARGV[1]); redis.call('ZADD',KEYS[2],ARGV[2],ARGV[3]); redis.call('INCRBY',KEYS[3],n); for i=4,#KEYS do redis.call('PERSIST',KEYS[i]) end; return 1";
 const REMOVE="if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end; redis.call('DEL',KEYS[1]); redis.call('ZREM',KEYS[2],ARGV[2]); redis.call('DECRBY',KEYS[3],ARGV[3]); for i=4,#KEYS do redis.call('DEL',KEYS[i]) end; return 1";
+// Per-account byte caps. Stored values are AES-GCM sealed and base64url encoded (about 4/3 of
+// the raw size), and the free Upstash database holds 256 MB for everything Hafize keeps there
+// (sessions, schedules, agent journal, backups). The old 96 MB + 64 MB raw caps let one account
+// take about 213 MB of it (audit finding 30). Existing items are never removed by a lower cap;
+// only new uploads are refused with IMAGE_STORAGE_CAPACITY once an account is over it.
+export const DURABLE_IMAGE_ACCOUNT_MB=48, DURABLE_DOCUMENT_ACCOUNT_MB=32;
+export function accountLimitBytes(env:Record<string,string|undefined>,document:boolean){
+ const raw=Number.parseInt(String((document?env.HAFIZE_DURABLE_DOCUMENT_ACCOUNT_MB:env.HAFIZE_DURABLE_IMAGE_ACCOUNT_MB)??''),10);
+ const mb=Number.isInteger(raw)?Math.min(Math.max(raw,16),document?64:96):(document?DURABLE_DOCUMENT_ACCOUNT_MB:DURABLE_IMAGE_ACCOUNT_MB);
+ return mb*1024*1024;
+}
 export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fetch,kind='image'}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch;kind?:'image'|'document'}){
  const document=kind==='document';
  const ID=document?/^doc_[a-f0-9]{20}$/:/^img_[a-f0-9]{20}$/;
  const MIME=document?/^[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,59}\/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,59}$/:IMAGE_MIME;
- const MAX=(document?16:8)*1024*1024, ACCOUNT_MAX=(document?64:96)*1024*1024;
+ const MAX=(document?16:8)*1024*1024, ACCOUNT_MAX=accountLimitBytes(env,document);
  const token=env.UPSTASH_REDIS_REST_TOKEN?.trim()||'';
  let endpoint:URL|null=null;
  try{const u=new URL(env.UPSTASH_REDIS_REST_URL||'');if(u.protocol==='https:'&&/^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)&&!u.port&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash)endpoint=u;}catch{}
@@ -23,8 +35,7 @@ export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fe
  async function cmd(args:(string|number)[]){
   if(!configured||!endpoint)return fail('IMAGE_STORAGE_NOT_CONFIGURED');
   try{const r=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(20000)});
-   if(!r.ok){await r.body?.cancel().catch(()=>{});return fail('IMAGE_STORAGE_UNAVAILABLE');}
-   const d=await r.json();if(!d||d.error||!Object.hasOwn(d,'result'))return fail('IMAGE_STORAGE_UNAVAILABLE');return d.result as unknown;
+   const {data:d}=await readUpstashReply(r);if(!r.ok)return fail('IMAGE_STORAGE_UNAVAILABLE');if(!d||d.error||!Object.hasOwn(d,'result'))return fail('IMAGE_STORAGE_UNAVAILABLE');return d.result as unknown;
   }catch{return fail('IMAGE_STORAGE_UNAVAILABLE');}
  }
  function seal(name:string,bytes:Buffer){if(!key)return fail('IMAGE_STORAGE_NOT_CONFIGURED');const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from(name));const body=Buffer.concat([c.update(bytes),c.final()]);return [iv.toString('base64url'),c.getAuthTag().toString('base64url'),body.toString('base64url')].join('.');}

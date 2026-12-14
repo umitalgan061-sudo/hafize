@@ -47,6 +47,9 @@ jobs:
       - name: Modern checks
         run: npm run check:modern
 
+      - name: Account outage and role regression
+        run: node scripts/test-account-session-shell-outage.mjs && node scripts/test-owner-login-quota-outage.mjs && node scripts/test-member-access.mjs
+
       - name: Production build
         run: npm run build
 
@@ -75,7 +78,14 @@ jobs:
       - name: Install Python static checker
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
       - name: Verify nightly source audit fixtures
-        run: node --test scripts/nightly-source-audit.test.mjs
+        run: node --test scripts/nightly-source-audit.test.mjs scripts/schedule-delay.test.mjs
+      - name: Record how late the scheduled run started
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          PLANNED: ${{ github.event.schedule }}
+        run: node scripts/schedule-delay.mjs "$PLANNED"
+      - name: Tool permission snapshot and authorization
+        run: node scripts/test-tool-runtime.mjs
       - name: Offline expert evolution report
         run: node scripts/daily-evolution-report.mjs --report
       - name: Retain daily offline report

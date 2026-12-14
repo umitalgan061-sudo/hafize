@@ -32,7 +32,9 @@ export function buildSystemReadiness(input: SystemReadinessInput): SystemReadine
     release: { state: release }
   });
   const components: Record<string, 'ready' | 'warning' | 'blocked' | 'unknown'> = {
-    auth: !config.authRequired || !config.findings.some((finding) => finding.code === 'AUTH_SECRET_MISSING') ? 'ready' : 'blocked',
+    // Config can block sign-in outright; a paused account store at runtime only degrades it.
+    auth: config.authRequired && config.findings.some((finding) => finding.code === 'AUTH_SECRET_MISSING') ? 'blocked'
+      : runtime.components.auth?.status === 'warning' ? 'warning' : 'ready',
     pwa,
     skills: runtime.components.skills.status === 'ready' ? 'ready' : runtime.components.skills.status === 'warning' ? 'warning' : runtime.components.skills.status,
     memory: runtime.components.memory.status === 'ready' ? 'ready' : runtime.components.memory.status === 'warning' ? 'warning' : runtime.components.memory.status,

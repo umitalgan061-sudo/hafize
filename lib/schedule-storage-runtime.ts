@@ -13,6 +13,7 @@ function requireFactory(value, label) {
 export async function createScheduleStorageRuntime({
   env = process.env,
   storeOptions = {},
+  fetchImpl = globalThis.fetch,
   readConfig = readEncryptedScheduleStorageConfig,
   createEncryptedAdapter = createEncryptedFileScheduleAdapter,
   createPersistence = createTaskSchedulePersistence,
@@ -37,8 +38,19 @@ export async function createScheduleStorageRuntime({
     let key = master ? (/^[0-9a-f]{64}$/i.test(master) ? Buffer.from(master,'hex') : Buffer.from(master,'base64')) : Buffer.from(fallback,'utf8');
     try {
       if ((master && key.length !== 32) || key.length < 32) throw new Error('SCHEDULE_CLOUD_KEY_REQUIRED');
-      const store = createUpstashScheduleStore({ env, recoveryKey:key, storeOptions });
-      await store.open();
+      const store = createUpstashScheduleStore({ env, recoveryKey:key, storeOptions, fetchImpl });
+      try {
+        await store.open();
+      } catch (error) {
+        // A transient Upstash outage (quota exhausted, network) must not crash startup: the
+        // server starts with schedules unavailable and the store reconnects lazily. Every
+        // schedule read or write fails loudly until then; nothing is reported as saved.
+        // Configuration, initialisation and corruption errors still stop startup.
+        if (error?.message === 'SCHEDULE_CLOUD_UNAVAILABLE') {
+          return Object.freeze({ store, durable: true, backend: 'upstash', degraded: true });
+        }
+        throw error;
+      }
       return Object.freeze({ store, durable: true, backend: 'upstash' });
     } catch {
       throw new Error('SCHEDULE_STORAGE_STARTUP_FAILED');

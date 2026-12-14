@@ -55,7 +55,7 @@ function normalizeUrl(url: string): string {
 /** Splits text into ~600-char passages and keeps those that share the most terms with the question. */
 export function selectPassages(text: string, question: string, count = 3): string[] {
   const terms = new Set(tokenize(question));
-  const paragraphs = String(text).split(/\n+/).map((line) => line.trim()).filter((line) => line.length > 40);
+  const paragraphs = String(text).slice(0,160_000).split(/\n+/).map((line) => line.trim()).filter((line) => line.length > 0).flatMap(paragraph=>{const pieces:string[]=[];let start=0;while(start<paragraph.length){let end=Math.min(start+650,paragraph.length);if(end<paragraph.length){const boundary=paragraph.lastIndexOf(' ',end);if(boundary>start+350)end=boundary;}pieces.push(paragraph.slice(start,end).trim());if(end===paragraph.length)break;start=Math.max(start+1,end-100);}return pieces;});
   const chunks: string[] = [];
   let current = '';
   for (const paragraph of paragraphs) {
@@ -64,7 +64,7 @@ export function selectPassages(text: string, question: string, count = 3): strin
   }
   if (current) chunks.push(current);
   return chunks
-    .map((chunk, index) => ({ chunk: chunk.slice(0, 900), index, score: tokenize(chunk).filter((token) => terms.has(token)).length + (index === 0 ? 0.5 : 0) }))
+    .map((chunk, index) => ({ chunk: chunk.slice(0, 900), index, score: new Set(tokenize(chunk).filter((token) => terms.has(token))).size + (index === 0 ? 0.5 : 0) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, count)
     .sort((a, b) => a.index - b.index)
@@ -95,6 +95,26 @@ export function numericConflict(a: string, b: string, tolerance = 0.05): boolean
   return Math.abs(x - y) / scale > tolerance;
 }
 
+/**
+ * True when every quantity in the claim also appears in the source text.
+ * Claims without numbers are not judged here. A source may write the same
+ * value with a unit the parser does not know (for example "85.3M"), so the
+ * bare figure before the unit also counts as a match.
+ */
+export function numbersSupported(claim: string, sourceText: string, tolerance = 0.01): boolean {
+  const wanted = numbersIn(claim);
+  if (!wanted.length) return true;
+  const present = numbersIn(sourceText);
+  if (!present.length) return false;
+  const close = (x: number, y: number) => Math.abs(x - y) <= tolerance * Math.max(Math.abs(x), Math.abs(y), 1e-9);
+  return wanted.every((value) => present.some((found) => [1, 1e3, 1e6, 1e9].some((scale) => close(value / scale, found))));
+}
+
+/** Bounded fan-out preserves original ordering, failure evidence and cancellation. */
+export async function settleResearchTasks<T,R>(items:readonly T[],worker:(item:T)=>Promise<R>,signal?:AbortSignal,parallel=4):Promise<PromiseSettledResult<R>[]> {
+ const results:PromiseSettledResult<R>[]=new Array(items.length);let next=0;
+ await Promise.all(Array.from({length:Math.min(items.length,Math.max(1,Math.min(8,Math.floor(parallel)||4)))},async()=>{while(next<items.length){signal?.throwIfAborted();const index=next++;try{results[index]={status:'fulfilled',value:await worker(items[index]!)}}catch(reason){results[index]={status:'rejected',reason};}signal?.throwIfAborted();}}));return results;
+}
 export function createResearchAgent({ webTools, sources, models }: { readonly webTools: WebToolsLike; readonly sources: ResearchSources; readonly models: Pick<ModelServices, 'chatJson' | 'embed'> & Partial<Pick<ModelServices,'rerank'>> }) {
   async function planQueries(question: string, count: number, traceId: string, signal?: AbortSignal): Promise<string[]> {
     if (count <= 1) return [question];
@@ -153,7 +173,7 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     onProgress?.('search', `${selectedEngines.length} kaynakta ${queries.length} sorgu aranıyor`);
     const engineStats = new Map<string, { results: number; error?: string }>();
     const searches = selectedEngines.flatMap((engine) => queries.map((query) => ({ engine, query })));
-    const settled = await Promise.allSettled(searches.map(({ engine, query }) => searchEngine(engine, domainFilter.length === 1 && engine === 'web' ? `${query} site:${domainFilter[0]}` : query, settings.perEngine, signal)));
+    const settled = await settleResearchTasks(searches,({engine,query})=>searchEngine(engine,domainFilter.length===1&&engine==='web'?`${query} site:${domainFilter[0]}`:query,settings.perEngine,signal),signal);
     const byUrl = new Map<string, SourceCandidate>();
     settled.forEach((result, index) => {
       const engine = searches[index]!.engine;
@@ -194,14 +214,18 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     const seenDomains = new Set<string>();
     for (const entry of ranked) {
       const domain = domainOf(entry.item.url);
-      if (seenDomains.has(domain) && ranked.length > settings.read * 2) continue;
+      if (seenDomains.has(domain)) continue;
       seenDomains.add(domain);
       chosen.push(entry);
       if (chosen.length >= settings.read) break;
     }
 
+    // Fill unused slots only after the independent-domain pass.
+    for(const entry of ranked){if(chosen.length>=settings.read)break;if(!chosen.includes(entry))chosen.push(entry);}
+    signal?.throwIfAborted();
     onProgress?.('read', `${chosen.length} kaynak okunuyor`);
-    const read = await Promise.allSettled(chosen.map((entry) => (/^https:\/\/(doi\.org|pubmed\.ncbi)/.test(entry.item.url) || entry.item.engine === 'arXiv' ? Promise.reject(new Error('SKIP_READ')) : sources.extract(entry.item.url, signal))));
+    const read = await settleResearchTasks(chosen,entry=>(/^https:\/\/(doi\.org|pubmed\.ncbi)/.test(entry.item.url)||entry.item.engine==='arXiv'?Promise.reject(new Error('SKIP_READ')):sources.extract(entry.item.url,signal)),signal);
+    signal?.throwIfAborted();
     const accessedAt = new Date().toISOString();
     const sourceList = chosen.map((entry, index) => {
       const page = read[index]!.status === 'fulfilled' ? (read[index] as PromiseFulfilledResult<Awaited<ReturnType<ResearchSources['extract']>>>).value : null;
@@ -225,7 +249,7 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
         tables: page?.tables?.slice(0, 1) ?? [],
         passages,
         snippetHash: snippetHash(passages.join('\n')),
-        read: Boolean(page)
+        read: Boolean(page?.mainText?.trim())
       };
     }).filter((source) => source.passages.length);
 
@@ -238,7 +262,8 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     }
 
     onProgress?.('claims', 'İddialar çıkarılıyor ve karşılaştırılıyor');
-    const corpus = sourceList.map((source) => `[S${source.n}] ${source.title} (${source.domain}${source.published ? ', ' + source.published.slice(0, 10) : ''})\n${source.passages.join('\n').slice(0, depth === 'deep' ? 1_800 : 1_400)}`).join('\n\n').slice(0, 16_000);
+    const perSource=Math.min(depth==='deep'?1800:1400,Math.floor(15000/sourceList.length)-380);
+    const corpus = sourceList.map((source) => `[S${source.n}] ${source.title.slice(0,220)} (${source.domain.slice(0,100)}${source.published ? ', ' + source.published.slice(0, 10) : ''})\n${source.passages.join('\n').slice(0,perSource)}`).join('\n\n');
     let extracted: { claims?: unknown; gaps?: unknown; summary?: unknown } = {};
     try {
       extracted = await models.chatJson({
@@ -255,15 +280,23 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
       });
     } catch { extracted = {}; }
 
+    signal?.throwIfAborted();
     const validNumbers = new Set(sourceList.map((source) => source.n));
     const claims = (Array.isArray(extracted.claims) ? extracted.claims : []).map(record).map((claim) => ({
       text: String(claim.text || '').replace(/\s+/g, ' ').trim().slice(0, 400),
       sources: [...new Set((Array.isArray(claim.sources) ? claim.sources : []).map(Number).filter((n) => validNumbers.has(n)))],
       stance: String(claim.stance || 'neutral')
     })).filter((claim) => claim.text && claim.sources.length).slice(0, 14);
+    // Keep a citation for a numeric claim only when that source's own text holds the same figures.
+    const sourceTextOf = new Map(sourceList.map((source) => [source.n, [source.title, ...source.passages, ...source.tables.map((table) => JSON.stringify(table))].join('\n')]));
+    const groundedClaims = claims.map((claim) => ({ ...claim, sources: claim.sources.filter((n) => numbersSupported(claim.text, sourceTextOf.get(n) || '')) }))
+      .filter((claim) => claim.sources.length);
+    const ungroundedClaims = claims.length - groundedClaims.length;
+    claims.splice(0, claims.length, ...groundedClaims);
 
     // Cluster equivalent claims: embeddings when available, token overlap otherwise.
-    const embedded = claims.length ? await models.embed(claims.map((claim) => claim.text), { kind: 'passage' }).catch(() => null) : null;
+    const embedded = claims.length ? await models.embed(claims.map((claim) => claim.text), { kind: 'passage',signal }).catch(() => null) : null;
+    signal?.throwIfAborted();
     const similarity = (i: number, j: number) => {
       if (embedded) return cosine(embedded.vectors[i]!, embedded.vectors[j]!);
       const a = new Set(tokenize(claims[i]!.text)); const b = new Set(tokenize(claims[j]!.text));
@@ -282,14 +315,16 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     });
     const credibilityOf = new Map(sourceList.map((source) => [source.n, source.credibility]));
     const domainOfSource = new Map(sourceList.map((source) => [source.n, source.domain]));
+    const fullTextOf=new Map(sourceList.map(source=>[source.n,source.read]));
     const findings: ResearchFinding[] = clusters.map((members) => {
       const lead = members.reduce((best, index) => (claims[index]!.sources.length > claims[best]!.sources.length ? index : best), members[0]!);
-      const citations = [...new Set(members.flatMap((index) => claims[index]!.sources))].sort((a, b) => a - b);
-      const conflicts = members.filter((index) => index !== lead && (numericConflict(claims[lead]!.text, claims[index]!.text) || claims[index]!.stance === 'contradicts'))
-        .map((index) => ({ text: claims[index]!.text, citations: claims[index]!.sources }));
+      const opposing=members.filter(index=>index!==lead&&(numericConflict(claims[lead]!.text,claims[index]!.text)||claims[index]!.stance==='contradicts'));
+      const citations = [...new Set(members.filter(index=>!opposing.includes(index)).flatMap(index=>claims[index]!.sources))].sort((a,b)=>a-b);
+      const conflicts=opposing.map(index=>({text:claims[index]!.text,citations:claims[index]!.sources}));
       const independentDomains = new Set(citations.map((n) => domainOfSource.get(n))).size;
       const meanCredibility = citations.reduce((sum, n) => sum + (credibilityOf.get(n) ?? 0.5), 0) / Math.max(1, citations.length);
-      const confidence = Math.max(0.05, Math.min(0.98, 0.25 + 0.15 * Math.min(independentDomains, 3) + 0.3 * meanCredibility - (conflicts.length ? 0.25 : 0)));
+      const onlySnippets=citations.every(n=>!fullTextOf.get(n));
+      const confidence = Math.max(0.05, Math.min(onlySnippets?0.55:0.85, 0.25 + 0.15 * Math.min(independentDomains, 3) + 0.3 * meanCredibility - (conflicts.length ? 0.25 : 0) - (onlySnippets?0.15:0)));
       return { text: claims[lead]!.text, confidence: Math.round(confidence * 100) / 100, citations, conflicts };
     }).sort((a, b) => b.confidence - a.confidence);
 
@@ -298,9 +333,9 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     return {
       question: topic,
       depth,
-      executiveSummary: String(extracted.summary || '').replace(/\s+/g, ' ').trim().slice(0, 2_000) || findings.slice(0, 3).map((finding) => `${finding.text} [${finding.citations.join('], [')}]`).join(' '),
+      executiveSummary: findings.length?findings.slice(0,3).map(finding=>finding.text+' ['+finding.citations.join('], [')+']'+(finding.conflicts.length?' Çelişen kaynaklar: '+finding.conflicts.map(conflict=>conflict.text+' ['+conflict.citations.join('], [')+']').join(' '):'')).join(' ').slice(0,2000):'Kaynaklar bulundu ancak kaynak numarası doğrulanmış bir iddia çıkarılamadı.',
       findings,
-      gaps: (Array.isArray(extracted.gaps) ? extracted.gaps : []).map((gap) => String(gap).slice(0, 300)).filter(Boolean).slice(0, 6),
+      gaps: [...(!findings.length?['Kaynaklardan doğrulanabilir iddia çıkarılamadı.']:[]),...(ungroundedClaims?[`${ungroundedClaims} sayısal iddia kaynak metninde doğrulanamadığı için rapora alınmadı.`]:[]),...(sourceList.some(source=>!source.read)?['Bazı kaynaklar yalnız arama özeti veya metadata ile değerlendirildi.']:[]),...(Array.isArray(extracted.gaps) ? extracted.gaps : []).map((gap) => String(gap).slice(0, 300)).filter(Boolean)].slice(0,6),
       sources: sourceList.map(({ passages, tables, ...source }) => ({ ...source, excerpt: passages[0]?.slice(0, 300) || '', ...(tables.length ? { table: tables[0]!.slice(0, 6) } : {}) })),
       bibliography: {
         apa: bibliographyEntries.map((entry) => formatCitation('apa', entry)),

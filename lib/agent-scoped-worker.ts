@@ -15,20 +15,27 @@ export function scopedWorkerTransport(principal:{ownerId:string;sessionId:string
 }
 /** One job per process; Redis CAS is the cross-process fence. Do not launch
  * overlapping polls, and stop admission before the HTTP drain begins. */
-export function createScopedWorker<T>({load,run,available,report=()=>{},pollMs=SCOPED_JOB_POLL_MS}:{load:()=>Promise<readonly T[]>;run:(job:T)=>Promise<void>;available:()=>boolean;report?:(event:'load_failed'|'execution_failed'|'claimed')=>void;pollMs?:number}){
+export function createScopedWorker<T>({load,run,available,report=()=>{},pollMs=SCOPED_JOB_POLL_MS,now=Date.now}:{load:()=>Promise<readonly T[]>;run:(job:T)=>Promise<void>;available:()=>boolean;report?:(event:'load_failed'|'execution_failed'|'claimed'|'load_recovered',detail?:{code:string;retryInMs:number;failures:number})=>void;pollMs?:number;now?:()=>number}){
  let timer:ReturnType<typeof setInterval>|undefined;
- let stopped=false,busy=false;
+ let stopped=false,busy=false,failures=0,nextPollAt=0,lastCode:string|null=null;
+ const safeCode=(error:unknown)=>{const code=(error as {code?:unknown})?.code;return typeof code==='string'&&/^AGENT_JOURNAL_(?:CONFIG_INVALID|UNAVAILABLE|CORRUPT|AUTH|QUOTA|RATE_LIMIT|CONFLICT)$/.test(code)?code:'AGENT_JOURNAL_UNAVAILABLE';};
  async function tick(){
-  if(stopped||busy||!available())return;
+  if(stopped||busy||now()<nextPollAt||!available())return;
   busy=true;
   try{
    let jobs:readonly T[];
-   try{jobs=await load();}catch{report('load_failed');return;}
+   try{jobs=await load();}catch(error){
+    failures++;lastCode=safeCode(error);
+    const delay=lastCode==='AGENT_JOURNAL_QUOTA'?3600_000:lastCode==='AGENT_JOURNAL_AUTH'||lastCode==='AGENT_JOURNAL_CONFIG_INVALID'?900_000:Math.min(900_000,Math.max(30_000,pollMs)*2**Math.min(failures-1,5));
+    nextPollAt=now()+delay;report('load_failed',{code:lastCode,retryInMs:delay,failures});return;
+   }
+   if(failures)report('load_recovered',{code:lastCode??'AGENT_JOURNAL_UNAVAILABLE',retryInMs:0,failures});
+   failures=0;lastCode=null;nextPollAt=now()+(jobs.length?0:Math.max(pollMs,120_000));
    if(stopped||!available()||!jobs.length)return;
    try{report('claimed');await run(jobs[0]!);}catch{report('execution_failed');}
   }finally{busy=false;}
  }
  function start(){if(timer||stopped)return;timer=setInterval(()=>void tick(),pollMs);timer.unref?.();void tick();}
  function stop(){stopped=true;if(timer)clearInterval(timer);timer=undefined;}
- return {start,stop,tick,busy:()=>busy};
+ return {start,stop,tick,busy:()=>busy,status:()=>({busy,failures,lastCode,retryInMs:Math.max(0,nextPollAt-now())})};
 }

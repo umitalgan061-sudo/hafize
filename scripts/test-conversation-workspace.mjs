@@ -175,9 +175,8 @@ check('workspace remains before voice modules', index.indexOf('/conversation-wor
 check('service worker has workspace stylesheet', sw.includes('/conversation-workspace.css'));
 check('service worker has workspace script', sw.includes('/conversation-workspace.js'));
 check('service worker declares a versioned shell cache', /CURRENT_CACHE = `\$\{CACHE_PREFIX\}v\d+`/.test(sw));
-// HAFIZE_RULES.md replaced the old 3000-line budget with a completion rule:
-// a round stays open until the work package is finished, not until a number.
-check('rules state the round completion criterion', rules.includes('Tur tamamlama kriteri — 4000+ anlamlı değişiklik'));
+// HAFIZE_RULES.md has no changed-line budget: a round ends when the work package is finished.
+check('rules state the round completion criterion', rules.includes('## Tur tamamlama kriteri'));
 check('rules keep the change volume meaningful', rules.includes('yapay satır doldurma gerekçesi değildir'));
 check('rules put safety above change volume', rules.includes('değişiklik hacmi hedefinden daha yüksek önceliklidir'));
 

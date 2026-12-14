@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { CURRENT_CACHE, SHELL_ASSETS, classifyRequest, shouldDeleteCache } from './sw-policy.ts';
+import { CURRENT_CACHE, SHELL_ASSETS, classifyRequest, shouldDeleteCache, safeNoticeLink } from './sw-policy.ts';
 
 // Network first: the server is local, so this is fast, and a new build is picked up on the
 // next load instead of being shadowed by an older cached copy. The cache is only the offline fallback.
@@ -28,7 +28,7 @@ async function navigateWithOfflineFallback(request) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CURRENT_CACHE)
-      .then((cache) => cache.addAll(SHELL_ASSETS.map(path=>new Request(new URL(path,self.location.origin),{cache:'reload'}))))
+      .then((cache) => cache.addAll(SHELL_ASSETS.map(path=>new Request(new URL(path,self.location.origin),{cache:'reload',credentials:'omit'}))))
       .then(() => self.skipWaiting())
   );
 });
@@ -48,12 +48,13 @@ self.addEventListener('fetch', (event) => {
   if (strategy === 'shell') event.respondWith(matchShell(event.request));
 });
 
-// A push carries nothing (see hafize-worker/src/push.js), so the line is fixed and the result is read in the app.
+// Empty Web Push: never display task or account content outside the authenticated app.
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     // Someone looking at Hafize already sees it there; a phone in a pocket does not.
-    if (open.some((client) => client.visibilityState === 'visible' && client.focused)) return;
+    const visible=open.find((client) => client.visibilityState === 'visible' && client.focused);
+    if(visible){visible.postMessage({type:'hafize:task-results-refresh'});return;}
     await self.registration.showNotification('Hafize', { body: 'Arka plandaki bir işin bitti. Sonucu görmek için dokun.', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'hafize-arka-plan', renotify: true });
   })());
 });
@@ -63,7 +64,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const data = event.notification.data || {};
     // The push itself carries nothing, so the address says "opened from a notice" and the app looks up what it was.
-    const deepLink = data.deepLink || '/?bildirim=1';
+    const deepLink = safeNoticeLink(data.deepLink,self.location.origin);
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = open.find((client) => new URL(client.url).origin === self.location.origin);
     if (app) {

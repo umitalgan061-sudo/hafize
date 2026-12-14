@@ -42,7 +42,7 @@ export function createScheduleWorker({store,registry,executeAgentTask,now=()=>ne
       try{result=await executeAgentTask({scheduleId:schedule.scheduleId,traceId:schedule.traceId,ownerId:schedule.ownerId,agent,task:schedule.task,attempt:schedule.attempts,finalAttempt:schedule.attempts>=schedule.maxAttempts});}catch{result={ok:false,error:'SCHEDULE_EXECUTION_FAILED'};}
       if(result?.ok){await settle(()=>store.complete(schedule.scheduleId));results.push({scheduleId:schedule.scheduleId,ok:true});continue;}
       const error=clean(result?.error);
-      if(error==='SCHEDULE_LEASE_BUSY'&&store.defer){const at=retryAt(result.retryAt);await settle(()=>store.defer!(schedule.scheduleId,{error,runAt:retryAt(at)}));results.push({scheduleId:schedule.scheduleId,ok:false,error,retryScheduled:true,retryAt:at,attemptRefunded:true});continue;}
+      if((error==='SCHEDULE_LEASE_BUSY'||error==='SCHEDULE_RESULT_STORAGE_UNAVAILABLE')&&store.defer){const at=retryAt(result.retryAt);await settle(()=>store.defer!(schedule.scheduleId,{error,runAt:retryAt(at)}));results.push({scheduleId:schedule.scheduleId,ok:false,error,retryScheduled:true,retryAt:at,attemptRefunded:true});continue;}
       const canRetry=schedule.attempts<schedule.maxAttempts;
       if(canRetry)await settle(()=>store.fail(schedule.scheduleId,{error,retryAt:new Date(date().getTime()+delay).toISOString()}));else await settle(()=>store.fail(schedule.scheduleId,{error}));
       results.push({scheduleId:schedule.scheduleId,ok:false,error,retryScheduled:canRetry});

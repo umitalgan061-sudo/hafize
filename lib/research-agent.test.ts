@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createResearchAgent, numericConflict, selectPassages } from './research-agent.ts';
+import { createResearchAgent, numbersSupported, numericConflict, selectPassages, settleResearchTasks } from './research-agent.ts';
 import { formatCitation, parseArxivAtom, scoreCredibility } from './research-sources.ts';
 
 describe('research helpers', () => {
@@ -49,16 +49,69 @@ describe('research agent pipeline', () => {
           { text: 'Türkiye nüfusu 79 milyondur.', sources: [2], stance: 'contradicts' }
         ],
         gaps: ['İl bazında dağılım yok.'],
-        summary: 'Türkiye nüfusu 85,3 milyondur [1].'
+        summary: 'Uydurma bilgi [99].'
       }),
       embed: async () => null
     };
     const agent = createResearchAgent({ webTools, sources: sources as never, models: models as never });
     const report = await agent.run({ question: 'Türkiye nüfusu kaç milyon?', depth: 'quick' });
     expect(report.sources.map((source) => source.n)).toEqual([1, 2]);
-    expect(report.findings[0]).toMatchObject({ text: 'Türkiye nüfusu 85,3 milyondur.', citations: [1, 2] });
+    expect(report.findings[0]).toMatchObject({ text: 'Türkiye nüfusu 85,3 milyondur.', citations: [1] });
     expect(report.findings[0]!.conflicts).toHaveLength(1);
+    expect(report.findings[0]!.conflicts[0]?.citations).toEqual([2]);
+    expect(report.executiveSummary).not.toContain('[99]');expect(report.executiveSummary).toContain('[2]');
     expect(report.bibliography.apa).toHaveLength(2);
     expect(report.engines.find((engine) => engine.engine === 'wikipedia')?.error).toBeTruthy();
   });
+});
+
+it('finds information near the end of an uninterrupted long paragraph',()=>{const text='alakasız kelime '.repeat(300)+' Ankara başkent özgün kanıt belgesi.';expect(selectPassages(text,'Ankara başkent özgün kanıt',1)[0]).toContain('özgün kanıt');});
+
+it('keeps research fan-out bounded, preserves order and records failures',async()=>{let active=0,peak=0;const rows=await settleResearchTasks([0,1,2,3,4,5,6],async n=>{active++;peak=Math.max(peak,active);await Promise.resolve();active--;if(n===2)throw Error('offline');return n*2;},undefined,3);expect(peak).toBe(3);expect(rows[2]?.status).toBe('rejected');expect(rows[6]).toEqual({status:'fulfilled',value:12});});
+it('does not start additional research calls after cancellation',async()=>{const controller=new AbortController();const started:number[]=[];await expect(settleResearchTasks([1,2,3,4],async n=>{started.push(n);controller.abort();return n;},controller.signal,1)).rejects.toMatchObject({name:'AbortError'});expect(started).toEqual([1]);});
+
+it('accepts a numeric claim only when the cited text holds the same figures', () => {
+  expect(numbersSupported('Türkiye nüfusu 85,3 milyondur.', 'Türkiye nüfusu 2024 sonunda 85,3 milyon kişi olarak açıklandı.')).toBe(true);
+  expect(numbersSupported('Türkiye nüfusu 85,3 milyondur.', 'Population reached 85.3 million in 2024.')).toBe(true);
+  expect(numbersSupported('Türkiye nüfusu 85,3 milyondur.', 'Population: 85.3M (2024).')).toBe(true);
+  expect(numbersSupported('İşsizlik yüzde 9,1 oldu.', 'Unemployment was 9.1% last quarter.')).toBe(true);
+  expect(numbersSupported('Türkiye nüfusu 90 milyondur.', 'Türkiye nüfusu 85,3 milyon kişi.')).toBe(false);
+  expect(numbersSupported('Ankara başkenttir.', 'Hiç sayı yok.')).toBe(true);
+  expect(numbersSupported('Ankara 1923 yılında başkent oldu.', 'Ankara başkenttir.')).toBe(true);
+});
+
+it('drops citations that do not hold the claimed figure and reports unverifiable claims', async () => {
+  const webTools = {
+    search: async () => ({ provider: 'Test', results: [
+      { url: 'https://www.tuik.gov.tr/nufus', title: 'TÜİK nüfus', snippet: 'Türkiye nüfusu 85,3 milyon' },
+      { url: 'https://haber.example.com/nufus', title: 'Haber', snippet: 'Nüfus açıklandı' }
+    ] }),
+    wikipedia: async () => ({ results: [] }),
+    news: async () => ({ items: [] })
+  };
+  const sources = {
+    arxiv: async () => [], crossref: async () => [], pubmed: async () => [],
+    extract: async (url: string) => ({
+      url, title: url.includes('tuik') ? 'TÜİK nüfus' : 'Haber', description: '', published: '', author: '', structuredData: [], claimReviews: [], tables: [], images: [], paywall: false, truncated: false,
+      mainText: url.includes('tuik') ? 'Türkiye nüfusu 2024 sonunda 85,3 milyon kişi olarak açıklandı.' : 'TÜİK yeni nüfus verilerini açıkladı, ayrıntılar bültende.'
+    })
+  };
+  const models = {
+    chatJson: async ({ purpose }: { purpose?: string }) => (purpose === 'research.plan' ? { queries: [] } : {
+      claims: [
+        { text: 'Türkiye nüfusu 85,3 milyondur.', sources: [1, 2], stance: 'supports' },
+        { text: 'İstanbul nüfusu 16 milyondur.', sources: [1, 2], stance: 'supports' },
+        { text: 'TÜİK nüfus verilerini açıkladı.', sources: [2], stance: 'neutral' }
+      ],
+      gaps: [], summary: ''
+    }),
+    embed: async () => null
+  };
+  const agent = createResearchAgent({ webTools: webTools as never, sources: sources as never, models: models as never });
+  const report = await agent.run({ question: 'Türkiye nüfusu kaç milyon?', depth: 'quick' });
+  const texts = report.findings.map((finding) => finding.text);
+  expect(texts).not.toContain('İstanbul nüfusu 16 milyondur.');
+  expect(report.findings.find((finding) => finding.text.startsWith('Türkiye nüfusu'))?.citations).toEqual([1]);
+  expect(texts).toContain('TÜİK nüfus verilerini açıkladı.');
+  expect(report.gaps.some((gap) => gap.includes('1 sayısal iddia'))).toBe(true);
 });

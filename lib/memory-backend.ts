@@ -37,7 +37,7 @@ export interface MemoryFilter {
   readonly until?: number;
   readonly source?: string;
 }
-type Embedder = (texts: readonly string[], options: { kind: 'query' | 'passage' }) => Promise<{ vectors: number[][]; model: string } | null>;
+type Embedder = (texts: readonly string[], options: { kind: 'query' | 'passage'; signal?: AbortSignal | undefined }) => Promise<{ vectors: number[][]; model: string } | null>;
 
 export class MemoryBackendError extends Error {
   readonly code: string;
@@ -86,8 +86,17 @@ const KEY_OWNER: Readonly<Record<MemoryNamespace, (ownerId: string) => string>> 
   public: () => '__public__'
 });
 
+/**
+ * A conversation is consolidated once it has been quiet this long. Render Free sleeps
+ * after 15 minutes without traffic, so this must leave room for a background pass
+ * (every CONSOLIDATE_TICK_MS) before the instance goes to sleep.
+ */
+export const CONSOLIDATE_IDLE_MS = 6 * 60 * 1000;
+export const CONSOLIDATE_TICK_MS = 3 * 60 * 1000;
+
 export function createMemoryBackend({ db, crypto, embed = null, now = () => Date.now() }: { readonly db: DatabaseSync; readonly crypto: EnvelopeCrypto; readonly embed?: Embedder | null; readonly now?: () => number }) {
-  const vectorCache = new Map<string, Map<string, {model:string;vector:Float32Array}>>();
+  const vectorCache=new Map<string,{model:string;vectors:Map<string,Float32Array>}>();
+  const MAX_SCOPE_COORDINATES=500_000,MAX_CACHED_SCOPES=3;
 
   const cipherFor = (ownerId: string, namespace: MemoryNamespace): OwnerCipher => crypto.forOwner(KEY_OWNER[namespace](ownerId));
   const ownerScope = (ownerId: string, namespace: MemoryNamespace) => (namespace === 'private' ? ownerId : KEY_OWNER[namespace](ownerId));
@@ -126,21 +135,22 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     if (tokens.length) db.prepare('INSERT INTO memory_fts (rowid, tokens) VALUES (?, ?)').run(rid, tokens.join(' '));
   }
 
-  async function storeEmbedding(id: string, scope: string, cipher: OwnerCipher, content: string): Promise<void> {
+  async function storeEmbedding(id: string, scope: string, cipher: OwnerCipher, content: string,signal?:AbortSignal): Promise<void> {
     if (!embed) return;
     try {
       const before=db.prepare('SELECT rid, content_enc FROM memories WHERE id = ? AND owner_id = ?').get(id,scope) as {rid:number;content_enc:string}|undefined;
       if(!before||cipher.decrypt(before.content_enc)!==content)return;
-      const result = await embed([content], { kind: 'passage' });
+      const result = await embed([content], { kind: 'passage',signal });
+      signal?.throwIfAborted();
       if (!result?.vectors[0] || !result.vectors[0].length || !result.vectors[0].every(Number.isFinite)) return;
       const saved=db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ? AND owner_id = ? AND rid = ? AND content_enc = ?').run(cipher.encryptVector(result.vectors[0]), result.model, id,scope,before.rid,before.content_enc);
-      if(Number(saved.changes)>0)vectorCache.get(scope)?.set(id, {model:result.model,vector:Float32Array.from(result.vectors[0])});
+      if(Number(saved.changes)>0)vectorCache.delete(scope);
     } catch { /* retrieval falls back to BM25 for this record */ }
   }
 
   async function put(input: {
     readonly ownerId: string; readonly content: unknown; readonly namespace?: unknown; readonly kind?: unknown; readonly tags?: unknown;
-    readonly source?: string; readonly sourceRef?: string; readonly ttlMs?: number | undefined; readonly consentScope?: string | undefined; readonly id?: string | undefined;
+    readonly source?: string; readonly sourceRef?: string; readonly ttlMs?: number | undefined; readonly consentScope?: string | undefined; readonly id?: string | undefined; readonly deferEmbedding?: boolean;
   }): Promise<MemoryRecord & { readonly created: boolean }> {
     const ownerId = String(input.ownerId || '');
     if (!ownerId) throw new MemoryBackendError('INVALID_OWNER');
@@ -175,7 +185,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       indexTokens(Number(result.lastInsertRowid), cipher, content, tags);
     });
     const saved=get(ownerId,id)!;
-    await storeEmbedding(id, scope, cipher, content);
+    if(!input.deferEmbedding)await storeEmbedding(id, scope, cipher, content);
     return { ...saved, created: true };
   }
 
@@ -213,7 +223,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       indexTokens(Number(row.rid), cipher, content, tags);
     });
     const saved=get(ownerId,id)!;
-    if (content !== current.content) {vectorCache.get(ownerId)?.delete(id);await storeEmbedding(id, ownerId, cipher, content);}
+    if (content !== current.content) {vectorCache.delete(ownerId);await storeEmbedding(id, ownerId, cipher, content);}
     return saved;
   }
 
@@ -278,26 +288,34 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     return { imported, skipped };
   }
 
-  function vectorsFor(scope: string, namespace: MemoryNamespace): Map<string, {model:string;vector:Float32Array}> {
-    let cached = vectorCache.get(scope);
-    if (cached) return cached;
-    cached = new Map();
-    const cipher = crypto.forOwner(namespace === 'private' ? scope : KEY_OWNER[namespace](''));
-    for (const row of db.prepare('SELECT id, embedding_enc, embedding_model FROM memories WHERE owner_id = ? AND embedding_enc IS NOT NULL').all(scope) as Array<{ id: string; embedding_enc: string; embedding_model: string | null }>) {
-      try { if(row.embedding_model)cached.set(row.id, {model:row.embedding_model,vector:cipher.decryptVector(row.embedding_enc)}); } catch {}
+  function* vectorsFor(scope:string,namespace:MemoryNamespace,model:string):Generator<[string,Float32Array]> {
+    const cached=vectorCache.get(scope);
+    if(cached?.model===model){vectorCache.delete(scope);vectorCache.set(scope,cached);yield* cached.vectors;return;}
+    const cipher=crypto.forOwner(namespace==='private'?scope:KEY_OWNER[namespace](''));
+    let staged:Map<string,Float32Array>|null=new Map(),coordinates=0;
+    const rows=db.prepare('SELECT id, embedding_enc FROM memories WHERE owner_id = ? AND embedding_model = ? AND embedding_enc IS NOT NULL').iterate(scope,model);
+    for(const row of rows){
+      let vector:Float32Array;
+      try{vector=cipher.decryptVector(String(row.embedding_enc));}catch{continue;}
+      if(staged){coordinates+=vector.length;if(coordinates<=MAX_SCOPE_COORDINATES)staged.set(String(row.id),vector);else staged=null;}
+      yield [String(row.id),vector];
     }
-    vectorCache.set(scope, cached);
-    return cached;
+    if(staged){vectorCache.delete(scope);vectorCache.set(scope,{model,vectors:staged});while(vectorCache.size>MAX_CACHED_SCOPES){const first=vectorCache.keys().next().value;if(first===undefined)break;vectorCache.delete(first);}}
   }
 
-  async function query({ ownerId, query: text, namespaces, kinds, topK = 8, filter = {} }: {
-    readonly ownerId: string; readonly query: string; readonly namespaces?: readonly unknown[]; readonly kinds?: readonly unknown[]; readonly topK?: number; readonly filter?: MemoryFilter;
+  async function query({ ownerId, query: text, namespaces, kinds, topK = 8, filter = {},signal,embeddingTimeoutMs }: {
+    readonly ownerId: string; readonly query: string; readonly namespaces?: readonly unknown[]; readonly kinds?: readonly unknown[]; readonly topK?: number; readonly filter?: MemoryFilter; readonly signal?:AbortSignal|undefined; readonly embeddingTimeoutMs?:number;
   }): Promise<ScoredMemory[]> {
     const queryText = String(text || '').trim().slice(0, 2_000);
     const scopes = (namespaces?.length ? namespaces.map(assertNamespace) : [...MEMORY_NAMESPACES]);
     const allowedKinds = kinds?.length ? new Set(kinds.map(assertKind)) : null;
     const limit = Math.min(Math.max(Math.trunc(topK), 1), MEMORY_BACKEND_LIMITS.topK);
-    const queryEmbedding = queryText && embed ? await embed([queryText], { kind: 'query' }).catch(() => null) : null;
+    signal?.throwIfAborted();
+    const hasDeadline=Number.isFinite(embeddingTimeoutMs)&&Number(embeddingTimeoutMs)>0;
+    const deadline=hasDeadline?AbortSignal.timeout(Math.max(1,Math.min(30000,Math.floor(Number(embeddingTimeoutMs))))):undefined;
+    const embeddingSignal=deadline&&signal?AbortSignal.any([deadline,signal]):deadline??signal;
+    const queryEmbedding = queryText && embed ? await embed([queryText], { kind: 'query',signal:embeddingSignal }).catch(() => null) : null;
+    signal?.throwIfAborted();
     const queryVector = queryEmbedding?.vectors[0] ?? null;
     const candidates = new Map<string, { record: MemoryRecord; dense: number | null; sparse: number | null; denseRank: number; sparseRank: number }>();
     const filterTags = filter.tags?.length ? cleanTags(filter.tags) : [];
@@ -308,6 +326,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       && (!filter.until || Date.parse(record.createdAt) <= filter.until);
 
     for (const namespace of scopes) {
+      signal?.throwIfAborted();
       const scope = ownerScope(ownerId, namespace);
       const cipher = cipherFor(ownerId, namespace);
       const records = new Map(listRows(scope, { namespace, limit: 5_000 }).filter(accept).map((record) => [record.id, record]));
@@ -327,7 +346,9 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
         }
       }
       if (queryVector) {
-        const scored = [...vectorsFor(scope, namespace).entries()].filter(([id,entry]) => records.has(id) && entry.model===queryEmbedding?.model && entry.vector.length===queryVector.length).map(([id, entry]) => ({ id, similarity: cosine(queryVector, entry.vector) })).sort((a, b) => b.similarity - a.similarity).slice(0, 200);
+        const scores:{id:string;similarity:number}[]=[];
+        for(const [id,vector] of vectorsFor(scope,namespace,queryEmbedding!.model)){signal?.throwIfAborted();if(records.has(id)&&vector.length===queryVector.length){const similarity=cosine(queryVector,vector);if(Number.isFinite(similarity)&&similarity>=0.15)scores.push({id,similarity});}}
+        const scored=scores.sort((a,b)=>b.similarity-a.similarity).slice(0,200);
         scored.forEach((item, index) => {
           if (item.similarity < 0.15) return;
           const entry = candidates.get(item.id) ?? { record: records.get(item.id)!, dense: null, sparse: null, denseRank: Infinity, sparseRank: Infinity };
@@ -348,17 +369,18 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   }
 
   /** Computes vectors for records stored while the embedding service was unavailable. */
-  async function backfillEmbeddings(limit = 50): Promise<number> {
+  async function backfillEmbeddings(limit = 50,signal?:AbortSignal): Promise<number> {
     if (!embed) return 0;
     const rows = db.prepare('SELECT rid, id, owner_id, namespace, content_enc FROM memories WHERE embedding_enc IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY rid LIMIT ?').all(now(),Math.max(1,Math.min(100,Math.floor(Number(limit)||50)))) as Array<Record<string, unknown>>;
     let done = 0;
     for (const row of rows) {
+      if(signal?.aborted)break;
       const namespace = row.namespace as MemoryNamespace;
       const cipher = crypto.forOwner(namespace === 'private' ? String(row.owner_id) : KEY_OWNER[namespace](''));
       const before=db.prepare('SELECT embedding_enc FROM memories WHERE rid = ? AND owner_id = ? AND id = ?').get(Number(row.rid),String(row.owner_id),String(row.id)) as {embedding_enc:string|null}|undefined;
       if(!before||before.embedding_enc)continue;
       let content:string;try{content=cipher.decrypt(String(row.content_enc));}catch{continue;}
-      await storeEmbedding(String(row.id),String(row.owner_id),cipher,content);
+      await storeEmbedding(String(row.id),String(row.owner_id),cipher,content,signal);
       const after=db.prepare('SELECT embedding_enc FROM memories WHERE rid = ? AND owner_id = ? AND id = ?').get(Number(row.rid),String(row.owner_id),String(row.id)) as {embedding_enc:string|null}|undefined;
       if(after?.embedding_enc)done+=1;else break;
     }
@@ -385,7 +407,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       .run(ownerId, conversationId, role, crypto.forOwner(ownerId).encrypt(text.slice(0, 12_000)), now());
   }
 
-  function pendingConversations({ idleMs = 20 * 60 * 1000, limit = 5 }: { readonly idleMs?: number; readonly limit?: number } = {}) {
+  function pendingConversations({ idleMs = CONSOLIDATE_IDLE_MS, limit = 5 }: { readonly idleMs?: number; readonly limit?: number } = {}) {
     const rows = db.prepare('SELECT owner_id, conversation_id, MAX(created_at) AS last, COUNT(*) AS n FROM episodes WHERE consolidated_at IS NULL GROUP BY owner_id, conversation_id HAVING last <= ? ORDER BY last LIMIT ?')
       .all(now() - idleMs, limit) as Array<{ owner_id: string; conversation_id: string; last: number; n: number }>;
     return rows.map((row) => ({ ownerId: row.owner_id, conversationId: row.conversation_id, lastActivity: Number(row.last), turns: Number(row.n) }));

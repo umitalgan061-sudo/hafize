@@ -1,6 +1,32 @@
-// Operator-supplied NVIDIA Build snapshot, 2026-11-24. Catalog badges are not API access evidence.
+// Operator-supplied NVIDIA Build snapshot, 2026-12-14. Catalog badges are not API access evidence.
 // apiId is populated only for known existing integration or separately documented chat IDs.
 const snapshot=[
+ [
+  "Thinkingmachines",
+  "Inkling 2 Mini",
+  "vision",
+  "F",
+  "thinkingmachines/inkling-2-mini"
+ ],
+ [
+  "Perplexity-ai",
+  "Perplexity Decider v1.3",
+  "classification",
+  "F"
+ ],
+ [
+  "Thinkingmachines",
+  "Inkling 2 Small",
+  "vision",
+  "F",
+  "thinkingmachines/inkling-2-small"
+ ],
+ [
+  "NVIDIA",
+  "nemotron-3.5-rerank-1b",
+  "rerank",
+  "D"
+ ],
  [
   "NVIDIA",
   "nemotron-transcribe",
@@ -32,7 +58,7 @@ const snapshot=[
   "NVIDIA",
   "nemotron-3.5-parse",
   "document",
-  "F",
+  "D",
   "nvidia/nemotron-3.5-parse"
  ],
  [
@@ -46,21 +72,21 @@ const snapshot=[
   "NVIDIA",
   "nemotron-3.5-rerank-8b",
   "rerank",
-  "F",
+  "D",
   "nvidia/nemotron-3.5-rerank-8b"
  ],
  [
   "NVIDIA",
   "nemotron-3.5-embed-1b",
   "embedding",
-  "F",
+  "D",
   "nvidia/nemotron-3.5-embed-1b"
  ],
  [
   "NVIDIA",
   "nemotron-3.5-embed-8b",
   "embedding",
-  "F",
+  "D",
   "nvidia/nemotron-3.5-embed-8b"
  ],
  [
@@ -141,13 +167,6 @@ const snapshot=[
   "nvidia/nemotron-3.5-lightning-30b-a3b"
  ],
  [
-  "Meta",
-  "muse-glimmer-30b",
-  "chat",
-  "FD",
-  "meta/muse-glimmer-30b"
- ],
- [
   "NVIDIA",
   "riva-translate-4b-instruct-v2",
   "translation",
@@ -158,7 +177,7 @@ const snapshot=[
   "NVIDIA",
   "ising-calibration-1.5-31b",
   "science",
-  "F"
+  "FD"
  ],
  [
   "NVIDIA",
@@ -265,13 +284,6 @@ const snapshot=[
   "ising-calibration-1-35b-a3b",
   "science",
   "FD"
- ],
- [
-  "Google",
-  "gemma-4-31b-it",
-  "chat",
-  "FD",
-  "google/gemma-4-31b-it"
  ],
  [
   "NVIDIA",
@@ -416,7 +428,7 @@ const snapshot=[
   "NVIDIA",
   "magpie-tts-zeroshot",
   "tts",
-  "F"
+  ""
  ],
  [
   "Black forest labs",
@@ -581,8 +593,8 @@ const snapshot=[
   "D"
  ]
 ] as const;
-export const PUBLIC_MODEL_CATALOG=snapshot.map(([publisher,name,category,badges,apiId])=>({publisher,name,category,freeEndpoint:badges.includes('F'),downloadable:badges.includes('D'),apiId:apiId??null}));
-export const PUBLIC_CATALOG_METADATA={source:'operator_snapshot',date:'2026-11-24',reportedTotal:93,reportedFree:38,reportedDownloadable:72,reportedPartner:14,actualRows:PUBLIC_MODEL_CATALOG.length};
+export const PUBLIC_MODEL_CATALOG=snapshot.map(([publisher,name,category,badges,apiId])=>({publisher,name,category,freeEndpoint:badges.includes('F'),downloadable:badges.includes('D'),apiId:apiId??null,...(name==='Mistral Large 4'?{lifecycle:'deprecation_announced' as const}:{lifecycle:'not_announced' as const})}));
+export const PUBLIC_CATALOG_METADATA={source:'operator_snapshot',date:'2026-12-14',reportedTotal:95,reportedFree:34,reportedDownloadable:76,reportedPartner:13,actualRows:PUBLIC_MODEL_CATALOG.length};
 export function publicModelInventory(eligible:readonly string[],specialists:readonly string[],observed:readonly {model:string;status:string}[],specialistResults:readonly {model:string;status:string}[],extraConfigured:readonly string[]=[],extraResults:readonly {model:string;status:string}[]=[]){
  return PUBLIC_MODEL_CATALOG.map(row=>{const id=row.apiId;const evidence=id?[...observed,...specialistResults,...extraResults].find(r=>r.model===id)?.status??'untested':'untested';const configured=Boolean(id&&(eligible.includes(id)||specialists.includes(id)||extraConfigured.includes(id)));return {...row,configured,evidence,integration:configured?'lab_candidate':row.downloadable&&!row.freeEndpoint?'download_requires_host':'adapter_or_access_review',cost:'unknown'};});
 }

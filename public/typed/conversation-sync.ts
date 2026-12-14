@@ -6,6 +6,9 @@ type Status='waiting'|'offline'|'syncing'|'synced'|'pending'|'error'|'account';
 const HISTORY='hafize.conversations.v1', META='hafize.conversation-sync.v1', DELETES='hafize.conversation-sync.deletes.v1';
 const ID=/^[A-Za-z0-9_-]{1,120}$/, REV=/^[a-f0-9]{32}$/, SCOPE=/^[a-f0-9]{64}$/;
 const LIMIT=12;
+// Local edits, manual sync and reconnect still trigger immediate sync. Only idle checks slow down.
+export function conversationPollMs(idleMs:number):number{return idleMs<120_000?60_000:300_000;}
+export function syncRetryDelay(reason:string,failures:number):number{return reason==='CONVERSATION_SYNC_UNAVAILABLE'||reason==='CONVERSATION_SYNC_NOT_CONFIGURED'?Math.min(900000,60000*2**Math.min(4,Math.max(0,failures-1))):Math.min(120000,3000*2**Math.min(5,Math.max(0,failures)));}
 // Resume after the last attempted record so a busy or repeatedly conflicting
 // prefix cannot permanently starve later conversations.
 export function rotateSyncIds(ids:readonly string[],after:string|null):string[]{
@@ -91,11 +94,11 @@ function code(value:unknown){return value&&typeof value==='object'&&'message' in
 
 export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>void;onStatus:(status:Status,detail?:string)=>void;storage?:Storage;fetchImpl?:typeof fetch}){
  const storage=options.storage??localStorage,request=options.fetchImpl??fetch.bind(globalThis);
- let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0,lastAttempt:string|null=null;
+ let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0,retryNotBefore=0,lastAttempt:string|null=null;
  const lifetime=new AbortController();
  const blocked=new Map<string,{signature:string;until:number;code:string}>();
  const status=(state:Status,detail?:string)=>{if(!disposed)options.onStatus(state,detail);};
- function schedule(delay=700){if(disposed)return;if(timer!==undefined)clearTimeout(timer);timer=window.setTimeout(()=>{timer=undefined;void run();},delay);}
+ function schedule(delay=700){if(disposed)return;if(timer!==undefined)clearTimeout(timer);timer=window.setTimeout(()=>{timer=undefined;void run();},Math.max(delay,retryNotBefore-Date.now()));}
  async function json(path:string,init:RequestInit={}){
   const response=await request(path,{...init,credentials:'same-origin',cache:'no-store',signal:AbortSignal.any([lifetime.signal,AbortSignal.timeout(22000)])});
   const data=await response.json().catch(()=>null);
@@ -234,24 +237,25 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     blocked.delete(id);
     }catch(error){
       const reason=code(error);
-      if(!['CONVERSATION_TOO_LARGE','CONVERSATION_INVALID','CONVERSATION_INVALID_ID','BODY_TOO_LARGE','CONVERSATION_SYNC_CORRUPT','SYNC_ROW_INVALID','CONVERSATION_NOT_FOUND'].includes(reason))throw error;
+      if(!['CONVERSATION_TOO_LARGE','CONVERSATION_INVALID','CONVERSATION_INVALID_ID','BODY_TOO_LARGE','CONVERSATION_SYNC_CORRUPT','CONVERSATION_SYNC_CAPACITY','SYNC_ROW_INVALID','CONVERSATION_NOT_FOUND'].includes(reason))throw error;
       blocked.set(id,{signature,until:Date.now()+120000,code:reason});recordError=reason;
     }
    }
   }finally{if(changed)again=true;}
   if(missing)throw Error('SYNC_REMOTE_RECORD_MISSING');
-  failures=0;if(recordError)status('error',recordError);else status(pending?'pending':'synced');
+  failures=0;retryNotBefore=0;if(recordError)status('error',recordError);else status(pending?'pending':'synced');
   if(pending)schedule(options.isBusy()?15000:1000);
  }
  async function run(){
   if(disposed)return;
+  if(Date.now()<retryNotBefore){schedule(retryNotBefore-Date.now());return;}
   if(running){again=true;return;}
   running=true;lastRun=Date.now();status('syncing');
   try{
    const locks=navigator.locks;
    if(locks?.request){await locks.request('hafize-conversation-sync-v1',{ifAvailable:true},async lock=>{if(lock)await tick();else{status('pending');schedule(1800);}});}
    else await tick();
-  }catch(error){if(disposed)return;failures++;status('error',code(error));schedule(Math.min(120000,3000*2**Math.min(5,failures)));}
+  }catch(error){if(disposed)return;failures++;const reason=code(error);status('error',reason);const delay=syncRetryDelay(reason,failures);retryNotBefore=Date.now()+delay;schedule(delay);}
   finally{running=false;if(again){again=false;schedule();}}
  }
  const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===DELETES||event.key===null){if(event.key===HISTORY&&!options.isBusy()){try{readHistory(storage);options.onChange();}catch{status('error','SYNC_LOCAL_INVALID');}}schedule();}};
@@ -260,7 +264,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
  const onOffline=()=>status('offline');
  window.addEventListener('storage',onStorage);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);
  document.addEventListener('visibilitychange',onVisible);
- const poll=window.setInterval(()=>{const interval=Date.now()-lastActivity<120000?12000:45000;if(!document.hidden&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
+ const poll=window.setInterval(()=>{const interval=conversationPollMs(Date.now()-lastActivity);if(!document.hidden&&navigator.onLine!==false&&!running&&timer===undefined&&Date.now()-lastRun>=interval)void run();},3000);
  schedule(250);
  return Object.freeze({notify:()=>{lastActivity=Date.now();schedule();},markDeleted:(ids:readonly string[])=>{try{const queue=readDeletes(storage);for(const id of ids)if(ID.test(id))queue.add(id);storage.setItem(DELETES,JSON.stringify([...queue]));schedule();return true;}catch{status('error','SYNC_DELETE_QUEUE_FAILED');return false;}},now:()=>{lastActivity=Date.now();blocked.clear();schedule(0);},destroy:()=>{disposed=true;lifetime.abort();clearInterval(poll);if(timer!==undefined)clearTimeout(timer);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);}});
 }

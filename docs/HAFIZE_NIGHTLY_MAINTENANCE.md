@@ -1,6 +1,6 @@
 # Hafize gece bakım protokolü
 
-Sahip tarafından 8 Aralık 2026 tarihinde istenen günlük bakım. Türkiye saati 04.00 = 01.00 UTC. GitHub Actions zamanlaması Render'ın uyumasından bağımsızdır; GitHub yoğunluğu geciktirebilir. Yönetim merkezi → Gece bakımı gerçek iş akışı verilerini gösterir.
+Sahip tarafından 8 Aralık 2026 tarihinde istenen günlük bakım. Türkiye saati 04.00 = 01.00 UTC. GitHub Actions zamanlaması Render'ın uyumasından bağımsızdır; GitHub yoğunluğu geciktirebilir. Ölçülen durum (9-13 Ara): 01.00 UTC planı 11-15 saat geç başladı; bu yüzden bakım raporu planlanan saati değil gerçek başlangıcı esas alır. Her zamanlanmış koşu `scripts/schedule-delay.mjs` ile gecikmesini özetine yazar, 60 dakikayı aşınca uyarı verir. Yönetim merkezi → Gece bakımı gerçek iş akışı verilerini gösterir.
 
 ## Denetim ve düzeltme
 - Önce HAFIZE_RULES.md, README, güncel main SHA, açık PR'lar, önceki bakım raporları ve aktif görevleri kontrol et. Yalnız Hafize deposu ve mevcut hafize-free Render servisi. Aynı işi yeniden yapma.

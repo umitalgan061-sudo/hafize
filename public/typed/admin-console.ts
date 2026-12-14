@@ -1,3 +1,4 @@
+import {runtimeIntelligenceRows} from './runtime-intelligence-display.ts';
 import {startOwnerDevicePanel,refreshOwnerDevice,currentOwnerDeviceRef,openOwnerDevicePanel} from './owner-device-panel.ts';
 import {isFreshSharedPoint,isDisplayableSharedPoint} from './admin-map-selection.ts';
 import {renderStreetMap,disposeStreetMap} from './street-map.ts';
@@ -325,6 +326,9 @@ async function modelStats(ticket){
     if(!rows.children.length){const cell=rows.insertRow().insertCell();cell.colSpan=8;cell.textContent='Model ölçümü bulunamadı.';}
   }catch{if(ticket===sequence){el('provider-status').textContent='Model ölçümleri alınamadı.';el('model-rows').replaceChildren();}}
 }
+let intelligenceRequest=0;
+async function intelligenceStats(ticket){const id=++intelligenceRequest;const current=()=>ticket===sequence&&id===intelligenceRequest&&!el('panel').hidden;const output=el('runtime-intelligence-metrics'),status=el('runtime-intelligence-status');if(!current())return;status.textContent='Kontrol ediliyor…';output.replaceChildren();try{const r=await fetch('/api/models/status/lab',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error(r.status===403?'owner':'unavailable');const rows=runtimeIntelligenceRows(await r.json());if(!current())return;for(const entry of rows){const item=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=entry.label;value.textContent=entry.value;item.append(label,value);output.append(item);}status.textContent='Son kontrol: '+date(Date.now())+' · Süreç içi gözlem';}catch(error){if(current()){output.replaceChildren();status.textContent=error instanceof Error&&error.message==='owner'?'Model laboratuvarı için yapılandırılmış sahip erişimi gerekli.':'Güncel ölçüm alınamadı; çalışma durumu doğrulanmadı.';}}}
+el('runtime-intelligence-refresh').onclick=()=>void intelligenceStats(sequence);
 let deleteTarget=null;
 function showDelete(row){
   deleteTarget={sub:row.sub,email:row.email};el('delete-target').textContent=row.email;el('delete-input').value='';el('delete-dialog').showModal();
@@ -353,7 +357,8 @@ async function load(){
   // Keep the old expiration timer armed while the network request is pending.
   const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user,days:el('days').value,event:el('event').value,status:el('http-status').value});
   try{
-    const registered=await registerCurrentDevice();if(ticket!==sequence)return;
+    void registerCurrentDevice().catch(()=>false);
+
     const response=await fetch('/api/admin/directory?'+params,{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(ticket!==sequence)return;
     if(!response.ok){
@@ -361,7 +366,13 @@ async function load(){
       el('panel').hidden=true;scheduleDisplayExpiry([]);
       el('retry-directory').hidden=response.status===401||response.status===403;
       el('login').hidden=response.status!==401;
-      if(response.status===401){
+      if(response.status===503){
+        const failure=await response.json().catch(()=>null);
+        if(ticket!==sequence)return;
+        const recover=failure?.error==='ACCOUNT_SESSION_UNAVAILABLE';
+        el('login').hidden=!recover;
+        el('status').textContent=recover?'Oturum geri yüklenemedi. Ana sayfadan Google ile yeniden giriş yap.':'Hesap kayıtlarına geçici olarak ulaşılamıyor. Tekrar dene.';
+      }else if(response.status===401){
         const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
         if(ticket!==sequence)return;
         el('login').hidden=!session.googleEnabled;
@@ -371,7 +382,7 @@ async function load(){
     }
     const data=await response.json();if(ticket!==sequence)return;
     scheduleDisplayExpiry(view==='map'||view==='users'?(Array.isArray(data.rows)?data.rows:[]):[]);
-    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void nightlyStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
+    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void intelligenceStats(ticket);void nightlyStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
     const isMap=view==='map';el('device-page-summary').hidden=view!=='users';if(!isMap){disposeStreetMap();}
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
     el('users').setAttribute('aria-pressed',String(view==='users'));el('events').setAttribute('aria-pressed',String(view==='events'));el('locations').setAttribute('aria-pressed',String(isMap));
@@ -379,7 +390,7 @@ async function load(){
     if(isMap){el('title').textContent='Paylaşılan konumlar';el('status').textContent='Tek seferlik güncel konumlar ve izinli kalıcı paylaşımların son bilinen konumları gösterilir. Eski konum canlı konum değildir.';renderMap(data);return;}
     const users=view==='users';el('event-filters').hidden=users;
     el('title').textContent=users?'Hesaplar ve bağlı cihazlar':selected||(el('event').value==='login'?'Giriş kayıtları · Türkiye saati':'Etkinlik günlüğü');
-    el('status').textContent=users?(registered?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Bu tarayıcının cihaz kaydı doğrulanamadı; yenilemeyi dene.'):'Son 30 gün içindeki en son 50.000 etkinlik.';
+    el('status').textContent=users?(currentOwnerDeviceRef()?'Cihaz konumu yalnızca açıkça paylaşılmışsa gösterilir.':'Bu tarayıcının cihaz kaydı doğrulanamadı; yenilemeyi dene.'):'Son 30 gün içindeki en son 50.000 etkinlik.';
     el('head').replaceChildren();const tr=el('head').insertRow();
     el('table-scroll').classList.toggle('account-card-view',users);
     for(const h of users?['Hesaplar ve kayıtlı cihazlar']:['Gmail','Zaman (TSİ, saniye)','Olay','Cihaz (olay anı)','HTTP','Süre']){
@@ -468,7 +479,7 @@ el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('ref
 el('prev').onclick=()=>{offset=pages.pop()??0;load();};el('next').onclick=()=>{if(nextOffset===null)return;pages.push(offset);offset=nextOffset;load();};
 el('retry-directory').onclick=load;
 el('auto-refresh').onchange();
-startOwnerDevicePanel();
+try{startOwnerDevicePanel();}catch{console.warn("Cihaz paneli başlatılamadı.");}
 window.addEventListener('hafize:owner-device-changed',()=>void load());
 window.addEventListener('hafize:owner-device-unavailable',()=>{el('control-status').textContent='Bu cihaz doğrulanamadı. İnternet bağlantısını kontrol edip tekrar giriş yap.';});
 load();

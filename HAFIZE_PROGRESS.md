@@ -1,0 +1,64 @@
+# Hafize ilerleme kaydı
+
+Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
+
+## 2026-12-14
+
+- 4. aşama, `claude-android-tts` dalı (#1393 + `main` üzerine, ana dala birleşmedi): Android pilotuna isteğe bağlı sesli yanıt eklendi. Yalnız cihazda yüklü ve ağ gerektirmeyen Türkçe ses kullanılıyor; dinleme sırasında konuşmuyor; uzun yanıt cümle sonlarından bölünüyor (`SpeechTextTest`). GitHub Actions koşusu 49296534936: birim testleri, lint ve debug APK geçti (APK SHA-256 `9e2257c0…27ca`, yalnız test anahtarıyla imzalı). Android kodu ana dala ancak #1393 birleşince girebilir; bu karar Ümit'te.
+- PR #1455 (`8bbebdb`): yeni `geo_layer_check` aracı bir WMS/WFS servisindeki katmanları tek tek sınıyor (WMS için 16x16 GetMap, WFS için tek nesnelik GetFeature). Aynı sunucuya en fazla iki istek, 250 ms aralıkla; 90 saniyede bitmeyenler "denenmedi" yazılıyor; 254 gibi çok katmanlı servisler `offset`/`nextOffset` ile parça parça denetleniyor. Canlıya alındı (sürüm işi 49295316490), SHA ve üç işlev kontrolü doğrulandı.
+- Yerel tarayıcı yardımcısı (`browser-worker/local-companion.mjs`) incelendi: yalnız 127.0.0.1 dinliyor, köken listesi ve oturumluk eşleşme kodu var, çıkış yalnız harita alan adlarına 443 portundan sabit IP ile; işletim sistemi veya dosya erişimi yok. Değişiklik gerekmedi.
+- PR #1453 (`c7a8ec9`): harita servisi denetimi (`geo_capabilities`, `geo_capabilities_batch`) artık yalnız herkese açık adreslere bağlanıyor; her yönlendirmede ve bağlantı anında denetleniyor (önceden yönlendirme veya özel adrese çözülen ad ile iç ağa ulaşılabiliyordu). Toplu denetim bir harita sunucusuna aynı anda en fazla 3 istek gönderiyor; süre sınırında denenemeyen servisler "denenmedi" olarak raporlanıyor, "tamamlandı" denmiyor (3. aşama). Canlı: sürüm işi 49292899117, üç işlev kontrolü geçti.
+- PR #1451 (`5e37eba`): `web_page_render` isteğe bağlı salt okunur sayfa yapısı (`dom`: başlık, bağlantı, düğme, form alanı; alan değerleri okunmaz) ve ağ özeti (`network`: ana makine, yol, tür, durum, boyut; engellenen istek sayısı) veriyor. Sorgu dizeleri, başlıklar ve çerezler dönmüyor (bulgu 32, 3. aşama). Gerçek Chromium testi CI'da koştu. Canlı: sürüm işi 49290974241, üç işlev kontrolü geçti.
+- 6. aşama: `scripts/test-tool-runtime.mjs` onarıldı ve "Full regression suite" işine eklendi. İzin listesi gerçek 51 araçla güncellendi (eklenen 10 aracın izinleri tek tek incelendi). Ana ajanın `repo.read` izni bilinçli (#1386), bu yüzden "izinsiz ajan GitHub okuyamaz" kontrolü artık bu izni olmayan bir uzman ajanla yapılıyor. Aynı PR, #1458'deki gecikme adımının matris olmayan işte hiç çalışmamasına yol açan koşulu da düzeltti.
+- PR #1448 (`a53d75d`): derin araştırmada sayısal bir iddia, yalnız o sayıyı metninde gerçekten içeren kaynağa atıf yapabiliyor; desteksiz iddia rapordan çıkıyor ve "boşluklar" kısmında sayısı yazılıyor (2. aşama).
+- PR #1449 (`ec31c0e`): büyük ekli dosyadan bölüm seçerken sorunun nadir terimleri daha ağır sayılıyor (IDF); her sayfada geçen bir kelime asıl cevabın bulunduğu bölümü geride bırakamıyor (2. aşama).
+- `ec31c0e` canlıya alındı (sürüm işi 49288619222): SHA doğrulandı, üç işlev kontrolü geçti. `a53d75d` için `main` kalitesindeki tek Windows tarayıcı başlatma zaman aşımı bir sonraki koşuda geçti (son 30 koşuda 28 başarılı).
+- PR #1446 (`dd686e7`): üye cihaz paneli (60 sn) ve üye izin okuması (30 sn) süreç içi önbellekte; her değişiklik önbelleği temizliyor (bulgu 2, 4). Canlı: sürüm işi 49285715762, üç işlev kontrolü geçti.
+- Bulgu 25: Ümit "Hafize Main Protection" kural setini kurdu; kurallar GitHub API ile doğrulandı.
+- Bulgu 16: eski depoda günlük kendini geliştirme dallarının push derlemesi kapatıldı (eski depo PR #13); eski site ve sunucular değişmedi.
+- PR #1439 (`58df36d`): model kimlikleri tek dosyada (bulgu 28).
+- PR #1440 (`5df85e2`): NVIDIA arka plan işleri için günlük pay (varsayılan 2.000 çağrı, UTC günü); dolunca arka plan ertesi güne kalır, ön plan etkilenmez.
+- PR #1441 (`134435a`): yayından sonra gerçek işlev kontrolü (bulgu 26).
+- PR #1442 (`70239a4`): Android APK artık "imzasız" değil, doğru biçimde "debug anahtarıyla imzalı" olarak raporlanıyor; apksigner ve aapt2 doğrulaması, SHA256SUMS, 30 gün saklama.
+- PR #1443 (`60cfa73`): kural dosyası tek kaynak, 3000+ satır şartı kaldırıldı (bulgu 13).
+- PR #1444 (`286e120`): APK doğrulama özeti iş günlüğüne de yazılıyor.
+- `60cfa73` canlıya alındı (sürüm işi 49283092927): SHA doğrulandı, üç işlev kontrolü geçti.
+- Bulgu 24 karar: arka plan işçisi bilerek tek iş. Bulgu 25: kural seti yazımı GitHub tarafından bu ortama kapalı, kurulum Ümit'te. Bulgu 16: salt okunur denetim yapıldı, karar Ümit'te.
+- PR #1433 (`cf37d14`): ajan çalıştırması başına NVIDIA çağrı bütçesi (bulgu 17).
+- PR #1434 (`f51eeee`): anonim /api/health yalnız kısa genel görünüm (bulgu 35).
+- PR #1435 (`88480fc`): büyük statik dosyalar akışla, sıkıştırma önbelleği bayt sınırlı (bulgu 27).
+- PR #1436 (`de88f21`): kalıcı görsel ve belge hesap sınırları ücretsiz Upstash boyutuna göre düşürüldü, veri silinmedi (bulgu 30).
+- PR #1437 (`1fe4c2f`): Upstash hesap deposu duraklamışken sağlık ucunda auth uyarısı (bulgu 29).
+- Bulgu 34 için karar: değiştirilmedi (gerekçe `HAFIZE_KNOWN_ISSUES.md`). 24, 28 → 2. aşama; 32 → 3. aşama; 31, 33 → 6. aşama.
+- PR #1425 (`37df4e4`): kalıcı kayıt erişilemezken görev kurtarma, tarayıcının şifreli kapsülüne "doğrulanmamış" işaretiyle düşüyor (bulgu 22).
+- PR #1426 (`15ed1ff`): sohbet eşitleme dizini ve izleme sonuçları 5 dk önbellekten; yoklamalar her seferinde Upstash'e gitmiyor (bulgu 19).
+- PR #1427 (`d840284`): tarayıcı işçisi imajı bellek modülünü kopyalıyor; imaj içe aktarma testi (bulgu 12).
+- PR #1428 (`44debf6`): kişinin seçtiği model varsayılan zincirden önce deneniyor (bulgu 15).
+- PR #1429 (`e63774c`): arka plan model yoklamaları uyanışta değil, ilk oturum açmış istekten sonra başlıyor (bulgu 18).
+- PR #1430 (`511816a`): 1 Ocak sonrası şifreli yedeğin gerçekten çalıştığının kanıtı: yükleme geri okunup çözülüyor ve karşılaştırılıyor; yönetim merkezinde görünür, sahip elle de denetleyebilir.
+- PR #1431 (`74fa8d5`): ücretsiz Android derleme ve test iş akışı (GitHub Actions, imzasız debug APK, gizli anahtar yok).
+- ChatGPT geliştirme geçmişi dosyası okundu ve GitHub ile karşılaştırıldı; plan `HAFIZE_MASTER_PLAN.md` içinde güncellendi. #1391 ve #1392 canlı sürümün içinde; #1393 açık.
+- #1393 güncel `main` ile birleştirilip (`hafize/claude-android-build-check`) GitHub Actions'ta derlendi: birim testleri, debug APK ve lint geçti (koşu 49274855897). İmza ve gerçek cihaz testi yapılmadı.
+- Devir doğrulaması yapıldı (ayrıntı `HAFIZE_HANDOVER.md`).
+- PR #1409 merge edildi (`db41b19`): #1408'in kırdığı hesap kesintisi testi onarıldı; yönetim merkezi kesintide açıklayıcı 503 sayfası gösteriyor; istemci oturum kontrolü 20 sn bekliyor ve 2/5/15/30 sn aralıklarla yeniden deniyor. Bulgu 3 tamamlandı, bulgu 5 kısmen.
+- PR #1410 merge edildi (`1042067`): polling isteklerinde Upstash denetim yazımı 15 dakikada bire indi, tüm Upstash çağrıları tek devre kesicisinden geçiyor. Bulgu 1.
+- PR #1411 merge edildi (`161650b`): bu belge seti.
+- Bulgu 4 için karar: oturum güvenliğini zayıflatan Upstash'siz yedek yapılmadı (ayrıntı `HAFIZE_KNOWN_ISSUES.md`).
+- PR #1412 (`e6147d0`): Upstash açılışta erişilemezse sunucu çökmüyor; zamanlamalar duraklayıp kendiliğinden yeniden bağlanıyor (bulgu 7).
+- PR #1413 (`6d3e122`): avatar tercihleri 5 dk okuma önbelleği (bulgu 2, kısmen).
+- PR #1414 (`444c3a5`): Upstash günlük komut bütçesi, kaynak bazında ölçüm, bütçe aşılınca arka plan durur; yönetim panelinde görünür (bulgu 21).
+- PR #1415 (`c5109d8`): NVIDIA canlı model kataloğu, önbellek ve yedek zincir (bulgu 14).
+- PR #1416 (`a334fa5`): model ve ajan listesi otomatik yeniden deneme (bulgu 5).
+- PR #1417 (`ebdfb29`): hafıza, kural ve görev sonuçlarının şifreli Upstash anlık görüntüsü; önce birleştir, sonra yükle (bulgu 6; Upstash kotası 1 Ocak'ta açılınca etkin).
+- PR #1418 (`3b762c8`): sohbetler 6 dk sessizlikten sonra hafızaya işleniyor, Render uykusundan önce (bulgu 23).
+- PR #1419 (`705c24f`): geç kalan zamanlayıcının kaçırdığı cron dakikası telafi ediliyor (bulgu 8).
+- PR #1420 (`2b0e92f`): NVIDIA 429'u anahtar sınırı sayılıyor, tüm model zinciri yakılmıyor (bulgu 10).
+- PR #1421 (`7807055`): NVIDIA isteklerine anahtar başına dakikalık bütçe (varsayılan 36/dk), ön plan en çok 8 sn bekler (bulgu 9).
+- PR #1422 (`75eb0f7`): sunucuda Chromium açılmadan önce konteyner belleği kontrol ediliyor, yalın Chromium bayrakları (bulgu 11).
+- PR #1423 (`5ae3516`): vadesi gelmemiş zamanlamalar için Upstash okunmuyor (bulgu 20).
+- Canlıya alındı: Render `5ae3516`, sürüm işi 49269470551 doğruladı (2026-12-14 10:54 UTC). Önceki canlı `f454acb`.
+- Bulgu 16 (eski Firebase uygulaması): kod `hafize-siteler` deposunda; bu depo bu çalışmaya bağlı değil, ayrı karar gerekiyor.
+
+## Sıradaki adım
+
+1. aşama kod işleri bitti; ara rapor kullanıcıya gönderilecek. İnsan kararı bekleyenler: 13 (kural dosyası), 16 (`hafize-siteler` deposu), 25 (dal koruması), 26 (sürüm onayı); bulgu 2'nin kalanı (cihaz paneli) zamana bağlı okuma nedeniyle açık. Ardından 2. aşama (yapay zekâ çekirdeği: 24, 28 dahil).

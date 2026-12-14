@@ -116,3 +116,46 @@ describe('signed skill bundles', () => {
     expect(existsSync(join(dir, 'sum-numbers.json'))).toBe(true);
   });
 });
+
+describe('skill replay isolation',()=>{
+  it('revalidates permissions and arguments even with a repeated resolution key',async()=>{
+    const dir=mkdtempSync(join(tmpdir(),'hafize-skills-'));
+    const rt=await runtimeWith(dir,[baseManifest]);
+    rt.resolveForAgent({agent,skillId:'sum-numbers',args:{values:[1]},idemKey:'same'});
+    const denied={...agent,toolPolicy:{...agent.toolPolicy,allow:['skill.invoke']}};
+    expect(()=>rt.resolveForAgent({agent:denied,skillId:'sum-numbers',args:{values:[1]},idemKey:'same'})).toThrow();
+    expect(()=>rt.resolveForAgent({agent,skillId:'sum-numbers',args:{values:'bad'},idemKey:'same'})).toThrow('INVALID_SKILL_PARAMETERS');
+  });
+  it('scopes explicit replay keys by skill arguments, owner and revision',async()=>{
+    const dir=mkdtempSync(join(tmpdir(),'hafize-skills-'));
+    const skill=defineSkill(baseManifest,({args})=>({total:(args.values as number[]).reduce((a,b)=>a+b,0)}));
+    writeFileSync(join(dir,'sum-numbers.json'),JSON.stringify(skill.manifest));
+    writeFileSync(join(dir,'sum-numbers.js'),skill.code);
+    writeFileSync(join(dir,'sum-numbers.meta.json'),JSON.stringify({version:'1.0.0'}));
+    const rt=await runtimeWith(dir);
+    expect(registerUserSkills(rt as never,dir)).toEqual({loaded:['sum-numbers'],errors:[]});
+    const ex=createSkillExecutor({skillsRuntime:rt as never,sandbox,invokeTool:async()=>({ok:false}),userSkillsDir:dir});
+    const input={agent,skillId:'sum-numbers',args:{values:[2]},traceId:'t',ownerId:'u',sessionId:'s',idemKey:'repeated'};
+    expect(await ex.invoke(input)).toMatchObject({result:{total:2}});
+    expect(await ex.invoke(input)).toMatchObject({idempotentReplay:true});
+    expect(await ex.invoke({...input,args:{values:[7]}})).toMatchObject({result:{total:7}});
+    expect((await ex.invoke({...input,ownerId:'other'})).idempotentReplay).toBeUndefined();
+    writeFileSync(join(dir,'sum-numbers.js'),'return {total: 42};');
+    expect(await ex.invoke(input)).toMatchObject({result:{total:42}});
+  });
+  it('does not dispatch concurrent duplicate idempotent skill calls',async()=>{
+    const dir=mkdtempSync(join(tmpdir(),'hafize-skills-'));
+    const rt=await runtimeWith(dir,[{...baseManifest,handler:{type:'tool',tool:'calc_run'}}]);
+    let release!:()=>void,entered!:()=>void,calls=0;
+    const blocked=new Promise<void>(r=>{release=r;});
+    const started=new Promise<void>(r=>{entered=r;});
+    const ex=createSkillExecutor({skillsRuntime:rt as never,sandbox,userSkillsDir:dir,invokeTool:async()=>{calls++;entered();await blocked;return {ok:true,value:{total:2}};}});
+    const input={agent,skillId:'sum-numbers',args:{values:[2]},traceId:'t',ownerId:'u'};
+    const first=ex.invoke(input);
+    await started;
+    try {await expect(ex.invoke(input)).rejects.toThrow('SKILL_INVOCATION_IN_PROGRESS');}
+    finally {release();}
+    await first;
+    expect(calls).toBe(1);
+  });
+});

@@ -1,0 +1,41 @@
+# Hafize devir notu
+
+Yeni bir oturum (insan ya da yapay zekâ) işe buradan başlar: önce bu dosyayı, sonra `HAFIZE_PROGRESS.md` ve `HAFIZE_RELEASE_STATUS.md` dosyalarını oku.
+
+## 14 Aralık 2026 program sonu durumu (Claude)
+
+- Canlı: `8bbebdb` (#1455), Render sürüm işi 49295316490, SHA ve üç işlev kontrolü doğrulandı. Sonraki birleşmeler (#1456-#1459) yalnız belge, CI ve test; canlı sunucu kodunu değiştirmedi.
+- 1-3. aşamalar canlıda. 4. aşama: Android sesli yanıt `claude-android-tts` dalında, derleme ve testler geçti; ana dala girmesi #1393'ün birleşmesine bağlı (Ümit'in kararı). Gerçek telefon testleri ve Hey Hafize yapılmadı, liste `HAFIZE_TEST_MATRIX.md`'de.
+- 5. aşama: GitHub zamanlamaları saatlerce gecikiyor (bulgu 36); gecikme artık her koşuda kaydediliyor. Proaktif izlemeler Upstash kotası yüzünden 1 Ocak 2027'ye kadar kaydedilemiyor.
+- 6. aşama: araç izni testi onarıldı ve CI'da (#1459); bulgu 31 ve 33 ölçüldü, büyük yeniden düzenleme yapılmadı.
+- Ümit'ten beklenenler: #1393'ün birleşmesi; hafıza yedeği yöntemi (bekle / WebDAV / özel GitHub deposu); 1 Ocak sonrası şifreli yedeğin doğrulanması; isterse ücretsiz dış saatlik uyandırma.
+
+## 14 Aralık 2026 devir doğrulaması (Claude)
+
+ChatGPT'nin bildirdiği durum GitHub üzerinden yeniden kontrol edildi:
+
+| İddia | Doğrulanan durum |
+|---|---|
+| PR #1391 merge edildi, canlıda doğrulandı | Doğru. Canlı commit `15eba12` = #1391 merge commit'i (Render sürüm işi 13 Ara 19:55 UTC kaydı: "canlı 15eba12, ALREADY_LIVE"). |
+| PR #1392 merge edildi, canlı doğrulama bekliyor | Merge edildi (14 Ara 06:45 UTC). Canlıda değil: sonraki tüm sürümler kırmızı `main` yüzünden çıkamadı. |
+| PR #1393 native Android kaynakları, derleme ve cihaz testi yok | Doğru. PR açık, 20 dosya, +682 satır. Kendi açıklaması: Android SDK yok, native derleme ve cihaz testi yayın engeli; hotword modeli, sürekli mikrofon, kimlikli sohbet ve TTS yok. |
+| 1.901 otomatik test başarılı | Güncel yerel koşu: 1944 Vitest testi geçti (artı betik testleri). |
+| Otonom tarayıcı, DOM Intelligence, Network Inspector, Hey Hafize tamamlanmadı | Kodda bunlara ait üretim bileşeni bulunmadı; tarayıcı işçisi tek alan adıyla sınırlı. |
+
+Ek bulgular:
+
+- 14 Aralık sabahı #1394–#1408 (15 PR) merge edildi; ChatGPT konuşmasında anılmıyor olabilir. Bunlar korunuyor.
+- #1408 kırmızı CI ile merge edildi ve `main`'i kırdı; #1409 ile onarıldı.
+- ChatGPT paylaşım bağlantısı bu ortamdan okunamadı; kullanıcı konuşmayı metin dosyası olarak verdi (14 Ara 11:16 UTC). Dosya okundu, GitHub ile karşılaştırıldı ve kapsam `HAFIZE_MASTER_PLAN.md` içine işlendi.
+- Android SDK bu ortamda yok; Android derleme ve testleri GitHub Actions'ta (`hafize-android.yml`) koşar. #1393'ü güncel `main` ile denemek için `hafize/claude-android-build-check` dalı açıldı; #1393'ün kendisine yazılmadı.
+- Render'a bu ortamdan doğrudan erişim yok (ağ politikası). Canlı SHA, Render sürüm iş akışının günlüğünden okunuyor.
+- Upstash ücretsiz kotası 10 Aralık'ta doldu, 1 Ocak'ta sıfırlanıyor (kullanıcının e-postaları).
+
+## Eş zamanlı geliştirme uyarısı
+
+Depoda başka otomasyonlar da PR açıyor (`hafize/auto-*` dalları, gece bakımı). Her işten önce:
+
+```
+gh api 'repos/umitalgan061-sudo/hafize/pulls?state=open&per_page=100' --jq '.[] | "\(.number) \(.head.ref) \(.updated_at)"'
+gh api repos/umitalgan061-sudo/hafize/commits/main --jq .sha
+```

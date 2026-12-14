@@ -116,12 +116,12 @@ function guardedLookup(hostname: string, options: { all?: boolean }, callback: L
   });
 }
 
-export function parsePublicUrl(raw: string): URL {
+export function parsePublicUrl(raw: string, { anyPort = false }: { readonly anyPort?: boolean } = {}): URL {
   let url: URL;
   try { url = new URL(raw); } catch { throw new WebToolError('WEB_URL_INVALID', 400); }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new WebToolError('WEB_URL_SCHEME_BLOCKED', 400);
   if (url.username || url.password) throw new WebToolError('WEB_URL_CREDENTIALS_BLOCKED', 400);
-  if (url.port && !['80', '443'].includes(url.port)) throw new WebToolError('WEB_URL_PORT_BLOCKED', 400);
+  if (!anyPort && url.port && !['80', '443'].includes(url.port)) throw new WebToolError('WEB_URL_PORT_BLOCKED', 400);
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) throw new WebToolError('WEB_ADDRESS_BLOCKED', 403);
   if (net.isIP(host) && !isPublicAddress(host)) throw new WebToolError('WEB_ADDRESS_BLOCKED', 403);
@@ -131,7 +131,10 @@ export function parsePublicUrl(raw: string): URL {
 
 interface RawResponse { readonly status: number; readonly headers: http.IncomingHttpHeaders; readonly body: Buffer; readonly truncated: boolean }
 
-function requestOnce(url: URL, signal: AbortSignal | undefined): Promise<RawResponse> {
+const PAGE_HEADERS = Object.freeze({ 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,application/json;q=0.8,*/*;q=0.3', 'Accept-Language': 'tr,en;q=0.8' });
+
+function requestOnce(url: URL, signal: AbortSignal | undefined, { maxBytes = MAX_PAGE_BYTES, headers = PAGE_HEADERS }: { readonly maxBytes?: number; readonly headers?: Readonly<Record<string, string>> } = {}): Promise<RawResponse> {
+  const MAX_PAGE_BYTES = maxBytes;
   return new Promise((resolve, reject) => {
     const client = url.protocol === 'https:' ? https : http;
     const request = client.request(url, {
@@ -139,7 +142,7 @@ function requestOnce(url: URL, signal: AbortSignal | undefined): Promise<RawResp
       lookup: guardedLookup as unknown as typeof dnsLookup,
       signal,
       timeout: 15_000,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,application/json;q=0.8,*/*;q=0.3', 'Accept-Language': 'tr,en;q=0.8', 'Accept-Encoding': 'gzip, deflate, br' }
+      headers: { ...headers, 'Accept-Encoding': 'gzip, deflate, br' }
     }, (response) => {
       const encoding = String(response.headers['content-encoding'] || '').toLowerCase();
       const stream = encoding === 'gzip' ? response.pipe(zlib.createGunzip())
@@ -201,6 +204,38 @@ export async function fetchPublicPage(rawUrl: string, signal?: AbortSignal): Pro
     const contentType = String(response.headers['content-type'] || '').toLowerCase();
     if (contentType && !/text\/|application\/(xhtml\+xml|json|xml|rss\+xml|atom\+xml)/.test(contentType)) throw new WebToolError('WEB_CONTENT_UNSUPPORTED', 415);
     return { url: url.toString(), contentType, body: decodeBody(response.body, contentType), truncated: response.truncated };
+  }
+  throw new WebToolError('WEB_TOO_MANY_REDIRECTS', 508);
+}
+
+/**
+ * A fetch-shaped GET for model-chosen URLs on any port (map servers often use 8080).
+ * Every hop is re-validated and every connection is checked at DNS time, so neither a
+ * redirect nor a hostname that resolves to a private address can reach this machine,
+ * the LAN or cloud metadata. Bodies over maxBytes fail with WEB_RESPONSE_TOO_LARGE.
+ */
+export async function fetchPublicResource(rawUrl: string, { signal, maxBytes, accept = '*/*', userAgent = API_USER_AGENT }: { readonly signal?: AbortSignal; readonly maxBytes: number; readonly accept?: string; readonly userAgent?: string }): Promise<Response> {
+  let url = parsePublicUrl(rawUrl, { anyPort: true });
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    let response: RawResponse;
+    try {
+      response = await requestOnce(url, signal, { maxBytes, headers: { 'User-Agent': userAgent, Accept: accept } });
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
+      const code = (error as { code?: string })?.code;
+      if (code === 'WEB_ADDRESS_BLOCKED') throw new WebToolError('WEB_ADDRESS_BLOCKED', 403);
+      if (code === 'WEB_TIMEOUT') throw new WebToolError('WEB_TIMEOUT', 504);
+      throw new WebToolError('WEB_FETCH_FAILED', 502);
+    }
+    if (response.status >= 300 && response.status < 400 && response.headers.location) {
+      url = parsePublicUrl(new URL(String(response.headers.location), url).toString(), { anyPort: true });
+      continue;
+    }
+    if (response.truncated) throw new WebToolError('WEB_RESPONSE_TOO_LARGE', 413);
+    const headers = new Headers();
+    for (const name of ['content-type', 'content-length']) { const value = response.headers[name]; if (typeof value === 'string') headers.set(name, value); }
+    const status = response.status >= 200 && response.status <= 599 ? response.status : 502;
+    return new Response(status === 204 || status === 304 ? null : new Uint8Array(response.body), { status, headers });
   }
   throw new WebToolError('WEB_TOO_MANY_REDIRECTS', 508);
 }

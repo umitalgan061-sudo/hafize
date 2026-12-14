@@ -16,7 +16,8 @@ describe('fast Turkish voice conversation',()=>{
  it('wires the fast route to a bounded request and configured server model',()=>{
    const app=readFileSync(new URL('./app-shell.ts',import.meta.url),'utf8');
    const server=readFileSync(new URL('../../server.ts',import.meta.url),'utf8');
-   expect(app).toContain('streamAssistantReply(192, true)');
+   expect(app).toContain('streamAssistantReply(192, true, visualEvidence)');
+   expect(app).toContain('...activeVisualEvidence(visualEvidence), max_tokens: maxTokens');
    expect(app).toContain('voice_conversation: true');
    expect(server).toContain("if (voiceConversation && provider === 'nvidia') model = gateway?.model");
    expect(server).toContain('34_000');
