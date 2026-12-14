@@ -11,7 +11,7 @@ Yöntem (ilk geçiş): her PR'ın kendi eklediği satırlar GitHub'daki farkınd
 | #1328 | Yönetici menüsü, giriş denetimi zamanı, izinli konum gösterimi | %37 | Konum gösterimi kişisel veri; kalan kısım taşınmalı mı incelenecek. | İncelenecek. |
 | #1315 | Adobe PDF Services (yalnız sahip) | %3 | Yeni dış hizmet ve anahtar gerektiriyor. Adobe'nin ücretsiz kotası ölçülmeden açılmamalı. | Bekliyor: yeni hizmet ve izin, Ümit'in kararı. |
 | #1286 | Geliştirme yanıtlarını kısa tutma | Kısmen | Main istemci tarafında kuyruk ve devam metinlerini zaten kısalttı. Kalan kısım sunucudaki ayrıntılı GitHub kanıtını sohbetten kaldırır. | Ümit'in tercihi bekleniyor: kısa özet mi, ayrıntılı kanıt mı. Açık bırakıldı. |
-| #1283 | Model güvenilirliği ve test bütünlüğü | %7 | Ajan yarışı ve Python test koruması; Zekâ motoru (madde 5) ile örtüşüyor. | Taşınacak aday. |
+| #1283 | Model güvenilirliği ve test bütünlüğü | Kısmen | Python test koruması #1475 ile taşındı (silinen test, kaldırılan sabit doğrulama, yalnız `assert True` olan test). Aday yarışında süre aşımı ayrımı ve inceleyici geçerliliğine göre yönlendirme, değişen kodla yeniden incelenecek. | Açık; kalan iki parça Zekâ motoru işinde. |
 | #1278 | Hayvan 3B hareketi | %4 | Özellik, öncelik düşük. | İncelenecek. |
 | #1272 | Windows ekran imleci (TASLAK, BEKLET) | %0 | Uç nokta güvenlik incelemesi isteniyor; başlığı kendisi "HOLD". | Bekletiliyor, dokunulmadı. |
 | #1271 | Kapsamlı CI kanıtı | %4 | Doğrulanmış teslim (madde 5) ile ilgili. | Taşınacak aday. |
@@ -21,7 +21,7 @@ Yöntem (ilk geçiş): her PR'ın kendi eklediği satırlar GitHub'daki farkınd
 | #1066 | Render deploy hook ile yayın | %76 | main'de render hedefi canlı SHA ve sağlık kontrolüyle; elle yayın kapılı iş akışıyla. | **Kapatıldı**, neden PR'da. |
 | #1057 | Açık PR ve yayın komutlarını yönlendirme | %53 | main'de parseExplicitReleaseCommand ile var; PR'daki firebase hedefi Render kararıyla örtüşmüyor. | **Kapatıldı**, neden PR'da. |
 | #1038 | GitHub geliştirme parametre hatalarını kurtarma | %64 | main'de daha gelişmiş ipuçları ve yazım öncesi onarım var. | **Kapatıldı**, neden PR'da. |
-| #1100 | GitHub kanıtı | %0 | İncelenecek. | İncelenecek. |
+| #1100 | GitHub kanıtı | Taşındı | Var olan PR veya birleştirme bu turda yapılmış gibi gösteriliyordu; dal kapsamı eksikti. | #1474 ile taşındı, kapatıldı. |
 | #1015 | Tarayıcı kalite denetimi | %6 | Paket 3 (tarayıcı) ile ilgili. | Taşınacak aday. |
 | #1006 | iOS imleç ve Borsa yayın teşhisi | %6 | Kısmen başka işlerle örtüşüyor. | İncelenecek. |
 | #974 | V11 canlı doğrulama | %37 | Canlı doğrulama artık sürüm iş akışında. | İncelenecek. |
