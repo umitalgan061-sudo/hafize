@@ -3,6 +3,7 @@
 // returns a compact structured summary instead of the raw multi-megabyte XML, so
 // the model can see a service's layers, operations, CRS and formats at a glance.
 import { XMLParser } from 'fast-xml-parser';
+import { fetchPublicResource, WebToolError } from './web-tools.ts';
 
 export class GeoCapabilitiesError extends Error {
   readonly code: string;
@@ -11,6 +12,10 @@ export class GeoCapabilitiesError extends Error {
 }
 
 const FETCH_TIMEOUT_MS = 25_000;
+// Batch checks hit production map servers: at most this many requests per host at once,
+// and the whole batch stops starting new requests before the tool's own time limit.
+const PER_HOST_PARALLEL = 3;
+const BATCH_DEADLINE_MS = 100_000;
 const MAX_BYTES = 12 * 1024 * 1024;
 const MAX_LAYERS = 300;
 const KNOWN_SERVICES = new Set(['WMS', 'WFS', 'WMTS', 'WCS', 'CSW']);
@@ -141,15 +146,23 @@ function outputFormats(service: string, root: Record<string, unknown>): string[]
   return [];
 }
 
-export function createGeoCapabilities(options: { fetchImpl?: typeof fetch } = {}) {
-  const fetchImpl = options.fetchImpl || globalThis.fetch;
+/** Production fetch: public addresses only, checked on every redirect and at connect time. */
+const guardedFetch = ((input: string | URL, init?: RequestInit) => fetchPublicResource(String(input), { signal: init?.signal ?? undefined, maxBytes: MAX_BYTES, accept: 'application/xml,text/xml,*/*', userAgent: 'Hafize-GeoCapabilities/1.0' })) as typeof fetch;
+
+export function createGeoCapabilities(options: { fetchImpl?: typeof fetch; now?: () => number } = {}) {
+  const fetchImpl = options.fetchImpl || guardedFetch;
+  const now = options.now || Date.now;
   async function capabilities(input: { url?: unknown; service?: unknown; version?: unknown }): Promise<Record<string, unknown>> {
     const requestUrl = buildCapabilitiesUrl(input.url, typeof input.service === 'string' ? input.service : undefined, typeof input.version === 'string' ? input.version : undefined);
     let response: Response;
     try {
       response = await fetchImpl(requestUrl, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'Hafize-GeoCapabilities/1.0' } });
     } catch (error) {
-      throw new GeoCapabilitiesError(error instanceof Error && error.name === 'TimeoutError' ? 'GEO_SERVICE_TIMEOUT' : 'GEO_SERVICE_UNREACHABLE', 504);
+      if (error instanceof WebToolError && error.code === 'WEB_ADDRESS_BLOCKED') throw new GeoCapabilitiesError('GEO_BLOCKED_HOST', 403);
+      if (error instanceof WebToolError && error.code === 'WEB_RESPONSE_TOO_LARGE') throw new GeoCapabilitiesError('GEO_CAPABILITIES_TOO_LARGE', 413);
+      if (error instanceof WebToolError && /^WEB_URL_/.test(error.code)) throw new GeoCapabilitiesError('GEO_INVALID_URL');
+      const timedOut = error instanceof Error && (error.name === 'TimeoutError' || (error as { code?: string }).code === 'WEB_TIMEOUT');
+      throw new GeoCapabilitiesError(timedOut ? 'GEO_SERVICE_TIMEOUT' : 'GEO_SERVICE_UNREACHABLE', 504);
     }
     if (!response.ok) throw new GeoCapabilitiesError('GEO_SERVICE_HTTP_' + response.status, response.status);
     const declaredLength = Number(response.headers.get('content-length'));
@@ -193,21 +206,39 @@ export function createGeoCapabilities(options: { fetchImpl?: typeof fetch } = {}
       return { index, label: typeof value.label === 'string' ? value.label.slice(0, 200) : '', url: value.url, service: value.service, version: value.version };
     });
     const results: Record<string, unknown>[] = new Array(items.length);
-    let cursor = 0;
+    const hostOf = (value: unknown) => { try { return new URL(String(value)).host.toLowerCase(); } catch { return ''; } };
+    const hosts = items.map((item) => hostOf(item.url));
+    const taken = new Array<boolean>(items.length).fill(false);
+    const inFlight = new Map<string, number>();
+    const started = now();
+    let stoppedForTime = 0;
     const worker = async () => {
-      while (cursor < items.length) {
-        const item = items[cursor++]!;
+      while (taken.includes(false)) {
+        // Next untaken item whose host is below its limit; never hammer one map server.
+        const pick = taken.findIndex((done, index) => !done && (inFlight.get(hosts[index]!) ?? 0) < PER_HOST_PARALLEL);
+        if (pick < 0) { await new Promise((resolve) => setTimeout(resolve, 25)); continue; }
+        taken[pick] = true;
+        const item = items[pick]!;
+        if (now() - started > BATCH_DEADLINE_MS) {
+          stoppedForTime += 1;
+          results[item.index] = { index: item.index, label: item.label, ok: false, tested: false, code: 'GEO_NOT_TESTED_TIME_LIMIT', networkPerspective: 'hafize_server' };
+          continue;
+        }
+        const host = hosts[pick]!;
+        inFlight.set(host, (inFlight.get(host) ?? 0) + 1);
         try {
           const result = await capabilities(item);
           results[item.index] = { index: item.index, label: item.label, ok: true, ...result };
         } catch (error) {
           results[item.index] = { index: item.index, label: item.label, ok: false, classification: 'hafize_server_access_failed', networkPerspective: 'hafize_server', code: error instanceof GeoCapabilitiesError ? error.code : 'GEO_SERVICE_UNREACHABLE', status: error instanceof GeoCapabilitiesError ? error.status : 504 };
+        } finally {
+          inFlight.set(host, (inFlight.get(host) ?? 1) - 1);
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(8, items.length) }, worker));
     const working = results.filter((item) => item.ok === true).length;
-    return { total: results.length, working, failed: results.length - working, results, complete: true, networkPerspective: 'hafize_server', requiredWording: 'Hafize sunucusundan erişilemedi', forbiddenWording: 'çalışmıyor', note: 'Her girdi ayrı ayrı Hafize sunucusunun ağından sınandı. Başlıkta, özette ve tabloda HTTP hatası için ASLA “çalışmıyor” deme; zorunlu ifade “Hafize sunucusundan erişilemedi”dir. Sonucu küresel servis durumu diye sunma. İstemci ağı, IP izin listesi veya veri merkezi engeli olabileceğini belirt.' };
+    return { total: results.length, working, failed: results.length - working - stoppedForTime, notTested: stoppedForTime, results, complete: stoppedForTime === 0, ...(stoppedForTime ? { incompleteReason: `${stoppedForTime} servis süre sınırı nedeniyle denenmedi; bunlar için sonuç yok, ayrı bir çağrıyla denenmeli.` } : {}), networkPerspective: 'hafize_server', requiredWording: 'Hafize sunucusundan erişilemedi', forbiddenWording: 'çalışmıyor', note: 'Her girdi ayrı ayrı Hafize sunucusunun ağından sınandı. Başlıkta, özette ve tabloda HTTP hatası için ASLA “çalışmıyor” deme; zorunlu ifade “Hafize sunucusundan erişilemedi”dir. Sonucu küresel servis durumu diye sunma. İstemci ağı, IP izin listesi veya veri merkezi engeli olabileceğini belirt.' };
   }
   return Object.freeze({ capabilities, batch });
 }
