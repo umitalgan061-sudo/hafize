@@ -287,7 +287,39 @@ export function createRuleEngine(deps: RuleEngineDeps) {
     return Object.freeze(results);
   }
 
-  return Object.freeze({ create, list, remove, setEnabled, tick, emit, parseCron, cronMatches, globToRegExp, size: () => rules.size });
+  /** Every rule, for the encrypted backup snapshot. */
+  function all(): readonly Rule[] { return Object.freeze([...rules.values()]); }
+  /** Brings back a rule from this server's own authenticated backup after the database was lost.
+   * Never overwrites an existing rule and applies the same validation and limits as create(). */
+  function adopt(stored: unknown): boolean {
+    if (!stored || typeof stored !== 'object') return false;
+    const raw = stored as Partial<Rule>;
+    if (typeof raw.id !== 'string' || !/^rule_[A-Za-z0-9_-]{1,40}$/.test(raw.id) || rules.has(raw.id)) return false;
+    const owner = typeof raw.ownerId === 'string' ? raw.ownerId.trim() : '';
+    if (!owner || owner.length > 200) return false;
+    try {
+      const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+      if (!NAME_PATTERN.test(name) || [...rules.values()].some((rule) => rule.ownerId === owner && rule.name === name)) return false;
+      const task = typeof raw.task === 'string' ? raw.task.trim() : '';
+      const agentId = typeof raw.agentId === 'string' ? raw.agentId.trim() : '';
+      if (!task || task.length > MAX_TASK_LENGTH || !agentId || agentId.length > 120) return false;
+      if ([...rules.values()].filter((rule) => rule.ownerId === owner).length >= MAX_RULES_PER_OWNER) return false;
+      const trigger = normalizeTrigger(raw.trigger);
+      const createdAt = typeof raw.createdAt === 'string' && !Number.isNaN(Date.parse(raw.createdAt)) ? raw.createdAt : now().toISOString();
+      const lastFiredAt = typeof raw.lastFiredAt === 'string' && !Number.isNaN(Date.parse(raw.lastFiredAt)) ? raw.lastFiredAt : null;
+      const rule: Rule = Object.freeze({
+        id: raw.id, ownerId: owner, name, description: typeof raw.description === 'string' ? raw.description.trim().slice(0, 300) : '',
+        trigger, task, agentId, cooldownMs: normalizeCooldown(raw.cooldownMs), enabled: raw.enabled !== false, createdAt, lastFiredAt,
+        fireCount: Number.isSafeInteger(raw.fireCount) && Number(raw.fireCount) >= 0 ? Number(raw.fireCount) : 0
+      });
+      persist(rule);
+      rules.set(rule.id, rule);
+      if (trigger.kind === 'cron') compiled.set(rule.id, parseCron(trigger.expression));
+      return true;
+    } catch { return false; }
+  }
+
+  return Object.freeze({ create, list, remove, setEnabled, tick, emit, parseCron, cronMatches, globToRegExp, size: () => rules.size, all, adopt });
 }
 
 export type RuleEngine = ReturnType<typeof createRuleEngine>;
