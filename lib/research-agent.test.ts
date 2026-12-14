@@ -114,4 +114,22 @@ it('drops citations that do not hold the claimed figure and reports unverifiable
   expect(report.findings.find((finding) => finding.text.startsWith('Türkiye nüfusu'))?.citations).toEqual([1]);
   expect(texts).toContain('TÜİK nüfus verilerini açıkladı.');
   expect(report.gaps.some((gap) => gap.includes('1 sayısal iddia'))).toBe(true);
+  // Even when an embedding groups the two remaining claims, the nonnumeric article
+  // must not lend its citation or credibility to the lead population figure.
+  const clustered = createResearchAgent({ webTools: webTools as never, sources: sources as never,
+    models: { ...models, embed: async () => ({ vectors: [[1, 0], [1, 0]] }) } as never });
+  const merged = await clustered.run({ question: 'Türkiye nüfusu kaç milyon?', depth: 'quick' });
+  expect(merged.findings).toHaveLength(1);
+  expect(merged.findings[0]?.citations).toEqual([1]);
+});
+
+it('preserves magnitudes, signs and percentages across Turkish and English sources', () => {
+  expect(numbersSupported('Nüfus 85 milyon.', '85 kişi')).toBe(false);
+  expect(numbersSupported('Nüfus 85 milyon.', '85 bin kişi')).toBe(false);
+  expect(numbersSupported('Nüfus 85 milyon.', '85,000,000 people')).toBe(true);
+  expect(numbersSupported('Yüzde 7 büyüdü.', '7 kişi')).toBe(false);
+  expect(numbersSupported('Değişim %-7,5.', 'Growth +7.5%.')).toBe(false);
+  expect(numbersSupported('Değişim %-7,5.', 'Change −7.5%.')).toBe(true);
+  expect(numbersSupported('Toplam 1.234,50.', 'Total 1,234.50.')).toBe(true);
+  expect(numericConflict('Önce 90 sonra 85 milyon.', 'Önce 90 sonra 50 milyon.')).toBe(true);
 });
