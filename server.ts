@@ -71,6 +71,7 @@ import { createScheduleHttpApi } from './lib/schedule-http-api.ts';
 import { createBearerPrincipalAuthenticator } from './lib/server-auth.ts';
 import { createScheduleStorageRuntime } from './lib/schedule-storage-runtime.ts';
 import { createNvidiaModelCatalog, isChatCandidate } from './lib/nvidia-model-catalog.ts';
+import { createBackgroundProbeGate } from './lib/background-probe-gate.ts';
 import { createScheduleWorker } from './lib/schedule-worker.ts';
 import { createRuleEngine } from './lib/rule-engine.ts';
 import { createScheduledAgentExecutor } from './lib/scheduled-agent-executor.ts';
@@ -2924,6 +2925,8 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const requestMetric = RUNTIME_METRICS.startRequest(req.method, url.pathname);
+    // Only a signed-in API request counts as someone using Hafize; health checks and pings do not.
+    if (req.__hafizePrincipal && url.pathname.startsWith('/api/')) BACKGROUND_PROBES?.noteActivity();
     const requestId = createTraceId();
     res.setHeader('X-Hafize-Request-Id', requestId);
     let requestFinished = false;
@@ -3258,6 +3261,7 @@ try{RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAI
 try{VOICE_RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,process.env.HAFIZE_FAST_MODEL||MODEL_SERVICE_DEFAULTS.fastModel],Date.now,'voice');}catch{console.warn('hafize.voice_runtime_evidence unavailable');}
 const DAILY_IMPROVEMENT = createDailyImprovement({voiceEvidence:()=>{VOICE_RUNTIME_EVIDENCE?.prune();return VOICE_RUNTIME_EVIDENCE?.summary()??[];},expertReadiness:()=>auditExpertContracts(AGENT_REGISTRY),runtimeEvidence:()=>{RUNTIME_EVIDENCE?.prune();return RUNTIME_EVIDENCE?.summary()??[];},adaptLeaders:ids=>RUNTIME_EVIDENCE?.reorder(ids)??ids,db:PLATFORM.db,lab:MODEL_LAB,expertHealth:()=>PLATFORM.experts.cards().map(card=>PLATFORM.experts.healthCheck(card.agentId)),enabled:process.env.HAFIZE_DAILY_IMPROVEMENT!=='false',discoverCatalog:process.env.HAFIZE_DAILY_CATALOG_DISCOVERY==='true',liveProbes:process.env.HAFIZE_DAILY_LIVE_PROBES==='true'});
 let dailyTimer;
+let BACKGROUND_PROBES=null;
 let shutdownServerPromise = null;
 
 function closeHttpServer() {
@@ -3312,38 +3316,45 @@ server.listen(PORT, HOST, () => {
   if (process.env.HAFIZE_GROQ_PROBE_UNTIL) {
     void deploymentGroqProbe(PLATFORM.db, process.env.HAFIZE_GROQ_PROBE_UNTIL).catch(() => console.warn('hafize.groq_probe unavailable'));
   }
-  void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
   console.log(`Hafize listening on http://${HOST}:${PORT}`);
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();
   if(SCOPED_WORKER_MODE==='worker')return;
-  // One bounded synthetic tool-history probe per deployment. No actual tool
-  // executes, no repository or user data is sent, no new paid provider.
-  const mistralProbeModel='mistralai/mistral-large-4-1t-a52b';
-  if(!gateway&&NVIDIA_API_KEY&&CONFIGURED_MODEL_CHAIN.includes(mistralProbeModel)){
-    void (async()=>{
-      const started=Date.now();
-      try{
-        const p=normalizeMistralAgentMessages({model:mistralProbeModel,stream:false,max_tokens:128,
-          messages:[{role:'system',content:'This is a synthetic verification task. Do not call any tools.'},{role:'user',content:'Output the verification word returned by hafize_probe, with no other text.'},{role:'assistant',content:'',tool_calls:[{id:'Probe0001',type:'function',function:{name:'hafize_probe',arguments:'{}'}}]},{role:'tool',tool_call_id:'Probe0001',name:'hafize_probe',content:'{"verification":"KEHRIBAR739"}'},{role:'system',content:'Reply with the returned verification word exactly. Do not perform any action.'}],
-          tools:[{type:'function',function:{name:'hafize_probe',description:'Synthetic verification only',parameters:{type:'object',properties:{},additionalProperties:false}}}],tool_choice:'none'},mistralProbeModel);
-        const raw=await nvidiaJsonCompletion(p,AbortSignal.timeout(20_000),undefined,true);
-        const result=normalizeRootCompletion(raw);
-        const success=result.model===mistralProbeModel&&result.toolCalls.length===0&&result.content.trim()==='KEHRIBAR739';
-        mistralAgentPauseUntil=success?0:Date.now()+15*60_000;
-        console.info(JSON.stringify({event:'hafize.mistral_protocol_probe',success,ms:Date.now()-started}));
-      }catch(error){mistralAgentPauseUntil=Date.now()+15*60_000;console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
-    })();
-  }
-  const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
+  const runTick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
+  const tick=()=>{if(BACKGROUND_PROBES?.recentlyActive())runTick();};
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
-  else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}else tick();
+  else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}
   // Fixed synthetic probes only; no user data or external tool execution.
-  void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});
   const probeDedicated=async()=>{try{await DEDICATED_CHAT.refreshAgent(AbortSignal.timeout(65_000));}catch{}try{await DEDICATED_CHAT.refreshCode(AbortSignal.timeout(60_000));}catch{}};
-  void probeDedicated();
-  dailyTimer=setInterval(()=>{tick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void probeDedicated();},15*60_000);dailyTimer.unref?.();
+  // Every wake forgot when these last ran, so they ran on every wake, health pings included.
+  // They now wait for a signed-in request, then repeat only while someone uses Hafize (finding 18).
+  BACKGROUND_PROBES=createBackgroundProbeGate({always:process.env.HAFIZE_BACKGROUND_PROBES==='always',start:()=>{
+    console.info(JSON.stringify({event:'hafize.background_probes',stage:'start'}));
+    void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
+    // One bounded synthetic tool-history probe per deployment. No actual tool
+    // executes, no repository or user data is sent, no new paid provider.
+    const mistralProbeModel='mistralai/mistral-large-4-1t-a52b';
+    if(!gateway&&NVIDIA_API_KEY&&CONFIGURED_MODEL_CHAIN.includes(mistralProbeModel)){
+      void (async()=>{
+        const started=Date.now();
+        try{
+          const p=normalizeMistralAgentMessages({model:mistralProbeModel,stream:false,max_tokens:128,
+            messages:[{role:'system',content:'This is a synthetic verification task. Do not call any tools.'},{role:'user',content:'Output the verification word returned by hafize_probe, with no other text.'},{role:'assistant',content:'',tool_calls:[{id:'Probe0001',type:'function',function:{name:'hafize_probe',arguments:'{}'}}]},{role:'tool',tool_call_id:'Probe0001',name:'hafize_probe',content:'{"verification":"KEHRIBAR739"}'},{role:'system',content:'Reply with the returned verification word exactly. Do not perform any action.'}],
+            tools:[{type:'function',function:{name:'hafize_probe',description:'Synthetic verification only',parameters:{type:'object',properties:{},additionalProperties:false}}}],tool_choice:'none'},mistralProbeModel);
+          const raw=await nvidiaJsonCompletion(p,AbortSignal.timeout(20_000),undefined,true);
+          const result=normalizeRootCompletion(raw);
+          const success=result.model===mistralProbeModel&&result.toolCalls.length===0&&result.content.trim()==='KEHRIBAR739';
+          mistralAgentPauseUntil=success?0:Date.now()+15*60_000;
+          console.info(JSON.stringify({event:'hafize.mistral_protocol_probe',success,ms:Date.now()-started}));
+        }catch(error){mistralAgentPauseUntil=Date.now()+15*60_000;console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
+      })();
+    }
+    runTick();
+    void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});
+    void probeDedicated();
+  }});
+  dailyTimer=setInterval(()=>{if(!BACKGROUND_PROBES?.recentlyActive())return;runTick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void probeDedicated();},15*60_000);dailyTimer.unref?.();
 });
 // Off unless asked for: this is the only listener that reaches beyond this computer.
 const LOCAL_HTTPS = startLocalHttps({
