@@ -378,7 +378,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         return { ...result, ...(actionId ? { actionId } : {}) };
       },
       diagramRender: async (args, context) => media.renderDiagram({ ownerId: owner(context), kind: args.kind, source: args.source }),
-      webRender: async (args, context) => media.renderPage({ ownerId: owner(context), url: args.url, screenshot: args.screenshot }),
+      webRender: async (args, context) => media.renderPage({ ownerId: owner(context), url: args.url, screenshot: args.screenshot, dom: args.dom, network: args.network }),
       geoCapabilities: async (args) => geoCapabilitiesService.capabilities({ url: args.url, service: args.service, version: args.version }),
       geoCapabilitiesBatch: async (args) => geoCapabilitiesService.batch({ services: args.services }),
       actionUndo: async (args, context) => {

@@ -85,6 +85,8 @@ export interface PageSession {
   evaluate<T = unknown>(expression: string): Promise<T>;
   waitForLoad(timeoutMs: number): Promise<boolean>;
   close(): Promise<void>;
+  /** How many requests the network guard refused on this page so far. */
+  blockedRequests?(): number;
 }
 
 async function hostIsPublic(hostname: string): Promise<boolean> {
@@ -212,6 +214,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     // backing surface lowers screenshot and map texture pressure on the worker.
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: isolatedProxy&&!localSandbox?0.8:1, mobile: false });
     let listener: Listener | null = null;
+    let blocked = 0;
     if (guardNetwork) {
       await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
       listener = (method, params, eventSession) => {
@@ -224,6 +227,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
             const parsed = new URL(url);
             allowed = parsed.protocol === 'data:' || parsed.protocol === 'blob:' || ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && (!parsed.port || ['80', '443'].includes(parsed.port)) && (Boolean(approvedPrivateMapOrigin&&parsed.origin===approvedPrivateMapOrigin&&!parsed.username&&!parsed.password)||await hostIsPublic(parsed.hostname)));
           } catch { allowed = false; }
+          if(!allowed)blocked+=1;
           if(socket===connection)await rawSend(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? { requestId } : { requestId, errorReason: 'BlockedByClient' }, sessionId).catch(() => {});
         })();
       };
@@ -233,6 +237,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     let closed=false;
     return {
       send,
+      blockedRequests: () => blocked,
       waitForLoad(timeoutMs: number): Promise<boolean> {
         return new Promise(resolve => {
           const finish = (observed: boolean) => { clearTimeout(timer); listeners.delete(onLoad); loadWaiters.delete(cancel); resolve(observed); };
