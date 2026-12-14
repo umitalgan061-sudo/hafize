@@ -28,7 +28,7 @@ import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './li
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
 import {rerankerUrl} from './lib/nvidia-rerank.ts';
 import {createNvidiaRequestGovernor} from './lib/nvidia-request-governor.ts';
-import {createUpstashRestGuard} from './lib/upstash-rest-guard.ts';
+import {sharedUpstashRestGuard} from './lib/upstash-rest-guard.ts';
 import {WATCH_OFFER_INSTRUCTION} from './lib/proactive-watch.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
@@ -158,7 +158,7 @@ if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
 }
 const LAB_DIRECT = LAB_CONNECTION.connection;
 const NVIDIA_GOVERNOR=createNvidiaRequestGovernor();
-const UPSTASH_GUARD=createUpstashRestGuard();
+const UPSTASH_GUARD=sharedUpstashRestGuard();
 const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor();
 const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
 const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
