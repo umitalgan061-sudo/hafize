@@ -381,6 +381,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       webRender: async (args, context) => media.renderPage({ ownerId: owner(context), url: args.url, screenshot: args.screenshot, dom: args.dom, network: args.network }),
       geoCapabilities: async (args) => geoCapabilitiesService.capabilities({ url: args.url, service: args.service, version: args.version }),
       geoCapabilitiesBatch: async (args) => geoCapabilitiesService.batch({ services: args.services }),
+      geoLayerCheck: async (args) => geoCapabilitiesService.layerCheck({ url: args.url, service: args.service, version: args.version, offset: args.offset, limit: args.limit }),
       actionUndo: async (args, context) => {
         const ownerId = owner(context);
         if (!args.actionId) return { recent: journal.list(ownerId, 10).filter((item) => item.status === 'done') };
