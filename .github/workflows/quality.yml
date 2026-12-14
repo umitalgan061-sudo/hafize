@@ -47,6 +47,9 @@ jobs:
       - name: Modern checks
         run: npm run check:modern
 
+      - name: Account outage and role regression
+        run: node scripts/test-account-session-shell-outage.mjs && node scripts/test-owner-login-quota-outage.mjs && node scripts/test-member-access.mjs
+
       - name: Production build
         run: npm run build
 
