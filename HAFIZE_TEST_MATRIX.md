@@ -33,6 +33,7 @@
 | Araştırma: sayısal iddia yalnız sayıyı içeren kaynağa atıf yapar | `lib/research-agent.test.ts` | Birim + boru hattı | Var (#1448) |
 | Belge bölüm seçimi: nadir terimler ağır basar | `lib/document-context.test.ts` (eski puanlamada başarısız, yenisinde geçer) | Birim | Var (#1449) |
 | Sayfa yapısı ve ağ özeti: değer ve sorgu dizesi sızmaz | `lib/page-inspection.test.ts` (gerçek Chromium dahil) | Birim + tarayıcı | Var (#1451); CI'da 6/6 koştu |
+| Harita servisi: iç ağ adresleri engellenir, sunucu başına 3 istek, denenmeyen "denenmedi" | `lib/geo-capabilities.test.ts` (yeni üç test eski kodda başarısız) | Birim | Var (#1453) |
 | `main` dal koruması | GitHub kural seti (`rules/branches/main`) | Platform | Etkin (14 Ara) |
 | Android: derleme, birim testleri, lint | `.github/workflows/hafize-android.yml`, `CommandPolicyTest.kt` | Otomatik (GitHub Actions) | #1393 + main ile geçti (koşu 49274855897) |
 | Android: sistem asistanı, Hey Hafize, turuncu animasyon, sesli komut | — | Gerçek cihaz | Yapılmadı: imzalı APK ve cihaz yok |
