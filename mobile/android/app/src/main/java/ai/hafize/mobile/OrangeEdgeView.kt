@@ -37,15 +37,21 @@ class OrangeEdgeView(context: Context) : View(context) {
         amplitude = if (rms.isFinite()) rms.coerceIn(0f, 1f) else 0f
         invalidate()
     }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val d = resources.displayMetrics.density
+        val inset = 9f * d
+        outline.reset()
+        if (w > inset * 2 && h > inset * 2) {
+            outline.addRoundRect(RectF(inset, inset, w - inset, h - inset), 22f * d, 22f * d, Path.Direction.CW)
+        }
+        measure.setPath(outline, true)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (phase == Phase.IDLE || width <= 0 || height <= 0) return
         val d = resources.displayMetrics.density
-        val inset = 9f * d
-        if (width <= inset * 2 || height <= inset * 2) return
-        outline.reset()
-        outline.addRoundRect(RectF(inset, inset, width-inset, height-inset), 22f*d,22f*d, Path.Direction.CW)
-        measure.setPath(outline, true)
         val len = measure.length
         if (len <= 0) return
         val animated = ValueAnimator.areAnimatorsEnabled() && isShown && windowVisibility == VISIBLE
