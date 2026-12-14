@@ -1321,7 +1321,7 @@ async function handleAgentRun(req, res, internalResume=null) {
   const memoryPrep = await PLATFORM.prepareMemory(ownerId, normalizeClientMemory(body.memory), lastUserText,requestAbort.signal);
   const memorySession = createMemorySession(memoryPrep.notes, { persist: runContext.persistence });
   // Images attached to the message are described by the vision model and handed to the main model as text.
-  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal);
+  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal, principal, internalResume ? undefined : body.screenCaptureId, body.screenCaptureFresh);
   if (attachment.untrusted) memorySession.markUntrustedContent();
   const attachmentText = attachment.text;
   const modelMessages = attachmentText ? messages.map((message, index) => (index === lastUserIndex ? { ...message, content: message.content + attachmentText } : message)) : messages;
@@ -2710,8 +2710,11 @@ async function handleChat(req, res) {
   const voiceInstruction = voiceConversation ? [{role:'system',content:'Bu canlı sesli Türkçe sohbet. Söyleneni bağlamıyla anla; ilk cümlede doğrudan karşılık ver. Kısa, gündelik ve akıcı konuş; doğal duraklar için noktalama kullan. Kullanıcının duygusuna ve konuşma hızına uyum sağla; her cümlede adını kullanma, gereksiz övgü veya sürekli takip sorusu sorma. Genellikle bir ila üç kısa cümle yeterli; detay istenirse uzat. Liste, markdown, düşünme açıklaması, yapay dolgu sesleri ve tekrar eden selamlaşma kullanma. İnsan olduğunu iddia etme; bilmediğin güncel bilgiyi uydurma.'}] : [];
   const ownerContextAuthorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
   const projectDefaults=ownerProjectDefaultContext(messages.findLast(m=>m.role==='user')?.content,ownerContextAuthorized,false);
+  const visualContext = PLATFORM.visualContextFor(req.__hafizePrincipal, body.screenCaptureId, body.screenCaptureFresh);
+  const visualIndex = messages.findLastIndex(message=>message.role==='user');
+  const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...messages],
+    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...visualMessages],
     model,
     requestAbort.signal,
     res,
