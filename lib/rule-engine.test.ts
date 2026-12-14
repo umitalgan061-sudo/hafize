@@ -161,3 +161,31 @@ it('locks before an asynchronous guard and does not dispatch a disabled rule',as
 it('does not dispatch or claim successful configuration when persistence fails',async()=>{let writable=true,runs=0;const instance=createRuleEngine({store:{load:()=>[],save:()=>{if(!writable)throw Error('private');},remove:()=>{if(!writable)throw Error('private');}},run:async()=>{runs++;return {ok:false};}});const r=instance.create('u',eventRule);writable=false;expect(()=>instance.create('u',{...eventRule,name:'another-rule'})).toThrow('RULE_STORAGE_UNAVAILABLE');expect(()=>instance.remove('u',r.id)).toThrow('RULE_STORAGE_UNAVAILABLE');expect(instance.list('u')).toHaveLength(1);expect((await instance.emit('file.changed'))[0]?.reason).toBe('RULE_STORAGE_UNAVAILABLE');expect(runs).toBe(0);writable=true;expect((await instance.emit('file.changed'))[0]?.reason).toBe('RULE_RUN_FAILED');expect(runs).toBe(1);});
 
 it('preserves cron minute deduplication across a repository reload',async()=>{let saved:ReturnType<ReturnType<typeof createRuleEngine>['create']>[]=[];let runs=0;const store={load:()=>saved,save:(rule:typeof saved[number])=>{saved=[rule];},remove:()=>{saved=[];}};const deps={store,run:async()=>{runs++;},newId:()=> 'rule_reload'};const first=createRuleEngine(deps);first.create('u',{...cronRule,cooldownMs:0});await first.tick(new Date('2026-01-01T09:00:00'));const second=createRuleEngine(deps);expect((await second.tick(new Date('2026-01-01T09:00:30')))[0]?.reason).toBe('already_fired');expect(runs).toBe(1);});
+
+it('catches up a cron minute skipped by a late timer, once, without replaying a long sleep',async()=>{
+  const runs:string[]=[];
+  const instance=createRuleEngine({newId:()=> 'rule_catch',now:()=>new Date('2026-01-01T08:00:00'),run:async({rule})=>{runs.push(rule.name);}});
+  instance.create('u',{...cronRule,cooldownMs:0});
+  await instance.tick(new Date('2026-01-01T08:59:58'));
+  // the next tick arrives late and lands at 09:01 instead of 09:00
+  const late=await instance.tick(new Date('2026-01-01T09:01:03'));
+  expect(late[0]?.fired).toBe(true);
+  expect(runs).toEqual(['daily-summary']);
+  expect((await instance.tick(new Date('2026-01-01T09:02:01')))).toHaveLength(0);
+  expect(runs).toHaveLength(1);
+  // after a long gap (sleep) the 09:00 run of the next day is not replayed at 11:00
+  await instance.tick(new Date('2026-01-02T08:50:00'));
+  expect(await instance.tick(new Date('2026-01-02T11:00:00'))).toHaveLength(0);
+  expect(runs).toHaveLength(1);
+});
+
+it('does not catch up minutes from before a rule was created',async()=>{
+  const runs:string[]=[];
+  let clock=new Date('2026-01-01T08:58:00');
+  const instance=createRuleEngine({newId:()=> 'rule_new',now:()=>clock,run:async({rule})=>{runs.push(rule.name);}});
+  await instance.tick(new Date('2026-01-01T08:58:30'));
+  clock=new Date('2026-01-01T09:01:10');
+  instance.create('u',{...cronRule,cooldownMs:0});
+  expect(await instance.tick(new Date('2026-01-01T09:01:40'))).toHaveLength(0);
+  expect(runs).toHaveLength(0);
+});

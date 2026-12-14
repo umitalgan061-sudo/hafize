@@ -11,7 +11,7 @@
 | 5 | P0 | Listeler | 5 sn oturum zaman aşımı, tek deneme | Çözüldü (#1416 `a334fa5`; oturum: 20 sn + geri çekilme #1409; model/ajan listesi 5/15/30/60 sn otomatik yeniden deneme ve sekme görünür olunca deneme) | #1409 |
 | 6 | P0 | Kalıcı hafıza | Hafıza, kural, görev sonuçları /tmp SQLite'ta | PR'da | Mevcut yedek servisine şifreli Upstash hedefi eklendi: açılışta önce en yeni kopya birleştirilir (veri ezilmez), sonra 5 dakikada bir yalnız değişiklik olursa yüklenir. Hafıza, kurallar ve görev sonuçları dahil; görseller kendi kalıcı deposunda olduğu için hariç. Sınır 700 KB, en fazla 2 kopya, boş anlık görüntü yüklenmez. Upstash kotası 1 Ocak'a kadar dolu olduğundan fiilen o tarihte devreye girer; kota yokken veri kaydedilmiş gösterilmez. |
 | 7 | P0 | Görev kurtarma | Zamanlama deposu kotadayken açılışta çökme | Çözüldü (#1412 `e6147d0`, canlı doğrulama bekliyor) | Açılış "bozulmuş" modda tamamlanır, depo en çok dakikada bir yeniden bağlanır, kayıt yapılmadıysa hata döner |
-| 8 | P0 | Proaktif | Kaçırılan cron dakikası telafi edilmiyor | Açık | |
+| 8 | P0 | Proaktif | Kaçırılan cron dakikası telafi edilmiyor | PR'da | Geç kalan zamanlayıcı son 5 dakikada kaçan dakikayı bulur ve kuralı bir kez çalıştırır; uzun uykudan sonra eski çalıştırmalar tekrarlanmaz, kural oluşturulmadan önceki dakikalar sayılmaz. |
 | 9 | P0 | NVIDIA | Ön plan için anahtar başına RPM sınırı yok | Açık | |
 | 10 | P0 | NVIDIA | 429 "sonraki modele geç" sayılıyor, tüm zincir yanıyor | Açık | |
 | 11 | P0 | Performans | Ana sunucu 512 MB içinde Chromium başlatıyor | Açık | |
