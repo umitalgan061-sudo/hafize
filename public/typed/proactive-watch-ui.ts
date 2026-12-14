@@ -1,6 +1,6 @@
 // A proposal is only a draft. It never makes a network mutation before the user's click.
 type WatchOffer={condition:string;urls:string[]};
-type WatchView={id:string;condition:string;urls:string[];enabled:boolean;createdAt:string;expiresAt:string;lastCheckedAt:string|null;checks:number};
+type WatchView={id:string;condition:string;urls:string[];enabled:boolean;createdAt:string;expiresAt:string;lastCheckedAt:string|null;checks:number;status?:string;nextCheckAt?:string;lastError?:string|null};
 const API='/api/task-results/watches';
 const authFetch=(path:string,init?:RequestInit)=>((globalThis as typeof globalThis & {HafizeAuth?:{fetch:typeof fetch}}).HafizeAuth?.fetch??globalThis.fetch.bind(globalThis))(path,init);
 const pending=/\b(bakım|henüz|bekleniyor|beklemede|duyurulmadı|açıklanmadı|yeniden açıl|yeniden aktif|tekrar açıl|when available|under maintenance|pending|not yet)\b/iu;
@@ -71,11 +71,12 @@ export function mountWatchManager(host:HTMLElement,doc:Document=host.ownerDocume
       const r=await api(API,{cache:'no-store'});const data=await readJson(r);
       if(!r.ok||!Array.isArray(data?.watches))throw Error();
       if(ticket!==request)return;
-      list.replaceChildren();status.textContent=data.watches.length?'':'Henüz takip oluşturulmadı.';
+      list.replaceChildren();status.textContent=(data.backend==='upstash'?'Şifreli bulut kaydı. ':data.backend==='sqlite'?'Yerel geliştirme kaydı. ':'')+(data.watches.length?'':'Henüz takip oluşturulmadı.');
       for(const watch of data.watches as WatchView[]){
         const item=make(doc,'article');item.className='task-result';
-        const state=watch.enabled?'Etkin':'Sona erdi';
+        const state=watch.enabled?'Etkin':watch.status==='matched'?'Kaynak kanıtı bulundu':'Sona erdi';
         item.append(make(doc,'strong',watch.condition),make(doc,'p',state+' · '+watch.checks+' kontrol · '+(watch.lastCheckedAt?new Date(watch.lastCheckedAt).toLocaleString('tr-TR'):'Henüz kontrol edilmedi')),make(doc,'p',watch.urls.join(' · ')));
+        if(watch.lastError)item.append(make(doc,'small','Son kontrol tamamlanamadı; sonraki kontrolde tekrar denenecek.'));
         const stop=button(doc,'Takibi kaldır');stop.addEventListener('click',async()=>{stop.disabled=true;try{const response=await api(API+'/'+encodeURIComponent(watch.id),{method:'DELETE'});if(!response.ok)throw Error();await load();}catch{status.textContent='Takip kaldırılamadı.';stop.disabled=false;}});item.append(stop);list.append(item);
       }
     }catch{if(ticket===request)status.textContent='Takip kayıtları şu anda alınamadı.';}finally{if(ticket===request)refresh.disabled=false;}

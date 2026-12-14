@@ -840,7 +840,10 @@ function startScheduleWorkerLoop() {
 
 function startRuleEngineLoop() {
   if (ruleEngineTimer) return;
+  const runWatches=()=>{void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
+  runWatches();
   ruleEngineTimer = setInterval(() => {
+    runWatches();
     void PLATFORM.ruleEngine.tick().then((outcomes) => {
       for (const outcome of outcomes) console.log(`hafize.rule ${JSON.stringify({ id: outcome.id, fired: outcome.fired, reason: outcome.reason ?? null })}`);
     }).catch(() => {});

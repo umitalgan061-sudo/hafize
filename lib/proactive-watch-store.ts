@@ -1,0 +1,197 @@
+import {createCipheriv,createDecipheriv,hkdfSync,randomBytes,randomUUID} from 'node:crypto';
+import type {DatabaseSync} from 'node:sqlite';
+import {readUpstashReply} from './upstash-rest-guard.ts';
+import {normalizeWatch,watchName,WATCH_DAYS,WATCH_INTERVAL_MS,MAX_ACTIVE_WATCHES,checkPublicWatch,type WatchSpec,type WatchEvidence} from './proactive-watch.ts';
+import type {TaskResult} from './task-results.ts';
+
+type Status='active'|'matched'|'expired';
+type Row=WatchSpec&{id:string;ownerId:string;name:string;status:Status;createdAt:number;expiresAt:number;nextCheckAt:number;lastCheckedAt:number|null;checks:number;lease:string|null;leaseUntil:number;lastError:string|null;evidence:WatchEvidence|null;readAt:number|null;watchHidden:boolean;resultHidden:boolean};
+type Snapshot={version:1;rows:Row[]};
+export type WatchVersion={rev:string|null;body:string|null};
+export type WatchAdapter={read:()=>Promise<WatchVersion>;cas:(expected:string|null,rev:string,body:string)=>Promise<boolean>};
+const LIMIT=150,OWNER_LIMIT=30,MAX_BYTES=768*1024,LEASE_MS=120000,RETENTION_MS=30*86400000;
+const REV=/^[a-f0-9]{32}$/u;
+const ID=/^watch_[a-f0-9-]{36}$/u;
+const empty=():Snapshot=>({version:1,rows:[]});
+const fail=(code:string):never=>{throw new Error(code);};
+const iso=(n:number|null)=>n===null?null:new Date(n).toISOString();
+const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+const validDate=(v:unknown):v is number=>finite(v)&&v<=8.64e15;
+function validateSnapshot(raw:unknown):Snapshot{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('WATCH_STORE_CORRUPT');
+  const data=raw as Snapshot;
+  if(data.version!==1||!Array.isArray(data.rows)||data.rows.length>LIMIT)return fail('WATCH_STORE_CORRUPT');
+  const ids=new Set<string>();
+  for(const r of data.rows){
+    if(!r||!ID.test(r.id)||ids.has(r.id)||typeof r.ownerId!=='string'||!r.ownerId||r.ownerId.length>200||!['active','matched','expired'].includes(r.status))return fail('WATCH_STORE_CORRUPT');
+    ids.add(r.id);
+    const spec=normalizeWatch({condition:r.condition,urls:r.urls});
+    if(watchName(spec)!==r.name||!validDate(r.createdAt)||!validDate(r.expiresAt)||!validDate(r.nextCheckAt)||!validDate(r.leaseUntil)||!finite(r.checks)||!(r.lastCheckedAt===null||validDate(r.lastCheckedAt))||!(r.readAt===null||validDate(r.readAt))||!(r.lease===null||typeof r.lease==='string')||!(r.lastError===null||typeof r.lastError==='string')||typeof r.watchHidden!=='boolean'||typeof r.resultHidden!=='boolean')return fail('WATCH_STORE_CORRUPT');
+    if(r.status==='matched'&&(!r.evidence||typeof r.evidence.url!=='string'||typeof r.evidence.quote!=='string'||typeof r.evidence.observedAt!=='string'||!Number.isFinite(Date.parse(r.evidence.observedAt))))return fail('WATCH_STORE_CORRUPT');
+  }
+  return data;
+}
+export function createLocalWatchAdapter(db:DatabaseSync):WatchAdapter{
+  db.exec('CREATE TABLE IF NOT EXISTS proactive_watch_state (id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL, body TEXT NOT NULL)');
+  return {
+    async read(){const row=db.prepare('SELECT revision,body FROM proactive_watch_state WHERE id=1').get() as {revision:string;body:string}|undefined;return row?{rev:row.revision,body:row.body}:{rev:null,body:null};},
+    async cas(expected,rev,body){
+      db.exec('BEGIN IMMEDIATE');
+      try{
+        const row=db.prepare('SELECT revision FROM proactive_watch_state WHERE id=1').get() as {revision:string}|undefined;
+        if((row?.revision??null)!==expected){db.exec('ROLLBACK');return false;}
+        db.prepare('INSERT INTO proactive_watch_state(id,revision,body) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,body=excluded.body').run(rev,body);
+        db.exec('COMMIT');return true;
+      }catch(error){db.exec('ROLLBACK');throw error;}
+    }
+  };
+}
+const CAS="local old=redis.call('HGET',KEYS[1],'revision'); if old==ARGV[2] then return 1 end; if (not old and ARGV[1]~='') or (old and old~=ARGV[1]) then return 0 end; redis.call('HSET',KEYS[1],'revision',ARGV[2],'body',ARGV[3]); return 1";
+export function createCloudWatchAdapter({env,recoveryKey,fetchImpl=globalThis.fetch}:{env:Record<string,string|undefined>;recoveryKey:Buffer;fetchImpl?:typeof fetch}):WatchAdapter{
+  let endpoint:URL;
+  try{endpoint=new URL(env.UPSTASH_REDIS_REST_URL||'');if(endpoint.protocol!=='https:'||!/^[a-z0-9-]+\.upstash\.io$/i.test(endpoint.hostname)||endpoint.port||endpoint.pathname!=='/'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash)throw Error();}catch{return fail('WATCH_CLOUD_NOT_CONFIGURED');}
+  const token=env.UPSTASH_REDIS_REST_TOKEN?.trim()||'';
+  if(!token||token.length>4096||recoveryKey.length<32)return fail('WATCH_CLOUD_NOT_CONFIGURED');
+  const scope=Buffer.from(hkdfSync('sha256',recoveryKey,Buffer.alloc(0),'hafize-proactive-watch-namespace-v1',16)).toString('hex');
+  const redisKey='hafize:proactive-watches:v1:{'+scope+'}';
+  async function cmd(args:(string|number)[]):Promise<unknown>{
+    const response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});
+    const {data}=await readUpstashReply(response);
+    if(!response.ok||!data||typeof data!=='object'||data.error||!Object.hasOwn(data,'result'))return fail('WATCH_CLOUD_UNAVAILABLE');
+    return data.result;
+  }
+  return {
+    async read(){const raw=await cmd(['HMGET',redisKey,'revision','body']);if(!Array.isArray(raw)||raw.length!==2)return fail('WATCH_STORE_CORRUPT');if(raw[0]===null&&raw[1]===null)return{rev:null,body:null};if(typeof raw[0]!=='string'||typeof raw[1]!=='string')return fail('WATCH_STORE_CORRUPT');return{rev:raw[0],body:raw[1]};},
+    async cas(expected,rev,body){
+      const args=['EVAL',CAS,1,redisKey,expected||'',rev,body];
+      let result:unknown;
+      // Retry the exact same revision only, not the mutation, after ambiguous delivery.
+      try{result=await cmd(args);}catch{try{result=await cmd(args);}catch{return fail('WATCH_CLOUD_WRITE_UNCERTAIN');}if(result!==1)return fail('WATCH_CLOUD_WRITE_UNCERTAIN');}
+      if(result!==0&&result!==1)return fail('WATCH_CLOUD_WRITE_UNCERTAIN');
+      return result===1;
+    }
+  };
+}
+export function createWatchRepository({adapter,key,now=Date.now,newId=()=>randomUUID()}:{adapter:WatchAdapter;key:Buffer;now?:()=>number;newId?:()=>string}){
+  const encKey=Buffer.from(hkdfSync('sha256',key,Buffer.alloc(0),'hafize-proactive-watch-state-v1',32));
+  let initialized=false,queue:Promise<unknown>=Promise.resolve();
+  let cached:{rev:string|null;data:Snapshot;at:number}|null=null;
+  const seal=(data:Snapshot,rev:string)=>{
+    const plain=Buffer.from(JSON.stringify(data));if(plain.length>MAX_BYTES)return fail('WATCH_CAPACITY');
+    const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',encKey,iv);cipher.setAAD(Buffer.from('watch:'+rev));
+    const bytes=Buffer.concat([cipher.update(plain),cipher.final()]);
+    return ['v1',iv.toString('base64url'),cipher.getAuthTag().toString('base64url'),bytes.toString('base64url')].join('.');
+  };
+  const unseal=(body:string,rev:string)=>{
+    try{
+      if(!REV.test(rev)||body.length>MAX_BYTES*1.4+100)throw Error();
+      const [v,i,t,b,...extra]=body.split('.');if(v!=='v1'||!i||!t||!b||extra.length)throw Error();
+      const iv=Buffer.from(i,'base64url'),tag=Buffer.from(t,'base64url');if(iv.length!==12||tag.length!==16)throw Error();
+      const decipher=createDecipheriv('aes-256-gcm',encKey,iv);decipher.setAAD(Buffer.from('watch:'+rev));decipher.setAuthTag(tag);
+      const bytes=Buffer.concat([decipher.update(Buffer.from(b,'base64url')),decipher.final()]);if(bytes.length>MAX_BYTES)throw Error();
+      return validateSnapshot(JSON.parse(bytes.toString('utf8')));
+    }catch{return fail('WATCH_STORE_CORRUPT');}
+  };
+  async function load(fresh=false){
+    // Cache only confirmed reads, not writes or availability claims. Every mutation reads a fresh revision.
+    if(!fresh&&cached&&now()-cached.at<30000)return cached;
+    const current=await adapter.read();
+    if(current.rev===null&&current.body===null){if(initialized)return fail('WATCH_STORE_MISSING');return{rev:null,data:empty(),at:now()};}
+    if(typeof current.rev!=='string'||typeof current.body!=='string')return fail('WATCH_STORE_CORRUPT');
+    initialized=true;cached={rev:current.rev,data:unseal(current.body,current.rev),at:now()};return cached;
+  }
+  function mutate<T>(fn:(data:Snapshot)=>{value:T;changed:boolean}):Promise<T>{
+    const job=queue.then(async()=>{
+      for(let attempt=0;attempt<5;attempt++){
+        const current=await load(true);const data=structuredClone(current.data);const {value,changed}=fn(data);
+        if(!changed)return value;
+        validateSnapshot(data);const rev=randomBytes(16).toString('hex');
+        if(await adapter.cas(current.rev,rev,seal(data,rev))){initialized=true;cached={rev,data,at:now()};return value;}
+      }
+      return fail('WATCH_STORE_CONFLICT');
+    });queue=job.catch(()=>undefined);return job;
+  }
+  function cleanup(data:Snapshot,at:number){
+    const before=data.rows.length;let changed=false;
+    data.rows=data.rows.filter(r=>!(r.watchHidden&&(r.status!=='matched'||r.resultHidden))&&!(r.status!=='active'&&r.createdAt+RETENTION_MS<at));
+    for(const row of data.rows){if(row.status==='active'&&row.expiresAt<=at){row.status='expired';row.lease=null;row.leaseUntil=0;changed=true;}}
+    return changed||data.rows.length!==before;
+  }
+  const project=(r:Row)=>({id:r.id,condition:r.condition,urls:[...r.urls],enabled:r.status==='active'&&r.expiresAt>now()&&!r.watchHidden,status:r.status,createdAt:iso(r.createdAt),expiresAt:iso(r.expiresAt),lastCheckedAt:iso(r.lastCheckedAt),nextCheckAt:iso(r.nextCheckAt),checks:r.checks,lastError:r.lastError});
+  const resultId=(r:Row)=>'res_'+r.id;
+  function result(r:Row):TaskResult|null{
+    if(r.status!=='matched'||!r.evidence||r.resultHidden)return null;
+    return {id:resultId(r),task:r.condition,ok:true,error:'',content:'Takip koşulu için olumlu kaynak kanıtı bulundu. Kaynağı açarak doğrulayabilirsin.\n\nKaynak: '+r.evidence.url+'\nGözlem: '+r.evidence.observedAt+'\nAlıntı: '+r.evidence.quote,createdAt:r.evidence.observedAt,readAt:iso(r.readAt)};
+  }
+  const owner=(ownerId:string)=>{if(typeof ownerId!=='string'||!ownerId||ownerId.length>200)return fail('WATCH_OWNER_REQUIRED');return ownerId;};
+  async function create(ownerId:string,input:unknown){
+    owner(ownerId);const spec=normalizeWatch(input);const name=watchName(spec);
+    return mutate(data=>{
+      const at=now(),changed=cleanup(data,at);
+      const existing=data.rows.find(r=>r.ownerId===ownerId&&r.name===name&&!r.watchHidden);
+      if(existing)return{value:project(existing),changed};
+      if(data.rows.filter(r=>r.ownerId===ownerId&&r.status==='active'&&!r.watchHidden).length>=MAX_ACTIVE_WATCHES||data.rows.filter(r=>r.ownerId===ownerId).length>=OWNER_LIMIT||data.rows.length>=LIMIT)return fail('WATCH_LIMIT_REACHED');
+      const row:Row={...spec,id:'watch_'+newId(),ownerId,name,status:'active',createdAt:at,expiresAt:at+WATCH_DAYS*86400000,nextCheckAt:at,lastCheckedAt:null,checks:0,lease:null,leaseUntil:0,lastError:null,evidence:null,readAt:null,watchHidden:false,resultHidden:false};
+      data.rows.push(row);return{value:project(row),changed:true};
+    });
+  }
+  async function list(ownerId:string){owner(ownerId);return(await load()).data.rows.filter(r=>r.ownerId===ownerId&&!r.watchHidden).map(project);}
+  async function remove(ownerId:string,id:string){owner(ownerId);return mutate(data=>{
+    const row=data.rows.find(r=>r.ownerId===ownerId&&r.id===id&&!r.watchHidden);
+    if(!row)return{value:false,changed:false};
+    row.watchHidden=true;row.lease=null;row.leaseUntil=0;if(row.status==='active')row.status='expired';cleanup(data,now());return{value:true,changed:true};
+  });}
+  async function claimDue(){return mutate(data=>{
+    const at=now(),changed=cleanup(data,at);
+    const row=data.rows.filter(r=>r.status==='active'&&!r.watchHidden&&r.nextCheckAt<=at&&r.leaseUntil<=at).sort((a,b)=>a.nextCheckAt-b.nextCheckAt)[0];
+    if(!row)return{value:null,changed};
+    row.lease=newId();row.leaseUntil=at+LEASE_MS;return{value:{id:row.id,lease:row.lease,spec:{condition:row.condition,urls:[...row.urls]}},changed:true};
+  });}
+  async function finish(id:string,lease:string,evidence:WatchEvidence|null,error:string|null=null){return mutate(data=>{
+    const row=data.rows.find(r=>r.id===id&&r.status==='active'&&!r.watchHidden&&r.lease===lease&&r.leaseUntil>now());
+    if(!row)return{value:false,changed:false};
+    const at=now();row.lease=null;row.leaseUntil=0;row.lastCheckedAt=at;row.checks++;row.lastError=error;
+    if(row.expiresAt<=at)row.status='expired';
+    else if(evidence){row.status='matched';row.evidence=evidence;row.lastError=null;}
+    else row.nextCheckAt=at+WATCH_INTERVAL_MS;
+    return{value:true,changed:true};
+  });}
+  async function results(ownerId:string){owner(ownerId);return(await load()).data.rows.filter(r=>r.ownerId===ownerId).map(result).filter((r):r is TaskResult=>r!==null);}
+  async function markRead(ownerId:string,ids?:readonly string[]){owner(ownerId);return mutate(data=>{
+    let count=0;for(const r of data.rows){if(r.ownerId===ownerId&&result(r)&&r.readAt===null&&(!ids||ids.includes(resultId(r)))){r.readAt=now();count++;}}
+    return{value:count,changed:count>0};
+  });}
+  async function removeResults(ownerId:string,ids?:readonly string[]){owner(ownerId);return mutate(data=>{
+    let count=0;for(const r of data.rows){if(r.ownerId===ownerId&&result(r)&&(!ids||ids.includes(resultId(r)))){r.resultHidden=true;count++;}}
+    cleanup(data,now());return{value:count,changed:count>0};
+  });}
+  return{create,list,remove,claimDue,finish,results,markRead,removeResults};
+}
+export type WatchRepository=ReturnType<typeof createWatchRepository>;
+export function createWatchRuntime({store,check,now=Date.now}:{store:WatchRepository;check:(spec:WatchSpec)=>Promise<WatchEvidence|null>;now?:()=>number}){
+  let running:Promise<void>|null=null,lastTick=-Infinity;
+  function tick(force=false){
+    if(running)return running;
+    if(!force&&now()-lastTick<5*60000)return Promise.resolve();
+    lastTick=now();
+    running=(async()=>{
+      for(let i=0;i<3;i++){
+        const claim=await store.claimDue();if(!claim)return;
+        let evidence:WatchEvidence|null=null,error:string|null=null;
+        try{evidence=await check(claim.spec);}catch{error='WATCH_SOURCE_OR_MODEL_UNAVAILABLE';}
+        await store.finish(claim.id,claim.lease,evidence,error);
+      }
+    })().finally(()=>{running=null;});
+    return running;
+  }
+  return{tick};
+}
+export function createPlatformWatches({env,db,recoveryKey,localKey,fetchImpl,check}:{env:Record<string,string|undefined>;db:DatabaseSync;recoveryKey?:Buffer;localKey:Buffer;fetchImpl?:typeof fetch;check:(spec:WatchSpec)=>Promise<WatchEvidence|null>}){
+  try{
+    const cloud=Boolean(env.UPSTASH_REDIS_REST_URL||env.UPSTASH_REDIS_REST_TOKEN);
+    if((env.NODE_ENV==='production'||cloud)&&(!recoveryKey||!cloud))return null;
+    const adapter=cloud?createCloudWatchAdapter({env,recoveryKey:recoveryKey!,fetchImpl}):createLocalWatchAdapter(db);
+    const store=createWatchRepository({adapter,key:cloud?recoveryKey!:localKey});
+    return{store,backend:cloud?'upstash':'sqlite',...createWatchRuntime({store,check})};
+  }catch{return null;}
+}
