@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createResearchAgent, numericConflict, selectPassages } from './research-agent.ts';
+import { createResearchAgent, numericConflict, selectPassages, settleResearchTasks } from './research-agent.ts';
 import { formatCitation, parseArxivAtom, scoreCredibility } from './research-sources.ts';
 
 describe('research helpers', () => {
@@ -66,3 +66,6 @@ describe('research agent pipeline', () => {
 });
 
 it('finds information near the end of an uninterrupted long paragraph',()=>{const text='alakasız kelime '.repeat(300)+' Ankara başkent özgün kanıt belgesi.';expect(selectPassages(text,'Ankara başkent özgün kanıt',1)[0]).toContain('özgün kanıt');});
+
+it('keeps research fan-out bounded, preserves order and records failures',async()=>{let active=0,peak=0;const rows=await settleResearchTasks([0,1,2,3,4,5,6],async n=>{active++;peak=Math.max(peak,active);await Promise.resolve();active--;if(n===2)throw Error('offline');return n*2;},undefined,3);expect(peak).toBe(3);expect(rows[2]?.status).toBe('rejected');expect(rows[6]).toEqual({status:'fulfilled',value:12});});
+it('does not start additional research calls after cancellation',async()=>{const controller=new AbortController();const started:number[]=[];await expect(settleResearchTasks([1,2,3,4],async n=>{started.push(n);controller.abort();return n;},controller.signal,1)).rejects.toMatchObject({name:'AbortError'});expect(started).toEqual([1]);});

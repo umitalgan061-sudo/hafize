@@ -2,7 +2,7 @@
  * Only explicit provider pressure opens the circuit. Never cache data or
  * synthesize successful writes, and never retry an ambiguous mutation. */
 type Pressure='quota'|'auth'|'rate_limit';
-const observers=new WeakMap<Response,(pressure:Pressure|null)=>void>();
+const observers=new WeakMap<Response,(pressure:Pressure|null,valid:boolean)=>void>();
 export function upstashPressure(status:number,data:unknown):Pressure|null{
  const msg=typeof (data as {error?:unknown}|null)?.error==='string'?String((data as {error:string}).error).slice(0,512):'';
  if(status===402||/max (?:daily )?requests? limit exceeded|quota exceeded|monthly (?:request|command) limit/i.test(msg))return 'quota';
@@ -14,7 +14,7 @@ export async function readUpstashReply(response:Response){
  let data=null;
  try{data=await response.json();}catch{}
  const pressure=upstashPressure(response.status,data);
- const observe=observers.get(response);observers.delete(response);observe?.(pressure);
+ const observe=observers.get(response);observers.delete(response);observe?.(pressure,Boolean(data&&typeof data==='object'&&!data.error&&Object.hasOwn(data,'result')));
  return {data,pressure};
 }
 export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,log=console.info}={}){
@@ -30,14 +30,14 @@ export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,
   attempts++;
   try{
    const response=await fetchImpl(input,init);
-   observers.set(response,pressure=>{
+   observers.set(response,(pressure,valid)=>{
     if(recovering)recoveryProbe=false;
     if(pressure){
      const old=reason;reason=pressure;events++;
      const raw=response.headers.get('retry-after')||'';const retry=/^\d+$/.test(raw)?Number(raw)*1000:Date.parse(raw)-now();
      until=Math.max(until,now()+Math.max(pressure==='quota'?3600000:pressure==='auth'?900000:60000,Number.isFinite(retry)?Math.min(retry,3600000):0));
      if(old!==pressure||recovering)log(JSON.stringify({event:'hafize.upstash.pressure',reason:pressure,retryInMs:until-now()}));
-    }else if(recovering&&response.ok){reason=null;until=0;log(JSON.stringify({event:'hafize.upstash.recovered'}));}
+    }else if(recovering&&response.ok&&valid){reason=null;until=0;log(JSON.stringify({event:'hafize.upstash.recovered'}));}
     else if(recovering){until=now()+60000;}
    });
    return response;
