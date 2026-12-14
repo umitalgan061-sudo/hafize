@@ -1,3 +1,4 @@
+import {readUpstashReply} from './upstash-rest-guard.ts';
 import {createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes} from 'node:crypto';
 import type {AgentTurnCheckpoints} from './agent-turn-checkpoints.ts';
 import {jobMayResume,jobQueueScore,publicJobSnapshot,validScopedJob} from './agent-scoped-job.ts';
@@ -52,11 +53,10 @@ export function createUpstashAgentJournal({env,recoveryKey,fetchImpl=globalThis.
   if(!configured||!endpoint)return fail('AGENT_JOURNAL_CONFIG_INVALID');
   try{
    const response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});
-   const result=await response.json().catch(()=>null);
-   const errorText=typeof result?.error==='string'?result.error.slice(0,512):'';
-   if(/max (?:daily )?requests? limit exceeded|quota exceeded|monthly (?:request|command) limit/i.test(errorText)||response.status===402)return fail('AGENT_JOURNAL_QUOTA');
-   if(response.status===401||response.status===403)return fail('AGENT_JOURNAL_AUTH');
-   if(response.status===429)return fail('AGENT_JOURNAL_RATE_LIMIT');
+   const {data:result,pressure}=await readUpstashReply(response);
+   if(pressure==='quota')return fail('AGENT_JOURNAL_QUOTA');
+   if(pressure==='auth')return fail('AGENT_JOURNAL_AUTH');
+   if(pressure==='rate_limit')return fail('AGENT_JOURNAL_RATE_LIMIT');
    if(!response.ok||!result||typeof result!=='object'||result.error||!Object.hasOwn(result,'result'))return fail('AGENT_JOURNAL_UNAVAILABLE');
    return result.result as unknown;
   }catch(error){const code=(error as {code?:unknown})?.code;return fail(typeof code==='string'&&/^AGENT_JOURNAL_(?:QUOTA|AUTH|RATE_LIMIT|UNAVAILABLE)$/.test(code)?code:'AGENT_JOURNAL_UNAVAILABLE');}

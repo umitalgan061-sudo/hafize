@@ -27,6 +27,7 @@ import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './li
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
 import {rerankerUrl} from './lib/nvidia-rerank.ts';
 import {createNvidiaRequestGovernor} from './lib/nvidia-request-governor.ts';
+import {createUpstashRestGuard} from './lib/upstash-rest-guard.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
 import { createServer } from 'node:http';
@@ -155,6 +156,7 @@ if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
 }
 const LAB_DIRECT = LAB_CONNECTION.connection;
 const NVIDIA_GOVERNOR=createNvidiaRequestGovernor();
+const UPSTASH_GUARD=createUpstashRestGuard();
 const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor();
 const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
 const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
@@ -463,6 +465,7 @@ const PLATFORM = createHafizePlatform({
   env: process.env,
   apiKey: process.env.NVIDIA_API_KEY || '',
   nvidiaFetchImpl:NVIDIA_FOREGROUND,
+  upstashFetchImpl:UPSTASH_GUARD.transport,
   nimBaseUrl: (process.env.NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
   chat: (payload, signal) => nvidiaJsonCompletion(payload, signal),
   webTools: WEB_TOOLS,
@@ -744,7 +747,7 @@ function createOptionalScheduleAuthenticator() {
   }
 }
 
-const SCHEDULE_STORAGE = await createScheduleStorageRuntime();
+const SCHEDULE_STORAGE = await createScheduleStorageRuntime({fetchImpl:UPSTASH_GUARD.transport});
 const SCHEDULE_LEASE_RUNTIME = await createRedisScheduleLeaseRuntime();
 const TASK_SCHEDULE_STORE = SCHEDULE_STORAGE.store;
 const SCHEDULE_COMMANDS = createScheduleCommandBoundary({
@@ -814,6 +817,7 @@ const RULE_TICK_MS = 60_000;
 
 async function runScheduleTick() {
   if (scheduleTickPromise) return scheduleTickPromise;
+  if(SCHEDULE_STORAGE.backend==='upstash'&&UPSTASH_GUARD.status().pausedMs>0)return;
   scheduleTickPromise = (async () => {
     try {
       await SCHEDULE_WORKER.runDue();
@@ -3197,7 +3201,7 @@ const server = createServer(async (req, res) => {
       if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
       if (!MODEL_LAB) { sendJson(res,503,{error:'MODEL_LAB_UNAVAILABLE'}); return; }
       res.setHeader('Cache-Control','no-store');
-      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
+      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
       const abort=new AbortController();
       const close=()=>abort.abort();
       res.once('close',close);

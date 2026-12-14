@@ -91,11 +91,11 @@ function code(value:unknown){return value&&typeof value==='object'&&'message' in
 
 export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>void;onStatus:(status:Status,detail?:string)=>void;storage?:Storage;fetchImpl?:typeof fetch}){
  const storage=options.storage??localStorage,request=options.fetchImpl??fetch.bind(globalThis);
- let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0,lastAttempt:string|null=null;
+ let running=false,again=false,timer:number|undefined,disposed=false,failures=0,lastActivity=Date.now(),lastRun=0,retryNotBefore=0,lastAttempt:string|null=null;
  const lifetime=new AbortController();
  const blocked=new Map<string,{signature:string;until:number;code:string}>();
  const status=(state:Status,detail?:string)=>{if(!disposed)options.onStatus(state,detail);};
- function schedule(delay=700){if(disposed)return;if(timer!==undefined)clearTimeout(timer);timer=window.setTimeout(()=>{timer=undefined;void run();},delay);}
+ function schedule(delay=700){if(disposed)return;if(timer!==undefined)clearTimeout(timer);timer=window.setTimeout(()=>{timer=undefined;void run();},Math.max(delay,retryNotBefore-Date.now()));}
  async function json(path:string,init:RequestInit={}){
   const response=await request(path,{...init,credentials:'same-origin',cache:'no-store',signal:AbortSignal.any([lifetime.signal,AbortSignal.timeout(22000)])});
   const data=await response.json().catch(()=>null);
@@ -240,18 +240,19 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
    }
   }finally{if(changed)again=true;}
   if(missing)throw Error('SYNC_REMOTE_RECORD_MISSING');
-  failures=0;if(recordError)status('error',recordError);else status(pending?'pending':'synced');
+  failures=0;retryNotBefore=0;if(recordError)status('error',recordError);else status(pending?'pending':'synced');
   if(pending)schedule(options.isBusy()?15000:1000);
  }
  async function run(){
   if(disposed)return;
+  if(Date.now()<retryNotBefore){schedule(retryNotBefore-Date.now());return;}
   if(running){again=true;return;}
   running=true;lastRun=Date.now();status('syncing');
   try{
    const locks=navigator.locks;
    if(locks?.request){await locks.request('hafize-conversation-sync-v1',{ifAvailable:true},async lock=>{if(lock)await tick();else{status('pending');schedule(1800);}});}
    else await tick();
-  }catch(error){if(disposed)return;failures++;status('error',code(error));schedule(Math.min(120000,3000*2**Math.min(5,failures)));}
+  }catch(error){if(disposed)return;failures++;const reason=code(error);status('error',reason);const delay=reason==='CONVERSATION_SYNC_UNAVAILABLE'?Math.min(900000,60000*2**Math.min(4,failures-1)):Math.min(120000,3000*2**Math.min(5,failures));retryNotBefore=Date.now()+delay;schedule(delay);}
   finally{running=false;if(again){again=false;schedule();}}
  }
  const onStorage=(event:StorageEvent)=>{if(event.key===HISTORY||event.key===DELETES||event.key===null){if(event.key===HISTORY&&!options.isBusy()){try{readHistory(storage);options.onChange();}catch{status('error','SYNC_LOCAL_INVALID');}}schedule();}};
