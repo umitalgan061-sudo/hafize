@@ -62,6 +62,7 @@ export interface PlatformDeps {
   readonly env: NodeJS.ProcessEnv;
   readonly apiKey: string;
   readonly nimBaseUrl: string;
+  readonly nvidiaFetchImpl?: typeof fetch;
   readonly chat: (payload: Json, signal?: AbortSignal) => Promise<unknown>;
   readonly webTools: WebTools;
   readonly registry: AgentRegistry;
@@ -115,11 +116,13 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const localEnabled = env.HAFIZE_LOCAL_MODEL_ENABLED === 'true';
   const models = createModelServices({
     apiKey: deps.apiKey,
+    fetchImpl: deps.nvidiaFetchImpl,
     nimBaseUrl: deps.nimBaseUrl,
     chat: deps.chat,
     telemetry,
     fastModel: env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel,
     embedModel: env.HAFIZE_EMBED_MODEL || MODEL_SERVICE_DEFAULTS.embedModel,
+    rerankModel: env.HAFIZE_NVIDIA_RERANK_MODEL,
     rerankEnabled: env.HAFIZE_NVIDIA_RERANK_ENABLED === 'true' && deps.nimBaseUrl==='https://integrate.api.nvidia.com/v1',
     visionModels: (env.HAFIZE_VISION_MODELS || '').split(',').map((item) => item.trim()).filter(Boolean),
     imageModel: env.HAFIZE_IMAGE_MODEL || MODEL_SERVICE_DEFAULTS.imageModel,

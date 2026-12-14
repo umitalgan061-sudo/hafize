@@ -17,6 +17,7 @@ export interface ModelServicesConfig {
   readonly fastModel?: string;
   readonly embedModel?: string;
   readonly rerankEnabled?: boolean;
+  readonly rerankModel?: string;
   readonly visionModels?: readonly string[];
   readonly imageModel?: string;
   readonly safetyModel?: string;
@@ -246,8 +247,8 @@ export function createModelServices(config: ModelServicesConfig) {
     signal?.throwIfAborted();
     if(!config.rerankEnabled||!config.apiKey||!query.trim()||passages.length<2||passages.length>32||passages.some(p=>!p.trim()))return null;
     try{
-      const model='nvidia/nemotron-3.5-rerank-8b';
-      const response=await fetchImpl('https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-rerank-8b/reranking',{method:'POST',redirect:'error',headers:authHeaders(),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000),body:JSON.stringify({model,query:{text:query.slice(0,2000)},passages:passages.map(text=>({text:text.slice(0,2000)})),truncate:'END'})});
+      const model=config.rerankModel==='nvidia/nemotron-3.5-rerank-1b'?'nvidia/nemotron-3.5-rerank-1b':'nvidia/nemotron-3.5-rerank-8b';
+      const response=await fetchImpl('https://ai.api.nvidia.com/v1/retrieval/'+model+'/reranking',{method:'POST',redirect:'error',headers:authHeaders(),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000),body:JSON.stringify({model,query:{text:query.slice(0,2000)},passages:passages.map(text=>({text:text.slice(0,2000)})),truncate:'END'})});
       if(!response.ok)return null;
       const rows=(await response.json() as {rankings?:{index:number;logit:number}[]}).rankings;
       if(!Array.isArray(rows)||rows.length!==passages.length||rows.some(row=>!row||!Number.isInteger(row.index)||row.index<0||row.index>=passages.length||typeof row.logit!=='number'||!Number.isFinite(row.logit))||new Set(rows.map(row=>row.index)).size!==passages.length)return null;

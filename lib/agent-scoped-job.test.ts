@@ -48,7 +48,7 @@ it('does not overlap claims or start after shutdown',async()=>{
 it('reports failed queue reads and does not run an unavailable worker',async()=>{
  const run=vi.fn(async()=>{}),report=vi.fn();
  await createScopedWorker({load:async()=>{throw Error('down');},run,available:()=>true,report}).tick();
- expect(report).toHaveBeenCalledWith('load_failed');expect(run).not.toHaveBeenCalled();
+ expect(report).toHaveBeenCalledWith('load_failed',{code:'AGENT_JOURNAL_UNAVAILABLE',retryInMs:30000,failures:1});expect(run).not.toHaveBeenCalled();
  await createScopedWorker({load:async()=>[1],run,available:()=>false}).tick();
  expect(run).not.toHaveBeenCalled();
 });
@@ -108,3 +108,12 @@ it('exposes server-verified broad-plan counts for non-worker tasks',()=>{
  expect(publicJobSnapshot({status:'running',pending:[],progress},false)).toMatchObject({totalFiles:3,completedFiles:1});
  expect(publicJobSnapshot({status:'running',pending:[],progress:{...progress,completedFiles:4}},false)).not.toHaveProperty('totalFiles');
 });
+
+ it('backs off quota failures for an hour and recovers without replaying jobs',async()=>{
+ let clock=1000,down=true;const run=vi.fn(async()=>{}),report=vi.fn();
+ const load=vi.fn(async()=>{if(down)throw Object.assign(Error('private raw error'),{code:'AGENT_JOURNAL_QUOTA'});return [1];});
+ const worker=createScopedWorker({load,run,available:()=>true,report,now:()=>clock});
+ await worker.tick();clock+=60000;await worker.tick();expect(load).toHaveBeenCalledTimes(1);expect(run).not.toHaveBeenCalled();expect(JSON.stringify(report.mock.calls)).not.toContain('private raw');
+ down=false;clock+=3540000;await worker.tick();expect(run).toHaveBeenCalledTimes(1);expect(worker.status().failures).toBe(0);expect(report).toHaveBeenCalledWith('load_recovered',{code:'AGENT_JOURNAL_QUOTA',retryInMs:0,failures:1});
+ });
+ it('reduces idle polling to one read per two minutes',async()=>{let clock=1000;const load=vi.fn(async()=>[]);const worker=createScopedWorker({load,run:async()=>{},available:()=>true,now:()=>clock});await worker.tick();clock+=30000;await worker.tick();expect(load).toHaveBeenCalledTimes(1);clock+=90000;await worker.tick();expect(load).toHaveBeenCalledTimes(2);});
