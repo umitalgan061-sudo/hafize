@@ -36,5 +36,12 @@ export function createAgentRequestDrain(){
   cancel();
   return {drained:await drain(flushMs),cancelled:true};
  }
- return Object.freeze({start,stop,drain,settle,closing:()=>closing,activeCount:()=>active.size});
+ /** A release from an agent handler may count only that handler; an
+  * external publisher must see zero. Handlers still awaiting
+  * authentication, Redis admission or a terminal save are counted, not just
+  * local turn markers. */
+ function canReserveDeployment(expectedActive:0|1=0):boolean{
+  return !closing&&active.size===expectedActive;
+ }
+ return Object.freeze({start,stop,drain,settle,closing:()=>closing,activeCount:()=>active.size,canReserveDeployment});
 }

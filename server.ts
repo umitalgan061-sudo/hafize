@@ -437,7 +437,7 @@ const SELF_PORTRAIT = createSelfPortraitStudio({
   vision: (payload, signal) => nvidiaJsonCompletion(payload, signal, undefined, true),
   visionModels: SELF_PORTRAIT_VISION_MODELS,
   model: NVIDIA_DEFAULT_MODEL,
-  publisher: GITHUB_AGENT_RELEASE ? createSelfPortraitPublisher({ writer: GITHUB_AGENT_WRITER, release: GITHUB_AGENT_RELEASE, fetchImpl: GITHUB_FETCH, reserveRender: () => PLATFORM.agentTurns.reserveIdleDeployment() }) : null
+  publisher: GITHUB_AGENT_RELEASE ? createSelfPortraitPublisher({ writer: GITHUB_AGENT_WRITER, release: GITHUB_AGENT_RELEASE, fetchImpl: GITHUB_FETCH, reserveRender: () => AGENT_REQUEST_DRAIN.canReserveDeployment()&&PLATFORM.agentTurns.reserveIdleDeployment() }) : null
 });
 // Standing consent requires explicit server opt-in and owner session authentication.
 const GITHUB_AUTONOMY_RUNTIME_CONFIG = parseRuntimeConfig(process.env);
@@ -1202,6 +1202,9 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   // Admission may have awaited Redis while shutdown began. Do not create a
   // new checkpoint after the shutdown cancellation sweep.
   if(AGENT_REQUEST_DRAIN.closing()){sendJson(res,503,{error:'AGENT_TURN_SERVER_SHUTDOWN'});return;}
+  // A release reserved while this request awaited admission: refuse, also
+  // for non-durable turns, so the restart does not cut new work.
+  if(PLATFORM.agentTurns.deploymentPending()){sendJson(res,409,{error:'RENDER_DEPLOYMENT_PENDING'});return;}
   const checkpoint = durable ? PLATFORM.agentTurns.begin(ownerId,conversationId,requestedTurnId,inheritedPending,taskDigest?{taskDigest,resumeFiles,...(autoJob?{autoJob}:{}),resumeSameTurn:Boolean(resumedJob)}:undefined) : null;
   if(checkpoint && !checkpoint.accepted){
     const activeTurnId=checkpoint.reason==='AGENT_TURN_ALREADY_RUNNING'?PLATFORM.agentTurns.previous(ownerId,conversationId)?.id:undefined;
@@ -1467,7 +1470,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     githubReadConfigured: GITHUB_READ_CONFIGURED,
     githubReadFile: GITHUB_READ_FILE?(args,signal)=>GITHUB_READ_FILE(scopedDevelopmentRead(args,requestedRepository,requestedBranch,'file'),signal):undefined,
     githubDevelopment: GITHUB_AGENT_DEVELOPMENT?{enabled:GITHUB_AGENT_DEVELOPMENT.enabled,execute:(args,context)=>GITHUB_AGENT_DEVELOPMENT.execute(args,{...context,...(durableId?{onPreparedBranch:async(target)=>{PLATFORM.agentTurns.preparedBranch(ownerId,durableId,target);await persistAgentTurn();requestAbort.signal.throwIfAborted();emitCheckpointProgress();},onPreparedFile:async(target)=>{PLATFORM.agentTurns.preparedFile(ownerId,durableId,target);await persistAgentTurn();requestAbort.signal.throwIfAborted();emitCheckpointProgress();}}:{})})}:undefined,
-    githubRelease: GITHUB_AGENT_RELEASE?{enabled:GITHUB_AGENT_RELEASE.enabled,execute:(args,context)=>GITHUB_AGENT_RELEASE.execute(args,{...context,expectedBranch:requestedBranch??recoveryBranch?.branch??undefined,reserveRender:()=>Boolean(durableId&&PLATFORM.agentTurns.reserveDeployment(ownerId,durableId))})}:undefined,
+    githubRelease: GITHUB_AGENT_RELEASE?{enabled:GITHUB_AGENT_RELEASE.enabled,execute:(args,context)=>GITHUB_AGENT_RELEASE.execute(args,{...context,expectedBranch:requestedBranch??recoveryBranch?.branch??undefined,reserveRender:()=>Boolean(durableId&&AGENT_REQUEST_DRAIN.canReserveDeployment(1)&&PLATFORM.agentTurns.reserveDeployment(ownerId,durableId))})}:undefined,
     githubReleaseAuthorization: explicitReleaseScope ?? standingKaleReleaseScope,
     githubInspect: GITHUB_INSPECT?(args,signal)=>GITHUB_INSPECT(scopedDevelopmentRead(args,requestedRepository,requestedBranch,'inspect'),signal):undefined,
     nvidiaWorkspace,
@@ -2994,7 +2997,7 @@ const server = createServer(async (req, res) => {
         durableGitHubTaskActive: PLATFORM.agentTurns.hasActive()||AGENT_REQUEST_DRAIN.activeCount()>0,
         durableGitHubJournalConfigured: Boolean(PLATFORM.agentJournal?.configured),
         scopedWorkerMode: SCOPED_WORKER_MODE,
-        durableGitHubDeploymentPending: PLATFORM.agentTurns.deploymentPending(),
+        durableGitHubDeploymentPending: AGENT_REQUEST_DRAIN.closing()||PLATFORM.agentTurns.deploymentPending(),
         uptimeSeconds: Number(process.uptime().toFixed(3)),
         time: new Date().toISOString()
       });
@@ -3259,6 +3262,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/agent/run') {
       if (!acquireRateLimit(AGENT_RATE_LIMITER, req, res)) return;
+      if(PLATFORM.agentTurns.deploymentPending()){sendJson(res,409,{error:'RENDER_DEPLOYMENT_PENDING'});return;}
       const task=AGENT_REQUEST_DRAIN.start(()=>handleAgentRun(req,res));
       if(!task){sendJson(res,503,{error:'AGENT_TURN_SERVER_SHUTDOWN'});return;}
       await task;

@@ -28,3 +28,7 @@ Aynı adres Render ortamında `HAFIZE_RENDER_DEPLOY_HOOK` olarak da tanımlanır
 - `RETAKE_RELEASE_SHA` değiştiğinde (ya da **Run workflow → pinned**) eskisi gibi o commit yayınlanır.
 - Dosyadaki ilgisiz bir değişiklik canlı siteyi daha eski sabit commit'e **geri döndürmez**. Bilerek geri almak için `RETAKE_AUTO_FOLLOW: "off"` yapıp SHA'yı sabitleyin ya da **Run workflow → pinned** kullanın.
 - **Run workflow → follow** zamanlamayı beklemeden aynı takip kontrolünü yapar.
+
+## Uygulama içi yayın ve görev kabulü
+
+Hafize'nin kendi Render yayın isteği, yalnız yayını isteyen ajan isteği açıkken yerel yayın rezervasyonu alır. Öz portre gibi dış bir yayıncı için hiç açık ajan isteği olmamalıdır. Kimlik doğrulama, Redis kabulü veya son kayıt yazımı süren istekler de sayılır. Rezervasyon varken yeni ajan istekleri (kalıcı olmayanlar dahil) `RENDER_DEPLOYMENT_PENDING` ile reddedilir; kapanan sunucu sağlık yanıtında dağıtım bekliyor olarak görünür. Bu koruma aynı süreçteki uygulama içi yayınlar içindir: Render panelinden veya doğrudan API'den yapılan dağıtımları durduramaz. Elle yayın için GitHub'daki kapılı Render yayın iş akışını kullanın. (Eski PR #1135'ten güncel main'e taşındı.)
