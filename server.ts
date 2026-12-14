@@ -817,7 +817,7 @@ const RULE_TICK_MS = 60_000;
 
 async function runScheduleTick() {
   if (scheduleTickPromise) return scheduleTickPromise;
-  if(SCHEDULE_STORAGE.backend==='upstash'&&UPSTASH_GUARD.status().pausedMs>0)return;
+  if(SCHEDULE_STORAGE.backend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;
   scheduleTickPromise = (async () => {
     try {
       await SCHEDULE_WORKER.runDue();
@@ -840,7 +840,7 @@ function startScheduleWorkerLoop() {
 
 function startRuleEngineLoop() {
   if (ruleEngineTimer) return;
-  const runWatches=()=>{if(PLATFORM.watchBackend==='upstash'&&UPSTASH_GUARD.status().pausedMs>0)return;void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
+  const runWatches=()=>{if(PLATFORM.watchBackend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
   runWatches();
   ruleEngineTimer = setInterval(() => {
     runWatches();

@@ -24,7 +24,7 @@
 | 18 | P1 | NVIDIA/Upstash | Saatlik uyanmada canlı model yoklamaları | Açık | |
 | 19 | P1 | Upstash | Beş ayrı yoklayıcı, tek değişiklik akışı yok | Açık | |
 | 20 | P1 | Upstash | Sunucu tıkları vadesi gelmemişken okuyor | Açık | |
-| 21 | P1 | Upstash | Günlük bütçe yok, yalnız 1 saat duraklama | Açık | |
+| 21 | P1 | Upstash | Günlük bütçe yok, yalnız 1 saat duraklama | PR'da | Günlük komut sayacı (kaynağa göre), varsayılan 12.000/gün; aşılınca yalnız arka plan tıkları durur; yönetim merkezinde görünür. Sayaç süreç içi: Render yeniden başlarsa sıfırlanır (eksik sayar, fazla saymaz). |
 | 22 | P1 | Görev kurtarma | Duraklamada kurtarma uç noktası 503, kapsüle düşmüyor | Açık | |
 | 23 | P1 | Hafıza | Birleştirme 20 dk boşta bekliyor, Render 15 dk'da uyuyor | Açık | |
 | 24 | P1 | Paralel ajanlar | Tek işlikli arka plan işçisi | Açık | |

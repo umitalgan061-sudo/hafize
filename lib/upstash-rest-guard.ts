@@ -17,12 +17,38 @@ export async function readUpstashReply(response:Response){
  return {data,pressure};
 }
 const PROBE_LEASE_MS=30000,RECOVERY_RETRY_MS=60000;
+/** Free plan: 500,000 commands a month, about 16,000 a day. Leave headroom for restarts,
+ * which reset this in-process meter, so the count is a lower bound, never an overcount. */
+export const DEFAULT_DAILY_COMMAND_BUDGET=12000;
+const MAX_SOURCES=16;
+/** Fixed, bounded labels from the key prefix (`hafize:<source>:...`). Never logs keys or values. */
+export function upstashCommandSource(body:unknown):{source:string;commands:number}{
+ let args:unknown=null;
+ if(typeof body==='string'&&body.length<=1_000_000){try{args=JSON.parse(body);}catch{}}
+ const list=Array.isArray(args)&&args.length&&args.every(Array.isArray)?args as unknown[][]:Array.isArray(args)?[args]:[];
+ let source='other';
+ for(const command of list){for(const part of command){if(typeof part!=='string')continue;const m=/^hafize:([a-z][a-z-]{0,23}):/.exec(part);if(m){source=m[1]!;break;}}if(source!=='other')break;}
+ return {source,commands:Math.max(1,list.length)};
+}
+function dailyBudget(env:Record<string,string|undefined>){const n=Number(env.HAFIZE_UPSTASH_DAILY_BUDGET);return Number.isInteger(n)&&n>=100&&n<=1_000_000?n:DEFAULT_DAILY_COMMAND_BUDGET;}
 const severity:Record<Pressure,number>={rate_limit:1,auth:2,quota:3};
-export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,log=console.info}={}){
+export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,log=console.info,env=process.env as Record<string,string|undefined>}:{fetchImpl?:typeof fetch;now?:()=>number;log?:(line:string)=>void;env?:Record<string,string|undefined>}={}){
+ const budget=dailyBudget(env);
+ let day='',dayCommands=0,warned=false,bySource=new Map<string,number>();
+ function rollDay(){const today=new Date(now()).toISOString().slice(0,10);if(today!==day){day=today;dayCommands=0;warned=false;bySource=new Map();}}
+ function meter(body:unknown){
+  rollDay();const {source,commands}=upstashCommandSource(body);dayCommands+=commands;
+  const label=bySource.has(source)||bySource.size<MAX_SOURCES?source:'other';bySource.set(label,(bySource.get(label)??0)+commands);
+  if(!warned&&dayCommands>=budget*0.8){warned=true;log(JSON.stringify({event:'hafize.upstash.daily_budget',used:dayCommands,budget}));}
+ }
+ const daily=()=>{rollDay();return {day,commands:dayCommands,budget,overBudget:dayCommands>=budget,bySource:Object.fromEntries([...bySource].sort((a,b)=>b[1]-a[1]))};};
+ /** Background ticks (schedules, watches) may run only while not paused and under today's budget.
+  * Interactive requests are never refused by the budget: they fail only on real provider pressure. */
+ const backgroundAllowed=()=>{expireProbe();return until<=now()&&!probe&&!daily().overBudget;};
  let until=0,reason:Pressure|null=null,attempts=0,blocked=0,events=0,epoch=0;
  let probe:{id:number;expires:number}|null=null,expiredProbes=0;
  function expireProbe(){if(probe&&probe.expires<=now()){probe=null;epoch++;expiredProbes++;until=Math.max(until,now()+RECOVERY_RETRY_MS);}}
- const status=()=>{expireProbe();return {reason,pausedMs:Math.max(0,until-now()),attempts,blocked,pressureEvents:events,recoveryProbe:Boolean(probe),expiredProbes};};
+ const status=()=>{expireProbe();return {reason,pausedMs:Math.max(0,until-now()),attempts,blocked,pressureEvents:events,recoveryProbe:Boolean(probe),expiredProbes,daily:daily()};};
  function official(input:RequestInfo|URL){try{const u=new URL(input instanceof Request?input.url:String(input));return u.protocol==='https:'&&/^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)&&!u.port&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash;}catch{return false;}}
  const denied=()=>Response.json({error:reason==='quota'?'quota exceeded':reason==='auth'?'authentication rejected':'rate limited'},{status:reason==='quota'?402:reason==='auth'?403:429,headers:{'retry-after':String(Math.max(1,Math.ceil(Math.max(until-now(),probe?probe.expires-now():0)/1000)))}});
  const transport:typeof fetch=async(input,init)=>{
@@ -33,6 +59,7 @@ export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,
   const recovering=Boolean(reason),id=recovering?++epoch:epoch;
   if(recovering)probe={id,expires:now()+PROBE_LEASE_MS};
   attempts++;
+  meter(init?.body);
   try{
    // The recovery request is bounded even if a caller omitted a timeout.
    const signal=recovering?(callerSignal?AbortSignal.any([callerSignal,AbortSignal.timeout(PROBE_LEASE_MS)]):AbortSignal.timeout(PROBE_LEASE_MS)):callerSignal;
@@ -54,7 +81,7 @@ export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,
    return response;
   }catch(error){if(recovering&&probe?.id===id){probe=null;until=Math.max(until,now()+RECOVERY_RETRY_MS);}throw error;}
  };
- return {transport,status};
+ return {transport,status,backgroundAllowed};
 }
 
 declare global { var __HAFIZE_UPSTASH_GUARD__: ReturnType<typeof createUpstashRestGuard> | undefined; }
