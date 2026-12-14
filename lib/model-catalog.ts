@@ -1,9 +1,12 @@
-export type ModelCapability = 'chat'|'vision'|'embedding'|'rerank'|'document'|'image'|'video'|'asr'|'tts'|'translation'|'audio'|'safety'|'unknown';
+export type ModelCapability = 'chat'|'vision'|'embedding'|'rerank'|'document'|'image'|'video'|'asr'|'tts'|'translation'|'audio'|'safety'|'classification'|'privacy'|'unknown';
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/;
 const KNOWN_CHAT = /^(?:nemotron-3(?:\.5)?-(?:ultra|bolt|lightning|super|nano)(?:-|$)|kimi-k|mistral-(?:large|small)|minimax-m|step-5|glm-5|laguna-|deepseek-v|llama-[\d.]+-.*instruct|qwen[\d.]+-.*instruct)/i;
 export function classifyModel(id: string): ModelCapability[] {
   if (!ID.test(id)) return ['unknown'];
   const name=id.split('/')[1]!.toLowerCase();
+  if (/^inkling-2-(?:mini|small)$/.test(name)) return ['chat','vision'];
+  if (/^pplx-decider/.test(name)) return ['classification'];
+  if (/^gliner2-pii$/.test(name)) return ['privacy'];
   if (/guard|safety/.test(name)) return ['safety'];
   if (/rerank/.test(name)) return ['rerank'];
   if (/embed|nvclip|^bge-/.test(name)) return ['embedding'];
