@@ -4,6 +4,12 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14
 
+- PR #1433 (`cf37d14`): ajan çalıştırması başına NVIDIA çağrı bütçesi (bulgu 17).
+- PR #1434 (`f51eeee`): anonim /api/health yalnız kısa genel görünüm (bulgu 35).
+- PR #1435 (`88480fc`): büyük statik dosyalar akışla, sıkıştırma önbelleği bayt sınırlı (bulgu 27).
+- PR #1436 (`de88f21`): kalıcı görsel ve belge hesap sınırları ücretsiz Upstash boyutuna göre düşürüldü, veri silinmedi (bulgu 30).
+- PR #1437 (`1fe4c2f`): Upstash hesap deposu duraklamışken sağlık ucunda auth uyarısı (bulgu 29).
+- Bulgu 34 için karar: değiştirilmedi (gerekçe `HAFIZE_KNOWN_ISSUES.md`). 24, 28 → 2. aşama; 32 → 3. aşama; 31, 33 → 6. aşama.
 - PR #1425 (`37df4e4`): kalıcı kayıt erişilemezken görev kurtarma, tarayıcının şifreli kapsülüne "doğrulanmamış" işaretiyle düşüyor (bulgu 22).
 - PR #1426 (`15ed1ff`): sohbet eşitleme dizini ve izleme sonuçları 5 dk önbellekten; yoklamalar her seferinde Upstash'e gitmiyor (bulgu 19).
 - PR #1427 (`d840284`): tarayıcı işçisi imajı bellek modülünü kopyalıyor; imaj içe aktarma testi (bulgu 12).
@@ -35,4 +41,4 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## Sıradaki adım
 
-1. aşamanın kalanları: bulgu 17 (ajan çalıştırması başına NVIDIA çağrı bütçesi), 24, 27, 28–35 (P2) ve 2'nin kalanı (cihaz paneli). İnsan kararı bekleyenler: 13 (kural dosyası), 16 (`hafize-siteler` deposu), 25 (dal koruması), 26 (sürüm onayı). Ardından 1. aşama ara raporu ve 2. aşama (yapay zekâ çekirdeği).
+1. aşama kod işleri bitti; ara rapor kullanıcıya gönderilecek. İnsan kararı bekleyenler: 13 (kural dosyası), 16 (`hafize-siteler` deposu), 25 (dal koruması), 26 (sürüm onayı); bulgu 2'nin kalanı (cihaz paneli) zamana bağlı okuma nedeniyle açık. Ardından 2. aşama (yapay zekâ çekirdeği: 24, 28 dahil).

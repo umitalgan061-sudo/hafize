@@ -20,25 +20,25 @@
 | 14 | P1 | Listeler | Model listesi her açılışta canlı NVIDIA çağrısı, önbellek yok | Çözüldü (#1415 `c5109d8`) | 6 saat önbellek, 5 sn zaman aşımı, hata olursa son iyi liste; embed/rerank/retriever/reward modelleri seçiciden çıkarıldı |
 | 15 | P1 | Model | Seçilen model ilk denenmiyor | Çözüldü (#1428 `44debf6`) | Kişinin seçtiği model, uzman ajan seçilmemişse ve model NVIDIA canlı kataloğunda sohbet modeli olarak varsa (kullanılamaz listesinde değilse) varsayılan zincirden önce denenir; başarısız olursa zincir aynen sürer. Ağ geçidi ve kıyaslama yolu etkilenmez. |
 | 16 | P1 | Dağıtım | Eski Firebase adresi API'yi Firebase'e yönlendiriyor | Açık | |
-| 17 | P1 | NVIDIA | Ajan çalıştırması 200 tur / 3 saat; çağrı bütçesi yok | Açık | |
+| 17 | P1 | NVIDIA | Ajan çalıştırması 200 tur / 3 saat; çağrı bütçesi yok | Çözüldü (#1433 `cf37d14`) | Her ajan çalıştırmasının NVIDIA çağrı bütçesi var (varsayılan 600, HAFIZE_AGENT_NVIDIA_CALLS 20–5000); uzman alt ajanlar ve model yönlendirici yeniden denemeleri dahil sayılır. Bütçe dolunca döngü bir sonraki turun başında durur ve kişiye Türkçe açıklama verir; devam yeni bir çalıştırmayla yapılır. |
 | 18 | P1 | NVIDIA/Upstash | Saatlik uyanmada canlı model yoklamaları | Çözüldü (#1429 `e63774c`) | Render uyandığında OpenRouter, Mistral, Groq ve özel model yoklamaları ile günlük gelişim tıkı artık hemen çalışmıyor; ilk oturum açmış /api isteğinden sonra (en az 60 sn ısınma ile) başlıyor ve 15 dakikalık tık son 30 dakikada etkinlik yoksa atlanıyor. HAFIZE_BACKGROUND_PROBES=always eski davranışı geri getirir. |
 | 19 | P1 | Upstash | Beş ayrı yoklayıcı, tek değişiklik akışı yok | Çözüldü (#1426 `15ed1ff`) | Yoklayıcılar artık her istekte Upstash'e gitmiyor: sohbet eşitleme dizini bu sunucudaki yazmalarla güncel tutulan önbellekten (en çok 5 dk) gelir, izleme sonuçları 5 dk önbellekten okunur; kendi yazmaları önbelleği hemen yeniler. Cihaz paneli okuması zamana bağlı olduğu için önbelleğe alınmadı (bulgu 2 kalanı). |
 | 20 | P1 | Upstash | Sunucu tıkları vadesi gelmemişken okuyor | Çözüldü (#1423 `5ae3516`, canlı) | Zamanlama deposu son gördüğü anlık görüntüden bir sonraki vade zamanını hatırlar; vade gelmemişse tık Upstash'i okumaz. Bu sunucudaki değişiklikler hemen işlenir, başka yerden yazılanlar en geç 15 dk içinde görülür (tek örnek çalıştığı için yeterli). |
 | 21 | P1 | Upstash | Günlük bütçe yok, yalnız 1 saat duraklama | Çözüldü (#1414 `444c3a5`) | Günlük komut sayacı (kaynağa göre), varsayılan 12.000/gün; aşılınca yalnız arka plan tıkları durur; yönetim merkezinde görünür. Sayaç süreç içi: Render yeniden başlarsa sıfırlanır (eksik sayar, fazla saymaz). |
 | 22 | P1 | Görev kurtarma | Duraklamada kurtarma uç noktası 503, kapsüle düşmüyor | Çözüldü (#1425 `37df4e4`) | Kalıcı kayıt (Upstash) erişilemezken tarayıcının şifreli kapsülü "doğrulanmamış" işaretiyle döner; sayfa son bilinen kayıtları "kesin sonuç değil" notuyla gösterir, görevi kapatmaz ve kayıt geri gelince otomatik günceller. Geçerli kapsül yoksa 503 sürer. |
 | 23 | P1 | Hafıza | Birleştirme 20 dk boşta bekliyor, Render 15 dk'da uyuyor | Çözüldü (#1418 `3b762c8`) | Sohbet 6 dk sessiz kalınca birleştirilir, arka plan geçişi 3 dk'da bir çalışır; en geç 9. dakikada, uykudan önce biter. HAFIZE_CONSOLIDATE_IDLE_MS ile değiştirilebilir. |
-| 24 | P1 | Paralel ajanlar | Tek işlikli arka plan işçisi | Açık | |
+| 24 | P1 | Paralel ajanlar | Tek işlikli arka plan işçisi | Açık, 2. aşamaya taşındı (çok ajanlı sistem) | |
 | 25 | P1 | Test | Birleştirme kapısı zayıf; #1408 kırmızı CI ile merge edildi | Açık (dal koruması GitHub ayarı) | |
 | 26 | P1 | Dağıtım | Sürüm cron'u onaysız dağıtıyor | Açık (kullanıcı kararı: şimdilik otomatik yayın isteniyor) | |
-| 27 | P1 | Performans | Statik dosyalar tümüyle belleğe okunuyor | Açık | |
-| 28 | P2 | Model | Model kimlikleri ~12 dosyada sabit | Açık | |
-| 29 | P2 | Yönetim | Yönetici hazırlığı sağlık ucunda görünmüyor | Açık | |
-| 30 | P2 | Upstash | Görsel/belge sınırları ücretsiz 256 MB'ın çoğu | Açık | |
-| 31 | P2 | Performans | index.html 49 modül, 43 stil | Açık | |
-| 32 | P2 | Tarayıcı | Tek alan adı, DOM anlık görüntüsü yok | Açık | |
-| 33 | P2 | Kod sağlığı | Tek parça server.ts, kopya modüller | Açık | |
-| 34 | P2 | CI | Kalite işi her push'ta iki kez, Windows dahil | Açık | |
-| 35 | P2 | Güvenlik | /api/health yapılandırma ayrıntısı gösteriyor | Açık | |
+| 27 | P1 | Performans | Statik dosyalar tümüyle belleğe okunuyor | Çözüldü (#1435 `88480fc`) | 1 MB ve üzeri dosyalar diskten akışla gönderilir, gerekiyorsa anında sıkıştırılır; sıkıştırılmış gövde önbelleği toplam 24 MB, tek kayıt 2 MB ile sınırlı. Yerelde gerçek sunucuyla denendi: 15 MB işçi paketi br ile 4,0 MB geldi ve bayt bayt aynı çözüldü. |
+| 28 | P2 | Model | Model kimlikleri ~12 dosyada sabit | Açık, 2. aşamaya taşındı (model yönlendirme) | |
+| 29 | P2 | Yönetim | Yönetici hazırlığı sağlık ucunda görünmüyor | Çözüldü (#1437 `1fe4c2f`) | Upstash hesap deposu duraklamışken (kota, yetki, hız sınırı) sağlık ucundaki auth bileşeni "hazır" yerine "uyarı" gösterir; sahibe görünen ayrıntı sabit sözcüklerle nedenini söyler. Ek Upstash çağrısı yapılmaz. |
+| 30 | P2 | Upstash | Görsel/belge sınırları ücretsiz 256 MB'ın çoğu | Çözüldü (#1436 `de88f21`) | Hesap başına kalıcı görsel sınırı 96 MB yerine 48 MB, belge sınırı 64 MB yerine 32 MB (şifreli ve base64 haliyle yaklaşık 107 MB). Ortam değişkeniyle eski sınırlara kadar ayarlanabilir. Saklanan hiçbir şey silinmez; sınırı aşan hesap yalnız yeni yükleme yapamaz. Hesaplar arası toplam sınır yok (Upstash betiği hesabın anahtar alanı dışına çıkmıyor). |
+| 31 | P2 | Performans | index.html 49 modül, 43 stil | Açık, 6. aşamaya taşındı (performans denetimi) | |
+| 32 | P2 | Tarayıcı | Tek alan adı, DOM anlık görüntüsü yok | Açık, 3. aşamaya taşındı (tarayıcı zekâsı) | |
+| 33 | P2 | Kod sağlığı | Tek parça server.ts, kopya modüller | Açık, 6. aşamaya taşındı (kod sağlığı) | |
+| 34 | P2 | CI | Kalite işi her push'ta iki kez, Windows dahil | Karar: değiştirilmedi | İki koşu farklı iş görüyor: dal push koşusu Hafize'nin kendi geliştirme ajanının commit bazlı CI beklemesine, PR koşusu main ile birleşik halin testine hizmet ediyor. Depo herkese açık olduğundan dakikalar ücretsiz. Birini kaldırmak otomasyonu bozabilir. |
+| 35 | P2 | Güvenlik | /api/health yapılandırma ayrıntısı gösteriyor | Çözüldü (#1434 `f51eeee`) | Oturum açmamış ziyaretçi /api/health yanıtında yalnız genel durumu, bileşen durumlarını ve dört evet/hayır bayrağını görür; model listeleri, devre kesici durumu, limitler, bütçeler ve yapılandırma yalnız sahibe gösterilir. Üyeler zaten 403 alıyordu. |
 
 ## Devirde bulunan ek sorunlar
 

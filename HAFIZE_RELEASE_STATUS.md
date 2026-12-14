@@ -2,10 +2,10 @@
 
 | Alan | Değer | Kaynak | Zaman (UTC) |
 |---|---|---|---|
-| Canlı (Render) commit | `511816a` (#1430; #1425–#1431 dahil) | Render sürüm işi 49275317455: "Doğrulandı: Hafize Render 511816a… yayında ve /api/health/live yanıt veriyor" | 2026-12-14 11:27 |
-| Önceki canlı | `5ae3516` (#1423) | Aynı günlük: "canlı 5ae3516, main 511816a, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 11:25 |
-| `main` | `511816a` | GitHub | 2026-12-14 11:25 |
-| `main` kalite | Başarılı | Hafize quality push koşusu (511816a) | 2026-12-14 11:24 |
+| Canlı (Render) commit | `1fe4c2f` (#1437; #1433–#1437 dahil) | Render sürüm işi 49279759210: "Doğrulandı: Hafize Render 1fe4c2f… yayında ve /api/health/live yanıt veriyor" | 2026-12-14 11:53 |
+| Önceki canlı | `511816a` (#1430) | Aynı günlük: "canlı 511816a, main 1fe4c2f, kalite success, karar deploy (RUNTIME_CHANGED)" | 2026-12-14 11:51 |
+| `main` | `1fe4c2f` | GitHub | 2026-12-14 11:51 |
+| `main` kalite | Başarılı | Hafize quality push koşusu (1fe4c2f) | 2026-12-14 11:50 |
 | Canlıda olmayan merge'ler | Yok (belge güncellemeleri hariç; belgeler dağıtım tetiklemez) | | |
 | Android APK | İmzasız debug APK GitHub Actions'ta derlendi (#1393 + main, koşu 49274855897; birim testleri ve lint geçti). İmzalanmadı, dağıtılmadı, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 11:24 |
 

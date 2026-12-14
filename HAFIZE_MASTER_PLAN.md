@@ -23,7 +23,7 @@ Kaynak: Ümit ALGAN'ın 14 Aralık 2026 tarihli altı paketlik geliştirme taleb
 
 | Aşama | Kapsam | Bağımlı olduğu | Durum |
 |---|---|---|---|
-| 1 | Devir teslim, kırmızı `main`'in onarımı, kritik altyapı (Upstash tek hata noktası, /tmp SQLite kaybı, yönetim merkezi, ajan/model listeleri, görev kurtarma) | — | Devam ediyor |
+| 1 | Devir teslim, kırmızı `main`'in onarımı, kritik altyapı (Upstash tek hata noktası, /tmp SQLite kaybı, yönetim merkezi, ajan/model listeleri, görev kurtarma) | — | Kod işleri tamam (14 Ara); insan kararı bekleyen 13, 16, 25, 26 |
 | 2 | Yapay zekâ çekirdeği: model yönlendirme, NVIDIA kota yöneticisi, çok ajanlı sistem, hafıza motoru, RAG, yanıt motoru | Aşama 1 (kalıcı veri ve kota bütçesi olmadan hafıza ve ajan kurtarma kalıcı olamaz) | Başlamadı |
 | 3 | Tarayıcı ve bilgisayar kullanımı (DOM, ağ denetçisi, local-companion, 254 katman denetimi) | Aşama 1 (bellek), Aşama 2 (ajan bütçesi) | Başlamadı |
 | 4 | Native Android (30 alt sistem), Hey Hafize, turuncu kenar animasyonu | PR #1393 (açık); gerçek cihaz | Derleme altyapısı hazır (#1431): #1393 güncel `main` ile GitHub Actions'ta derlendi, birim testleri ve lint geçti. İmza ve gerçek cihaz testi yapılmadı |
@@ -41,7 +41,7 @@ Kullanıcının ilk paketindeki "Aşama 2–7" (35 bulgu, kalıcı veri, Upstash
 5. Bulgu 2, 19, 20, 21: istemci yoklamalarını görünürlüğe bağla; merkezi Upstash günlük bütçesi; yönetim merkezinde kota göstergesi. (19, 20, 21 ✔; 2 kısmen: cihaz paneli)
 6. Bulgu 6, 23: kalıcı verinin /tmp'ye bağımlılığını kaldır (şifreli anlık görüntü + açılışta otomatik geri yükleme). Ücretsiz kalıcı depolama seçenekleri `HAFIZE_ARCHITECTURE.md` içinde. ✔
 7. Bulgu 5, 14: model/ajan listeleri için önbellek, zaman aşımı, yeniden deneme. ✔
-8. Bulgu 9, 10, 17: NVIDIA anahtar başına RPM kovası, 429'u anahtar geneli sinyal sayma, çalıştırma başına çağrı bütçesi. (9 ve 10 ✔, 17 açık)
+8. Bulgu 9, 10, 17: NVIDIA anahtar başına RPM kovası, 429'u anahtar geneli sinyal sayma, çalıştırma başına çağrı bütçesi. ✔
 9. Bulgu 11, 12: bellek sınırları (NODE_OPTIONS, Chromium bayrakları). ✔
 10. Bulgu 13: self-development kuralındaki 3000+ satır şartının kaldırılması (insan onayı gerektirir: kural dosyası).
 11. Hata senaryosu regresyon testleri (kullanıcı listesi `HAFIZE_TEST_MATRIX.md`).

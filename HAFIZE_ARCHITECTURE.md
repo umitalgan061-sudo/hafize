@@ -37,3 +37,7 @@ NVIDIA NIM (`lib/model-router.ts` varsayılan zinciri), Groq (gerçek bütçe: `
 - `browser-worker/`: ayrı Render servisi; politika gereği yalnızca `kentrehberi.ankara.bel.tr`.
 - `mobile/android/`: PR #1393'te (açık, Hafize otomasyonunun dalı). `.github/workflows/hafize-android.yml` (#1431) her değişiklikte ücretsiz GitHub Actions'ta birim testi, lint ve imzasız debug APK üretir; #1393 güncel `main` ile bu yoldan derlendi. İmzalanmadı, cihazda test edilmedi. Hedef mimari (30 alt sistem) `HAFIZE_MASTER_PLAN.md` içinde.
 - `browser-worker/Dockerfile` sabit bir `lib/` dosya listesi kopyalar; `lib/browser-worker-image.test.ts` kopyalanan her dosyanın içe aktardıklarının da kopyalandığını denetler.
+- Ajan çağrı bütçesi (`lib/agent-call-budget.ts`, #1433): her ajan çalıştırması AsyncLocalStorage ile kendi NVIDIA çağrı sayacını taşır; uzman alt ajanlar ve yönlendirici yeniden denemeleri aynı sayaçtan düşer. Dolunca döngü `call_budget` nedeniyle durur ve devam edilebilir olarak işaretlenir.
+- Sağlık ucu (`lib/public-health.ts`, #1434): `production-guard` isteğe sahip/herkese açık kapsamı işler; herkese açık kapsamda yalnız genel durum ve bileşen durumları döner.
+- Statik teslim (`lib/static-delivery.ts`, #1435): 1 MB ve üzeri dosyalar akışla, gerekiyorsa anında brotli/gzip ile gönderilir; küçük dosyaların sıkıştırılmış hali bayt sınırlı LRU önbellekte (toplam 24 MB).
+- Auth hazırlığı (`lib/auth-readiness.ts`, #1437): Upstash devre kesicisi duraklamışken auth bileşeni uyarı verir, ek Upstash çağrısı yapmaz.
