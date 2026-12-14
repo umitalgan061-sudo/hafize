@@ -11,16 +11,25 @@ export function selectDocumentContext(content:string,question:string,budget:numb
  const block=Math.min(2000,Math.max(256,Math.floor(cap/4)));
  const maxRanges=Math.max(2,Math.floor(cap/(block+100)));
  type Candidate={start:number;end:number;score:number};
- const best:Candidate[]=[];
+ // One pass records which question terms each block holds; rare terms then
+ // weigh more (IDF), so a word that appears on every page cannot outrank the
+ // block that holds the specific terms of the question.
+ const hits:{start:number;end:number;terms:string[]}[]=[];
+ const blockFrequency=new Map<string,number>();
+ let blocks=0;
  for(let start=block;start<content.length-block;start+=block){
   signal?.throwIfAborted();
+  blocks+=1;
+  if(!terms.size)continue;
   const end=Math.min(start+block,content.length);
-  const score=terms.size?tokenize(content.slice(start,end)).filter(term=>terms.has(term)).length:0;
-  if(!score)continue;
-  if(best.length<maxRanges||score>best[best.length-1]!.score){
-   best.push({start,end,score});best.sort((a,b)=>b.score-a.score||a.start-b.start);if(best.length>maxRanges)best.pop();
-  }
+  const found=tokenize(content.slice(start,end)).filter(term=>terms.has(term));
+  if(!found.length)continue;
+  for(const term of found)blockFrequency.set(term,(blockFrequency.get(term)??0)+1);
+  hits.push({start,end,terms:found});
  }
+ const weight=(term:string)=>{const df=blockFrequency.get(term)??0;return Math.log(1+(blocks-df+0.5)/(df+0.5));};
+ const best:Candidate[]=hits.map(({start,end,terms:found})=>({start,end,score:found.reduce((sum,term)=>sum+weight(term),0)}))
+  .sort((a,b)=>b.score-a.score||a.start-b.start).slice(0,maxRanges);
  const chosen=new Map<number,Candidate>();
  const add=(start:number,end:number)=>chosen.set(start,{start,end,score:0});
  add(0,Math.min(block,content.length));
