@@ -97,3 +97,5 @@ describe('schedule worker',()=>{
     expect(executions).toBe(1);
   });
 });
+
+it('defers result-storage failures without consuming a model execution attempt',async()=>{const value=store();const deferred:string[]=[];const worker=createScheduleWorker({store:{...value,defer:async(id)=>{deferred.push(id);}},registry:{agents:[{id:'a1'}]},executeAgentTask:async()=>({ok:false,error:'SCHEDULE_RESULT_STORAGE_UNAVAILABLE'})});expect((await worker.runDue()).results[0]).toMatchObject({attemptRefunded:true,retryScheduled:true});expect(deferred).toEqual(['s1']);expect(value.calls).toEqual([]);});

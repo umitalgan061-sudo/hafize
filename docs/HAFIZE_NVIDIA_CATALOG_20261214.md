@@ -1,0 +1,9 @@
+# NVIDIA catalog refresh (2026-12-14)
+
+Operator snapshot: 95 models, 34 Free Endpoint, 76 Download Available, 13 Partner Endpoint; 36 blueprints. The public web catalog is volatile and its independently observed counters differed (75 downloads, 12 partners); badges are not access or cost evidence. The previous snapshot included 93 models and incorrectly retained several free badges. Historical Gemma and Muse candidates are not current snapshot rows; their separate configuration is not revoked by catalog removal.
+
+- Inkling 2 Mini and Small: official NVIDIA Build chat-completions model IDs; low reasoning effort and bounded synthetic probes. No automatic routing until correct Turkish, native streamed function call, deep language, math, code and **streamed tool-result follow-up** pass. A lab result is a smoke test, not general reliability. Existing explicit operator model-chain overrides remain untouched.
+- Mistral Large 4: announced deprecation; removed from the default chain only. Operator overrides are still respected.
+- Decider and 1B reranker: inventory entries only; no guessed endpoint contract. Download-only speech, image, OCR and specialist models require a compatible host. Blueprints are architectures, not API-key-enabled products.
+- The warm server's existing 15-minute tick runs at most one Inkling cycle, respecting the existing shared 12-request/10-minute lab budget and six-hour per-model retry interval. No paid provider, new account, secret logging, or actual tool execution. A free Render instance can sleep; no claim of continuously running probes.
+- Official references: https://build.nvidia.com/models?pageSize=96, https://build.nvidia.com/thinkingmachines/inkling-2-mini/apireference, https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference, https://build.nvidia.com/blueprints.

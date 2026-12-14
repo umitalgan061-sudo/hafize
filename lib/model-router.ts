@@ -1,5 +1,7 @@
 import type {RuntimeAttempt} from './model-runtime-evidence.ts';
+import {isInklingModel} from './model-lab-provider-profile.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
+import {isLocallyDeferredNvidiaResponse} from './nvidia-request-governor.ts';
 // Which model answers. Requests start at the top of the chain and fall one step whenever a model is
 // out of quota, rate limited, unavailable, failing or too slow to start. A model that failed sits
 // out for a while and is then tried first again, so the top model is always used when it works.
@@ -7,11 +9,10 @@ import {waitForFirstVoiceText} from './voice-first-text.ts';
 
 export const DEFAULT_MODEL_CHAIN = Object.freeze([
   // NVIDIA's flagship leads: in practice it emits tool calls far more
-  // reliably for multi-step agentic work (inspect → read → develop → merge)
-  // than mistral-large, which tended to inspect once and stop. Mistral stays
-  // as a strong general fallback. Kimi remains out (preview-only quota).
+  // reliably for multi-step agentic work. Mistral Large 4 has a published
+  // deprecation notice (2026-12-14 snapshot); explicit operator overrides remain.
+  // Kimi remains out (preview-only quota). New Inkling models need lab evidence.
   'nvidia/nemotron-3-ultra-550b-a55b',
-  'mistralai/mistral-large-4-1t-a52b',
   'z-ai/glm-5.3-flash',
   'nvidia/nemotron-3.5-lightning-30b-a3b',
   'nvidia/nemotron-3.5-bolt-e4b',
@@ -131,7 +132,10 @@ type Send = (body: string, signal: AbortSignal) => Promise<Response>;
 
 interface ModelState { cooldownUntil: number; lastFailure: FailureReason | null; lastFailureAt: number; lastSuccessAt: number }
 
-export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [], preferredModels = () => [], extraCandidates = [], observeAttempt = () => {}, preferVoice = ids => [...ids], now = Date.now, log = (line: string) => console.log(line) }: { readonly chain?: readonly string[]; readonly keepFirst?: readonly string[]; readonly preferredModels?: (payload: Record<string, unknown>, candidates: readonly string[], expertId?: string) => readonly string[]; readonly extraCandidates?: readonly string[]; readonly observeAttempt?: (event:RuntimeAttempt)=>void; readonly preferVoice?: (ids:readonly string[])=>readonly string[]; readonly now?: () => number; readonly log?: (line: string) => void } = {}) {
+export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [], honorRequested = () => false, preferredModels = () => [], extraCandidates = [], observeAttempt = () => {}, preferVoice = ids => [...ids], now = Date.now, log = (line: string) => console.log(line) }: {
+  /** A model the person picked that the router may try first though it is outside the chain (finding 15). */
+  honorRequested?: (model: string) => boolean;
+ readonly chain?: readonly string[]; readonly keepFirst?: readonly string[]; readonly preferredModels?: (payload: Record<string, unknown>, candidates: readonly string[], expertId?: string) => readonly string[]; readonly extraCandidates?: readonly string[]; readonly observeAttempt?: (event:RuntimeAttempt)=>void; readonly preferVoice?: (ids:readonly string[])=>readonly string[]; readonly now?: () => number; readonly log?: (line: string) => void } = {}) {
   const states = new Map<string, ModelState>();
   // Bind response identity to the actual routed model, not the most recent concurrent request.
   const responseModels = new WeakMap<Response,string>();
@@ -153,14 +157,21 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
   }
 
   /**
-   * Attempts in order. A model named in keepFirst (an internal fast job) goes first, anything else
-   * starts at the top whatever the client asked for. When everything is cooling down the full list
-   * runs anyway: a stale cooldown must never be the reason a question goes unanswered.
+   * Attempts in order. A model named in keepFirst (an internal fast job) goes first. A model the
+   * person picked goes first too when the router knows it (a chain or lab candidate, or one that
+   * honorRequested vouches for, such as a live catalog entry), unless an expert asked: experts keep
+   * their measured order. Anything else starts at the top. A picked model that is cooling down or
+   * fails falls through to the usual order, so a pick never costs the answer (audit finding 15).
+   * When everything is cooling down the full list runs anyway: a stale cooldown must never be the
+   * reason a question goes unanswered.
    */
+  const safeHonor = (model: string) => { try { return model.length > 0 && model.length <= 200 && honorRequested(model) === true; } catch { return false; } };
   function attemptsFor(requested: string, payload: Record<string, unknown>, expertId?: string): string[] {
     const candidates = [...new Set([...chain, ...extraCandidates])];
     const measured = preferredModels(payload, candidates, expertId).filter(model => candidates.includes(model));
-    const ordered = keepFirst.includes(requested) && (!expertId || !measured.length) ? [requested, ...chain.filter((model) => model !== requested)] : [...new Set([...measured, ...chain])];
+    const picked = !expertId && requested !== chain[0] && !keepFirst.includes(requested) && !SINGLE_PURPOSE.test(requested) && (candidates.includes(requested) || safeHonor(requested));
+    const ordered = keepFirst.includes(requested) && (!expertId || !measured.length) ? [requested, ...chain.filter((model) => model !== requested)]
+      : picked ? [...new Set([requested, ...measured, ...chain])] : [...new Set([...measured, ...chain])];
     const available = ordered.filter(ready);
     return available.length ? available : ordered;
   }
@@ -174,6 +185,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     // Reasoning models think before the first word; a chat reply wants the word. Others reject the field.
     if (/lightning/i.test(model)) next.chat_template_kwargs = { enable_thinking: false };
     else delete next.chat_template_kwargs;
+    if(isInklingModel(model)&&next.reasoning_effort===undefined)next.reasoning_effort='low';
     return JSON.stringify(next);
   }
 
@@ -192,6 +204,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     let lastError: unknown = null;
     let compatibilityRetries = 0;
     let omitStreamUsage = false;
+    let rateLimited: { readonly model: string; readonly previous: ModelState | null } | null = null;
     for (const [index, model] of attempts.entries()) {
       const isLast = index === attempts.length - 1;
       const attempt = new AbortController();
@@ -251,12 +264,26 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
           await response.body?.cancel().catch(() => {});
           continue;
         }
+        // Hafize's own background pacing said "not now": no provider was asked, no model failed.
+        if (isLocallyDeferredNvidiaResponse(response)) return response;
         const reason = failureReason(response.status);
         // A rejected key or an unclassified malformed request is terminal.
         if (!reason) return response;
         observe({model,outcome:'provider_failure',latencyMs:Math.max(0,now()-started),...lane});
         const wait = response.headers.get('retry-after')?.trim() ?? '';
         const retryAfter = /^\d+$/.test(wait) ? Number(wait) * 1000 : Date.parse(wait) - now();
+        if (reason === 'rate') {
+          // NVIDIA's request limit belongs to the key, not the model. One more model is tried in
+          // case it was a single model's capacity; a second 429 means the key is limited, so the
+          // walk stops instead of burning (and cooling down) the whole chain.
+          if (rateLimited) {
+            if (rateLimited.previous) states.set(rateLimited.model, rateLimited.previous); else states.delete(rateLimited.model);
+            log(`hafize.model ${JSON.stringify({ model, status: 429, action: 'key_rate_limited_stop' })}`);
+            return response;
+          }
+          const previous = states.get(model);
+          rateLimited = { model, previous: previous ? { ...previous } : null };
+        }
         penalize(model, reason, Number.isFinite(retryAfter) ? retryAfter : 0);
         if (isLast) return response;
         log(`hafize.model ${JSON.stringify({ skipped: model, reason, status: response.status })}`);

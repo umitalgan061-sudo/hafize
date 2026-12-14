@@ -13,6 +13,7 @@ import { buildRegenerationMessages } from './response-regeneration-options.ts';
 import { mountModelPreferences, type ModelPreferencesUiController } from './model-preferences-ui.ts';
 import { loadModelPreferences } from './model-preferences.ts';
 import { hafizeApi } from './hafize-api.ts';
+import {proposeWatch,mountProactiveOffer} from './proactive-watch-ui.ts';
 import { isLightweightVoiceTurn } from './voice-turn-routing.ts';
 import { handleAgentEvent } from './agent-extras.ts';
 import { HafizeSseClient, type HafizeSseStats, type HafizeSseEvent } from './hafize-sse.ts';
@@ -33,6 +34,7 @@ import { createExplicitAgentCancellation } from './agent-cancellation.ts';
 import {taskDisplay,taskDisplayLabel,taskStatusStale,taskPollDue,type TaskDisplay} from './agent-task-progress.ts';
 import {TASK_ADMISSION_TEXT, checkpointStatusPath, checkpointSnapshot, createCheckpointPollSchedule, pollCheckpointBatch, wasAgentAdmissionRejected} from './agent-checkpoint-poll.ts';
 import { isDirectQuizTurn, isSimpleChatTurn, isExplicitProjectTask, normalizeChatTools, shouldUseChatTools, canRetryDirectChat } from './direct-chat-routing.ts';
+import { createListRetry } from './list-retry.ts';
 type Role = 'user' | 'assistant';
 interface ChatMessage {
   id: string;
@@ -677,6 +679,17 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const refresh=document.createElement('button');refresh.type='button';refresh.className='message-action';refresh.textContent='Durumu kontrol et';refresh.addEventListener('click',()=>void (isStreaming?refreshActiveCheckpoint(true):recoverAgentCheckpoints(message.id)));
     panel.append(line,details,progress,count,refresh);return panel;
   }
+  function refreshProactiveOffer(){
+    if(isStreaming)return;
+    const messages=getActiveConversation()?.messages??[];
+    const last=messages.at(-1);
+    if(last?.role!=='assistant'||last.worked||last.agentCheckpoint||!last.content)return;
+    const user=[...messages.slice(0,-1)].reverse().find(item=>item.role==='user'&&!item.worked);
+    if(!user)return;
+    const offer=proposeWatch(user.content,last.content);
+    const article=ui.messages.querySelector(`[data-message-id="${CSS.escape(last.id)}"]`);
+    if(offer&&article instanceof HTMLElement)mountProactiveOffer(article,offer);
+  }
   function renderMessages() {
     ui.messages.replaceChildren();
     const conversation = getActiveConversation();
@@ -880,6 +893,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       ui.messages.append(article);
     }
 
+    refreshProactiveOffer();
     // A question left without an answer (the connection dropped, the page was closed) says so and offers one.
     const lastMessage = messages.at(-1);
     if (lastMessage?.role === 'user' && !lastMessage.worked && !isStreaming && !sendingNow && handoff?.userMessageId !== lastMessage.id && !answerPending(lastMessage.id)) {
@@ -957,7 +971,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     ui.messageInput.style.height = `${Math.min(ui.messageInput.scrollHeight, 180)}px`;
   }
 
-  async function loadModels() {
+  async function loadModels(retry = false): Promise<boolean> {
     const provider = ui.providerSelect.value === 'local' ? 'local' : 'nvidia';
     const providerLabel = provider === 'local' ? 'Yerel modeller' : 'NVIDIA modelleri';
     ui.modelSelect.replaceChildren(new Option(`${providerLabel} yükleniyor…`, ''));
@@ -967,7 +981,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       ui.modelSelect.replaceChildren();
       if (!models.length) {
         ui.modelSelect.append(new Option(provider === 'local' ? 'Yerel model bulunamadı' : 'NVIDIA modeli bulunamadı', ''));
-        return;
+        return true;
       }
       for (const model of models) ui.modelSelect.append(new Option(model, model));
       serverDefaultModel = payload.defaultModel || '';
@@ -976,9 +990,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (preference.selectedModel && models.includes(preference.selectedModel)) ui.modelSelect.value = preference.selectedModel;
       else if (payload.defaultModel && models.includes(payload.defaultModel)) ui.modelSelect.value = payload.defaultModel;
       modelPreferencesController?.refresh();
+      return true;
     } catch (error) {
       ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
-      if (error instanceof Error && error.message !== 'NVIDIA_NOT_CONFIGURED') showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama veya NVIDIA NIM sunucusunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı.');
+      if (error instanceof Error && error.message === 'NVIDIA_NOT_CONFIGURED') return true;
+      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama veya NVIDIA NIM sunucusunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      return false;
     }
   }
 
@@ -995,10 +1012,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
       ui.providerSelect.value = 'nvidia';
     }
     syncToolMode();
-    await loadModels();
+    await modelListRetry.run();
   }
 
-  async function loadAgents() {
+  async function loadAgents(retry = false): Promise<boolean> {
     ui.agentSelect.disabled = true;
     ui.agentSelect.replaceChildren(new Option('Ajanlar yükleniyor…', ''));
     try {
@@ -1033,14 +1050,20 @@ interface JsonPayload { readonly [key: string]: unknown; }
       syncAgentSelect();
       syncToolMode();
       modelPreferencesController?.refresh();
+      return true;
     } catch {
       availableAgents = [];
       defaultAgentId = '';
-      ui.agentSelect.replaceChildren(new Option('Ajan listesi kullanılamıyor', ''));
+      ui.agentSelect.replaceChildren(new Option('Ajan listesi yeniden deneniyor…', ''));
       ui.agentSelect.disabled = true;
-      showToast('Hafize ajan listesi alınamadı.');
+      if (!retry) showToast('Hafize ajan listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      return false;
     }
   }
+  // Render may still be waking up: retry failed lists with back-off and when the tab is shown again.
+  const modelListRetry = createListRetry(loadModels);
+  const agentListRetry = createListRetry(loadAgents);
+  document.addEventListener('visibilitychange', () => { modelListRetry.visible(); agentListRetry.visible(); });
 
   function ensureStreamStatus(): HTMLElement | null {
     if (streamStatus && document.body.contains(streamStatus)) return streamStatus;
@@ -1291,6 +1314,16 @@ interface JsonPayload { readonly [key: string]: unknown; }
           const message=findMessage(target);
           if(!message)return;
           if(!result){checkpointSchedule.record(target,'unavailable',Date.now());return;}
+          if((raw as {unverified?:unknown})?.unverified===true){
+            // The durable record is unreachable; show the browser's last encrypted copy, keep
+            // polling with back-off and never settle the task from it.
+            const known=Array.isArray(result.receipts)?result.receipts.slice(-30)
+              .flatMap(row=>typeof row?.line==='string'&&row.line?['- '+row.line.slice(0,900)]:[]).join('\n'):'';
+            const text='Kalıcı görev kaydına şu an ulaşılamıyor; aşağıdaki bilgiler bu tarayıcıdaki son şifreli kopyadan, kesin sonuç değil. Kayıt geri gelince otomatik güncellenecek.'+(known?'\n\n'+known:'');
+            if(message.content!==text){message.content=text;changed=true;}
+            checkpointSchedule.record(target,'unavailable',Date.now());
+            return;
+          }
           checkpointSchedule.record(target,'found',Date.now());
           const token=recoveryCapsule(result.recoveryToken);
           if(token&&token!==message.agentRecoveryToken){message.agentRecoveryToken=token;changed=true;}
@@ -1491,7 +1524,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
       .catch(() => undefined);
   }
 
-  async function streamAssistantReply(maxTokens = 4096, voiceConversation = false) {
+  function activeVisualEvidence(evidence) {
+    return evidence?.screenCaptureId && evidence.screenCaptureId === globalThis.HafizeLiveScreen?.captureId?.() ? evidence : {};
+  }
+
+  async function streamAssistantReply(maxTokens = 4096, voiceConversation = false, visualEvidence = undefined) {
     const model = ui.modelSelect.value;
     if (!model) throw new Error('MODEL_REQUIRED');
 
@@ -1504,7 +1541,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const assistantId = addMessage('assistant', '', { persist: false });
     const stats = await consumeAssistantStream(
       '/api/chat',
-      { model, agentId, messages: requestMessages, memory: memoryForRequest(), max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
+      { model, agentId, messages: requestMessages, memory: memoryForRequest(), ...activeVisualEvidence(visualEvidence), max_tokens: maxTokens, provider: ui.providerSelect.value, ...(voiceConversation ? { voice_conversation: true } : {}) },
       assistantId,
       ui.providerSelect.value === 'local' ? 'Yerel model boş bir yanıt döndürdü.' : 'Model boş bir yanıt döndürdü.',
       ui.providerSelect.value === 'local' ? 180_000 : voiceConversation ? 35_000 : 60_000
@@ -1523,7 +1560,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     }
   }
 
-  async function runAssistantWithTools() {
+  async function runAssistantWithTools(visualEvidence = undefined) {
     const model = ui.modelSelect.value;
     if (!model) throw new Error('MODEL_REQUIRED');
 
@@ -1537,7 +1574,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const assistantId = addMessage('assistant', '', { persist: false });
     const stats = await consumeAssistantStream(
       '/api/agent/run',
-      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), max_tokens: 4096 },
+      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), ...activeVisualEvidence(visualEvidence), max_tokens: 4096 },
       assistantId,
       'Ajan araçları çalıştırdı ancak model boş bir yanıt döndürdü.',
       AGENT_RUN_TIMEOUT_MS,
@@ -1591,6 +1628,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
       syncAgentSelect();
       syncToolMode();
     }
+    if(!disabled)refreshProactiveOffer();
   }
 
   async function regenerateAssistantMessage(messageId, instruction = '') {
@@ -1740,7 +1778,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
     const turn = currentTurn;
     try {
-      if (clean) await globalThis.HafizeLiveScreen?.beforeSend?.(clean);
+      const visualEvidence = clean ? await globalThis.HafizeLiveScreen?.beforeSend?.(clean) : undefined;
+      if (getActiveConversation()?.id !== turnChat?.id) return;
       const taskText = clean || turnChat?.messages.findLast(m=>m.role==='user')?.content || '';
       if(isExplicitProjectTask(taskText) && (turnChat?.toolsEnabled===false || ui.providerSelect.value==='local')){
         if(ui.providerSelect.value==='local'){
@@ -1752,24 +1791,24 @@ interface JsonPayload { readonly [key: string]: unknown; }
           if(getActiveConversation()?.id===turnChat?.id)addMessage('assistant','Araçlar kapalı ve bu görev için izin verilmedi. GitHub üzerinde herhangi bir işlem yapılmadı.');
           return;
         }
-        await runAssistantWithTools();
+        await runAssistantWithTools(visualEvidence);
       } else if(isExplicitProjectTask(taskText)){
-        await runAssistantWithTools();
+        await runAssistantWithTools(visualEvidence);
       } else
       // A greeting never needs the multi-tool agent loop. Keep the full conversation
       // history and agent persona, but stream a short reply directly for voice small talk.
       if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
-        await streamAssistantReply(192, true);
+        await streamAssistantReply(192, true, visualEvidence);
       } else if (isSimpleChatTurn(clean)) {
-        await streamAssistantReply(512);
+        await streamAssistantReply(512, false, visualEvidence);
       } else if (isDirectQuizTurn(clean)) {
-        await streamAssistantReply(2048);
+        await streamAssistantReply(2048, false, visualEvidence);
       } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
         const voice = document.documentElement.dataset.voiceMode === 'true';
-        await streamAssistantReply(voice ? 384 : 2048, voice);
-      } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools();
-      else await streamAssistantReply();
+        await streamAssistantReply(voice ? 384 : 2048, voice, visualEvidence);
+      } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools(visualEvidence);
+      else await streamAssistantReply(4096, false, visualEvidence);
       // Stopping a stream ends it quietly, so a takeover by the cloud lands here too: the half answer makes way.
       if (turn && cloudTakesOver === turn.userMessageId) {
         const conversation = getActiveConversation();
@@ -1808,8 +1847,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
   function handleOnline() {
     networkOnline = true;
     showToast('Bağlantı geri geldi.');
-    loadModels();
-    loadAgents();
+    void modelListRetry.run();
+    void agentListRetry.run();
   }
 
   function handleOffline() {
@@ -1887,7 +1926,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   ui.providerSelect.addEventListener('change', () => {
     try { localStorage.setItem('hafize.model-provider.v1', ui.providerSelect.value); } catch {}
     syncToolMode();
-    void loadModels();
+    void modelListRetry.run();
     showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM) seçildi. Araç çağrıları yerel modelde kapalıdır.' : 'Bulut sağlayıcısı seçildi. Sohbet motoru uygun modeli otomatik yönlendirir.');
   });
   ui.messageInput.addEventListener('input', autoResizeComposer);
@@ -2073,7 +2112,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const at = new Date().toISOString();
       conversation = { id, title: String(detail.title || 'Görev sonucu').slice(0, 80), agentId: defaultAgentId, toolsEnabled: true, createdAt: at, updatedAt: at, messages: [{ id: uid(), role: 'assistant', content: detail.content, at }] } as Conversation;
       conversations.unshift(conversation);
-      saveConversations();
+      if(!saveConversations()){
+        // Do not acknowledge a background result that could not be saved locally.
+        conversations=conversations.filter(item=>item.id!==id);
+        detail.created=false;detail.found=false;return;
+      }
       detail.created = true;
     }
     // No id: a tap on a phone notice. It opens where the last result was written — the newest notice chat or the chat
@@ -2196,7 +2239,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
   });
   syncButton?.addEventListener('click',()=>conversationSync?.now());
   void loadProviders();
-  loadAgents();
+  void agentListRetry.run();
 })();
 
 

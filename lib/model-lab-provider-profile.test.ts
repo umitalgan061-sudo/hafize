@@ -16,3 +16,5 @@ describe('Kimi laboratory API profile',()=>{
 });
 
 it('extends only the exact Kimi chat probe timeout',()=>{expect(modelLabRequestTimeout('/chat/completions',{model:KIMI_K31_PRO})).toBe(90000);expect(modelLabRequestTimeout('/chat/completions',{model:'nvidia/example'})).toBe(35000);expect(modelLabRequestTimeout('/models',null)).toBe(35000);});
+
+it('uses documented Inkling effort and preserves tools and streaming',async()=>{const {INKLING_MINI,INKLING_SMALL}=await import('./model-lab-provider-profile.ts');for(const model of [INKLING_MINI,INKLING_SMALL]){const body={model,stream:true,max_tokens:256,tools:[{type:'function'}],messages:[{role:'user',content:'synthetic'}]};expect(modelLabChatPayload(body)).toEqual({...body,max_tokens:1024,reasoning_effort:'low'});expect(modelLabRequestTimeout('/chat/completions',body)).toBe(90000);}});

@@ -82,8 +82,8 @@ describe('model router', () => {
   });
 
   it('still tries everything when the whole chain is cooling down', async () => {
-    const { router, deliver, calls } = setup({ top: () => answer(429), middle: () => answer(429), bottom: () => answer(429) });
-    expect((await router.send(request(), deliver)).status).toBe(429);
+    const { router, deliver, calls } = setup({ top: () => answer(503), middle: () => answer(503), bottom: () => answer(503) });
+    expect((await router.send(request(), deliver)).status).toBe(503);
     calls.length = 0;
     await router.send(request(), deliver);
     expect(calls).toEqual(['top', 'middle', 'bottom']);
@@ -242,7 +242,8 @@ it('observes provider fallback, actual stream errors and excludes caller cancell
 });
 
 it('leads with the NVIDIA flagship for agentic reliability and keeps preview-only Kimi out', () => {
-  expect(DEFAULT_MODEL_CHAIN.slice(0,2)).toEqual(['nvidia/nemotron-3-ultra-550b-a55b','mistralai/mistral-large-4-1t-a52b']);
+  expect(DEFAULT_MODEL_CHAIN[0]).toBe('nvidia/nemotron-3-ultra-550b-a55b');
+  expect(DEFAULT_MODEL_CHAIN).not.toContain('mistralai/mistral-large-4-1t-a52b');
   expect(DEFAULT_MODEL_CHAIN).not.toContain('moonshotai/kimi-k3.1-pro');
   // Every chain entry must be a real, currently served model id.
   expect(DEFAULT_MODEL_CHAIN).not.toContain('meta/muse-glimmer-30b');
@@ -382,4 +383,62 @@ it('prioritizes other configured chat models only for tool-history rounds during
  expect(preferHealthyAgentModels(p,[slow],[slow,fast,vision],1000,500)).toEqual([fast,slow]);
  expect(preferHealthyAgentModels(p,[slow],[slow,fast],1000,1001)).toEqual([slow]);
  expect(preferHealthyAgentModels({messages:[{role:'user',content:'hi'}]},[slow],[slow,fast],1000,500)).toEqual([slow]);
+});
+
+it('stops after two rate limits instead of burning the whole chain, and keeps the top model ready',async()=>{
+  const {router,deliver,calls,logs}=setup({top:()=>answer(429),middle:()=>answer(429),bottom:()=>answer(200)});
+  expect((await router.send(request(),deliver)).status).toBe(429);
+  expect(calls).toEqual(['top','middle']);
+  expect(logs.some(line=>line.includes('key_rate_limited_stop'))).toBe(true);
+  // a key-wide limit is not a model failure: the next question still starts at the top
+  expect(router.status().chain.map(entry=>entry.ready)).toEqual([true,true,true]);
+});
+
+it('still falls one step when only one model is rate limited',async()=>{
+  const {router,deliver,calls}=setup({top:()=>answer(429)});
+  expect((await router.send(request(),deliver)).status).toBe(200);
+  expect(calls).toEqual(['top','middle']);
+});
+
+describe('a model the person picked (audit finding 15)', () => {
+  const routed = (honorRequested?: (id: string) => boolean, extraCandidates: string[] = []) => {
+    const calls: string[] = []; const clock = { now: 1_000_000 };
+    const fails = new Set<string>();
+    const router = createModelRouter({ chain, extraCandidates, honorRequested, now: () => clock.now, log: () => {} });
+    const deliver = async (body: string) => { const model = JSON.parse(body).model as string; calls.push(model); return answer(fails.has(model) ? 503 : 200); };
+    return { router, calls, deliver, fails };
+  };
+  it('tries a picked chain model first and falls back to the usual order when it fails', async () => {
+    const r = routed();
+    await r.router.send(request({ model: 'bottom' }), r.deliver);
+    expect(r.calls).toEqual(['bottom']);
+    r.calls.length = 0; r.fails.add('bottom');
+    await r.router.send(request({ model: 'bottom' }), r.deliver);
+    expect(r.calls).toEqual(['bottom', 'top']);
+    // Cooling down, the pick is skipped rather than retried on every message.
+    r.calls.length = 0;
+    await r.router.send(request({ model: 'bottom' }), r.deliver);
+    expect(r.calls).toEqual(['top']);
+  });
+  it('honours a catalog model only when the catalog vouches for it', async () => {
+    const r = routed(id => id === 'vendor/listed');
+    await r.router.send(request({ model: 'vendor/listed' }), r.deliver);
+    expect(r.calls).toEqual(['vendor/listed']);
+    r.calls.length = 0;
+    await r.router.send(request({ model: 'vendor/made-up' }), r.deliver);
+    expect(r.calls).toEqual(['top']);
+  });
+  it('keeps the measured order for experts and never honours single-purpose models', async () => {
+    const r = routed(() => true);
+    await r.router.send(request({ model: 'bottom' }), r.deliver, null, 'expert-1');
+    expect(r.calls).toEqual(['top']);
+    r.calls.length = 0;
+    await r.router.send(request({ model: 'vendor/text-embed-1' }), r.deliver);
+    expect(r.calls).toEqual(['top']);
+  });
+  it('survives a throwing catalog lookup', async () => {
+    const r = routed(() => { throw Error('boom'); });
+    await r.router.send(request({ model: 'vendor/listed' }), r.deliver);
+    expect(r.calls).toEqual(['top']);
+  });
 });

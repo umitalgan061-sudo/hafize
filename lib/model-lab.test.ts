@@ -341,3 +341,36 @@ it('uses the available request window for a full audit rather than stopping afte
  expect(audit.requestsRemaining).toBe(0);expect(audit.allCatalogVerified).toBe(false);
  expect(request).toHaveBeenCalledTimes(12);
 });
+
+
+describe('Inkling exact streaming evidence',()=>{
+ const model='thinkingmachines/inkling-2-mini';
+ const deep={content:JSON.stringify({language:"Ankara'ya gittim.",reasoning:17.5,coding:[1,9,25]})};
+ const stream=(delta:object,finish_reason:string)=>new Response('data: '+JSON.stringify({choices:[{delta,finish_reason}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+ const nativeCall={tool_calls:[{index:0,id:'probe-1',function:{name:'benchmark_echo',arguments:'{"value":42}'}}]};
+ it.each([true,false])('promotes only after a correct streamed tool result (correct=%s)',async correct=>{
+  const lab=createModelLab({allowed:[model],request:async(_path,body)=>{
+   const messages=JSON.stringify(body?.messages);
+   if(messages.includes('benchmark_call_1')){expect(body?.stream).toBe(true);return stream({content:correct?'{"answer":45}':'{"answer":44}'},'stop');}
+   if(messages.includes('Ankaraya'))return reply(deep);
+   if(body?.tools){expect(body.stream).toBe(true);return stream(nativeCall,'tool_calls');}
+   return reply(valid);
+  }});
+  expect(await lab.probe(model)).toMatchObject({status:'passed',tools:true});
+  expect(lab.preferred('agent',[model])).toEqual([]);
+  const result=await lab.deepProbe(model);
+  expect(result.toolFollowup).toBe(correct);
+  expect(lab.preferred('agent',[model])).toEqual(correct?[model]:[]);
+  expect(lab.preferred('general',[model])).toEqual(correct?[model]:[]);
+ });
+ it('rejects a nonstreaming tool response for a streaming-only promotion test',async()=>{
+  const lab=createModelLab({allowed:[model],request:async(_path,body)=>reply(body?.tools?tool:valid)});
+  expect(await lab.probe(model)).toMatchObject({status:'passed',tools:false,toolProbeStatus:'invalid_response'});
+  expect(lab.preferred('agent',[model])).toEqual([]);
+ });
+});
+
+it('rechecks partial deep evidence after the short lab window rather than freezing it for a day',async()=>{let clock=1_000_000,correct=false;const lab=createModelLab({allowed:[a],now:()=>clock,request:async(_path,body)=>{if(JSON.stringify(body).includes('benchmark_call_1'))return reply({content:correct?'{"answer":45}':'{"answer":44}'});if(JSON.stringify(body).includes('Ankaraya'))return reply({content:JSON.stringify({language:"Ankara'ya gittim.",reasoning:17.5,coding:[1,9,25]})});return reply(body?.tools?tool:valid);}});await lab.probe(a);await lab.deepProbe(a);expect(lab.status().deepPendingModels).toContain(a);expect(lab.preferred('agent',[a])).toEqual([]);clock+=600001;correct=true;expect((await lab.deepProbe(a)).toolFollowup).toBe(true);expect(lab.status().deepPendingModels).not.toContain(a);expect(lab.preferred('agent',[a])).toEqual([a]);});
+it('uses selected 1B rerank ID consistently and does not restore incompatible 8B evidence',async()=>{let saved:unknown;const request=vi.fn(async(_path:string,body:Record<string,unknown>|null)=>{expect(body?.model).toBe('nvidia/nemotron-3.5-rerank-1b');return Response.json({rankings:[{index:0,logit:0},{index:1,logit:9},{index:2,logit:1}]});});const storage={load:()=>saved,save:(v:unknown)=>{saved=v;}};const lab=createModelLab({allowed:[],request,rerankConfigured:true,rerankModel:'nvidia/nemotron-3.5-rerank-1b',storage});expect(await lab.rerankProbe()).toMatchObject({model:'nvidia/nemotron-3.5-rerank-1b',status:'passed'});expect(createModelLab({allowed:[],request,rerankConfigured:true,storage}).status().rerankResult).toBeNull();});
+
+it('does not spend test budget or poison model evidence for a locally deferred request',async()=>{const {createNvidiaRequestGovernor}=await import('./nvidia-request-governor.ts');let release!:()=>void;const governor=createNvidiaRequestGovernor({fetchImpl:async()=>{await new Promise<void>(r=>release=r);return reply(valid);}});const foreground=governor.transport('foreground')('https://integrate.api.nvidia.com/v1/chat/completions');const lab=createModelLab({allowed:[a],request:()=>governor.transport('background')('https://integrate.api.nvidia.com/v1/chat/completions')});const before=lab.status().requestsRemaining;await expect(lab.probe(a)).rejects.toThrow('MODEL_LAB_FOREGROUND_BUSY');expect(lab.status()).toMatchObject({requestsRemaining:before,results:[],blockedUntil:null,running:false});release();await foreground;});

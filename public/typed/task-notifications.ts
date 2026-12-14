@@ -1,3 +1,5 @@
+import {mountWatchManager} from './proactive-watch-ui.ts';
+import {mountWatchPush} from './watch-push-ui.ts';
 // Background work reports here: rule and scheduled-task answers appear in Settings under "Görev
 // sonuçları", and a new one raises a toast plus, if the user allows it, a system notification.
 // Nothing asks for permission on its own; only the button in the panel does.
@@ -5,6 +7,9 @@
 export interface TaskResult { readonly id: string; readonly task: string; readonly ok: boolean; readonly content: string; readonly error: string; readonly createdAt: string; readonly readAt: string | null; }
 
 const POLL_MS = 60_000;
+const NOTICE_ID = /^bildirim-[A-Za-z0-9_-]{1,100}$/;
+export function noticeLink(id:unknown):string{return typeof id==='string'&&NOTICE_ID.test(id)?'/?bildirim='+encodeURIComponent(id):'/?bildirim=1';}
+export function noticeId(link:unknown):string{if(typeof link!=='string')return '';try{const u=new URL(link,'https://hafize.invalid');const id=u.searchParams.get('bildirim')||'';return u.origin==='https://hafize.invalid'&&u.pathname==='/'&&NOTICE_ID.test(id)?id:'';}catch{return '';}}
 // A list of a thousand results was a thousand rows to build and scroll past on a phone.
 const SHOWN_AT_FIRST = 20;
 const SEEN_KEY = 'hafize.taskResults.seen.v1';
@@ -71,6 +76,11 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
   let list: HTMLElement | null = null;
   let permissionRow: HTMLElement | null = null;
   let firstLoad = true;
+  let disposed=false,refreshing=false,refreshAgain=false;
+  const pendingRead=new Set<string>();
+  let acknowledging=false;
+  let requestedNotice:string|null=null;
+  const delivered=new Set<string>();
   let showAll = false;
   let toolbar: HTMLElement | null = null;
   const ask = (message: string): Promise<boolean> => {
@@ -106,32 +116,69 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
   };
   // One notice however many results came in together: the list in Settings has each of them.
   const send = (detail: Record<string, unknown>) => { root.dispatchEvent?.(new CustomEvent('hafize:notice-chat', { detail })); return detail; };
+  // Keep failed acknowledgments pending; never discard a result just because its first read write failed.
+  const flushRead=async()=>{
+    if(acknowledging||disposed||!pendingRead.size)return;
+    acknowledging=true;
+    const ids=[...pendingRead].slice(0,1000);
+    try{
+      const response=await api('/api/task-results/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
+      if(response.ok)for(const id of ids)pendingRead.delete(id);
+    }catch{/* retried on next successful poll */}finally{acknowledging=false;}
+  };
   /** The results told in a conversation of their own; true when it was made (or was there already). */
   const tell = (fresh: readonly TaskResult[], open: boolean): boolean => {
     const chat = noticeChat(fresh);
     if (!chat) return false;
     const detail = send({ ...chat, open });
     if (detail.found !== true) return false;
-    void api('/api/task-results/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: chat.ids }) }).catch(() => null);
-    return true;
+    for(const id of chat.ids){pendingRead.add(id);delivered.add(id);}
+    void flushRead();
+    return !open||detail.opened===true;
   };
   // No pop-up inside the app: new results become a chat in the list. With the page out of sight and notices allowed,
   // one system notice says so, and a tap on it opens that chat.
   const notify = (fresh: readonly TaskResult[]) => {
     if (!fresh.length) return;
     const made = tell(fresh, false);
-    if (!made || muted()) return;
+    if (!made || muted() || disposed) return;
     if (typeof root.Notification !== 'function' || root.Notification.permission !== 'granted') return;
     if (root.document?.visibilityState === 'visible') return;
     const last = fresh[fresh.length - 1];
     const title = fresh.length > 1 ? `Hafize: ${fresh.length} görev sonucu` : last.ok ? 'Hafize görevi tamamlandı' : 'Hafize görevi başarısız';
-    try {
-      const notice = new root.Notification(title, { body: taskTitle(last.task), tag: 'hafize-gorev-sonucu', icon: '/icons/icon-192.png' });
-      notice.onclick = () => { root.focus(); send({ open: true }); notice.close(); };
-    } catch { /* some platforms only allow notifications from a service worker */ }
+    const chat=noticeChat(fresh);
+    if(!chat)return;
+    // Only generic text on the lock screen; the exact result is resolved inside the authenticated app.
+    const options:NotificationOptions={body:'Sonucu görmek için dokun.',tag:'hafize-gorev-sonucu',icon:'/icons/icon-192.png',data:{deepLink:noticeLink(chat.id)}};
+    const fallback=()=>{
+      if(disposed||muted())return;
+      try{const notice=new root.Notification(title,options);notice.onclick=()=>{root.focus();void openFromNotice(chat.id);notice.close();};}catch{/* platform may not support window notifications */}
+    };
+    const sw=root.navigator?.serviceWorker;
+    if(typeof sw?.getRegistration==='function'){
+      void sw.getRegistration().then(async registration=>{
+        if(disposed||muted())return;
+        if(registration?.showNotification)await registration.showNotification(title,options);else fallback();
+      }).catch(fallback);
+    }else fallback();
   };
   /** A tap on a phone notice: the newest notice chat is opened; when there is none yet, the unread results make one. */
-  const openFromNotice = async () => {
+  const openFromNotice = async (id='') => {
+    if(disposed)return;
+    if(id&&NOTICE_ID.test(id)){
+      if(send({id,open:true}).opened===true){requestedNotice=null;return;}
+      requestedNotice=id;
+      // Never silently open some other conversation when a specific one was requested.
+      const resultId=id.slice('bildirim-'.length);
+      try{
+        const response=await api('/api/task-results');
+        if(response.ok){const data=await response.json();if(Array.isArray(data?.results))results=data.results;}
+      }catch{/* try again when the app is ready */}
+      if(disposed)return;
+      const target=results.find(result=>result.id===resultId);
+      if(target&&tell([target],true)){requestedNotice=null;renderList();}
+      return;
+    }
     if (send({ open: true }).opened === true && !results.some((result) => !result.readAt)) return;
     try {
       const response = await api('/api/task-results');
@@ -151,7 +198,7 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
     permissionRow.replaceChildren();
     const support = typeof root.Notification === 'function';
     const state = support ? root.Notification.permission : 'unsupported';
-    if (state === 'granted') permissionRow.append(el('span', 'task-note', 'Sistem bildirimleri açık.'));
+    if (state === 'granted') permissionRow.append(el('span', 'task-note', 'Sistem bildirimleri izinli. Hafize açıkken veya arka planda çalışırken bildirim gönderebilir; tamamen kapalı uygulama için push kaydı gerekir.'));
     else if (state === 'denied') permissionRow.append(el('span', 'task-note', 'Sistem bildirimleri tarayıcıda engelli; açmak için site ayarlarını kullan.'));
     else if (state === 'unsupported') permissionRow.append(el('span', 'task-note', 'Bu tarayıcı sistem bildirimlerini desteklemiyor.'));
     else {
@@ -176,6 +223,15 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
       // Agent output goes in as plain text, never as markup.
       const body = el('div', 'task-result-body', result.ok ? result.content || 'Görev tamamlandı, yanıt boş.' : errorText(result.error));
       item.append(body);
+      if(result.ok&&result.content.trim()){
+        const listen=el('button','message-action','Türkçe seslendir');listen.type='button';
+        listen.addEventListener('click',()=>documentRef.dispatchEvent(new CustomEvent('hafize:voice-output-speak',{detail:{text:result.content,origin:'task-result'}})));
+        const stop=el('button','message-action','Sesi durdur');stop.type='button';
+        stop.addEventListener('click',()=>documentRef.dispatchEvent(new Event('hafize:voice-output-stop')));
+        const talk=el('button','message-action','Hafize ile sesli görüş');talk.type='button';
+        talk.addEventListener('click',()=>{if(tell([result],true))documentRef.dispatchEvent(new Event('hafize:task-voice-talk'));});
+        const controls=el('div','settings-actions');controls.append(listen,stop,talk);item.append(controls);
+      }
       const remove = el('button', 'task-result-remove', 'Sil');
       remove.type = 'button';
       remove.setAttribute('aria-label', `${taskTitle(result.task)} sonucunu sil`);
@@ -198,20 +254,36 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
   };
 
   const refresh = async () => {
+    if(disposed||root.navigator?.onLine===false)return;
+    if(refreshing){refreshAgain=true;return;}
+    refreshing=true;
+    try{
+    let watchResultsAvailable = true;
     try {
       const response = await api('/api/task-results');
       if (!response.ok) return;
       const data = await response.json();
-      results = Array.isArray(data?.results) ? data.results : [];
+      watchResultsAvailable = data?.watchResultsAvailable !== false;
+      const received: TaskResult[] = Array.isArray(data?.results) ? data.results : [];
+      const retained = watchResultsAvailable ? [] : results.filter((result) => result.id.startsWith('res_watch_') && !received.some((item) => item.id === result.id));
+      results = [...received, ...retained].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     } catch { return; }
     const seen = readSeen();
     // Results from before this browser ever looked are history, not news.
-    const fresh = firstLoad && !root.localStorage.getItem(SEEN_KEY) ? [] : newResults(results, seen);
+    const fresh = firstLoad && !root.localStorage.getItem(SEEN_KEY) ? newResults(results.filter((result) => result.id.startsWith('res_watch_')), seen) : newResults(results, seen);
+    const historical=firstLoad&&!root.localStorage.getItem(SEEN_KEY);
     firstLoad = false;
-    notify(fresh);
-    // Only what is still listed is remembered, so the memory never outgrows the list.
-    writeSeen(new Set(results.map((result) => result.id)));
+    if(disposed)return;
+    notify(fresh.filter(result=>!delivered.has(result.id)));
+    // Only successfully handed-off, already read, or intentionally historical results are acknowledged locally.
+    const remembered=new Set(results.filter(result=>seen.has(result.id)||delivered.has(result.id)||result.readAt||(historical&&!result.id.startsWith('res_watch_'))).map(result=>result.id));
+    if(!watchResultsAvailable)for(const id of seen)if(id.startsWith('res_watch_'))remembered.add(id);
+    writeSeen(remembered);
+    for(const id of delivered)if(!remembered.has(id)&&!pendingRead.has(id))delivered.delete(id);
+    void flushRead();
     renderList();
+    if(requestedNotice)void openFromNotice(requestedNotice);
+    }finally{refreshing=false;if(refreshAgain&&!disposed){refreshAgain=false;void refresh();}}
   };
 
   const attachPanel = (host: Element) => {
@@ -222,6 +294,8 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
     toolbar = el('div', 'settings-actions task-results-toolbar');
     list = el('ul', 'settings-memory-list task-result-list');
     panel.append(permissionRow, toolbar, list);
+    mountWatchManager(panel,documentRef,api);
+    mountWatchPush(panel,documentRef,root,api);
     const voices = host.querySelector('.voice-library');
     const anchor = voices ?? host.querySelector('.settings-panel');
     if (anchor?.nextSibling) host.insertBefore(panel, anchor.nextSibling); else host.append(panel);
@@ -243,16 +317,23 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
   void refresh();
   timer = setInterval(() => { void refresh(); }, POLL_MS);
   // Opened by a tap on a notice: from the service worker when the app was already open, from the address when not.
-  root.navigator?.serviceWorker?.addEventListener?.('message', (event: MessageEvent) => { if (event.data?.type === 'hafize:push-open') void openFromNotice(); });
+  const onWorkerNotice=(event:MessageEvent)=>{if(event.data?.type==='hafize:push-open')void openFromNotice(noticeId(event.data.deepLink));else if(event.data?.type==='hafize:task-results-refresh')void refresh();};
+  const onReady=()=>{void refresh();};
+  const onVisible=()=>{if(documentRef.visibilityState==='visible')void refresh();};
+  root.navigator?.serviceWorker?.addEventListener?.('message',onWorkerNotice);
+  root.addEventListener?.('hafize:chat-ready',onReady);
+  root.addEventListener?.('online',onReady);
+  documentRef.addEventListener?.('visibilitychange',onVisible);
   try {
     const url = new URL(root.location.href);
     if (url.searchParams.has('bildirim')) {
+      const target=noticeId(url.pathname+url.search);
       url.searchParams.delete('bildirim');
       root.history?.replaceState?.(null, '', `${url.pathname}${url.search}${url.hash}`);
-      void openFromNotice();
+      void openFromNotice(target);
     }
   } catch { /* no address to read, as in a test */ }
-  return () => { if (timer) clearInterval(timer); watcher?.disconnect(); panel?.remove(); };
+  return () => { disposed=true;if (timer) clearInterval(timer); watcher?.disconnect(); panel?.remove();root.navigator?.serviceWorker?.removeEventListener?.('message',onWorkerNotice);root.removeEventListener?.('hafize:chat-ready',onReady);root.removeEventListener?.('online',onReady);documentRef.removeEventListener?.('visibilitychange',onVisible); };
 }
 
 const api = Object.freeze({ errorText, installTaskNotifications, newResults, noticeChat, taskTitle, MUTED_KEY });

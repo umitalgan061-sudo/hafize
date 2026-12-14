@@ -78,6 +78,9 @@ export interface RuleEngineDeps {
   readonly guard?: (context: RuleRunContext) => boolean | Promise<boolean>;
 }
 
+/** How many minutes a late timer may look back for a missed cron minute. */
+export const CRON_CATCH_UP_MINUTES = 5;
+
 /** Parses a 5-field cron expression (minute hour day-of-month month day-of-week). */
 export function parseCron(expression: string): { readonly minute: readonly number[]; readonly hour: readonly number[]; readonly dom: readonly number[]; readonly month: readonly number[]; readonly dow: readonly number[] } {
   const parts = String(expression || '').trim().split(/\s+/);
@@ -165,7 +168,8 @@ export function createRuleEngine(deps: RuleEngineDeps) {
   const newId = deps.newId ?? (() => `rule_${Math.random().toString(36).slice(2, 10)}`);
   const rules = new Map<string, Rule>();
   const compiled = new Map<string, ReturnType<typeof parseCron>>();
-  const persist = (rule: Rule) => { try { deps.store?.save(rule); } catch { /* the rule keeps working for this session */ } };
+  const inFlight=new Set<string>();
+  const persist = (rule: Rule) => { try { deps.store?.save(rule); } catch { fail('RULE_STORAGE_UNAVAILABLE',503); } };
   for (const stored of deps.store?.load() ?? []) {
     try {
       const trigger = normalizeTrigger(stored.trigger);
@@ -200,8 +204,8 @@ export function createRuleEngine(deps: RuleEngineDeps) {
       id: newId(), ownerId: owner, name, description, trigger, task, agentId, cooldownMs,
       enabled: true, createdAt: now().toISOString(), lastFiredAt: null, fireCount: 0
     });
-    rules.set(rule.id, rule);
     persist(rule);
+    rules.set(rule.id, rule);
     if (rule.trigger.kind === 'cron') compiled.set(rule.id, parseCron(rule.trigger.expression));
     return rule;
   }
@@ -213,17 +217,17 @@ export function createRuleEngine(deps: RuleEngineDeps) {
 
   function remove(ownerId: string, id: string): Rule {
     const rule = assertOwned(String(id || '').trim(), ownerId);
+    try { deps.store?.remove(rule.id); } catch { fail('RULE_STORAGE_UNAVAILABLE',503); }
     rules.delete(rule.id);
     compiled.delete(rule.id);
-    try { deps.store?.remove(rule.id); } catch { /* removed for this session at least */ }
     return rule;
   }
 
   function setEnabled(ownerId: string, id: string, enabled: boolean): Rule {
     const rule = assertOwned(String(id || '').trim(), ownerId);
     const updated: Rule = Object.freeze({ ...rule, enabled: enabled === true });
-    rules.set(updated.id, updated);
     persist(updated);
+    rules.set(updated.id, updated);
     return updated;
   }
 
@@ -233,34 +237,57 @@ export function createRuleEngine(deps: RuleEngineDeps) {
   }
 
   async function fire(rule: Rule, reason: 'cron' | 'event', at: Date, payload?: Record<string, unknown>): Promise<{ readonly fired: boolean; readonly reason?: string }> {
-    if (!rule.enabled) return { fired: false, reason: 'disabled' };
-    if (cooling(rule, at)) return { fired: false, reason: 'cooldown' };
-    const context: RuleRunContext = Object.freeze({ rule, reason, ...(payload ? { payload } : {}) });
-    if (deps.guard) {
-      let allowed = false;
-      try { allowed = await deps.guard(context); } catch { allowed = false; }
-      if (!allowed) return { fired: false, reason: 'guard' };
-    }
-    // Mark as fired before running so a slow task cannot be re-entered by a concurrent event.
-    const fired: Rule = Object.freeze({ ...rule, lastFiredAt: at.toISOString(), fireCount: rule.fireCount + 1 });
-    rules.set(rule.id, fired);
-    persist(fired);
-    try {
-      await deps.run(context);
-      return { fired: true };
-    } catch (error) {
-      return { fired: false, reason: String((error as { code?: string })?.code || (error as Error).message || 'RULE_RUN_FAILED').slice(0, 120) };
-    }
+    const current=rules.get(rule.id);
+    if(!current||current!==rule)return {fired:false,reason:'rule_changed'};
+    if(!current.enabled)return {fired:false,reason:'disabled'};
+    if(cooling(current,at))return {fired:false,reason:'cooldown'};
+    if(reason==='cron'&&current.lastFiredAt&&Math.floor(Date.parse(current.lastFiredAt)/60000)>=Math.floor(at.getTime()/60000))return {fired:false,reason:'already_fired'};
+    if(inFlight.has(rule.id))return {fired:false,reason:'busy'};
+    // Lock before any await, including asynchronous guards.
+    inFlight.add(rule.id);
+    try{
+      const context:RuleRunContext=Object.freeze({rule:current,reason,...(payload?{payload}:{})});
+      if(deps.guard){let allowed=false;try{allowed=await deps.guard(context);}catch{}if(!allowed)return {fired:false,reason:'guard'};}
+      // A user may have disabled/deleted the rule while a guard was pending.
+      if(rules.get(rule.id)!==current)return {fired:false,reason:'rule_changed'};
+      const fired:Rule=Object.freeze({...current,lastFiredAt:at.toISOString(),fireCount:current.fireCount+1});
+      try{persist(fired);}catch{return {fired:false,reason:'RULE_STORAGE_UNAVAILABLE'};}
+      rules.set(rule.id,fired);
+      try{
+        const result=await deps.run(context);
+        if(result&&typeof result==='object'&&(result as {ok?:boolean}).ok===false)return {fired:false,reason:'RULE_RUN_FAILED'};
+        return {fired:true};
+      }catch(error){
+        const code=(error as {code?:unknown})?.code;
+        return {fired:false,reason:typeof code==='string'&&/^[A-Z][A-Z0-9_]{0,119}$/.test(code)?code:'RULE_RUN_FAILED'};
+      }
+    }finally{inFlight.delete(rule.id);}
   }
+
+  // Minute index of the last sweep in this process; a timer that fires late (busy event loop,
+  // throttled container) must not silently skip a cron minute. Catch-up is bounded so a long
+  // sleep does not replay stale runs, and only the newest missed minute of a rule fires.
+  let lastSweepMinute: number | null = null;
 
   /** Time sweep: call on a timer (e.g. every minute) to run cron rules that are due. */
   async function tick(at: Date = now()): Promise<readonly { readonly id: string; readonly fired: boolean; readonly reason?: string }[]> {
     const results: Array<{ id: string; fired: boolean; reason?: string }> = [];
+    const minute = Math.floor(at.getTime() / 60_000);
+    const from = lastSweepMinute === null || lastSweepMinute >= minute ? minute : Math.max(lastSweepMinute + 1, minute - CRON_CATCH_UP_MINUTES + 1);
+    lastSweepMinute = Math.max(lastSweepMinute ?? minute, minute);
     for (const rule of [...rules.values()]) {
       if (rule.trigger.kind !== 'cron') continue;
       const parsed = compiled.get(rule.id);
-      if (!parsed || !cronMatches(parsed, at)) continue;
-      results.push({ id: rule.id, ...(await fire(rule, 'cron', at)) });
+      if (!parsed) continue;
+      const created = Math.floor(Date.parse(rule.createdAt) / 60_000);
+      let due: Date | null = null;
+      for (let m = minute; m >= from; m -= 1) {
+        if (m < minute && Number.isFinite(created) && m < created) break;
+        const candidate = m === minute ? at : new Date(m * 60_000);
+        if (cronMatches(parsed, candidate)) { due = candidate; break; }
+      }
+      if (!due) continue;
+      results.push({ id: rule.id, ...(await fire(rule, 'cron', due)) });
     }
     return Object.freeze(results);
   }
@@ -279,7 +306,39 @@ export function createRuleEngine(deps: RuleEngineDeps) {
     return Object.freeze(results);
   }
 
-  return Object.freeze({ create, list, remove, setEnabled, tick, emit, parseCron, cronMatches, globToRegExp, size: () => rules.size });
+  /** Every rule, for the encrypted backup snapshot. */
+  function all(): readonly Rule[] { return Object.freeze([...rules.values()]); }
+  /** Brings back a rule from this server's own authenticated backup after the database was lost.
+   * Never overwrites an existing rule and applies the same validation and limits as create(). */
+  function adopt(stored: unknown): boolean {
+    if (!stored || typeof stored !== 'object') return false;
+    const raw = stored as Partial<Rule>;
+    if (typeof raw.id !== 'string' || !/^rule_[A-Za-z0-9_-]{1,40}$/.test(raw.id) || rules.has(raw.id)) return false;
+    const owner = typeof raw.ownerId === 'string' ? raw.ownerId.trim() : '';
+    if (!owner || owner.length > 200) return false;
+    try {
+      const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+      if (!NAME_PATTERN.test(name) || [...rules.values()].some((rule) => rule.ownerId === owner && rule.name === name)) return false;
+      const task = typeof raw.task === 'string' ? raw.task.trim() : '';
+      const agentId = typeof raw.agentId === 'string' ? raw.agentId.trim() : '';
+      if (!task || task.length > MAX_TASK_LENGTH || !agentId || agentId.length > 120) return false;
+      if ([...rules.values()].filter((rule) => rule.ownerId === owner).length >= MAX_RULES_PER_OWNER) return false;
+      const trigger = normalizeTrigger(raw.trigger);
+      const createdAt = typeof raw.createdAt === 'string' && !Number.isNaN(Date.parse(raw.createdAt)) ? raw.createdAt : now().toISOString();
+      const lastFiredAt = typeof raw.lastFiredAt === 'string' && !Number.isNaN(Date.parse(raw.lastFiredAt)) ? raw.lastFiredAt : null;
+      const rule: Rule = Object.freeze({
+        id: raw.id, ownerId: owner, name, description: typeof raw.description === 'string' ? raw.description.trim().slice(0, 300) : '',
+        trigger, task, agentId, cooldownMs: normalizeCooldown(raw.cooldownMs), enabled: raw.enabled !== false, createdAt, lastFiredAt,
+        fireCount: Number.isSafeInteger(raw.fireCount) && Number(raw.fireCount) >= 0 ? Number(raw.fireCount) : 0
+      });
+      persist(rule);
+      rules.set(rule.id, rule);
+      if (trigger.kind === 'cron') compiled.set(rule.id, parseCron(trigger.expression));
+      return true;
+    } catch { return false; }
+  }
+
+  return Object.freeze({ create, list, remove, setEnabled, tick, emit, parseCron, cronMatches, globToRegExp, size: () => rules.size, all, adopt });
 }
 
 export type RuleEngine = ReturnType<typeof createRuleEngine>;

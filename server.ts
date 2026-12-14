@@ -1,4 +1,5 @@
 // @ts-nocheck
+import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
@@ -17,7 +18,7 @@ import {parseStaticPreviewCommand,formatStaticPreviewResult,parseStaticSetupComm
 import { createGitHubAgentRelease, releaseAuthorizationForRequest, parseExplicitReleaseCommand } from './lib/github-agent-release.ts';
 import { OWNER_PROJECTS, ownerProjectDefaultContext } from './lib/owner-project-catalog.ts';
 import { createSelfPortraitStudio, createSelfPortraitPublisher, SelfPortraitError } from './lib/self-portrait-studio.ts';
-import {KIMI_K31_PRO,GEMMA_4,OMNI,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
+import {KIMI_K31_PRO,GEMMA_4,OMNI,INKLING_MODELS,productionLabCandidates} from './lib/model-lab-provider-profile.ts';
 import {runProviderBenchmark,createQuickProviderComparison,isDirectProviderComparison} from './lib/provider-speed-benchmark.ts';
 import {deploymentGroqProbe} from './lib/deployment-groq-probe.ts';
 import {deploymentKimiProbe} from './lib/deployment-kimi-probe.ts';
@@ -25,7 +26,10 @@ import {deploymentFreeModelProbe} from './lib/deployment-free-model-probe.ts';
 import {createProjectAiGateway} from './lib/project-ai-gateway.ts';
 import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './lib/project-vision-judge.ts';
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
-import {RERANK_URL} from './lib/nvidia-rerank.ts';
+import {rerankerUrl} from './lib/nvidia-rerank.ts';
+import {createNvidiaRequestGovernor,nvidiaRpmFromEnv} from './lib/nvidia-request-governor.ts';
+import {sharedUpstashRestGuard} from './lib/upstash-rest-guard.ts';
+import {WATCH_OFFER_INSTRUCTION} from './lib/proactive-watch.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
 import { createServer } from 'node:http';
@@ -66,6 +70,8 @@ import { createScheduleExecutionRuntime } from './lib/schedule-execution-runtime
 import { createScheduleHttpApi } from './lib/schedule-http-api.ts';
 import { createBearerPrincipalAuthenticator } from './lib/server-auth.ts';
 import { createScheduleStorageRuntime } from './lib/schedule-storage-runtime.ts';
+import { createNvidiaModelCatalog, isChatCandidate } from './lib/nvidia-model-catalog.ts';
+import { createBackgroundProbeGate } from './lib/background-probe-gate.ts';
 import { createScheduleWorker } from './lib/schedule-worker.ts';
 import { createRuleEngine } from './lib/rule-engine.ts';
 import { createScheduledAgentExecutor } from './lib/scheduled-agent-executor.ts';
@@ -88,6 +94,7 @@ import { createModelLab, modelTaskKind, modelLabCommand, formatModelLabStatus, f
 import { createModelLabFileStorage, createModelLabSqliteStorage } from './lib/model-lab-storage.ts';
 import { modelLabConnection } from './lib/model-lab-connection.ts';
 import { modelLabAction } from './lib/model-lab-http.ts';
+import {createInklingLabRefresh} from './lib/inkling-lab-refresh.ts';
 import { createDailyImprovement } from './lib/daily-improvement.ts';
 import { auditExpertContracts } from './lib/expert-readiness.ts';
 import { expertModelTask, diversifyExpertModels } from './lib/expert-model-policy.ts';
@@ -144,7 +151,7 @@ const CONFIGURED_MODEL_CHAIN = gateway ? [gateway.model] : parseModelChain(proce
 const LAB_CONNECTION = modelLabConnection(process.env);
 const LAB_MODEL_CHAIN = parseModelChain(process.env.HAFIZE_MODEL_CHAIN);
 // Explicit operator allowlist; never auto-promote the discovery catalog.
-const MODEL_LAB_EXTRA_CANDIDATES = [...new Set(['poolside/laguna-xs-2.1', 'z-ai/glm-5.3-flash', KIMI_K31_PRO,GEMMA_4,OMNI, ...(process.env.HAFIZE_MODEL_LAB_CANDIDATES || '').split(',').map(id => id.trim()).filter(id => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id))])].slice(0, Math.max(0,30-LAB_MODEL_CHAIN.length));
+const MODEL_LAB_EXTRA_CANDIDATES = [...new Set([...INKLING_MODELS,'poolside/laguna-xs-2.1', 'z-ai/glm-5.3-flash', KIMI_K31_PRO,GEMMA_4,OMNI, ...(process.env.HAFIZE_MODEL_LAB_CANDIDATES || '').split(',').map(id => id.trim()).filter(id => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id))])].slice(0, Math.max(0,30-LAB_MODEL_CHAIN.length));
 // Benchmark only the official NVIDIA service, not arbitrary gateways or partners.
 let MODEL_LAB_STORAGE;
 if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
@@ -152,12 +159,18 @@ if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
   catch { console.warn('hafize.model_lab storage configuration invalid'); }
 }
 const LAB_DIRECT = LAB_CONNECTION.connection;
+const NVIDIA_GOVERNOR=createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM)});
+const UPSTASH_GUARD=sharedUpstashRestGuard();
+const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM)});
+const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
+const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
 const MODEL_LAB = LAB_DIRECT ? createModelLab({
   allowed: [...LAB_MODEL_CHAIN, ...MODEL_LAB_EXTRA_CANDIDATES],
   storage: MODEL_LAB_STORAGE,
   rerankConfigured:true,
+  rerankModel:process.env.HAFIZE_NVIDIA_RERANK_MODEL,
   specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || 'nvidia/nemotron-3-embed-1b,nvidia/nemotron-3.5-embed-1b,nvidia/nemotron-3.5-embed-8b').split(',').map(id=>id.trim()),
-  request: (path, body, signal) => fetch(path==='/reranking'?RERANK_URL:LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 }) : null;
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;
@@ -173,9 +186,13 @@ const routingPreferences = {
 };
 const MODEL_ROUTER = createModelRouter({
   ...routingPreferences,
+  // The picker lists the live catalog; a pick from it is tried first (finding 15). The catalog is
+  // created below, so look it up lazily; before it has a confirmed list nothing outside the chain is honoured.
+  honorRequested: id => !gateway && !UNAVAILABLE_NVIDIA_MODELS.has(id) && NVIDIA_MODEL_CATALOG.known(id),
   observeAttempt: event=>event.lane==='voice'?VOICE_RUNTIME_EVIDENCE?.record(event):RUNTIME_EVIDENCE?.record(event)
 });
 const NVIDIA_DEFAULT_MODEL = MODEL_ROUTER.top();
+const INKLING_REFRESH=createInklingLabRefresh(MODEL_LAB);
 const WEATHER_LOOKUP = createWeatherLookup();
 const WEB_TOOLS = createWebTools({
   tavilyApiKey: process.env.TAVILY_API_KEY || '',
@@ -225,7 +242,7 @@ const SCHEDULE_AUTH_SUBJECT = process.env.HAFIZE_SCHEDULE_AUTH_SUBJECT || '';
 // Without a model the schedule worker never starts, and rules would queue tasks nothing ever runs.
 const SCHEDULE_MODEL = (process.env.HAFIZE_SCHEDULE_MODEL || NVIDIA_DEFAULT_MODEL || '').trim();
 const METRICS_TOKEN = (process.env.HAFIZE_METRICS_TOKEN || '').trim();
-const SCHEDULE_TICK_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_TICK_MS, 30_000, 5_000, 300_000);
+const SCHEDULE_TICK_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_TICK_MS, process.env.HAFIZE_SCHEDULE_STORAGE_MODE === 'upstash' ? 300_000 : 30_000, 5_000, 300_000);
 const SCHEDULE_RUN_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_SCHEDULE_RUN_TIMEOUT_MS, 120_000, 10_000, 300_000);
 const CONTEXT_LIMIT_TOKENS = boundedEnvInteger(process.env.HAFIZE_CONTEXT_LIMIT_TOKENS, 128_000, 16_000, 2_000_000);
 const REQUEST_TIMEOUT_MS = boundedEnvInteger(process.env.HAFIZE_REQUEST_TIMEOUT_MS, 180_000, 30_000, 600_000);
@@ -454,6 +471,8 @@ const PLATFORM = createHafizePlatform({
   root: ROOT,
   env: process.env,
   apiKey: process.env.NVIDIA_API_KEY || '',
+  nvidiaFetchImpl:NVIDIA_FOREGROUND,
+  upstashFetchImpl:UPSTASH_GUARD.transport,
   nimBaseUrl: (process.env.NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
   chat: (payload, signal) => nvidiaJsonCompletion(payload, signal),
   webTools: WEB_TOOLS,
@@ -466,7 +485,7 @@ const PLATFORM = createHafizePlatform({
   // same schedule store the worker drains, so permissions stay the user's own.
   // The store is created after the platform, so it is resolved lazily on first use.
   scheduleRuleTask: async ({ ownerId, agentId, task }) => {
-    const agent = AGENT_REGISTRY.agents.find((item) => item.id === agentId) || AGENT_REGISTRY.agents.find((item) => item.id === AGENT_REGISTRY.defaultAgent);
+    const agent = AGENT_REGISTRY.agents.find((item) => item.id === agentId);
     if (!agent) throw new Error('RULE_AGENT_NOT_FOUND');
     await TASK_SCHEDULE_STORE.add({
       ownerId,
@@ -551,7 +570,7 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
   const finishMetric = RUNTIME_METRICS.startNvidia();
   try {
     NVIDIA_CIRCUIT.beforeRequest();
-    const deliver = (body, signal) => fetch(`${NIM_BASE_URL}${pathname}`, {
+    const deliver = (body, signal) => (gateway?fetch:NVIDIA_FOREGROUND)(`${NIM_BASE_URL}${pathname}`, {
       ...init,
       body,
       signal,
@@ -735,7 +754,8 @@ function createOptionalScheduleAuthenticator() {
   }
 }
 
-const SCHEDULE_STORAGE = await createScheduleStorageRuntime();
+const SCHEDULE_STORAGE = await createScheduleStorageRuntime({fetchImpl:UPSTASH_GUARD.transport});
+if (SCHEDULE_STORAGE.degraded) console.warn('Hafize schedule storage: Upstash unavailable at startup; schedules are paused and will reconnect automatically');
 const SCHEDULE_LEASE_RUNTIME = await createRedisScheduleLeaseRuntime();
 const TASK_SCHEDULE_STORE = SCHEDULE_STORAGE.store;
 const SCHEDULE_COMMANDS = createScheduleCommandBoundary({
@@ -773,18 +793,15 @@ const SCHEDULED_AGENT_EXECUTOR = createScheduledAgentExecutor({
 // The worker only records "done", and the runtime's public face strips the answer down to ok/error,
 // so the answer is kept here, right at the source. A failure is reported once, after the last
 // retry; a busy lease never reaches this point because the lease guard sits above the executor.
+const SCHEDULE_RESULT_DELIVERY=createScheduleResultDelivery({results:PLATFORM.taskResults,execute:input=>SCHEDULED_AGENT_EXECUTOR.executeAgentTask(input)});
 const SCHEDULE_RECORDING_EXECUTOR = Object.freeze({
   configured: SCHEDULED_AGENT_EXECUTOR.configured,
   async executeAgentTask(input) {
     const startedAt = Date.now();
     console.log(`hafize.schedule start ${JSON.stringify({ scheduleId: input.scheduleId, attempt: input.attempt })}`);
-    const result = await SCHEDULED_AGENT_EXECUTOR.executeAgentTask(input);
+    const result = await SCHEDULE_RESULT_DELIVERY.run(input);
     if (input.signal?.aborted) return { ok: false, error: 'SCHEDULE_LEASE_LOST' };
     console.log(`hafize.schedule end ${JSON.stringify({ scheduleId: input.scheduleId, ok: Boolean(result?.ok), error: result?.error ?? null, ms: Date.now() - startedAt })}`);
-    try {
-      if (result?.ok) PLATFORM.taskResults.record({ ownerId: input.ownerId, task: input.task, ok: true, content: result.content });
-      else if (input.finalAttempt) PLATFORM.taskResults.record({ ownerId: input.ownerId, task: input.task, ok: false, error: result?.error });
-    } catch { console.error('Hafize task result could not be stored'); }
     return result;
   }
 });
@@ -805,6 +822,7 @@ const RULE_TICK_MS = 60_000;
 
 async function runScheduleTick() {
   if (scheduleTickPromise) return scheduleTickPromise;
+  if(SCHEDULE_STORAGE.backend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;
   scheduleTickPromise = (async () => {
     try {
       await SCHEDULE_WORKER.runDue();
@@ -827,7 +845,10 @@ function startScheduleWorkerLoop() {
 
 function startRuleEngineLoop() {
   if (ruleEngineTimer) return;
+  const runWatches=()=>{if(PLATFORM.watchBackend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
+  runWatches();
   ruleEngineTimer = setInterval(() => {
+    runWatches();
     void PLATFORM.ruleEngine.tick().then((outcomes) => {
       for (const outcome of outcomes) console.log(`hafize.rule ${JSON.stringify({ id: outcome.id, fired: outcome.fired, reason: outcome.reason ?? null })}`);
     }).catch(() => {});
@@ -848,6 +869,8 @@ function stopScheduleWorkerLoop() {
 
 if(SCOPED_WORKER_MODE!=='worker'){startScheduleWorkerLoop();startRuleEngineLoop();}
 
+const NVIDIA_MODEL_CATALOG = createNvidiaModelCatalog({ fetchList: (signal) => nvidiaFetch('/models', { signal, headers: { Accept: 'application/json' } }) });
+
 async function handleModels(res, url) {
   if ((url.searchParams.get('provider') || 'nvidia') === 'local') {
     if (!MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled) {
@@ -864,26 +887,14 @@ async function handleModels(res, url) {
     }
     return;
   }
-  let upstream = null;
-  try { upstream = await nvidiaFetch('/models', { headers: { Accept: 'application/json' } }); } catch { upstream = null; }
-  const text = upstream ? await upstream.text() : '';
-  if (!upstream?.ok) {
-    sendJson(res, 200, { models: MODEL_ROUTER.status().chain.map((item) => item.model), defaultModel: NVIDIA_DEFAULT_MODEL });
+  // Cached for hours with a 5 s timeout; a failed refresh keeps the last good list (finding 14).
+  const catalog = await NVIDIA_MODEL_CATALOG.list();
+  const models = catalog.models.filter((id) => !UNAVAILABLE_NVIDIA_MODELS.has(id) && isChatCandidate(id));
+  if (!models.length) {
+    sendJson(res, 200, { models: MODEL_ROUTER.status().chain.map((item) => item.model), defaultModel: NVIDIA_DEFAULT_MODEL, catalog: 'fallback' });
     return;
   }
-
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    sendJson(res, 502, { error: 'INVALID_NVIDIA_RESPONSE' });
-    return;
-  }
-
-  const models = Array.isArray(payload.data)
-    ? payload.data.map((item) => item?.id).filter((id) => typeof id === 'string' && id.length > 0 && !UNAVAILABLE_NVIDIA_MODELS.has(id))
-    : [];
-  sendJson(res, 200, { models: models.includes(NVIDIA_DEFAULT_MODEL) ? models : [NVIDIA_DEFAULT_MODEL, ...models], defaultModel: NVIDIA_DEFAULT_MODEL });
+  sendJson(res, 200, { models: models.includes(NVIDIA_DEFAULT_MODEL) ? models : [NVIDIA_DEFAULT_MODEL, ...models], defaultModel: NVIDIA_DEFAULT_MODEL, catalog: catalog.source });
 }
 
 function handleAgents(res) {
@@ -1305,17 +1316,17 @@ async function handleAgentRun(req, res, internalResume=null) {
     }
   }
   const nvidiaWorkspace=ownerId?createNvidiaAgentWorkspace({lab:MODEL_LAB,ownerRequest:lastUserText,nimStatus:PLATFORM.nimStatus}):undefined;
-  const memoryPrep = await PLATFORM.prepareMemory(ownerId, normalizeClientMemory(body.memory), lastUserText);
+  const memoryPrep = await PLATFORM.prepareMemory(ownerId, normalizeClientMemory(body.memory), lastUserText,requestAbort.signal);
   const memorySession = createMemorySession(memoryPrep.notes, { persist: runContext.persistence });
   // Images attached to the message are described by the vision model and handed to the main model as text.
-  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal);
+  const attachment = await PLATFORM.analyzeAttachments(ownerId, lastUserText, traceId, requestAbort.signal, principal, internalResume ? undefined : body.screenCaptureId, body.screenCaptureFresh);
   if (attachment.untrusted) memorySession.markUntrustedContent();
   const attachmentText = attachment.text;
   const modelMessages = attachmentText ? messages.map((message, index) => (index === lastUserIndex ? { ...message, content: message.content + attachmentText } : message)) : messages;
   agentSpan.setAttribute('prompt.variant', promptVariant?.variant || 'none');
   if(!internalResume)PLATFORM.recordTurn(ownerId, conversationId, 'user', lastUserText);
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: promptVariant?.text || '' }), ...modelMessages],
+    [buildAgentSystemMessage(agent, traceId, { tools: true, memory: memorySession.notes, recall: memoryPrep.recall, experts: PLATFORM.experts.promptCatalog(), addendum: [promptVariant?.text||'',ownerId&&!ownerId.startsWith('connector:')&&PLATFORM.watchConfigured?WATCH_OFFER_INSTRUCTION:''].filter(Boolean).join('\n\n') }), ...modelMessages],
     model,
     requestAbort.signal,
     res
@@ -2697,8 +2708,11 @@ async function handleChat(req, res) {
   const voiceInstruction = voiceConversation ? [{role:'system',content:'Bu canlı sesli Türkçe sohbet. Söyleneni bağlamıyla anla; ilk cümlede doğrudan karşılık ver. Kısa, gündelik ve akıcı konuş; doğal duraklar için noktalama kullan. Kullanıcının duygusuna ve konuşma hızına uyum sağla; her cümlede adını kullanma, gereksiz övgü veya sürekli takip sorusu sorma. Genellikle bir ila üç kısa cümle yeterli; detay istenirse uzat. Liste, markdown, düşünme açıklaması, yapay dolgu sesleri ve tekrar eden selamlaşma kullanma. İnsan olduğunu iddia etme; bilmediğin güncel bilgiyi uydurma.'}] : [];
   const ownerContextAuthorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
   const projectDefaults=ownerProjectDefaultContext(messages.findLast(m=>m.role==='user')?.content,ownerContextAuthorized,false);
+  const visualContext = PLATFORM.visualContextFor(req.__hafizePrincipal, body.screenCaptureId, body.screenCaptureFresh);
+  const visualIndex = messages.findLastIndex(message=>message.role==='user');
+  const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...voiceInstruction, ...messages],
+    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory) }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages],
     model,
     requestAbort.signal,
     res,
@@ -2914,6 +2928,8 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const requestMetric = RUNTIME_METRICS.startRequest(req.method, url.pathname);
+    // Only a signed-in API request counts as someone using Hafize; health checks and pings do not.
+    if (req.__hafizePrincipal && url.pathname.startsWith('/api/')) BACKGROUND_PROBES?.noteActivity();
     const requestId = createTraceId();
     res.setHeader('X-Hafize-Request-Id', requestId);
     let requestFinished = false;
@@ -3020,6 +3036,7 @@ const server = createServer(async (req, res) => {
         scheduleWorkerConfigured: Boolean(NVIDIA_API_KEY && SCHEDULE_EXECUTION_RUNTIME.configured),
         scheduleApiConfigured: Boolean(SCHEDULE_HTTP_API),
         scheduleStorageDurable: SCHEDULE_STORAGE.durable,
+        scheduleStorageConnected: SCHEDULE_STORAGE.backend === 'upstash' ? SCHEDULE_STORAGE.store.isOpen() : SCHEDULE_STORAGE.durable,
         scheduleLeaseConfigured: Boolean(SCHEDULE_LEASE_RUNTIME.configured && SCHEDULE_EXECUTION_RUNTIME.leaseGuarded),
         nvidiaCircuit: NVIDIA_CIRCUIT.snapshot(),
         agents: AGENT_REGISTRY.agents.length,
@@ -3188,17 +3205,17 @@ const server = createServer(async (req, res) => {
       if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
       if (!MODEL_LAB) { sendJson(res,503,{error:'MODEL_LAB_UNAVAILABLE'}); return; }
       res.setHeader('Cache-Control','no-store');
-      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
+      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
       const abort=new AbortController();
       const close=()=>abort.abort();
       res.once('close',close);
       try {
         const body=await readJson(req,4096);
-        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),dailyImprovement:DAILY_IMPROVEMENT.status()});
+        sendJson(res,200,{...await modelLabAction(MODEL_LAB,body,AbortSignal.any([abort.signal,AbortSignal.timeout(body?.action==='audit_window'?600000:body?.action==='comprehensive'?180000:160000)])),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),storagePressure:UPSTASH_GUARD.status(),dailyImprovement:DAILY_IMPROVEMENT.status()});
       } catch(error) {
         if(res.destroyed||res.writableEnded)return;
         const code=typeof error?.message==='string'&&/^MODEL_LAB_[A-Z0-9_]+$/.test(error.message)?error.message:'MODEL_LAB_FAILED';
-        const status=code==='MODEL_LAB_BUSY'?409:code==='MODEL_LAB_BUDGET'||code==='MODEL_LAB_PROVIDER_PAUSED'?429:400;
+        const status=code==='MODEL_LAB_BUSY'?409:code==='MODEL_LAB_BUDGET'||code==='MODEL_LAB_PROVIDER_PAUSED'||code==='MODEL_LAB_FOREGROUND_BUSY'?429:400;
         sendJson(res,status,{error:code});
       } finally {res.off('close',close);}
       return;
@@ -3247,6 +3264,7 @@ try{RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAI
 try{VOICE_RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,process.env.HAFIZE_FAST_MODEL||MODEL_SERVICE_DEFAULTS.fastModel],Date.now,'voice');}catch{console.warn('hafize.voice_runtime_evidence unavailable');}
 const DAILY_IMPROVEMENT = createDailyImprovement({voiceEvidence:()=>{VOICE_RUNTIME_EVIDENCE?.prune();return VOICE_RUNTIME_EVIDENCE?.summary()??[];},expertReadiness:()=>auditExpertContracts(AGENT_REGISTRY),runtimeEvidence:()=>{RUNTIME_EVIDENCE?.prune();return RUNTIME_EVIDENCE?.summary()??[];},adaptLeaders:ids=>RUNTIME_EVIDENCE?.reorder(ids)??ids,db:PLATFORM.db,lab:MODEL_LAB,expertHealth:()=>PLATFORM.experts.cards().map(card=>PLATFORM.experts.healthCheck(card.agentId)),enabled:process.env.HAFIZE_DAILY_IMPROVEMENT!=='false',discoverCatalog:process.env.HAFIZE_DAILY_CATALOG_DISCOVERY==='true',liveProbes:process.env.HAFIZE_DAILY_LIVE_PROBES==='true'});
 let dailyTimer;
+let BACKGROUND_PROBES=null;
 let shutdownServerPromise = null;
 
 function closeHttpServer() {
@@ -3274,13 +3292,14 @@ const SCOPED_WORKER=createScopedWorker({
     if(task)await task;
     if(!res.writableEnded)res.end();
   },
-  report:stage=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage}))
+  report:(stage,detail)=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage,...detail}))
 });
 const SHUTDOWN = createShutdownCoordinator({
   stopWorker: () => { SCOPED_WORKER.stop(); AGENT_REQUEST_DRAIN.stop(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); },
   waitForTick: () => scheduleTickPromise ?? Promise.resolve(),
   closeLease: async () => {
     await DAILY_IMPROVEMENT.stop().catch(() => {});
+    await INKLING_REFRESH.stop().catch(()=>{});
     const drain=await AGENT_REQUEST_DRAIN.settle(()=>PLATFORM.agentTurns.cancelAll(),8_000,12_000);
     console.info(JSON.stringify({event:'hafize.agent.shutdown_drain',...drain,remaining:AGENT_REQUEST_DRAIN.activeCount()}));
     await PLATFORM.shutdown().catch(() => {});
@@ -3300,38 +3319,45 @@ server.listen(PORT, HOST, () => {
   if (process.env.HAFIZE_GROQ_PROBE_UNTIL) {
     void deploymentGroqProbe(PLATFORM.db, process.env.HAFIZE_GROQ_PROBE_UNTIL).catch(() => console.warn('hafize.groq_probe unavailable'));
   }
-  void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
   console.log(`Hafize listening on http://${HOST}:${PORT}`);
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();
   if(SCOPED_WORKER_MODE==='worker')return;
-  // One bounded synthetic tool-history probe per deployment. No actual tool
-  // executes, no repository or user data is sent, no new paid provider.
-  const mistralProbeModel='mistralai/mistral-large-4-1t-a52b';
-  if(!gateway&&NVIDIA_API_KEY&&CONFIGURED_MODEL_CHAIN.includes(mistralProbeModel)){
-    void (async()=>{
-      const started=Date.now();
-      try{
-        const p=normalizeMistralAgentMessages({model:mistralProbeModel,stream:false,max_tokens:128,
-          messages:[{role:'system',content:'This is a synthetic verification task. Do not call any tools.'},{role:'user',content:'Output the verification word returned by hafize_probe, with no other text.'},{role:'assistant',content:'',tool_calls:[{id:'Probe0001',type:'function',function:{name:'hafize_probe',arguments:'{}'}}]},{role:'tool',tool_call_id:'Probe0001',name:'hafize_probe',content:'{"verification":"KEHRIBAR739"}'},{role:'system',content:'Reply with the returned verification word exactly. Do not perform any action.'}],
-          tools:[{type:'function',function:{name:'hafize_probe',description:'Synthetic verification only',parameters:{type:'object',properties:{},additionalProperties:false}}}],tool_choice:'none'},mistralProbeModel);
-        const raw=await nvidiaJsonCompletion(p,AbortSignal.timeout(20_000),undefined,true);
-        const result=normalizeRootCompletion(raw);
-        const success=result.model===mistralProbeModel&&result.toolCalls.length===0&&result.content.trim()==='KEHRIBAR739';
-        mistralAgentPauseUntil=success?0:Date.now()+15*60_000;
-        console.info(JSON.stringify({event:'hafize.mistral_protocol_probe',success,ms:Date.now()-started}));
-      }catch(error){mistralAgentPauseUntil=Date.now()+15*60_000;console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
-    })();
-  }
-  const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed'));};
+  const runTick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
+  const tick=()=>{if(BACKGROUND_PROBES?.recentlyActive())runTick();};
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
-  else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}else tick();
+  else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}
   // Fixed synthetic probes only; no user data or external tool execution.
-  void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});
   const probeDedicated=async()=>{try{await DEDICATED_CHAT.refreshAgent(AbortSignal.timeout(65_000));}catch{}try{await DEDICATED_CHAT.refreshCode(AbortSignal.timeout(60_000));}catch{}};
-  void probeDedicated();
-  dailyTimer=setInterval(()=>{tick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void probeDedicated();},15*60_000);dailyTimer.unref?.();
+  // Every wake forgot when these last ran, so they ran on every wake, health pings included.
+  // They now wait for a signed-in request, then repeat only while someone uses Hafize (finding 18).
+  BACKGROUND_PROBES=createBackgroundProbeGate({always:process.env.HAFIZE_BACKGROUND_PROBES==='always',start:()=>{
+    console.info(JSON.stringify({event:'hafize.background_probes',stage:'start'}));
+    void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
+    // One bounded synthetic tool-history probe per deployment. No actual tool
+    // executes, no repository or user data is sent, no new paid provider.
+    const mistralProbeModel='mistralai/mistral-large-4-1t-a52b';
+    if(!gateway&&NVIDIA_API_KEY&&CONFIGURED_MODEL_CHAIN.includes(mistralProbeModel)){
+      void (async()=>{
+        const started=Date.now();
+        try{
+          const p=normalizeMistralAgentMessages({model:mistralProbeModel,stream:false,max_tokens:128,
+            messages:[{role:'system',content:'This is a synthetic verification task. Do not call any tools.'},{role:'user',content:'Output the verification word returned by hafize_probe, with no other text.'},{role:'assistant',content:'',tool_calls:[{id:'Probe0001',type:'function',function:{name:'hafize_probe',arguments:'{}'}}]},{role:'tool',tool_call_id:'Probe0001',name:'hafize_probe',content:'{"verification":"KEHRIBAR739"}'},{role:'system',content:'Reply with the returned verification word exactly. Do not perform any action.'}],
+            tools:[{type:'function',function:{name:'hafize_probe',description:'Synthetic verification only',parameters:{type:'object',properties:{},additionalProperties:false}}}],tool_choice:'none'},mistralProbeModel);
+          const raw=await nvidiaJsonCompletion(p,AbortSignal.timeout(20_000),undefined,true);
+          const result=normalizeRootCompletion(raw);
+          const success=result.model===mistralProbeModel&&result.toolCalls.length===0&&result.content.trim()==='KEHRIBAR739';
+          mistralAgentPauseUntil=success?0:Date.now()+15*60_000;
+          console.info(JSON.stringify({event:'hafize.mistral_protocol_probe',success,ms:Date.now()-started}));
+        }catch(error){mistralAgentPauseUntil=Date.now()+15*60_000;console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
+      })();
+    }
+    runTick();
+    void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});
+    void probeDedicated();
+  }});
+  dailyTimer=setInterval(()=>{if(!BACKGROUND_PROBES?.recentlyActive())return;runTick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void probeDedicated();},15*60_000);dailyTimer.unref?.();
 });
 // Off unless asked for: this is the only listener that reaches beyond this computer.
 const LOCAL_HTTPS = startLocalHttps({

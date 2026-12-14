@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'hafize-shell-';
-export const CURRENT_CACHE = `${CACHE_PREFIX}v279`;
+export const CURRENT_CACHE = `${CACHE_PREFIX}v283`;
 export const SHELL_ASSETS = Object.freeze([
   "/",
   "/index.html",
@@ -91,6 +91,8 @@ export const SHELL_ASSETS = Object.freeze([
   "/typed-build/voice-mode.js",
   "/typed-build/voice-settings.js",
   "/typed-build/task-notifications.js",
+  "/typed-build/proactive-watch-ui.js",
+  "/typed-build/watch-push-ui.js",
   "/typed-build/live-screen.js",
   "/typed-build/app-install.js",
   "/typed-build/hands-free.js",
@@ -179,3 +181,10 @@ export function shouldDeleteCache(cacheName: unknown): boolean {
 }
 
 export const SW_POLICY_LIMITS = Object.freeze({ cacheVersion: CURRENT_CACHE, assetCount: SHELL_ASSETS.length });
+
+/** Only the app's own notice route may be opened from a notification. */
+export function safeNoticeLink(raw:unknown,origin:string):string{
+  if(typeof raw!=='string')return '/?bildirim=1';
+  try{const u=new URL(raw,origin);const id=u.searchParams.get('bildirim')||'';if(u.origin===origin&&u.pathname==='/'&&(id==='1'||/^bildirim-[A-Za-z0-9_-]{1,100}$/.test(id)))return '/?bildirim='+encodeURIComponent(id);}catch{}
+  return '/?bildirim=1';
+}

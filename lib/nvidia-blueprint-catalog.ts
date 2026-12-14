@@ -1,4 +1,4 @@
-// NVIDIA Build public catalog, operator-provided snapshot, verified 2026-11-24.
+// NVIDIA Build public catalog, operator-provided snapshot, verified 2026-12-14.
 const entries=[
  [
   "docsfab",
@@ -253,6 +253,6 @@ const entries=[
   "Uzman altyapı ve kullanım değerlendirmesi gerekli"
  ]
 ] as const;
-export const BLUEPRINT_META={date:'2026-11-24',total:36,developerExamples:24,enterprise:8,nemoClaw:4,launchable:19,source:'https://build.nvidia.com/blueprints'} as const;
+export const BLUEPRINT_META={date:'2026-12-14',total:36,developerExamples:24,enterprise:8,nemoClaw:4,launchable:19,source:'https://build.nvidia.com/blueprints'} as const;
 export const BLUEPRINT_CATALOG=entries.map(([id,name,area,mode,requirement])=>({id,name,area,mode,requirement,officialDeployment:false as const}));
 export const BLUEPRINT_MODE_LABELS={local:'Hafize yerel uyarlaması',existing:'İlgili Hafize özelliği var',host:'Ek altyapı gerekli',catalog:'Yalnız envanter'} as const;

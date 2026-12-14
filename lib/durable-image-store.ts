@@ -1,3 +1,4 @@
+import {readUpstashReply} from './upstash-rest-guard.ts';
 import {createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes} from 'node:crypto';
 const CHUNK=3*1024*1024;
 const IMAGE_MIME=/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/;
@@ -23,8 +24,7 @@ export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fe
  async function cmd(args:(string|number)[]){
   if(!configured||!endpoint)return fail('IMAGE_STORAGE_NOT_CONFIGURED');
   try{const r=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(20000)});
-   if(!r.ok){await r.body?.cancel().catch(()=>{});return fail('IMAGE_STORAGE_UNAVAILABLE');}
-   const d=await r.json();if(!d||d.error||!Object.hasOwn(d,'result'))return fail('IMAGE_STORAGE_UNAVAILABLE');return d.result as unknown;
+   const {data:d}=await readUpstashReply(r);if(!r.ok)return fail('IMAGE_STORAGE_UNAVAILABLE');if(!d||d.error||!Object.hasOwn(d,'result'))return fail('IMAGE_STORAGE_UNAVAILABLE');return d.result as unknown;
   }catch{return fail('IMAGE_STORAGE_UNAVAILABLE');}
  }
  function seal(name:string,bytes:Buffer){if(!key)return fail('IMAGE_STORAGE_NOT_CONFIGURED');const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from(name));const body=Buffer.concat([c.update(bytes),c.final()]);return [iv.toString('base64url'),c.getAuthTag().toString('base64url'),body.toString('base64url')].join('.');}

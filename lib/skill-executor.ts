@@ -5,6 +5,7 @@
 // old behaviour: they resolve to a prompt and a tool scope for the model.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { createIdempotencyStore, hashInvocation, type IdempotencyStore } from './skill-idempotency.ts';
 import { validateJsonSchema } from './expert-registry.ts';
 import type { SandboxRunner } from './sandbox-runner.ts';
@@ -34,7 +35,7 @@ export function registerUserSkills(runtime: Pick<SkillsRuntimeLike, 'registry'>,
   const loaded: string[] = [];
   const errors: { file: string; error: string }[] = [];
   if (!existsSync(dir)) return { loaded, errors };
-  for (const file of readdirSync(dir).filter((name) => name.endsWith('.json')).slice(0, 64)) {
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.json') && !name.endsWith('.meta.json') && !name.endsWith('.bundle.json')).sort().slice(0, 64)) {
     try {
       const manifest = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Json;
       const handler = manifest.handler as Json | undefined;
@@ -57,6 +58,7 @@ export function createSkillExecutor({ skillsRuntime, sandbox, invokeTool, teleme
   readonly userSkillsDir: string;
   readonly idempotencyStore?: IdempotencyStore;
 }) {
+  const inFlight = new Set<string>();
   if (journal) {
     // Skill compensations run through the same machinery as the skill itself.
     journal.registerCompensator('skill', async (payload) => {
@@ -65,13 +67,13 @@ export function createSkillExecutor({ skillsRuntime, sandbox, invokeTool, teleme
     });
   }
 
-  async function runHandler(handler: Handler, args: Json, extra: Json = {}, signal?: AbortSignal): Promise<unknown> {
+  async function runHandler(handler: Handler, args: Json, extra: Json = {}, signal?: AbortSignal, codeSnapshot?: string): Promise<unknown> {
     if (handler.type === 'tool') {
       const result = await invokeTool(handler.tool, args, { signal });
       if (!result.ok) throw new SkillExecutionError(result.error || 'SKILL_TOOL_FAILED', 502);
       return result.value;
     }
-    const code = readFileSync(join(userSkillsDir, handler.file), 'utf8');
+    const code = codeSnapshot ?? readFileSync(join(userSkillsDir, handler.file), 'utf8');
     const run = await sandbox.run({ code, input: { args, ...extra }, timeoutMs: handler.timeoutMs, permissions: { network: handler.network }, signal });
     if (!run.ok) throw Object.assign(new SkillExecutionError(run.error || 'SKILL_SANDBOX_FAILED', 502), { logs: run.logs });
     return run.result;
@@ -84,6 +86,7 @@ export function createSkillExecutor({ skillsRuntime, sandbox, invokeTool, teleme
     const id = typeof skillId === 'string' ? skillId.trim() : '';
     const span = telemetry?.startSpan('skill.start', { traceId, attributes: { 'skill.id': id } });
     const resolve = () => skillsRuntime.resolveForAgent({ agent, skillId: id, args, traceId, ownerId, sessionId, approvalGranted: false }) as Json | null;
+    let activeKey: string | undefined;
     try {
       let invocation: Json | null;
       try {
@@ -104,16 +107,26 @@ export function createSkillExecutor({ skillsRuntime, sandbox, invokeTool, teleme
         return { kind: 'prompt', skill: invocation.name, tools: invocation.tools, arguments: invocation.arguments, prompt: invocation.prompt, consentId: invocation.consentId, riskLevel: invocation.riskLevel, note: 'Bu skill çalıştırılabilir değil; talimatı (prompt) izleyerek listelenen araçlarla görevi sen yap.' };
       }
       const skillArgs = (invocation.arguments || {}) as Json;
-      const key = typeof idemKey === 'string' && idemKey.trim() ? `${ownerId}:${idemKey.trim()}` : hashInvocation(id, skillArgs, ownerId, sessionId);
+      const explicit = typeof idemKey === 'string' ? idemKey.trim() : '';
+      if (explicit.length > 256) throw new SkillExecutionError('INVALID_IDEMPOTENCY_KEY');
+      if (signal?.aborted) throw new SkillExecutionError('SKILL_CANCELLED', 499);
+      const code = handler.type === 'sandbox' ? readFileSync(join(userSkillsDir, handler.file), 'utf8') : undefined;
+      const revision = createHash('sha256').update(JSON.stringify(skillsRuntime.registry.get(id)?.manifest ?? null)).update(code ?? '').digest('hex');
+      const key = hashInvocation(id, {args:skillArgs, explicit, revision, ownerId}, (agent as {id?:string})?.id, sessionId);
       const sideEffects = (invocation.sideEffects || {}) as { idempotent?: boolean; mutates?: boolean };
       if (sideEffects.idempotent !== false && idempotencyStore.has(key)) {
         span?.end('ok', { 'skill.idempotent_hit': true });
         return { ...(idempotencyStore.get(key) as Json), idempotentReplay: true };
       }
+      if (sideEffects.idempotent !== false) {
+        if (inFlight.has(key)) throw new SkillExecutionError('SKILL_INVOCATION_IN_PROGRESS', 409);
+        inFlight.add(key);
+        activeKey = key;
+      }
       skillsRuntime.auditLog.record({ stage: 'started', traceId, agentId: (agent as { id?: string })?.id, skillId: id, arguments: skillArgs, consentId: invocation.consentId });
       let result: unknown;
       try {
-        result = await runHandler(handler, skillArgs, {}, signal);
+        result = await runHandler(handler, skillArgs, {}, signal, code);
       } catch (error) {
         skillsRuntime.auditLog.record({ stage: 'error', traceId, agentId: (agent as { id?: string })?.id, skillId: id, arguments: skillArgs, consentId: invocation.consentId, result: { error: (error as { code?: string }).code || 'SKILL_FAILED' } });
         throw error;
@@ -136,6 +149,8 @@ export function createSkillExecutor({ skillsRuntime, sandbox, invokeTool, teleme
     } catch (error) {
       span?.end('error', { 'error.code': String((error as { code?: string }).code || 'SKILL_FAILED') });
       throw error;
+    } finally {
+      if (activeKey) inFlight.delete(activeKey);
     }
   }
 

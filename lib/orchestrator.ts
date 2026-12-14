@@ -24,7 +24,7 @@ export interface PlanStep {
   readonly timeoutMs: number;
   readonly checkpoint: boolean;
 }
-interface StepState { status: StepStatus; attempts: number; output?: unknown; error?: string; startedAt?: number; endedAt?: number; approved?: boolean }
+interface StepState { status: StepStatus; attempts: number; output?: unknown; error?: string; startedAt?: number; endedAt?: number; approved?: boolean; replaySafeAtDispatch?: boolean }
 export interface Budget { readonly maxSteps: number; readonly maxWallMs: number; readonly maxTokens: number; readonly maxToolCalls: number }
 export interface RunState {
   runId: string;
@@ -51,6 +51,11 @@ export type OrchestratorEvent = Readonly<{ runId: string; type: string; ts: numb
 // Only these read-only operations may be replayed after an uncertain result.
 // Unknown tools and mutations default to no automatic retry.
 export const REPLAY_SAFE = new Set([REASON_TOOL, 'runtime_status', 'web_search', 'web_page_read', 'weather_forecast', 'wikipedia_lookup', 'news_search', 'exchange_rates', 'github_read_file', 'github_inspect', 'memory_search', 'expert_find', 'test_read_result', 'rule_list', 'localhost_list']);
+// A name on the replay allowlist is not sufficient when the current tool contract
+// requires approval or has changed its risk classification.
+function canReplay(tool: string, risk: ToolOption['risk'] | undefined): boolean {
+  return tool === REASON_TOOL || (risk === 'low' && REPLAY_SAFE.has(tool));
+}
 export const DETACHED_READ_TOOLS=new Set(['web_search','web_page_read','wikipedia_lookup','news_search','exchange_rates']);
 const detachedTools=(tools:readonly ToolOption[])=>tools.filter(tool=>tool.risk==='low'&&DETACHED_READ_TOOLS.has(tool.name));
 export const ORCHESTRATOR_MAX_STEPS=200;
@@ -144,6 +149,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     const abortReason=()=>deadline.aborted?'budget:maxWallTime':'cancelled';
     const risk = new Map(tools.map((tool) => [tool.name, tool.risk]));
     const toolNames = new Set(tools.map((tool) => tool.name));
+    const replaySafe = (tool: string) => canReplay(tool, risk.get(tool));
     const publish = (type: string, payload: Json = {}) => {
       const event = { runId: state.runId, type, ts: now(), payload };
       try { insertEvent.run(state.runId, event.ts, type, JSON.stringify(payload)); } catch {}
@@ -155,12 +161,13 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     const checkBudget = (): string | null => {
       state.usage.wallMs = wallBefore + (now() - resumedAt);
       state.usage.tokens = tokensUsed(state.traceId);
-      if (state.usage.stepsRun >= state.budget.maxSteps) return 'maxSteps';
       if (state.usage.wallMs >= state.budget.maxWallMs) return 'maxWallTime';
       if (state.usage.tokens >= state.budget.maxTokens) return 'maxTokenCost';
+      if (state.usage.stepsRun >= state.budget.maxSteps) return 'maxSteps';
       if (state.usage.toolCalls >= state.budget.maxToolCalls) return 'maxSkillCalls';
       return null;
     };
+    const allTerminal = () => state.plan.every(step => ['succeeded','failed','skipped'].includes(state.steps[step.id]!.status));
     const outputs = () => Object.fromEntries(Object.entries(state.steps).filter(([, info]) => info.status === 'succeeded').map(([id, info]) => [id, info.output]));
 
     async function runStep(step: PlanStep): Promise<void> {
@@ -193,12 +200,13 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       info.status = 'running';
       info.startedAt = now();
       publish('step.started', { stepId: step.id, title: step.title, tool: step.tool, attempt: info.attempts + 1 });
-      const maxAttempts = REPLAY_SAFE.has(step.tool) ? step.retryPolicy.maxAttempts : 1;
+      const maxAttempts = replaySafe(step.tool) ? step.retryPolicy.maxAttempts : 1;
       while (info.attempts < maxAttempts) {
         if (signal.aborted || (step.tool !== REASON_TOOL && state.usage.toolCalls >= state.budget.maxToolCalls)) {
           info.status = 'pending'; save(state); return;
         }
         info.attempts += 1;
+        info.replaySafeAtDispatch = replaySafe(step.tool);
         // Persist the in-flight state before dispatch, regardless of planner checkpoint flag.
         save(state);
         const stepSignal = AbortSignal.any([signal, AbortSignal.timeout(step.timeoutMs)]);
@@ -226,7 +234,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
           return;
         } catch (error) {
           info.error = String((error as { code?: string })?.code || (error as Error)?.message || 'STEP_FAILED').slice(0, 200);
-          if (!REPLAY_SAFE.has(step.tool)) { if(dispatched)info.error = 'MUTATION_RESULT_UNCERTAIN'; break; }
+          if (!replaySafe(step.tool)) { if(dispatched)info.error = 'MUTATION_RESULT_UNCERTAIN'; break; }
           if (signal.aborted) { info.status = 'pending'; info.attempts = Math.max(0, info.attempts - 1); save(state); return; }
           if (info.attempts < maxAttempts) {
             publish('step.retrying', { stepId: step.id, attempt: info.attempts, error: info.error });
@@ -248,7 +256,12 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       for (;;) {
         if (signal.aborted) { state.status = 'aborted'; state.abortReason = abortReason(); break; }
         const exceeded = checkBudget();
-        if (exceeded) { state.status = 'aborted'; state.abortReason = `budget:${exceeded}`; publish('run.budget_exceeded', { guard: exceeded, usage: state.usage }); break; }
+        if (exceeded) {
+          // Consuming exactly the allowed step/call count is not a failure when
+          // every planned step is already terminal. No additional tool dispatch.
+          if (allTerminal() && (exceeded === 'maxSteps' || exceeded === 'maxSkillCalls')) break;
+          state.status = 'aborted'; state.abortReason = `budget:${exceeded}`; publish('run.budget_exceeded', { guard: exceeded, usage: state.usage }); break;
+        }
         // Propagate blocked dependencies to a fixed point (plans need not be topologically ordered).
         for (;;) {
           const blocked = state.plan.filter(step=>state.steps[step.id]!.status==='pending'&&step.dependsOn.some(dep=>['failed','skipped'].includes(state.steps[dep]!.status)));
@@ -262,25 +275,28 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
         // parallelize unknown tools or mutations: ordering and uncertain writes
         // must remain auditable. Never bypass the remaining task/call budgets.
         const first=ready[0]!;
-        const batch=REPLAY_SAFE.has(first.tool)&&risk.get(first.tool)!=='high'&&risk.get(first.tool)!=='medium'
-          ? ready.filter(step=>REPLAY_SAFE.has(step.tool)&&risk.get(step.tool)!=='high'&&risk.get(step.tool)!=='medium') : [first];
+        const batch=replaySafe(first.tool)
+          ? ready.filter(step=>replaySafe(step.tool)) : [first];
         const selected=batch.slice(0,state.budget.maxSteps-state.usage.stepsRun);
         await Promise.all(selected.map(runStep));
         if (signal.aborted) { state.status = 'aborted'; state.abortReason = abortReason(); break; }
         if (Object.values(state.steps).some(info => info.error === 'MUTATION_RESULT_UNCERTAIN')) { state.status = 'aborted'; state.abortReason = 'mutation_reconciliation_required'; break; }
         if (Object.values(state.steps).some((info) => info.status === 'awaiting_approval')) { state.status = 'awaiting_approval'; break; }
+        // Do not spend another model call or allow a critic revision after the
+        // run has exhausted its budget. The next loop settles the checkpoint.
+        if (checkBudget()) continue;
         const verdict = await critic(state, signal);
         if(signal.aborted){state.status='aborted';state.abortReason=abortReason();break;}
         state.criticNotes.push(`${verdict.decision}: ${verdict.reason}`.slice(0, 300));
         publish('critic', { decision: verdict.decision, reason: verdict.reason });
         if (verdict.decision === 'abort') { state.status = 'aborted'; state.abortReason = `critic: ${verdict.reason}`; break; }
-        if (verdict.decision === 'finish' && !state.plan.some(step=>state.steps[step.id]!.status==='pending'&&!REPLAY_SAFE.has(step.tool))) {
+        if (verdict.decision === 'finish' && !state.plan.some(step=>state.steps[step.id]!.status==='pending'&&!replaySafe(step.tool))) {
           for (const step of state.plan) if (state.steps[step.id]!.status === 'pending') { state.steps[step.id]!.status = 'skipped'; state.steps[step.id]!.error = 'NOT_NEEDED'; }
           break;
         }
         if (verdict.decision === 'retry' && verdict.stepId && state.steps[verdict.stepId]?.status === 'failed' && state.revisions < ORCHESTRATOR_DEFAULTS.maxRevisions) {
           const index = state.plan.findIndex((step) => step.id === verdict.stepId);
-          if (index < 0 || !REPLAY_SAFE.has(state.plan[index]!.tool)) { publish('plan.retry_rejected', { stepId: verdict.stepId }); save(state); continue; }
+          if (index < 0 || !replaySafe(state.plan[index]!.tool)) { publish('plan.retry_rejected', { stepId: verdict.stepId }); save(state); continue; }
           if(verdict.newArgs){
             try{
               state.plan=validatePlan(state.plan.map((step,i)=>i===index?{...step,args:verdict.newArgs}:step),toolNames,state.plan.length);
@@ -293,7 +309,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
         } else if (verdict.decision === 'revisePlan' && verdict.newSteps && state.revisions < ORCHESTRATOR_DEFAULTS.maxRevisions) {
           try {
             const done = state.plan.filter(step=>state.steps[step.id]!.status!=='pending');
-            const pendingWrites=state.plan.filter(step=>state.steps[step.id]!.status==='pending'&&!REPLAY_SAFE.has(step.tool));
+            const pendingWrites=state.plan.filter(step=>state.steps[step.id]!.status==='pending'&&!replaySafe(step.tool));
             const revised=validatePlan([...done,...(verdict.newSteps as unknown[])],toolNames,state.budget.maxSteps+done.length);
             // Do not let a critic erase or silently replace an outstanding mutation.
             for(const step of pendingWrites){
@@ -398,7 +414,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     for (const [id, info] of Object.entries(state.steps)) {
       if (info.status === 'running') {
         const step = state.plan.find(item => item.id === id);
-        if (step && REPLAY_SAFE.has(step.tool)) state.steps[id] = { ...info, status: 'pending', attempts: Math.max(0, info.attempts - 1) };
+        if (step && info.replaySafeAtDispatch !== false && !info.approved && canReplay(step.tool, input.tools.find(tool=>tool.name===step.tool)?.risk)) state.steps[id] = { ...info, status: 'pending', attempts: Math.max(0, info.attempts - 1) };
         else state.steps[id] = { ...info, status: 'failed', approved: false, error: 'MUTATION_RESULT_UNCERTAIN' };
       }
       if (info.status === 'awaiting_approval') state.steps[id] = { ...info, status: 'pending', ...(input.approveStepIds?.includes(id) ? { approved: true } : {}) };
