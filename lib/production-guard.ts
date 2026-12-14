@@ -400,6 +400,11 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         res.once('close', decision.release);
         res.once('finish', decision.release);
       }
+      // Full health detail (models, circuits, limits, budgets) is for the owner; anyone else
+      // gets the short public view (audit finding 35). Members never reach here for /api/health.
+      if (required && path === '/api/health') {
+        Object.defineProperty(req, '__hafizeHealthScope', { value: admin ? 'owner' : 'public', configurable: false, enumerable: false });
+      }
 
       return listener(req, res);
     };
