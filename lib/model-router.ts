@@ -132,7 +132,10 @@ type Send = (body: string, signal: AbortSignal) => Promise<Response>;
 
 interface ModelState { cooldownUntil: number; lastFailure: FailureReason | null; lastFailureAt: number; lastSuccessAt: number }
 
-export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [], preferredModels = () => [], extraCandidates = [], observeAttempt = () => {}, preferVoice = ids => [...ids], now = Date.now, log = (line: string) => console.log(line) }: { readonly chain?: readonly string[]; readonly keepFirst?: readonly string[]; readonly preferredModels?: (payload: Record<string, unknown>, candidates: readonly string[], expertId?: string) => readonly string[]; readonly extraCandidates?: readonly string[]; readonly observeAttempt?: (event:RuntimeAttempt)=>void; readonly preferVoice?: (ids:readonly string[])=>readonly string[]; readonly now?: () => number; readonly log?: (line: string) => void } = {}) {
+export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [], honorRequested = () => false, preferredModels = () => [], extraCandidates = [], observeAttempt = () => {}, preferVoice = ids => [...ids], now = Date.now, log = (line: string) => console.log(line) }: {
+  /** A model the person picked that the router may try first though it is outside the chain (finding 15). */
+  honorRequested?: (model: string) => boolean;
+ readonly chain?: readonly string[]; readonly keepFirst?: readonly string[]; readonly preferredModels?: (payload: Record<string, unknown>, candidates: readonly string[], expertId?: string) => readonly string[]; readonly extraCandidates?: readonly string[]; readonly observeAttempt?: (event:RuntimeAttempt)=>void; readonly preferVoice?: (ids:readonly string[])=>readonly string[]; readonly now?: () => number; readonly log?: (line: string) => void } = {}) {
   const states = new Map<string, ModelState>();
   // Bind response identity to the actual routed model, not the most recent concurrent request.
   const responseModels = new WeakMap<Response,string>();
@@ -154,14 +157,21 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
   }
 
   /**
-   * Attempts in order. A model named in keepFirst (an internal fast job) goes first, anything else
-   * starts at the top whatever the client asked for. When everything is cooling down the full list
-   * runs anyway: a stale cooldown must never be the reason a question goes unanswered.
+   * Attempts in order. A model named in keepFirst (an internal fast job) goes first. A model the
+   * person picked goes first too when the router knows it (a chain or lab candidate, or one that
+   * honorRequested vouches for, such as a live catalog entry), unless an expert asked: experts keep
+   * their measured order. Anything else starts at the top. A picked model that is cooling down or
+   * fails falls through to the usual order, so a pick never costs the answer (audit finding 15).
+   * When everything is cooling down the full list runs anyway: a stale cooldown must never be the
+   * reason a question goes unanswered.
    */
+  const safeHonor = (model: string) => { try { return model.length > 0 && model.length <= 200 && honorRequested(model) === true; } catch { return false; } };
   function attemptsFor(requested: string, payload: Record<string, unknown>, expertId?: string): string[] {
     const candidates = [...new Set([...chain, ...extraCandidates])];
     const measured = preferredModels(payload, candidates, expertId).filter(model => candidates.includes(model));
-    const ordered = keepFirst.includes(requested) && (!expertId || !measured.length) ? [requested, ...chain.filter((model) => model !== requested)] : [...new Set([...measured, ...chain])];
+    const picked = !expertId && requested !== chain[0] && !keepFirst.includes(requested) && !SINGLE_PURPOSE.test(requested) && (candidates.includes(requested) || safeHonor(requested));
+    const ordered = keepFirst.includes(requested) && (!expertId || !measured.length) ? [requested, ...chain.filter((model) => model !== requested)]
+      : picked ? [...new Set([requested, ...measured, ...chain])] : [...new Set([...measured, ...chain])];
     const available = ordered.filter(ready);
     return available.length ? available : ordered;
   }
