@@ -6,10 +6,11 @@
 // Safety model: the manifest goes through the exact same normalizer as built-in skills
 // (normalizeSkillManifest), the agent may not declare a tool it cannot itself use, sandbox handlers
 // are health-checked before registration, and the previous version stays undoable via action_undo.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { normalizeSkillManifest, containsSecretMaterial } from './skills-manifest.ts';
+import { normalizeSkillManifest, containsSecretMaterial, assertSkillParameters } from './skills-manifest.ts';
+import { validateJsonSchema } from './expert-registry.ts';
 import type { SandboxRunner } from './sandbox-runner.ts';
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -28,10 +29,11 @@ function fail(code: string, status = 400): never {
 }
 
 export interface SkillAuthoringDeps {
-  /** Registers the finished manifest into the skills registry (source: 'user'). */
+  /** Atomically registers or replaces a validated user manifest. Must not remove an existing entry on failure. */
   readonly register: (manifest: unknown) => void;
   readonly unregister: (name: string) => void;
   readonly has: (name: string) => boolean;
+  readonly getSource?: (name: string) => string | undefined;
   /** Folder holding the user skills (skills/user). */
   readonly userSkillsDir: string;
   readonly sandbox: SandboxRunner;
@@ -94,6 +96,7 @@ export function readSkillVersion(dir: string, name: string): string | null {
  */
 export function createSkillAuthoringService(deps: SkillAuthoringDeps) {
   const now = deps.now ?? (() => new Date());
+  let writing = false;
 
   function assertCodeSafe(code: string): void {
     if (typeof code !== 'string' || !code.trim()) fail('INVALID_SKILL_CODE');
@@ -102,20 +105,29 @@ export function createSkillAuthoringService(deps: SkillAuthoringDeps) {
     if (/\brequire\s*\(|\bprocess\.(?:env|binding|exit)\b|child_process|node:fs\b|node:child_process|Deno\.|Bun\./.test(code)) fail('SKILL_CODE_FORBIDDEN_API');
   }
 
-  async function create(request: SkillCreateRequest): Promise<SkillCreateResult> {
+  async function create(request: SkillCreateRequest, authorizeCurrent?: SkillAuthoringDeps['authorizeTool']): Promise<SkillCreateResult> {
+    if (writing) fail('SKILL_AUTHORING_BUSY', 409);
+    writing = true;
+    try { return await createLocked(request, authorizeCurrent); }
+    finally { writing = false; }
+  }
+
+  async function createLocked(request: SkillCreateRequest, authorizeCurrent?: SkillAuthoringDeps['authorizeTool']): Promise<SkillCreateResult> {
     const manifest = request?.manifest;
     if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) fail('INVALID_SKILL_MANIFEST');
 
     // 1. Normalize through the shared manifest contract (throws coded errors).
     const normalized = normalizeSkillManifest(manifest) as unknown as Record<string, unknown>;
     const name = String(normalized.name);
+    const source = deps.getSource?.(name);
+    if (source && source !== 'user') fail('SKILL_SOURCE_CONFLICT:'+name, 409);
     const handler = normalized.handler as { type?: string; file?: string; network?: boolean; timeoutMs?: number } | null;
 
     // 2. The agent cannot mint a skill that is more privileged than itself.
     const requested = [...(normalized.allowedTools as string[]), ...(normalized.requiredScopes as string[])] as string[];
     const unauthorized = requested.filter((tool) => {
-      const decision = deps.authorizeTool(tool);
-      return !decision.allowed && decision.reason !== 'approval_required';
+      const decisions = [deps.authorizeTool(tool), ...(authorizeCurrent ? [authorizeCurrent(tool)] : [])];
+      return decisions.some(decision => !decision.allowed && decision.reason !== 'approval_required');
     });
     if (unauthorized.length) fail(`SKILL_TOOL_ESCALATION:${unauthorized[0]}`, 403);
 
@@ -136,62 +148,67 @@ export function createSkillAuthoringService(deps: SkillAuthoringDeps) {
     // 4. Versioning + rollback paths.
     const dir = deps.userSkillsDir;
     const previousVersion = readSkillVersion(dir, name);
-    const isUpdate = deps.has(name);
     const version = nextVersion(previousVersion, 'patch');
     const manifestFile = join(dir, `${name}.json`);
     const metaFile = join(dir, `${name}.meta.json`);
     const handlerFile = handler?.type === 'sandbox' ? join(dir, String(handler.file)) : null;
     const tracked = [manifestFile, metaFile, handlerFile].filter(Boolean) as string[];
-    const backup = join(dir, '.backup', `${name}-${Date.now()}`);
     mkdirSync(dir, { recursive: true });
-    mkdirSync(backup, { recursive: true });
-    const snapshotOf = (file: string) => join(backup, file.slice(dir.length + 1));
 
-    // Restores the pre-call state: current files are removed, snapshots are put back.
-    const restore = () => {
-      for (const file of tracked) {
-        rmSync(file, { force: true });
-        const snapshot = snapshotOf(file);
-        if (existsSync(snapshot)) {
-          try { writeFileSync(file, readFileSync(snapshot)); } catch { /* best effort */ }
-        }
+    // A skill may update its own handler, never an unrelated skill's handler.
+    // Existing unowned files and unreadable manifests fail closed.
+    if (handlerFile) {
+      let ownHandler = false;
+      for (const file of readdirSync(dir).filter(file => file.endsWith('.json') && !file.endsWith('.meta.json'))) {
+        let old: Record<string, any>;
+        try { old = JSON.parse(readFileSync(join(dir,file),'utf8')); }
+        catch { fail('SKILL_CATALOG_UNREADABLE', 409); }
+        const references = [old.handler,old.compensate].some(h => h?.type === 'sandbox' && h.file === handler.file);
+        if (!references) continue;
+        if (file !== name+'.json' || old.name !== name) fail('SKILL_HANDLER_CONFLICT', 409);
+        ownHandler = true;
       }
-      rmSync(backup, { recursive: true, force: true });
-    };
+      if (existsSync(handlerFile) && !ownHandler) fail('SKILL_HANDLER_CONFLICT', 409);
+    }
 
+    // Check before touching any live file. A failed test cannot remove the old
+    // version. Network is always off during authoring validation.
+    if (handler?.type === 'sandbox' && code) {
+      const args = request.healthCheck || {};
+      assertSkillParameters(normalized, args);
+      const check = await deps.sandbox.run({
+        code, input: { args }, timeoutMs: Number(handler.timeoutMs) || 5_000,
+        permissions: { network: false }
+      });
+      if (!check.ok) fail('SKILL_HEALTH_CHECK_FAILED', 422);
+      if (normalized.returns && validateJsonSchema(check.result, normalized.returns).length)
+        fail('SKILL_HEALTH_CHECK_RETURN_MISMATCH', 422);
+    }
+
+    // Capture the whole previous state before writing any new file. Failed
+    // snapshot reads must never trigger a destructive rollback.
+    const previous = new Map(tracked.map(file => [file, existsSync(file) ? readFileSync(file) : null]));
+    const touched: string[] = [];
+    function write(file:string, contents:string) {
+      touched.push(file);
+      writeFileSync(file, contents);
+    }
     try {
-      // 5. Back up the current files first, so any later failure can restore them.
-      for (const file of tracked) {
-        if (!existsSync(file)) continue;
-        const snapshot = snapshotOf(file);
-        mkdirSync(join(snapshot, '..'), { recursive: true });
-        writeFileSync(snapshot, readFileSync(file));
-      }
-
-      // 6. Health-check sandbox code before it becomes reachable through skill_invoke.
-      if (handler?.type === 'sandbox' && code) {
-        const check = await deps.sandbox.run({
-          code,
-          input: { args: request.healthCheck || {} },
-          timeoutMs: Number(handler.timeoutMs) || 5_000,
-          permissions: { network: handler.network === true }
-        });
-        if (!check.ok) fail('SKILL_HEALTH_CHECK_FAILED', 422);
-      }
-
-      // 7. Write the new files.
-      writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
-      writeFileSync(metaFile, JSON.stringify({ name, version, updatedAt: now().toISOString() }, null, 2));
-      if (handlerFile && code) writeFileSync(handlerFile, code);
-
-      // 8. Register live (replacing any previous version under the same name).
-      if (isUpdate) deps.unregister(name);
+      write(manifestFile, JSON.stringify(manifest, null, 2));
+      write(metaFile, JSON.stringify({ name, version, updatedAt: now().toISOString() }, null, 2));
+      if (handlerFile && code) write(handlerFile, code);
       deps.register(manifest);
     } catch (error) {
-      restore();
+      let rollbackFailed = false;
+      for (const file of touched.reverse()) {
+        try {
+          const bytes = previous.get(file);
+          if (bytes === null) rmSync(file, { force: true });
+          else if (bytes !== undefined) writeFileSync(file, bytes);
+        } catch { rollbackFailed = true; }
+      }
+      if (rollbackFailed) fail('SKILL_ROLLBACK_FAILED', 500);
       throw error;
-    } finally {
-      rmSync(backup, { recursive: true, force: true });
     }
 
     return {

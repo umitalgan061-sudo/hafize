@@ -114,6 +114,16 @@ export function createSkillsRegistry({ allowedProjects = [] } = {}) {
     return entry;
   }
 
+  // Validate before replacing; a rejected update must leave the live registry intact.
+  function replaceUser(rawManifest) {
+    const manifest = normalizeSkillManifest(rawManifest);
+    const existing = skills.get(manifest.name);
+    if (existing && existing.source !== 'user') fail(`SKILL_SOURCE_CONFLICT:${manifest.name}`);
+    const entry = Object.freeze({ manifest, source: 'user', projectId: '' });
+    skills.set(manifest.name, entry);
+    return entry;
+  }
+
   function get(name) {
     return skills.get(typeof name === 'string' ? name.trim() : '') || null;
   }
@@ -185,7 +195,7 @@ export function createSkillsRegistry({ allowedProjects = [] } = {}) {
     return true;
   }
 
-  return Object.freeze({ register, unregister, get, listForAgent, resolveInvocation, get size() { return skills.size; } });
+  return Object.freeze({ register, replaceUser, unregister, get, listForAgent, resolveInvocation, get size() { return skills.size; } });
 }
 
 export const SKILL_SOURCE_PRIORITY = SOURCE_RANK;

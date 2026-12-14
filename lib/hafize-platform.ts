@@ -243,7 +243,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
 
   // skill_create: validates a manifest, health-checks sandbox code, then registers it live.
   const skillAuthoring = createSkillAuthoringService({
-    register: (manifest) => { deps.skillsRuntime.registry.register(manifest, { source: 'user' }); },
+    register: (manifest) => { deps.skillsRuntime.registry.replaceUser(manifest); },
+    getSource: (name) => deps.skillsRuntime.registry.get(name)?.source,
     unregister: (name) => deps.skillsRuntime.registry.unregister(name),
     has: (name) => Boolean(deps.skillsRuntime.registry.get(name)),
     userSkillsDir,
@@ -414,7 +415,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
           manifest: args.manifest as Json,
           ...(typeof args.code === 'string' ? { code: args.code } : {}),
           ...(args.healthCheck && typeof args.healthCheck === 'object' ? { healthCheck: args.healthCheck as Json } : {})
-        });
+        }, (tool) => authorizeAgentTool(context.agent as AgentDefinition, tool, { approvalGranted: false }));
         // The previous version stays undoable: the journal restores the backed-up manifest.
         recordAction(context, 'skill_create', `Skill kaydedildi: ${result.name} v${result.version}`, { type: 'skill.remove', payload: { name: result.name, version: result.version } });
         return {
