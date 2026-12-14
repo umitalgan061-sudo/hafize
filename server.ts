@@ -1,5 +1,6 @@
 // @ts-nocheck
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
+import {authReadiness} from './lib/auth-readiness.ts';
 import {createCompressedCache,pickEncoding,streamStaticFile,STATIC_STREAM_MIN_BYTES} from './lib/static-delivery.ts';
 import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET} from './lib/agent-call-budget.ts';
 import {publicHealthView} from './lib/public-health.ts';
@@ -2931,7 +2932,7 @@ const buildReadinessReport = () => buildSystemReadiness({
   releaseReady: true,
   releaseChecksPass: true,
   runtime: {
-    auth: { status: 'ready' },
+    auth: authReadiness(UPSTASH_GUARD.status(), Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN)),
     pwa: { status: 'ready' },
     skills: { status: SKILLS_RUNTIME.size > 0 ? 'ready' : 'blocked' },
     memory: { status: 'warning', detail: 'memory runtime health is not probed by the public health endpoint' },
