@@ -64,7 +64,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 |---|---|---|
 | Aktif sekme farkındalığı (#1391) | TEST | Kod canlı sürümde. Canlı doğrulama ChatGPT kaydına dayanıyor; bu programda yeniden denenmedi |
 | Uzak etkileşimli tarayıcı (yalnız kentrehberi.ankara.bel.tr) | TEST | `browser-worker/`: koordinatla tıklama, kaydırma, sürükleme, metin; parola ve iframe alanlarına yazmaz |
-| Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | KISMİ | Adım politikası hazır ve testli (`browser-agent-policy.ts`, #1472): izinli alan adları, hassas alanlara yazmama, gönderim/indirme/yükleme için onay, CAPTCHA'ya dokunmama, bütçe, acil durdurma. Henüz tarayıcı işçisine ve ajan aracına bağlanmadı |
+| Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | KISMİ | Okuma amaçlı gezinme bağlandı: `web_page_browse` (#1477, canlı 02a9a11) kullanıcının verdiği https adresini sunucudaki anonim tarayıcıda açar, en çok 6 tıklama/kaydırma adımını `browser-agent-policy.ts` (#1472) üzerinden yürütür; gönderim, satın alma, silme, indirme, yükleme `needs_approval` döner ve çalışmaz, başka siteye çıkan adım oturumu durdurur, her adımdan sonra sayfa yeniden okunur (`changed`). Birim testleri geçti; canlı oturumla uçtan uca deneme yapılmadı. Yazı yazma, form doldurma ve onaylı gönderim henüz yok |
 | DOM ve erişilebilirlik ağacı, element seçimi, tıklama sonucu doğrulama | KISMİ | Salt okunur DOM yapısı ve ağ özeti (#1451); eylem ve doğrulama yok |
 | Çoklu sekme, iframe/Shadow DOM, açılır menü | YOK | |
 | Dosya yükleme/indirme | YOK | İndirme bilerek kapalı (`Page.setDownloadBehavior deny`) |
@@ -106,7 +106,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | TEST | İzleme kartı (`proactive-watch-ui.ts`) ve tek seferlik zamanlanmış görev kartı (`proactive-schedule-ui.ts`, #1471); ikisi de tıklanmadan kayıt oluşturmaz, başarı yalnız sunucu `scheduled` döndürünce gösterilir. Gerçek tarayıcıda uçtan uca deneme yapılmadı; görev deposu 1 Ocak'a kadar Upstash kotasına bağlı |
 | Görev paneli, ilerleme ve geçmiş | TEST | Zamanlanmış görevler çalışma alanı (`scheduled-tasks.ts`): durum filtresi, gece bakımı kartı; ajan görev ilerlemesi (`agent-task-progress.ts`) |
 | Görev durumları (Önerildi → Doğrulandı → İptal) | KISMİ | GitHub geliştirme görevlerinde var; genel otomasyonlarda yok |
-| 04:00 gece bakımı | TEST | `quality.yml` 04:00 zamanlaması, `nightly-maintenance-status.ts`, günlük iyileştirme |
+| 04:00 gece bakımı | TEST | `quality.yml` 04:00 zamanlaması, `nightly-maintenance-status.ts`, günlük iyileştirme; uygulama içi yerel bakım (uzman sözleşmesi denetimi, SQLite sorgu planı bakımı) İstanbul 04.00'te ve uyanınca son kaçırılan zaman için bir kez (`native-nightly-maintenance.ts`, #1480, canlı 02a9a11). Canlı sahip oturumuyla sonucu henüz görülmedi |
 | Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirmenin son başlangıcı şifreli yedekle taşınıyor ve geri yüklemede yalnız daha yenisi alınıyor (#1470, canlı 671fca8). Yedek hedefi yazılabilir olana kadar (GitHub kurulumu veya 1 Ocak) etkisi yok. İzleme takiplerinde telafi zaten var: `nextCheckAt` bulutta kalıcı, uyanınca gecikenler en eskiden başlayarak tek kez kontrol edilir, kaçırılan aralıklar tek kontrole iner, kira çift çalışmayı önler (`proactive-watch-store.ts`) |
 | Öz tanılama | TEST | Sağlayıcı ve CI tanılama modülleri |
 | Kontrollü kendi kendini geliştirme (ayrı dal, PR, CI, insan onayı) | TEST | `github_develop`, `github_release`, kural 8 |
@@ -127,6 +127,6 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 
 1. Sürekli dinleme servisi için Ümit'in izin kararı (#1468 birleşti).
 2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
-3. Tarayıcı ajanı: #1472 politikasını tarayıcı işçisine ve onaylı ajan aracına bağlamak, sonuç doğrulama.
+3. Tarayıcı ajanı: okuma amaçlı gezinme bağlandı (#1477). Sırada: arama kutusu gibi hassas olmayan alanlara yazma, onay kartıyla tek adımlık gönderim, canlı uçtan uca deneme.
 4. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
 5. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.

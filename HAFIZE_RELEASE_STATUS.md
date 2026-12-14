@@ -2,10 +2,10 @@
 
 | Alan | Değer | Kaynak | Zaman (UTC) |
 |---|---|---|---|
-| Canlı (Render) commit | `63ac8bc` (#1469; #1470 ve #1471 dahil) | Render sürüm koşusu 49350238454: "Doğrulandı: Hafize Render 63ac8bc… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 |
-| Önceki canlı | `671fca8` (#1470) | Koşu 49348688671; ondan önce `58582d3` (koşu 49345490319) | 2026-12-14 |
-| `main` | `b628fda` (#1472, henüz bağlanmamış tarayıcı politikası) | GitHub | 2026-12-14 |
-| `main` kalite | `5e9cb60` push koşusu başarılı; `b628fda` için koşu bekleniyor | Hafize quality push koşusu | 2026-12-14 |
+| Canlı (Render) commit | `02a9a11` (#1477; #1478, #1479, #1480 dahil) | Render sürüm koşusu 49361797616: "Doğrulandı: Hafize Render 02a9a11… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 |
+| Önceki canlı | `f902fb9` (#1475) | Koşu 49355719366; ondan önce `f36f3a2` (koşu 49353010650) | 2026-12-14 |
+| `main` | `02a9a11` | GitHub | 2026-12-14 |
+| `main` kalite | `02a9a11` push koşusu 49360894854 başarılı | Hafize quality push koşusu | 2026-12-14 |
 | `main` koruması | "Hafize Main Protection" etkin, istisnasız | GitHub kural API'si | 2026-12-14 12:27 |
 | Canlıda olmayan merge'ler | Yok (belge ve iş akışı değişiklikleri dağıtım tetiklemez) | | |
 | Android APK | `hafize-mobile-debug-apk`, `main` `4564d21` üzerinde koşu 49338503267 (30 gün saklanır). Debug anahtarıyla imzalı, test amaçlı. APK SHA-256 `b73b745454ab4eb6617a78a671dfe86c0c7bdf14c2c339fad2bed7762c171d05`. Sesli yanıt dahil. Sürüm imzası yok, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 |
