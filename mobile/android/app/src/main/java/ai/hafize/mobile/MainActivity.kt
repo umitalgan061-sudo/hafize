@@ -37,5 +37,5 @@ class MainActivity : Activity() {
         panel.activate()
     }
     override fun onStop() { panel.hide(); super.onStop() }
-    override fun onDestroy() { panel.hide(); super.onDestroy() }
+    override fun onDestroy() { panel.release(); super.onDestroy() }
 }
