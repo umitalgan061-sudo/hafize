@@ -25,7 +25,8 @@ import {deploymentFreeModelProbe} from './lib/deployment-free-model-probe.ts';
 import {createProjectAiGateway} from './lib/project-ai-gateway.ts';
 import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './lib/project-vision-judge.ts';
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
-import {RERANK_URL} from './lib/nvidia-rerank.ts';
+import {rerankerUrl} from './lib/nvidia-rerank.ts';
+import {createNvidiaRequestGovernor} from './lib/nvidia-request-governor.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
 import { createServer } from 'node:http';
@@ -153,12 +154,17 @@ if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
   catch { console.warn('hafize.model_lab storage configuration invalid'); }
 }
 const LAB_DIRECT = LAB_CONNECTION.connection;
+const NVIDIA_GOVERNOR=createNvidiaRequestGovernor();
+const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor();
+const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
+const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
 const MODEL_LAB = LAB_DIRECT ? createModelLab({
   allowed: [...LAB_MODEL_CHAIN, ...MODEL_LAB_EXTRA_CANDIDATES],
   storage: MODEL_LAB_STORAGE,
   rerankConfigured:true,
+  rerankModel:process.env.HAFIZE_NVIDIA_RERANK_MODEL,
   specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || 'nvidia/nemotron-3-embed-1b,nvidia/nemotron-3.5-embed-1b,nvidia/nemotron-3.5-embed-8b').split(',').map(id=>id.trim()),
-  request: (path, body, signal) => fetch(path==='/reranking'?RERANK_URL:LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 }) : null;
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;
@@ -456,6 +462,7 @@ const PLATFORM = createHafizePlatform({
   root: ROOT,
   env: process.env,
   apiKey: process.env.NVIDIA_API_KEY || '',
+  nvidiaFetchImpl:NVIDIA_FOREGROUND,
   nimBaseUrl: (process.env.NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
   chat: (payload, signal) => nvidiaJsonCompletion(payload, signal),
   webTools: WEB_TOOLS,
@@ -553,7 +560,7 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
   const finishMetric = RUNTIME_METRICS.startNvidia();
   try {
     NVIDIA_CIRCUIT.beforeRequest();
-    const deliver = (body, signal) => fetch(`${NIM_BASE_URL}${pathname}`, {
+    const deliver = (body, signal) => (gateway?fetch:NVIDIA_FOREGROUND)(`${NIM_BASE_URL}${pathname}`, {
       ...init,
       body,
       signal,
@@ -3190,7 +3197,7 @@ const server = createServer(async (req, res) => {
       if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
       if (!MODEL_LAB) { sendJson(res,503,{error:'MODEL_LAB_UNAVAILABLE'}); return; }
       res.setHeader('Cache-Control','no-store');
-      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
+      if (req.method==='GET') { sendJson(res,200,{...MODEL_LAB.status(),providerPressure:NVIDIA_GOVERNOR.status(),labPressure:LAB_GOVERNOR.status(),scopedWorker:SCOPED_WORKER.status(),dailyImprovement:DAILY_IMPROVEMENT.status()}); return; }
       const abort=new AbortController();
       const close=()=>abort.abort();
       res.once('close',close);
@@ -3276,7 +3283,7 @@ const SCOPED_WORKER=createScopedWorker({
     if(task)await task;
     if(!res.writableEnded)res.end();
   },
-  report:stage=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage}))
+  report:(stage,detail)=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage,...detail}))
 });
 const SHUTDOWN = createShutdownCoordinator({
   stopWorker: () => { SCOPED_WORKER.stop(); AGENT_REQUEST_DRAIN.stop(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); },
@@ -3326,7 +3333,7 @@ server.listen(PORT, HOST, () => {
       }catch(error){mistralAgentPauseUntil=Date.now()+15*60_000;console.warn(JSON.stringify({event:'hafize.mistral_protocol_probe',success:false,status:Number.isInteger(error?.status)?error.status:null,ms:Date.now()-started}));}
     })();
   }
-  const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false')return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
+  const tick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
   if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
   else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}else tick();
