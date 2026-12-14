@@ -144,10 +144,10 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const remoteBrowser = createRemoteBrowserClient(env);
   const geoCapabilitiesService = createGeoCapabilities();
   const recoveryKey=master.source==='env'?master.key:typeof env.HAFIZE_AUTH_TOKEN==='string'&&Buffer.byteLength(env.HAFIZE_AUTH_TOKEN,'utf8')>=32?Buffer.from(env.HAFIZE_AUTH_TOKEN,'utf8'):undefined;
-  const watches=createPlatformWatches({env,db,recoveryKey,localKey:master.key,fetchImpl:deps.upstashFetchImpl,check:spec=>checkPublicWatch(spec,{
+  const watches=createPlatformWatches({env,db,recoveryKey,localKey:master.key,fetchImpl:deps.upstashFetchImpl,check:(spec,signal)=>checkPublicWatch(spec,{
     readPage:deps.webTools.readPage,
     classify:input=>models.chatJson({...input,purpose:'proactive-watch',maxTokens:500})
-  })});
+  },signal)});
   const durableImages = createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
   const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,kind:'document'});
@@ -1091,6 +1091,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     embeddingMaintenanceAbort.abort();
     await embeddingMaintenance?.catch(()=>{});
     workspaceWatcher.stop();
+    await watches?.stop();
     localhostServers.stopAll();
     skillUpdates.stop();
     agentTurns.cancelAll();
@@ -1104,6 +1105,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     db, telemetry, models, memory, consolidator, approvals, journal, sandbox, images, media, research, orchestrator, experts, localTools, prompts, backup,
     createRunContext, prepareMemory, analyzeAttachments, visualContextFor, wrapDelegation, handle, capabilities, shutdown, ruleEngine, taskResults, agentTurns, agentJournal,
     watchConfigured:Boolean(watches),
+    watchBackend:watches?.backend??null,
     watchTick:()=>watches?.tick()??Promise.resolve(),
     nimStatus:()=>nimSpecialists.status(),
     recordTurn: (ownerId: string, conversationId: string, role: 'user' | 'assistant', content: string) => { if (ownerId && CONVERSATION_ID.test(conversationId)) memory.recordTurn({ ownerId, conversationId, role, content }); }

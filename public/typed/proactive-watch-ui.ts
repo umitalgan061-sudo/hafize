@@ -80,7 +80,7 @@ export function mountWatchManager(host:HTMLElement,doc:Document=host.ownerDocume
         const state=watch.enabled?'Etkin':watch.status==='matched'?'Kaynak kanıtı bulundu':'Sona erdi';
         if(watch.enabled&&watch.nextCheckAt)item.append(make(doc,'small','Sonraki hedef kontrol: '+new Date(watch.nextCheckAt).toLocaleString('tr-TR')));
         item.append(make(doc,'strong',watch.condition),make(doc,'p',state+' · '+watch.checks+' kontrol · '+(watch.lastCheckedAt?new Date(watch.lastCheckedAt).toLocaleString('tr-TR'):'Henüz kontrol edilmedi')),make(doc,'p',watch.urls.join(' · ')));
-        if(watch.lastError)item.append(make(doc,'small','Son kontrol tamamlanamadı; sonraki kontrolde tekrar denenecek.'));
+        if(watch.lastError){const reasons:Record<string,string>={WATCH_SOURCE_UNAVAILABLE:'Kaynaklardan en az biri okunamadı.',WATCH_EVIDENCE_INVALID:'Olumlu iddia kaynak alıntısıyla doğrulanamadı.',WATCH_VERDICT_INVALID:'Modelin değerlendirme biçimi geçersiz.',WATCH_INTERRUPTED:'Kontrol kesildi.'};item.append(make(doc,'small',((Object.hasOwn(reasons,watch.lastError)?reasons[watch.lastError]:'Kaynak veya model kontrolü tamamlanamadı.'))+(watch.enabled?' Sonraki kontrolde tekrar denenecek.':'')));}
         const stop=button(doc,'Takibi kaldır');stop.addEventListener('click',async()=>{stop.disabled=true;try{const response=await api(API+'/'+encodeURIComponent(watch.id),{method:'DELETE'});if(!response.ok)throw Error();await load();}catch{status.textContent='Takip kaldırılamadı.';stop.disabled=false;}});item.append(stop);list.append(item);
       }
     }catch{if(ticket===request)status.textContent='Takip kayıtları şu anda alınamadı.';}finally{if(ticket===request)refresh.disabled=false;}

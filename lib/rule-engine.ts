@@ -165,7 +165,8 @@ export function createRuleEngine(deps: RuleEngineDeps) {
   const newId = deps.newId ?? (() => `rule_${Math.random().toString(36).slice(2, 10)}`);
   const rules = new Map<string, Rule>();
   const compiled = new Map<string, ReturnType<typeof parseCron>>();
-  const persist = (rule: Rule) => { try { deps.store?.save(rule); } catch { /* the rule keeps working for this session */ } };
+  const inFlight=new Set<string>();
+  const persist = (rule: Rule) => { try { deps.store?.save(rule); } catch { fail('RULE_STORAGE_UNAVAILABLE',503); } };
   for (const stored of deps.store?.load() ?? []) {
     try {
       const trigger = normalizeTrigger(stored.trigger);
@@ -200,8 +201,8 @@ export function createRuleEngine(deps: RuleEngineDeps) {
       id: newId(), ownerId: owner, name, description, trigger, task, agentId, cooldownMs,
       enabled: true, createdAt: now().toISOString(), lastFiredAt: null, fireCount: 0
     });
-    rules.set(rule.id, rule);
     persist(rule);
+    rules.set(rule.id, rule);
     if (rule.trigger.kind === 'cron') compiled.set(rule.id, parseCron(rule.trigger.expression));
     return rule;
   }
@@ -213,17 +214,17 @@ export function createRuleEngine(deps: RuleEngineDeps) {
 
   function remove(ownerId: string, id: string): Rule {
     const rule = assertOwned(String(id || '').trim(), ownerId);
+    try { deps.store?.remove(rule.id); } catch { fail('RULE_STORAGE_UNAVAILABLE',503); }
     rules.delete(rule.id);
     compiled.delete(rule.id);
-    try { deps.store?.remove(rule.id); } catch { /* removed for this session at least */ }
     return rule;
   }
 
   function setEnabled(ownerId: string, id: string, enabled: boolean): Rule {
     const rule = assertOwned(String(id || '').trim(), ownerId);
     const updated: Rule = Object.freeze({ ...rule, enabled: enabled === true });
-    rules.set(updated.id, updated);
     persist(updated);
+    rules.set(updated.id, updated);
     return updated;
   }
 
@@ -233,24 +234,31 @@ export function createRuleEngine(deps: RuleEngineDeps) {
   }
 
   async function fire(rule: Rule, reason: 'cron' | 'event', at: Date, payload?: Record<string, unknown>): Promise<{ readonly fired: boolean; readonly reason?: string }> {
-    if (!rule.enabled) return { fired: false, reason: 'disabled' };
-    if (cooling(rule, at)) return { fired: false, reason: 'cooldown' };
-    const context: RuleRunContext = Object.freeze({ rule, reason, ...(payload ? { payload } : {}) });
-    if (deps.guard) {
-      let allowed = false;
-      try { allowed = await deps.guard(context); } catch { allowed = false; }
-      if (!allowed) return { fired: false, reason: 'guard' };
-    }
-    // Mark as fired before running so a slow task cannot be re-entered by a concurrent event.
-    const fired: Rule = Object.freeze({ ...rule, lastFiredAt: at.toISOString(), fireCount: rule.fireCount + 1 });
-    rules.set(rule.id, fired);
-    persist(fired);
-    try {
-      await deps.run(context);
-      return { fired: true };
-    } catch (error) {
-      return { fired: false, reason: String((error as { code?: string })?.code || (error as Error).message || 'RULE_RUN_FAILED').slice(0, 120) };
-    }
+    const current=rules.get(rule.id);
+    if(!current||current!==rule)return {fired:false,reason:'rule_changed'};
+    if(!current.enabled)return {fired:false,reason:'disabled'};
+    if(cooling(current,at))return {fired:false,reason:'cooldown'};
+    if(reason==='cron'&&current.lastFiredAt&&Math.floor(Date.parse(current.lastFiredAt)/60000)>=Math.floor(at.getTime()/60000))return {fired:false,reason:'already_fired'};
+    if(inFlight.has(rule.id))return {fired:false,reason:'busy'};
+    // Lock before any await, including asynchronous guards.
+    inFlight.add(rule.id);
+    try{
+      const context:RuleRunContext=Object.freeze({rule:current,reason,...(payload?{payload}:{})});
+      if(deps.guard){let allowed=false;try{allowed=await deps.guard(context);}catch{}if(!allowed)return {fired:false,reason:'guard'};}
+      // A user may have disabled/deleted the rule while a guard was pending.
+      if(rules.get(rule.id)!==current)return {fired:false,reason:'rule_changed'};
+      const fired:Rule=Object.freeze({...current,lastFiredAt:at.toISOString(),fireCount:current.fireCount+1});
+      try{persist(fired);}catch{return {fired:false,reason:'RULE_STORAGE_UNAVAILABLE'};}
+      rules.set(rule.id,fired);
+      try{
+        const result=await deps.run(context);
+        if(result&&typeof result==='object'&&(result as {ok?:boolean}).ok===false)return {fired:false,reason:'RULE_RUN_FAILED'};
+        return {fired:true};
+      }catch(error){
+        const code=(error as {code?:unknown})?.code;
+        return {fired:false,reason:typeof code==='string'&&/^[A-Z][A-Z0-9_]{0,119}$/.test(code)?code:'RULE_RUN_FAILED'};
+      }
+    }finally{inFlight.delete(rule.id);}
   }
 
   /** Time sweep: call on a timer (e.g. every minute) to run cron rules that are due. */
