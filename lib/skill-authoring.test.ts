@@ -1,4 +1,4 @@
-﻿import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+﻿import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -174,5 +174,52 @@ describe('safe skill learning', () => {
     await expect(svc.create({manifest:{...baseManifest,prompt:'new prompt'}})).rejects.toThrow('registration failed');
     expect(JSON.parse(readFileSync(join(dir,'standup-note.json'),'utf8')).prompt).toBe(baseManifest.prompt);
     expect(registry.get('standup-note')?.manifest.prompt).toBe(baseManifest.prompt);
+  });
+});
+
+describe('versioned skill undo receipts',()=>{
+  const manifest={...baseManifest,handler:{type:'sandbox',file:'note.js'}};
+  it('restores previous code, manifest and version; then undoes the original creation',async()=>{
+    const dir=mkdtempSync(join(tmpdir(),'hafize-author-'));
+    const svc=service(dir);
+    const first=await svc.create({manifest,code:'return 1;',healthCheck:{done:'a'}},undefined,'owner');
+    const second=await svc.create({manifest:{...manifest,prompt:'new'},code:'return 2;',healthCheck:{done:'a'}},undefined,'owner');
+    expect(()=>svc.undo({name:first.name,revision:first.revision,ownerId:'owner'})).toThrow('SKILL_REVISION_CONFLICT');
+    expect(()=>svc.undo({name:second.name,revision:second.revision,ownerId:'other'})).toThrow('SKILL_HISTORY_FORBIDDEN');
+    expect(svc.undo({name:second.name,revision:second.revision,ownerId:'owner'})).toMatchObject({restored:true,version:'1.0.0'});
+    expect(readFileSync(join(dir,'note.js'),'utf8')).toBe('return 1;');
+    expect(JSON.parse(readFileSync(join(dir,'standup-note.json'),'utf8')).prompt).toBe(manifest.prompt);
+    expect(svc.undo({name:first.name,revision:first.revision,ownerId:'owner'})).toMatchObject({restored:false,version:null});
+    expect(existsSync(join(dir,'note.js'))).toBe(false);
+    expect(existsSync(join(dir,'standup-note.json'))).toBe(false);
+  });
+  it('never replaces a handler changed outside the recorded revision',async()=>{
+    const dir=mkdtempSync(join(tmpdir(),'hafize-author-'));
+    const svc=service(dir);
+    const first=await svc.create({manifest,code:'return 1;',healthCheck:{done:'a'}});
+    writeFileSync(join(dir,'note.js'),'return 9;');
+    expect(()=>svc.undo({name:first.name,revision:first.revision,ownerId:'local'})).toThrow('SKILL_REVISION_CONFLICT');
+    expect(readFileSync(join(dir,'note.js'),'utf8')).toBe('return 9;');
+  });
+  it('fences old handler files when a later version chooses a new filename',async()=>{
+    const dir=mkdtempSync(join(tmpdir(),'hafize-author-'));
+    const svc=service(dir);
+    await svc.create({manifest,code:'return 1;',healthCheck:{done:'a'}});
+    const next=await svc.create({manifest:{...manifest,handler:{type:'sandbox',file:'next.js'}},code:'return 2;',healthCheck:{done:'a'}});
+    writeFileSync(join(dir,'note.js'),'return 9;');
+    expect(()=>svc.undo({name:next.name,revision:next.revision,ownerId:'local'})).toThrow('SKILL_REVISION_CONFLICT');
+    expect(readFileSync(join(dir,'next.js'),'utf8')).toBe('return 2;');
+  });
+  it('uses a distinct receipt for recreated versions and rejects bundle-managed updates',async()=>{
+    const dir=mkdtempSync(join(tmpdir(),'hafize-author-'));
+    const svc=service(dir);
+    const first=await svc.create({manifest:baseManifest});
+    svc.undo({name:first.name,revision:first.revision,ownerId:'local'});
+    const second=await svc.create({manifest:baseManifest});
+    expect(second.version).toBe(first.version);
+    expect(second.revision).not.toBe(first.revision);
+    expect(()=>svc.undo({name:first.name,revision:first.revision,ownerId:'local'})).toThrow('SKILL_HISTORY_UNAVAILABLE');
+    writeFileSync(join(dir,'standup-note.bundle.json'),'{}');
+    await expect(svc.create({manifest:baseManifest})).rejects.toMatchObject({code:'SKILL_BUNDLE_MANAGED'});
   });
 });

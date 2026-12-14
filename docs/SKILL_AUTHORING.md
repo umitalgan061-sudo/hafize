@@ -82,3 +82,6 @@ sağlık kontrolü, güncelleme ve **başarısızlıkta önceki dosyaların geri
 - Sandbox dosyası başka beceriyle paylaşılamaz; metadata dosyaları başlangıçta skill olarak yüklenmez.
 - Yetkilendirme ve manifest her çağrıda yeniden değerlendirilir. Sonuç önbelleği kullanıcı, ajan, oturum, argüman ve kod/manifest sürümüyle ayrılır. Eşzamanlı idempotent tekrarlar reddedilir.
 - Bu korumalar süreç içidir; dağıtık kilit veya kalıcı disk sağlamaz. Başarılı güncellemelerin eski sürümünü kalıcı arşivleme ve geri alma ayrı iş kalemidir.
+
+## Sürüm geçmişi ve geri alma
+Her başarılı yerel yazım için UUID tabanlı işlem makbuzu, önceki dosya içerikleri ve yeni SHA-256 özetleri `skills/user/.history` altında saklanır. Action journal sadece beceri adı ve makbuz kimliğini tutar. Geri alma yalnızca aynı kullanıcıya ve halen geçerli olan tam sürüme izin verir; sonraki değişiklikleri ezmez. Önceki sürümün manifesti, metadata ve kodu geri yüklenir; ilk oluşturma geri alınırsa kayıt kaldırılır. Eksik makbuz veya değişmiş dosya güvenli hata verir. 200 makbuz ve makbuz başına 256 KB sınırı vardır; limit dolduğunda yeni yazım durur. Ücretsiz Render diskinde kalıcı arşiv garantisi yoktur; geçmişin uzak yedeklemeye dahil edilmesi ayrı iş kalemidir. İmzalı bundle ile yönetilen beceriler doğrudan authoring yoluyla değiştirilmez.
