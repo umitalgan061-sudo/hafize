@@ -77,6 +77,16 @@ async function run(){
   else assert([...document.querySelectorAll<HTMLElement>('.hz-browser-frame')].filter(f=>f.getBoundingClientRect().width>0).length===1,'mobile should show only active frame');
   const full=panel.openMany([other,'https://example.edu/']);
   assert(full.existing===1&&full.skipped===1&&full.opened===0,'bulk open replaced existing tabs or missed duplicate');
+  const rev=panel.interactionRevision();
+  assert(panel.execute({kind:'switch',index:1}).includes('2.'),'direct switch failed');
+  assert(panel.interactionRevision()>rev,'user navigation did not invalidate pending auto-open');
+  assert(panel.activeContext()?.address==='https://example.org/','wrong tab selected');
+  assert(panel.execute({kind:'list'}).includes('example.org (etkin)'),'tab list omitted active tab');
+  assert(panel.execute({kind:'switch',index:8}).includes('yok'),'invalid tab not handled');
+  assert(panel.execute({kind:'single'}).includes('Tek sekme'),'single mode failed');
+  assert(document.querySelector('.hz-browser-stage')?.getAttribute('data-compare')==='false','compare remained active');
+  panel.execute({kind:'closeTab'});assert(document.querySelectorAll('.hz-browser-frame').length===2,'direct close failed');
+  panel.execute({kind:'closePanel'});assert(!panel.isOpen(),'direct panel close failed');
   panel.close();
 
  let remoteCalls=0, fallbackPreviews=0;
