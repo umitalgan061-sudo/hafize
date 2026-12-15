@@ -53,3 +53,35 @@ it('arms at the actual boundary, keeps one timer and stops it on shutdown', () =
     expect(audit).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); db.close(); }
 });
+
+it('records nightly health counts, keeps them through the backup ledger and never needs them to run', () => {
+  const db = new DatabaseSync(':memory:');
+  const fresh = new DatabaseSync(':memory:');
+  const counts = { memoryNotes: 12, memoryDuplicates: 2, memoryUnreadable: 0, memoryUnchanged180d: 3, backupAgeHours: 1, backupHeld: 4, schedulesDegraded: true, unreadResults30d: 0 };
+  const result = createNativeNightlyMaintenance(db, () => [{passed:true}], () => slot, () => counts).runDue();
+  expect(result?.checks).toEqual({ integrity: 'ok', ...counts });
+  const copy = createDailyImprovementLedger(db, () => slot).exportAll();
+  expect(copy.nativeNightly?.checks).toEqual({ integrity: 'ok', ...counts });
+  const dest = createDailyImprovementLedger(fresh, () => slot);
+  dest.adopt({ ...copy, nativeNightly: { ...copy.nativeNightly!, checks: { ...counts, integrity: 'ok', memoryNotes: 'x' } } });
+  expect(dest.exportAll().nativeNightly).toBeUndefined();
+  dest.adopt({ ...copy, nativeNightly: { ...copy.nativeNightly!, checks: { ...counts, integrity: 'ok', note: 'gizli metin' } } });
+  expect(dest.exportAll().nativeNightly).toBeUndefined();
+  dest.adopt(copy);
+  expect(dest.exportAll().nativeNightly?.checks).toEqual({ integrity: 'ok', ...counts });
+  // A failing check source never blocks the maintenance itself.
+  const other = new DatabaseSync(':memory:');
+  const plain = createNativeNightlyMaintenance(other, () => [{passed:true}], () => slot, () => { throw new Error('boom'); }).runDue();
+  expect(plain).toEqual({ scheduledAt: slot, ranAt: slot, experts: 1, failedExperts: 0 });
+  db.close(); fresh.close(); other.close();
+});
+
+it('adds the checks column to a ledger written by an older version', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE hafize_native_maintenance (id INTEGER PRIMARY KEY CHECK(id=1), scheduled_at INTEGER NOT NULL, ran_at INTEGER NOT NULL, experts INTEGER NOT NULL, failed_experts INTEGER NOT NULL)');
+  db.prepare('INSERT INTO hafize_native_maintenance VALUES(1,?,?,?,?)').run(slot - day, slot - day, 3, 0);
+  const job = createNativeNightlyMaintenance(db, () => [{passed:true}], () => slot);
+  expect(job.latest()).toEqual({ scheduledAt: slot - day, ranAt: slot - day, experts: 3, failedExperts: 0 });
+  expect(job.runDue()?.scheduledAt).toBe(slot);
+  db.close();
+});

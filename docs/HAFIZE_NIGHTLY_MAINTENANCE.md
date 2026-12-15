@@ -20,3 +20,17 @@ Yerleşik GitHub Actions denetimi ve yayın doğrulaması read-only taramalar ku
 Web süreci İstanbul 04.00 için bir zamanlayıcı kurar. Render uyuduysa açılıştan sonra yalnız son vadesi gelen denetimi yapar. Yerel uzman kayıtlarını, model profillerini, araç yetkilerini ve girdi/çıktı sözleşmelerini denetler. Aynı SQLite işlemi içinde sorgu planlayıcı bakımını (`PRAGMA optimize`) yapar ve sonucu kaydeder. Başarısız uzman sayısı ayrıca gösterilir. Yerel hata işlemi geri alır ve yeniden deneme en geç beş dakika sonra yapılır.
 
 Yönetim merkezinin çalışma ölçümlerinde planlanan zaman, gerçek zaman ve uzman sayıları görünür. Bu kayıt şifreli hafıza yedeğinin günlük kayıt bölümüne de girer. Disk ve yedek birlikte kullanılamıyorsa ucuz yerel denetim yeniden yapılabilir. Bu iş model çağrısı, GitHub yazımı veya Redis yoklaması yapmaz. Model laboratuvarının kotası, kaynak denetimi, PR ve yayın kontrolleri kendi mevcut süreçlerinde sürer.
+
+## Gece sağlık denetimi (15 Aralık 2026)
+
+Yerleşik bakım, uzman sözleşmesi denetimi ve SQLite sorgu planı bakımına ek olarak her gece yalnız okuyan ve sayan bir sağlık denetimi yapar. Hiçbir notu, kuralı, görev sonucunu veya yedeği silmez ya da değiştirmez; bir denetim başarısız olursa bakımın geri kalanı yine çalışır.
+
+| Denetim | Ne sayılır |
+|---|---|
+| Veritabanı bütünlüğü | SQLite `quick_check` sonucu |
+| Hafıza | Etkin not sayısı; aynı sahip ve alanda büyük/küçük harf ve noktalama dışında aynı metne sahip notlar; çözülemeyen (anahtar sorunu olabilecek) notlar; 180 gündür değişmeyen notlar |
+| Yedek | Son başarılı şifreli kopyanın kaç saat önce yapıldığı (24 saati geçerse vurgulanır) ve sahibinin kararını bekleyen eski kayıt sayısı |
+| Zamanlanmış görev deposu | Bulut deposuna erişilip erişilemediği (Upstash kotası 1 Ocak'a kadar dolu) |
+| Görev sonuçları | 30 günden eski okunmamış sonuç sayısı |
+
+Kayıt yalnız sayılar ve durum işaretleri içerir; not metni, kimlik, sahip veya istem içermez. Şifreli yedekte taşınır, geri yüklemede biçimi doğrulanır; beklenmeyen alan içeren kayıt kabul edilmez. Sonuç Yönetim Merkezi'nde "Gece denetimi" satırlarında görünür. Tekrarlanan veya eski notlar hakkında karar sahibindir; bakım bunları otomatik birleştirmez.
