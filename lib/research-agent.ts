@@ -159,6 +159,30 @@ export function numericConflict(a: string, b: string, tolerance = 0.05): boolean
   return left.length === right.length && left.some((quantity, index) => !closeQuantity(quantity, right[index]!, tolerance));
 }
 
+/**
+ * Opposing claims that give the same figures are one conflicting value, not several. Claims with
+ * numbers group when they have the same count of quantities and none differs; claims without numbers
+ * group only when their normalized text is the same. Each group keeps the claim with the most sources
+ * as its wording and the union of every member's sources, in ascending order.
+ */
+export function groupOpposingClaims(claims: readonly { readonly text: string; readonly sources: readonly number[] }[]): { text: string; citations: number[] }[] {
+  const norm = (text: string) => text.normalize('NFKC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
+  const groups: { members: number[] }[] = [];
+  claims.forEach((claim, index) => {
+    const numbered = quantitiesIn(claim.text).length > 0;
+    const home = groups.find(({ members }) => {
+      const other = claims[members[0]!]!;
+      if (numbered) return quantitiesIn(other.text).length === quantitiesIn(claim.text).length && !numericConflict(other.text, claim.text);
+      return !quantitiesIn(other.text).length && norm(other.text) === norm(claim.text);
+    });
+    if (home) home.members.push(index); else groups.push({ members: [index] });
+  });
+  return groups.map(({ members }) => {
+    const lead = members.reduce((best, index) => (claims[index]!.sources.length > claims[best]!.sources.length ? index : best), members[0]!);
+    return { text: claims[lead]!.text, citations: [...new Set(members.flatMap(index => claims[index]!.sources))].sort((a, b) => a - b) };
+  });
+}
+
 /** Every quantity needs a source figure with the same magnitude, sign and percent usage. */
 export function numbersSupported(claim: string, sourceText: string, tolerance = 0.01): boolean {
   const wanted = quantitiesIn(claim);
@@ -380,7 +404,7 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
       // A citation for a related qualitative claim is not necessarily evidence of the lead figure.
       const supporting = members.filter(index => !opposing.includes(index)).flatMap(index => claims[index]!.sources);
       const citations = [...new Set(supporting)].filter(n => numbersSupported(claims[lead]!.text, sourceTextOf.get(n) || '')).sort((a,b) => a-b);
-      const conflicts=opposing.map(index=>({text:claims[index]!.text,citations:claims[index]!.sources,comparison:compareConflictSides(citations,claims[index]!.sources,sideMeta)}));
+      const conflicts=groupOpposingClaims(opposing.map(index=>claims[index]!)).map(group=>({text:group.text,citations:group.citations,comparison:compareConflictSides(citations,group.citations,sideMeta)}));
       const independentDomains = new Set(citations.map((n) => domainOfSource.get(n))).size;
       const meanCredibility = citations.reduce((sum, n) => sum + (credibilityOf.get(n) ?? 0.5), 0) / Math.max(1, citations.length);
       const onlySnippets=citations.every(n=>!fullTextOf.get(n));
