@@ -59,6 +59,9 @@ test('live state line names whether the encrypted copy was really read on the se
   assert.match(liveStateLine({ backup: 'ok', backupProof: 'verified' }), /geri okunup gönderilenle aynı/);
   assert.match(liveStateLine({ backup: 'error', backupProof: 'problem' }), /okunamadı veya eşleşmedi/);
   assert.equal(liveStateLine({ backup: 'ok', backupProof: '<script>' }), 'Canlı durum: çalışma süresi bilinmiyor, şifreli yedek çalışıyor.');
+  assert.equal(liveStateLine({ uptimeSeconds: 60, startupMs: 4200, memoryMb: 182, backup: 'ok' }), 'Canlı durum: çalışma süresi 1 dk, açılış 4,2 sn, bellek 182 MB / 512 MB, şifreli yedek çalışıyor.');
+  assert.equal(liveStateLine({ uptimeSeconds: 60, startupMs: null, memoryMb: 470, backup: 'ok' }), 'Canlı durum: çalışma süresi 1 dk, bellek 470 MB / 512 MB (sınıra yakın), şifreli yedek çalışıyor.');
+  assert.equal(liveStateLine({ uptimeSeconds: 60, startupMs: '9', memoryMb: 1.5, backup: 'ok' }), 'Canlı durum: çalışma süresi 1 dk, şifreli yedek çalışıyor.');
   const answers = [{ backup: 'pending', backupProof: 'none' }, { backup: 'ok', backupProof: 'none' }, { backup: 'ok', backupProof: 'restored' }];
   let clock = 0;
   const fetchImpl = async () => ({ ok: true, json: async () => answers.shift() });

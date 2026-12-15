@@ -118,7 +118,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 |---|---|---|
 | Tam işlev envanteri | KISMİ | Bu belge ilk geçiş |
 | Regresyon (2.066 Vitest testi, backend doğrulama, araç çalışma zamanı) | TEST | Her PR'da dört zorunlu denetim |
-| Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | KISMİ | Yanıt süresi her yayında ölçülüyor (GitHub sunucusundan, anonim GET); başlangıç süresi, Redis ve bellek ölçümü yok |
+| Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | KISMİ | Yanıt süresi her yayında ölçülüyor (GitHub sunucusundan, anonim GET). Açılış süresi (süreç başlangıcından dinlemeye) ve bellek (RSS, MB) canlı sağlık yanıtında ve yayın özetinde ("bellek X MB / 512 MB", 450 MB üstü "sınıra yakın") görünüyor. İlk model yanıtı ve Redis gecikmesi ölçümü yok |
 | Güvenlik denetimi (SSRF, XSS, CSRF, prompt injection, izolasyon) | TEST | `docs/HAFIZE_SECURITY_AUDIT.md` (15 Aralık): ciddi açık yok, HSTS eklendi; açık kalan: Upstash'e bağlı sahip oturumu ve kurulmamış yedek hedefi. Dış sızma testi yapılmadı |
 | Ücretsiz kaynak denetimi | TEST | `docs/HAFIZE_FREE_RESOURCE_AUDIT.md`: otomatik ücretli yol yok; Render ayında 30 yükleme (500 dakikanın yaklaşık 45'i); Render faturalama ve Firebase planı Ümit'in panelinden doğrulanmalı; NVIDIA ölçülemedi |
 | Nihai rapor | YOK | |
