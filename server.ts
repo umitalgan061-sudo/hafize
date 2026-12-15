@@ -149,6 +149,7 @@ import { freeLlmGateway } from './lib/freellm-gateway.ts';
 import { markCompletionOrigin, completionOrigin } from './lib/model-response-origin.ts';
 import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
+import { classifyIntent, intentAgreement } from './lib/intent-classifier.ts';
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
@@ -1751,7 +1752,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       emitCheckpointProgress();
       if(restart&&streamResponse&&!res.destroyed&&!res.writableEnded){res.end();return;}
     }
-    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved });
+    const intentGuess = classifyIntent(lastUserText);
+    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': intentGuess.intent, 'intent.confidence': intentGuess.confidence, 'intent.agreement': intentAgreement(intentGuess.intent, toolSummary.map(tool => String(tool?.name || ''))) });
     PLATFORM.recordTurn(ownerId, conversationId, 'assistant', alreadyWritten ? answerText : (streamedAnswer ? answerText + '\n\n' + content : content));
     runLedger.finish({ ok: !anyToolFailed && !unresolved, detail: unresolved ? 'incomplete_agent_answer' : anyToolFailed ? 'tool_failed' : null });
     requestAbort.cancel();
