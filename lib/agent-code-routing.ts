@@ -2,7 +2,15 @@ import {GPT_OSS_120B} from './model-ids.ts';
 import {deliveryRepairModel} from './agent-continuation-recovery.ts';
 type Model={model:string;ready:boolean};
 type Lane='editor'|'reviewer';
-type Outcome='accepted'|'invalid'|'truncated'|'timeout'|'review_rejected';
+type Outcome='accepted'|'invalid'|'truncated'|'timeout'|'review_rejected'|'provider_error';
+/** A thrown model call is a deadline only when the call's own signal ran out
+ * or the error is an abort/timeout; anything else is a provider error, which
+ * lowers the model's rank but never marks it as one to avoid. */
+export function modelFailureOutcome(error:unknown,signal?:AbortSignal):'timeout'|'provider_error'{
+ if(signal?.aborted)return 'timeout';
+ const name=error&&typeof error==='object'&&'name' in error?String((error as {name:unknown}).name):'';
+ return name==='TimeoutError'||name==='AbortError'?'timeout':'provider_error';
+}
 /** Task-local ranking learns from complete proposals, not HTTP headers.
  * No global model penalties for semantic failures. Avoid slow reasoning
  * defaults for exact JSON generation where a ready fast model exists. */
@@ -12,7 +20,7 @@ export function createCodeRouting(){
  const key=(model:string,lane:Lane)=>lane+':'+model;
  const record=(model:string,outcome:Outcome,lane:Lane='editor')=>{
   if(!model||model.length>260)return;
-  const weight:Record<Outcome,number>={accepted:6,invalid:-2,truncated:-4,timeout:-5,review_rejected:-3};
+  const weight:Record<Outcome,number>={accepted:6,invalid:-2,truncated:-4,timeout:-5,review_rejected:-3,provider_error:-3};
   const id=key(model,lane);
   scores.set(id,Math.max(-30,Math.min(30,(scores.get(id)??0)+weight[outcome])));
   const stats=outcomes.get(id)??{success:0,failed:0,timeouts:0};

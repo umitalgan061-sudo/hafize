@@ -113,7 +113,7 @@ import {retakePublishedTargets,verifyRetakePublishedFiles} from './lib/retake-pu
 import {AGENT_JOURNAL_HEARTBEAT_MS} from './lib/upstash-agent-journal.ts';
 import {publicJobSnapshot} from './lib/agent-scoped-job.ts';
 import type {TaskStage} from './public/typed/agent-task-progress.ts';
-import {createCodeRouting,structuredCodePayload,boundedCodeCall,boundedReviewInput,CODE_FILE_BUDGET_MS,CODE_EDITOR_BUDGET_MS,CODE_REVIEW_BUDGET_MS} from './lib/agent-code-routing.ts';
+import {createCodeRouting,modelFailureOutcome,structuredCodePayload,boundedCodeCall,boundedReviewInput,CODE_FILE_BUDGET_MS,CODE_EDITOR_BUDGET_MS,CODE_REVIEW_BUDGET_MS} from './lib/agent-code-routing.ts';
 import {localModuleDependencies,currentModuleIssues,newModuleIssues} from './lib/agent-module-guard.ts';
 import {pythonDependencyCandidates,inspectPythonTestDelta} from './lib/agent-python-test-guard.ts';
 import {raceCandidates} from './lib/agent-candidate-race.ts';
@@ -2192,8 +2192,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
             }else alternate=codeRouting.choose(pool,proposalModels,'editor',complexity);
             if(!alternate)break;
             proposalModels.add(alternate);
+            const signal=AbortSignal.any([fileModelSignal,AbortSignal.timeout(CODE_EDITOR_BUDGET_MS)]);
             try{
-              const signal=AbortSignal.any([fileModelSignal,AbortSignal.timeout(CODE_EDITOR_BUDGET_MS)]);
               const draft=repairDraft;repairDraft=null;
               const proposalSnapshot=draft?{sha:snapshot.sha,content:draft.content}:snapshot;
               let contract=deliveryCodeContract(alternate,attempt,rejection,proposalSnapshot.content.length,target.path,dedicatedCode);
@@ -2213,7 +2213,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
               if(second){
                 proposalModels.add(second);
                 const race=await raceCandidates([alternate,second],signal,generate,result=>Boolean(result.inspection.patch));
-                for(const failure of race.failures)if(!requestAbort.signal.aborted)codeRouting.record(failure,'timeout');
+                const interrupted=new Set(race.interrupted);
+                for(const failure of race.failures)if(!requestAbort.signal.aborted)codeRouting.record(failure,interrupted.has(failure)?'timeout':'provider_error');
                 for(const row of race.results)if(row.model!==race.winner?.model&&!row.result.inspection.patch&&race.winner)codeRouting.record(row.model,row.result.inspection.reason==='generation_incomplete'?'truncated':'invalid');
                 console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'parallel_candidates',models:2,validated:Boolean(race.winner?.result.inspection.patch),failures:race.failures.length}));
                 if(!race.winner){
@@ -2287,7 +2288,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
                       console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'independent_review',attempt:reviewAttempt+1,verdict,findings:detailed.findings}));
                       if(verdict!=='invalid'){codeRouting.record(reviewer,'accepted','reviewer');break;}
                       codeRouting.record(reviewer,'invalid','reviewer');
-                    }catch{if(!fileModelSignal.aborted)codeRouting.record(reviewer,'timeout','reviewer');console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'review_unavailable',attempt:reviewAttempt+1,model:reviewer}));}
+                    }catch(error){const failure=modelFailureOutcome(error);if(!fileModelSignal.aborted)codeRouting.record(reviewer,failure,'reviewer');console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'review_unavailable',attempt:reviewAttempt+1,model:reviewer,reason:failure}));}
                   }
                   if(verdict!=='accepted'){patch=null;rejection=verdict==='insufficient'?'requirement_not_met':'review_unavailable';}
                 }
@@ -2301,9 +2302,10 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
               codeRouting.record(alternate,completion.toolCalls.length?'accepted':rejection==='generation_incomplete'?'truncated':rejection==='requirement_not_met'?'review_rejected':'invalid');
               console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'candidate',attempt:attempt+1,model:alternate,contract,syntaxRepair:Boolean(draft),accepted:Boolean(completion.toolCalls.length),functionalReviewRequired,reason:rejection,finishReason:typeof proposal.finishReason==='string'&&/^[a-z_]{1,30}$/.test(proposal.finishReason)?proposal.finishReason:'unknown'}));
               if(completion.toolCalls.length||rejection==='review_unavailable'||(!functionalReviewRequired&&rejection==='no_proposal'))break;
-            }catch{
-              if(alternate){proposalModels.add(alternate);if(!requestAbort.signal.aborted)codeRouting.record(alternate,'timeout');}
-              console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'model_failed',attempt:attempt+1,model:alternate,fileBudgetExpired:fileModelSignal.aborted}));
+            }catch(error){
+              const failure=modelFailureOutcome(error,signal);
+              if(alternate){proposalModels.add(alternate);if(!requestAbort.signal.aborted)codeRouting.record(alternate,failure);}
+              console.info(JSON.stringify({event:'hafize.github.patch_proposal',stage:'model_failed',attempt:attempt+1,model:alternate,reason:failure,fileBudgetExpired:fileModelSignal.aborted}));
             }
           }
           for(const used of proposalModels)stalledDeliveryModels.add(used);
