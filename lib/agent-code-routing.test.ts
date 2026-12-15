@@ -82,3 +82,17 @@ it('keeps editor and reviewer evidence independent and selects a stronger comple
  r.record('nvidia/lightning','accepted','reviewer');
  expect(r.shouldAvoid('nvidia/ultra','editor')).toBe(true);
 });
+
+it('keeps provider errors apart from deadlines when deciding which models to avoid',async()=>{
+ const {modelFailureOutcome}=await import('./agent-code-routing.ts');
+ const r=createCodeRouting();
+ r.record('nvidia/flaky','provider_error');
+ expect(r.shouldAvoid('nvidia/flaky')).toBe(false);
+ r.record('nvidia/slow','timeout');
+ expect(r.shouldAvoid('nvidia/slow')).toBe(true);
+ const expired=new AbortController();expired.abort(new DOMException('t','TimeoutError'));
+ expect(modelFailureOutcome(Error('HTTP 503'))).toBe('provider_error');
+ expect(modelFailureOutcome(new DOMException('t','TimeoutError'))).toBe('timeout');
+ expect(modelFailureOutcome(Error('HTTP 503'),expired.signal)).toBe('timeout');
+ expect(modelFailureOutcome(Error('HTTP 503'),new AbortController().signal)).toBe('provider_error');
+});
