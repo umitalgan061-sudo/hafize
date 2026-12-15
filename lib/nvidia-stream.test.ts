@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createToolMarkupGate, parseTextualToolCalls, readNvidiaStream, stripToolMarkup } from './nvidia-stream.ts';
+import { createToolMarkupGate, parseTextualToolCalls, readNvidiaStream, stripThinking, stripToolMarkup } from './nvidia-stream.ts';
 
 const sse = (...events: unknown[]) => events.map((event) => `data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`).join('');
 async function* chunks(text: string, size = 7) {
@@ -61,6 +61,60 @@ describe('readNvidiaStream', () => {
     for (const piece of ['a < b ve ', '<t', 'abela> etiketi']) open.push(piece);
     open.flush();
     expect(plain.join('')).toBe('a < b ve <tabela> etiketi');
+  });
+
+  it('never shows reasoning blocks, even split across chunks or without an opening tag', () => {
+    const out: string[] = [];
+    const gate = createToolMarkupGate((text) => out.push(text));
+    for (const piece of ['<thi', 'nk>Kullanıcı not istiyor, memory_save çağırmalıyım.</th', 'ink>\n\nNotunu kaydettim.']) gate.push(piece);
+    gate.flush();
+    expect(out.join('')).toBe('Notunu kaydettim.');
+
+    const orphan: string[] = [];
+    const held = createToolMarkupGate((text) => orphan.push(text), { holdNarrationChars: 600 });
+    for (const piece of ['Plan: önce ara, sonra kaydet.', '</think>', 'İstanbul için yarın 12°C.']) held.push(piece);
+    held.finish(false);
+    expect(orphan.join('')).toBe('İstanbul için yarın 12°C.');
+
+    const open: string[] = [];
+    const unclosed = createToolMarkupGate((text) => open.push(text));
+    for (const piece of ['Cevap: 4.', '<THINK>iç not']) unclosed.push(piece);
+    unclosed.flush();
+    expect(open.join('')).toBe('Cevap: 4.');
+    expect(stripThinking('<think>a</think> b')).toBe('b');
+    expect(stripToolMarkup('<think>memory_search ile bakayım</think>Buldum.')).toBe('Buldum.');
+    // Turkish capitals change length when lower-cased; positions must not shift.
+    expect(stripThinking('İİİ<think>x</think>İ')).toBe('İİİİ');
+  });
+
+  it('drops the model\'s own plan when the round ends in a tool call, and shows real answers', () => {
+    const plan: string[] = [];
+    const tool = createToolMarkupGate((text) => plan.push(text), { holdNarrationChars: 600 });
+    for (const piece of ['Önce memory_save aracıyla ', 'notu kaydedeceğim, ardından memory_search ile doğrulayacağım.']) tool.push(piece);
+    tool.finish(true);
+    expect(plan).toEqual([]);
+
+    const textual: string[] = [];
+    const written = createToolMarkupGate((text) => textual.push(text), { holdNarrationChars: 600 });
+    for (const piece of ['Kontrol ', 'edeyim.\n\n<tool_call>', '<function=web_search>']) written.push(piece);
+    written.finish(false);
+    expect(textual).toEqual([]);
+
+    const answer: string[] = [];
+    const final = createToolMarkupGate((text) => answer.push(text), { holdNarrationChars: 600 });
+    final.push('Notunu kaydettim ve aramayla geri bulduğumu doğruladım.');
+    expect(answer).toEqual([]);
+    final.finish(false);
+    expect(answer.join('')).toBe('Notunu kaydettim ve aramayla geri bulduğumu doğruladım.');
+
+    // A long answer starts streaming once it is clearly more than a short plan.
+    const long: string[] = [];
+    const stream = createToolMarkupGate((text) => long.push(text), { holdNarrationChars: 20 });
+    stream.push('Bu uzun bir cevaptır ve akmaya başlar.');
+    expect(long.join('')).toBe('Bu uzun bir cevaptır ve akmaya başlar.');
+    stream.push(' Devamı.');
+    stream.finish(false);
+    expect(long.join('')).toBe('Bu uzun bir cevaptır ve akmaya başlar. Devamı.');
   });
 
   it('turns text-written tool calls into real calls', () => {
