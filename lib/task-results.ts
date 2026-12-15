@@ -3,6 +3,7 @@
 // and answers are personal, so they are encrypted at rest with the owner's key.
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { createRecordTombstones } from './record-tombstones.ts';
 
 const MAX_CONTENT = 20_000;
 const KEEP_PER_OWNER = 100;
@@ -51,10 +52,19 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
       : db.prepare('UPDATE task_results SET read_at = ? WHERE owner_id = ? AND read_at IS NULL').run(at, ownerId);
     return Number(result.changes);
   }
+  // An owner's deletion leaves a mark so an older backup cannot bring the result back.
+  const tombstones = createRecordTombstones(db, now);
   function remove(ownerId: string, id: string): boolean {
-    return Number(db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id = ?').run(ownerId, id).changes) > 0;
+    const removed = Number(db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id = ?').run(ownerId, id).changes) > 0;
+    if (removed) tombstones.mark('task_result', id);
+    return removed;
   }
-  function clear(ownerId:string):number{return Number(db.prepare('DELETE FROM task_results WHERE owner_id=?').run(ownerId).changes);}
+  function clear(ownerId:string):number{
+    const ids=(db.prepare('SELECT id FROM task_results WHERE owner_id=?').all(ownerId) as Array<{id:string}>).map(row=>row.id);
+    const removed=Number(db.prepare('DELETE FROM task_results WHERE owner_id=?').run(ownerId).changes);
+    for(const id of ids)tombstones.mark('task_result',id);
+    return removed;
+  }
   /** Decrypted results of every owner, newest first, for the encrypted backup snapshot. */
   function exportAll(limit = 2_000) {
     const rows = db.prepare('SELECT * FROM task_results ORDER BY created_at DESC, rowid DESC LIMIT ?').all(Math.min(Math.max(limit, 1), 10_000)) as unknown as Row[];
@@ -69,7 +79,7 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
     const created = typeof item.createdAt === 'string' ? Date.parse(item.createdAt) : NaN;
     const read = typeof item.readAt === 'string' ? Date.parse(item.readAt) : null;
     if (!ownerId || ownerId.length > 200 || !/^res_[A-Za-z0-9_-]{1,80}$/.test(id) || !Number.isFinite(created) || (read !== null && !Number.isFinite(read))) return false;
-    if (db.prepare('SELECT 1 FROM task_results WHERE id = ?').get(id)) return false;
+    if (db.prepare('SELECT 1 FROM task_results WHERE id = ?').get(id) || tombstones.has('task_result', id)) return false;
     const body = JSON.stringify({ task: String(item.task ?? '').slice(0, 4_000), content: String(item.content ?? '').slice(0, MAX_CONTENT) });
     db.prepare('INSERT OR IGNORE INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(id, ownerId, item.ok === true ? 1 : 0, cipherFor(ownerId).encrypt(body), String(item.error ?? '').slice(0, 120), created, read);

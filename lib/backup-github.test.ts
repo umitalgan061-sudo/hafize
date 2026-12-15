@@ -164,9 +164,12 @@ describe('GitHub primary with Upstash second copy (reconciliation after the quot
     expect(service.health.replicas).toMatchObject([{ kind: 'github', state: 'ok', merged: true }, { kind: 'upstash', state: 'waiting', merged: false }]);
     down.online(); clock.t += 600_000;
     const next = await service.autoSync(600_000);
-    expect(next.restored).toMatchObject({ memories: 1 });
-    expect(memory.list('u1', { namespace: 'private' }).map((m) => m.content).sort()).toEqual(['Yalnızca Upstash kopyasında olan not', 'Yeni not']);
-    expect(next.uploaded).toMatchObject({ memories: 2 });
+    // The older copy is compared, not imported: its note waits for the owner, outside active memory.
+    expect(next.restored).toBeNull();
+    expect(memory.list('u1', { namespace: 'private' }).map((m) => m.content)).toEqual(['Yeni not']);
+    expect(service.health.reconcile).toMatchObject({ heldTotal: 1, held: { memory: { unverified: 1 } }, last: { source: 'upstash', kinds: { memory: { compared: 1, unverified: 1 } } } });
+    expect(service.heldFor('u1')).toEqual([expect.objectContaining({ kind: 'memory', decision: 'unverified', preview: 'Yalnızca Upstash kopyasında olan not' })]);
+    expect(next.uploaded).toMatchObject({ memories: 1 });
     expect(down.writes()).toBe(1);
     expect([...down.h.keys()]).toContain(upstashOnly[0]);
     expect(service.health.replicas).toMatchObject([{ state: 'ok' }, { kind: 'upstash', state: 'ok', merged: true }]);
@@ -197,8 +200,11 @@ describe('GitHub primary with Upstash second copy (reconciliation after the quot
     // The quota returns on 1 January: the old copy is merged, the deleted note stays deleted.
     down.online(); clock.t += 600_000;
     const next = await service.autoSync(600_000);
-    expect(next.restored).toMatchObject({ memories: 1, keptDeleted: 1 });
-    expect(memory.list('u1', { namespace: 'private' }).map((m) => m.content)).toEqual(['Kalacak eski not']);
+    expect(next.restored).toBeNull();
+    expect(service.health.reconcile.last?.kinds.memory).toMatchObject({ compared: 2, deleted: 1, unverified: 1 });
+    expect(memory.list('u1', { namespace: 'private' })).toEqual([]);
+    // The deleted note is not even held; the other one waits for the owner.
+    expect(service.heldFor('u1').map((h) => h.id)).toEqual(['notEski2']);
   });
 });
 

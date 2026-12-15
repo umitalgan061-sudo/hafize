@@ -10,7 +10,7 @@ Değerlendirilen ücretsiz seçenekler:
 
 | Seçenek | Sonuç |
 |---|---|
-| Upstash (mevcut) | Kota dolu; ikinci kopya olarak kalıyor, kota dönünce kendiliğinden birleşiyor. |
+| Upstash (mevcut) | Kota dolu; ikinci kopya olarak kalıyor. Kota dönünce eski kayıtları karşılaştırılır ve bekletilir, etkin hafızaya kendiliğinden eklenmez. |
 | Render kalıcı disk | Ücretsiz planda yok (ücretli). Kullanılmadı. |
 | Firebase Storage | Yeni projelerde Blaze (ücretli) plan gerektiriyor. Kullanılmadı. |
 | Firestore (Spark) | Ücretsiz ama 1 MiB belge sınırı, parçalama ve yeni bir hizmet hesabı anahtarı gerekiyor; faturalı plana geçilmişse ücret riski var. Yedek seçenek olarak not edildi. |
@@ -32,7 +32,22 @@ GitHub kullanım şartları açısından: depo yalnızca uygulamanın kendi kü�
 
 ## Upstash ile birleştirme
 
-GitHub birincil kopyadır. Upstash erişilebilir olduğunda ikinci kopya olarak yazılır. Upstash'teki en yeni kopya henüz yerel veritabanıyla birleştirilmediyse Upstash'e **hiç yazılmaz**, böylece orada kalan eski kayıtlar okunmadan silinmez. 1 Ocak'ta kota dönünce sunucu Upstash kopyasını kendiliğinden okur, kayıt kayıt birleştirir (daha yeni olan kalır) ve ardından iki kopyayı birlikte günceller.
+GitHub birincil kopyadır. Upstash erişilebilir olduğunda ikinci kopya olarak yazılır. Upstash'teki en yeni kopya henüz karşılaştırılmadıysa Upstash'e **hiç yazılmaz**, böylece orada kalan eski kayıtlar okunmadan silinmez.
+
+1 Ocak'ta kota dönünce sunucu Upstash kopyasını kendiliğinden okur ve **üç yönlü karşılaştırır** (etkin veritabanı, GitHub kopyası ve onun silme işaretleri, Upstash kopyası). Eski kayıtlar etkin hafızaya kendiliğinden **eklenmez**. Notlar, kurallar (zamanlanmış görevler dahil) ve görev sonuçları için her kayıt kimliğine, oluşturulma ve güncellenme zamanına ve silme işaretlerine bakılır:
+
+| Durum | Ne olur |
+|---|---|
+| Silindiği biliniyor (silme işareti var) | Hiçbir zaman geri yüklenmez, bekletilmez de. |
+| Etkin kayıt aynı ya da daha yeni | Etkin kayıt kalır; eski kopya yok sayılır. |
+| Aynı sahibin aynı metinli notu ya da aynı adlı kuralı var | Tekrar sayılır, eklenmez. |
+| Eksik, değişikliği silme işaretlerinin başladığı tarihten sonra | Bekletilir: "güvenle kurtarılabilir". |
+| Eksik, daha eski (silinip silinmediği doğrulanamaz) | Bekletilir: "doğrulanamadı". Kendiliğinden geri yüklenmez. |
+| Eski kopyadaki sürüm etkin olandan daha yeni | Bekletilir: "daha yeni". Etkin kayıt değişmez. |
+
+Bekletilen kayıtlar sahibinin anahtarıyla şifreli ayrı bir alanda durur, Hafize onları okumaz ve kullanmaz. Her kayıt yalnız kendi sahibine görünür (paylaşılan notlar sahip oturumuna). Sahip yönetim merkezinin Yedekleme bölümünden her birini tek tek **Geri al** ya da **Bırak** diyebilir; geri alma öncesinde silme işaretleri yeniden kontrol edilir, bırakılan kayıt silinmiş sayılır. Eski kopyadaki silme işaretleri yalnız burada etkin bir kayıt yoksa alınır; etkin bir kayıt eski bir işaret yüzünden silinmez.
+
+Bekletilen kayıtlar ve son karşılaştırma raporları şifreli GitHub kopyasının içinde de taşınır, böylece Render diski silinse bile kaybolmaz ve yeniden yine bekletilmiş olarak gelir. Karşılaştırma aynı kopyada tekrar çalışırsa hiçbir şey çoğalmaz ya da kaybolmaz. Bekletme alanı en fazla 5.000 kayıt tutar; dolarsa yeni kayıtlar için eskileri silinmez, Upstash "Bekliyor" kalır ve ona yazılmaz. Yönetim merkezi tür başına sayıları (karşılaştırılan, zaten var, tekrar, silinmiş, bekletilen) gösterir; metin göstermez.
 
 ## Yönetim merkezinde görünenler
 
@@ -53,8 +68,9 @@ Herkese açık `/api/health/live` yanıtında yalnızca tek kelimelik `backup` d
 - **Ne yedeklenir:** sahibin notları (özel ve paylaşılan), kurallar, görev sonuçları, en fazla 200 görev geçmişi, kullanıcı becerileri ve günlük gelişim kaydı. Görseller, oturumlar, parolalar ve API anahtarları yedeklenmez. Üye hesapları sunucuda not tutmaz (üye sohbeti yalnız cihazdaki hafızayı kullanır), bu yüzden yedekte üye notu yoktur.
 - **Kaç kopya:** GitHub'da en fazla 7, Upstash'te en fazla 2 kopya. Yeni kopya gelince en eskisi silinir.
 - **Dal geçmişi:** her yükleme dalı tek ve üst kaydı olmayan bir commit ile değiştirir; silinen kopya dal geçmişinde kalmaz. GitHub erişilemeyen nesneleri kendi temizliğine kadar bir süre tutabilir.
-- **Bir not silinince:** sunucu bir silme işareti tutar (yalnız not kimliği ve silme zamanı, metin yok). Sonraki yükleme (sunucu uyanıksa en geç yaklaşık 10 dakika; son not silinse bile) notu içermez ve işareti taşır. Daha eski kopyalarda not, 7 yeni yükleme onları itene kadar şifreli olarak kalır, ama geri yükleme bu işareti görüp notu **geri getirmez**: Render yeniden başlatması, eski bir kopyanın elle geri yüklenmesi ve 1 Ocak'ta Upstash kopyasının birleştirilmesi dahil. Not yeniden kaydedilirse (geri alma) işaret kalkar. Süresi dolan notlar ve sahibin tüm notlarını silmesi de işaret bırakır. İşaretler 400 gün sonra silinir.
-- **Bilinen sınırlar:** (1) İşaretler bu sürümden önceki silmeleri bilmez; Upstash'teki eski kopya, o tarihten önce silinmiş bir notu birleştirme sırasında geri getirebilir. (2) Disk, silmeden sonraki yükleme gerçekleşmeden kaybolursa (kapanıştaki son yedek de başarısız olursa) işaret de kaybolur. (3) Kurallar ve görev sonuçları için silme işareti henüz yok.
+- **Bir not silinince:** sunucu bir silme işareti tutar (yalnız not kimliği ve silme zamanı, metin yok). Sonraki yükleme (sunucu uyanıksa en geç yaklaşık 10 dakika; son not silinse bile) notu içermez ve işareti taşır. Daha eski kopyalarda not, 7 yeni yükleme onları itene kadar şifreli olarak kalır, ama geri yükleme bu işareti görüp notu **geri getirmez**: Render yeniden başlatması, eski bir kopyanın elle geri yüklenmesi ve 1 Ocak'ta Upstash kopyasının karşılaştırılması dahil. Not yeniden kaydedilirse (geri alma) işaret kalkar. Süresi dolan notlar ve sahibin tüm notlarını silmesi de işaret bırakır. İşaretler 400 gün sonra silinir.
+- **Kurallar ve görev sonuçları:** silinince notlar gibi işaret bırakır; eski bir kopya onları geri getirmez.
+- **Bilinen sınırlar:** (1) İşaretler, not silmelerini 15 Aralık 2026 gecesinden, kural ve görev sonucu silmelerini 16 Aralık 2026'dan beri tutar. Daha önceki kayıtlar bu yüzden "doğrulanamadı" olarak bekletilir ve yalnız sahibi geri alırsa etkin olur. (2) Disk, silmeden sonraki yükleme gerçekleşmeden kaybolursa (kapanıştaki son yedek de başarısız olursa) işaret de kaybolur.
 - **Tamamen silmek için:** `hafize-backups` dalını ya da `hafize-yedek` deposunu silmek bütün kopyaları kaldırır. Upstash kopyaları için `HAFIZE_BACKUP_UPSTASH=off` ve Upstash'teki yedek anahtarının silinmesi gerekir. Bu işlemler geri alınamaz; Hafize bunları kendiliğinden yapmaz.
 - **Anahtar:** kopyalar `HAFIZE_MASTER_KEY` değerinden türetilen anahtarla şifrelenir. Bu değer değişirse eski kopyalar açılamaz; bu yüzden değiştirilmemelidir.
 
@@ -64,7 +80,7 @@ Herkese açık `/api/health/live` yanıtında yalnızca tek kelimelik `backup` d
 |---|---|
 | Render yeniden başlar, disk boş | Açılıştan 5 sn sonra GitHub'daki en yeni kopya kayıt kayıt birleştirilir; bu bitmeden hiçbir şey yüklenmez ve zamanlanmış kurallar birleştirmeyi bekler. |
 | Render kapanıyor (dağıtım ya da boşta uyku) | Kapanmadan hemen önce son değişiklikler en çok 8 sn içinde yüklenir; açılış birleştirmesi bitmemişse ya da disk boşsa hiçbir şey yüklenmez. Böylece son 10 dakikada kaydedilen not kaybolmaz. |
-| Upstash erişilemez | GitHub tek başına çalışır; Upstash "Bekliyor" görünür ve eski kayıtları okunmadan ona yazılmaz. |
+| Upstash erişilemez | GitHub tek başına çalışır; Upstash "Bekliyor" görünür ve eski kayıtları karşılaştırılmadan ona yazılmaz. |
 | GitHub erişilemez | Yükleme yapılmaz, yerel veri korunur, yönetim merkezinde "GitHub erişilemedi" görünür; GitHub dönünce kendiliğinden devam eder. |
 | Anahtar süresi doldu (401) / yazma izni yok (403) | "GitHub anahtarı reddedildi veya yazma izni yok"; yükleme durur. Yeni anahtar Render'a girilince düzelir. |
 | İstek sınırı (429 veya 403 ve kalan 0) | "GitHub istek sınırı"; sonraki kontrolde yeniden denenir. |

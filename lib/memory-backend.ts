@@ -252,6 +252,28 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     const version = Date.parse(updatedAt);
     return !Number.isFinite(version) || Number(row.deleted_at) >= version;
   }
+  /** Records deletions from an older copy without touching anything active here: a mark is kept
+   * only where this server has no note with that id, otherwise the local note wins and is counted. */
+  function markTombstonesIfAbsent(list: unknown): { marked: number; keptLocal: number } {
+    let marked = 0, keptLocal = 0;
+    if (!Array.isArray(list)) return { marked, keptLocal };
+    transaction(db, () => {
+      for (const item of list.slice(0, MAX_TOMBSTONES)) {
+        if (!item || typeof item !== 'object') continue;
+        const { ownerScope: scope, id, deletedAt } = item as Record<string, unknown>;
+        if (typeof scope !== 'string' || scope.length > 200 || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(id) || typeof deletedAt !== 'number' || !Number.isSafeInteger(deletedAt) || deletedAt <= 0 || deletedAt > now() + 24 * 60 * 60_000) continue;
+        if (db.prepare('SELECT 1 FROM memories WHERE owner_id = ? AND id = ?').get(scope, id)) { keptLocal += 1; continue; }
+        tombstone(scope, id, deletedAt); marked += 1;
+      }
+    });
+    return { marked, keptLocal };
+  }
+  /** The owner chose to let a held (never restored) note go: remember it as deleted, unless a note
+   * with that id is active here, which stays as it is. */
+  function markDeletedIfAbsent(ownerId: string, namespace: unknown, id: string): boolean {
+    const scope = ownerScope(ownerId, MEMORY_NAMESPACES.includes(namespace as MemoryNamespace) ? namespace as MemoryNamespace : 'private');
+    return markTombstonesIfAbsent([{ ownerScope: scope, id, deletedAt: now() }]).marked === 1;
+  }
   /** Takes deletions from a backup: records them and removes local copies that are not newer. */
   function adoptTombstones(list: unknown): number {
     if (!Array.isArray(list)) return 0;
@@ -476,6 +498,6 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   }
 
   function coverage(ownerId:string){const row=db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN embedding_enc IS NOT NULL AND embedding_model <> \'\' THEN 1 ELSE 0 END),0) AS indexed FROM memories WHERE owner_id = ? AND namespace = \'private\' AND (expires_at IS NULL OR expires_at > ?)').get(ownerId,now()) as {total:number;indexed:number};return {total:Number(row.total),indexed:Number(row.indexed),pending:Number(row.total)-Number(row.indexed)};}
-  return Object.freeze({ coverage, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
+  return Object.freeze({ coverage, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, markTombstonesIfAbsent, markDeletedIfAbsent, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
 }
 export type MemoryBackend = ReturnType<typeof createMemoryBackend>;

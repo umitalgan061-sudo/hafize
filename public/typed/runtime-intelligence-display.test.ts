@@ -35,7 +35,7 @@ describe('backup upload and copy health rows',()=>{
   const r=rows({lastError:'BACKUP_GITHUB_REPO_NOT_PRIVATE',lastUploadAt:null,redactedSecrets:2,replicas:[{kind:'github',state:'failed',code:'BACKUP_GITHUB_REPO_NOT_PRIVATE',at:'2026-12-14T10:00:00Z',lastOkAt:null},{kind:'upstash',state:'waiting',code:'UPSTASH_BACKUP_UNAVAILABLE'},{kind:'<b>',state:'ok'}]});
   expect(r['Son yedek yüklemesi']).toBe('Sorun: Yedek deposu gizli değil, yükleme durduruldu');
   expect(r['GitHub yedeği']).toBe('Sorun: Yedek deposu gizli değil, yükleme durduruldu');
-  expect(r['Upstash yedeği']).toBe('Bekliyor: önce eski kopya birleştirilecek (Upstash erişilemedi)');
+  expect(r['Upstash yedeği']).toBe('Bekliyor: önce eski kopya karşılaştırılacak (Upstash erişilemedi)');
   expect(r['Yedekten çıkarılan gizli değer']).toBe('2');
   expect(JSON.stringify(r)).not.toContain('<b>');
  });

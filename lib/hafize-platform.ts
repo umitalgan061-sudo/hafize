@@ -54,6 +54,7 @@ import { createSkillUpdateChannel, installBundle, loadTrustedKeys } from './skil
 import { createBackupService, folderTarget, replicatedTarget, upstashTarget, webdavTarget, type BackupTarget } from './backup.ts';
 import { githubTarget } from './backup-github.ts';
 import { secretValues } from './backup-redact.ts';
+import { createRecordTombstones } from './record-tombstones.ts';
 import { createDailyImprovementLedger } from './daily-improvement-ledger.ts';
 import type { MemoryPersistence, MemoryNote } from './memory-tools.ts';
 import type { ToolRuntimeContext, ToolServices, ToolExecutionResult, ToolDefinition } from './tool-runtime.ts';
@@ -173,12 +174,13 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const devTools = createDevTools({ workspaceDir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace') });
   // Proactive rule engine: cron and event triggers that schedule agent tasks. Rules never widen
   // permissions - they only decide *when* the owner's own agent runs.
+  const recordTombstones = createRecordTombstones(db);
   const ruleStore = {
     load: () => (db.prepare('SELECT id, owner_id, data_enc FROM rules').all() as Array<{ id: string; owner_id: string; data_enc: string }>).flatMap((row) => {
       try { return [JSON.parse(crypto.forOwner(row.owner_id).decrypt(row.data_enc)) as Rule]; } catch { return []; }
     }),
     save: (rule: Rule) => { db.prepare('INSERT INTO rules (id, owner_id, data_enc, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data_enc = excluded.data_enc, updated_at = excluded.updated_at').run(rule.id, rule.ownerId, crypto.forOwner(rule.ownerId).encrypt(JSON.stringify(rule)), Date.now()); },
-    remove: (id: string) => { db.prepare('DELETE FROM rules WHERE id = ?').run(id); }
+    remove: (id: string) => { db.prepare('DELETE FROM rules WHERE id = ?').run(id); recordTombstones.mark('rule', id); }
   };
   // Wake catch-up waits until lastFiredAt is trustworthy: either the local rules survived the
   // restart, or the backup restore has merged them (see backupBaseline below).
@@ -249,7 +251,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const backup = createBackupService({
     db, memory, imagesDir: images.dir, userSkillsDir, target: backupPassphrase ? backupTarget : null, passphrase: backupPassphrase,
     automatic: automaticTarget, checkEveryMs: backupCheckEveryMs,
-    includeImages: !automaticTarget, rules: ruleEngine, taskResults, dailyImprovement: createDailyImprovementLedger(db), secrets: secretValues(env)
+    includeImages: !automaticTarget, rules: ruleEngine, taskResults, dailyImprovement: createDailyImprovementLedger(db), secrets: secretValues(env),
+    // Held records from an older second copy are encrypted with their owner's key (shared notes with the shared scope's).
+    quarantineCipher: (ownerId) => crypto.forOwner(ownerId || '__shared__')
   });
   backupBaseline = () => !backup.configured || !automaticTarget || backup.baselineMerged;
   const primaryAgent = deps.registry.agents.find((agent) => agent.id === deps.registry.defaultAgent)!;
@@ -1151,6 +1155,21 @@ export function createHafizePlatform(deps: PlatformDeps) {
         // Same guarded path as the timer: on GitHub/Upstash the newest copy is merged first and an
         // empty or unchanged disk uploads nothing, so a press cannot push a real copy out.
         if (!segments[1] && method === 'POST') { const result = await backup.syncNow(); sendJson(res, 200, { outcome: result.outcome, ...(result.uploaded ?? {}), restored: result.restored ? { memories: result.restored.memories, rules: result.restored.rules, taskResults: result.restored.taskResults } : null }); return true; }
+        // Records held from an older second copy (Upstash after its quota returns): the caller sees and
+        // decides only about their own (and, from an owner session, shared notes). Nothing is active.
+        if (segments[1] === 'held') {
+          res.setHeader('Cache-Control', 'no-store');
+          if (!segments[2] && method === 'GET') { sendJson(res, 200, { status: backup.reconcileStatus(), held: backup.heldFor(ownerId) }); return true; }
+          const kind = segments[2]; const id = segments[3] ? decodeURIComponent(segments[3]) : ''; const action = segments[4];
+          if (method === 'POST' && (kind === 'memory' || kind === 'rule' || kind === 'task_result') && /^[A-Za-z0-9_-]{1,160}$/.test(id) && (action === 'recover' || action === 'discard')) {
+            const body = await readJson(req).catch(() => ({} as Record<string, unknown>));
+            const entryOwner = body?.scope === 'shared' ? '' : ownerId;
+            const result = action === 'recover' ? await backup.recoverHeld(ownerId, kind, id, entryOwner) : backup.discardHeld(ownerId, kind, id, entryOwner);
+            console.info(JSON.stringify({ event: 'hafize.backup.held', action, kind, outcome: result.outcome }));
+            sendJson(res, result.outcome === 'forbidden' ? 403 : result.outcome === 'not_found' ? 404 : 200, result); return true;
+          }
+          sendJson(res, 400, { error: 'HELD_REQUEST_INVALID' }); return true;
+        }
         if (segments[1] === 'restore' && method === 'POST') { const body = await readJson(req); sendJson(res, 200, await backup.restore(typeof body.name === 'string' ? body.name : undefined)); return true; }
       }
 

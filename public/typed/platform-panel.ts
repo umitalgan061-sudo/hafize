@@ -190,6 +190,26 @@ function buildPanel(): HTMLElement {
     body.append(el('p', 'platform-kpis', (data.last ? `Son yedek: ${date(data.last.at)} · ${data.last.memories} not, ${data.last.images} görsel` : 'Sunucu açıldığından beri yeni yükleme yok; son başarılı yedek aşağıda.') + (typeof data.target === 'string' && targets[data.target] ? ` · Hedef: ${targets[data.target]}` : '')));
     const health = backupHealthRows(data.health);
     if (health.length) body.append(table(['Durum', ''], health.map((row) => [row.label, row.value])));
+    // Records held from an older second copy: the owner recovers or lets go of each one.
+    const held = await hafizeApi.platform<Json>('/api/backup/held').catch(() => null);
+    const DECISIONS: Record<string, string> = { recoverable: 'güvenle kurtarılabilir', unverified: 'silinip silinmediği doğrulanamadı', newer: 'etkin kayıttan daha yeni' };
+    const KINDS: Record<string, string> = { memory: 'Not', rule: 'Kural', task_result: 'Görev sonucu' };
+    const OUTCOMES: Record<string, string> = { recovered: 'Geri alındı.', deleted: 'Bu kayıt silinmiş; geri yüklenmedi.', present: 'Daha yeni hali zaten var.', conflict: 'Aynı adlı veya sınırı aşan kayıt var; geri alınamadı.', discarded: 'Bırakıldı; silinmiş olarak işaretlendi.' };
+    const heldRows = Array.isArray(held?.held) ? held!.held as Json[] : [];
+    if (heldRows.length) {
+      body.append(el('p', 'platform-kpis', 'Eski kopyada bulunup bekletilen kayıtların. Hiçbiri kendiliğinden etkin hafızaya eklenmez.'));
+      const act = (row: Json, action: 'recover' | 'discard') => async () => {
+        const question = action === 'recover' ? 'Silindiği bilinen kayıtlar yine de geri gelmez.' : 'Kayıt bekletme alanından çıkar ve silinmiş sayılır.';
+        if (!await askConfirm(question, { title: action === 'recover' ? 'Bu kayıt geri alınsın mı?' : 'Bu kayıt bırakılsın mı?', ok: action === 'recover' ? 'Geri al' : 'Bırak' })) return;
+        const result = await hafizeApi.platform<Json>(`/api/backup/held/${row.kind}/${encodeURIComponent(String(row.id))}/${action}`, 'POST', { scope: row.ownerScope === 'shared' ? 'shared' : 'own' });
+        toast(OUTCOMES[String(result.outcome)] ?? 'İşlem doğrulanamadı.');
+      };
+      body.append(table(['Kayıt', 'Durum', ''], heldRows.slice(0, 100).map((row) => {
+        const actions = el('div');
+        actions.append(button('Geri al', act(row, 'recover')), button('Bırak', act(row, 'discard')));
+        return [`${KINDS[String(row.kind)] ?? 'Kayıt'}: ${String(row.preview ?? '')}`, `${DECISIONS[String(row.decision)] ?? ''} · ${date(row.version)}`, actions];
+      })));
+    }
     body.append(table(['Yedek dosyası', ''], (data.snapshots || []).slice(-10).reverse().map((name: string) => [name, button('Geri yükle', async () => {
       if (!await askConfirm('Daha yeni kayıtların üzerine yazılmaz.', { title: `${name} geri yüklensin mi?`, ok: 'Geri yükle' })) return;
       const result = await hafizeApi.platform<Json>('/api/backup/restore', 'POST', { name });
