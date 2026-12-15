@@ -54,7 +54,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Kullanıcının hafızayı düzenleme ve silme | TEST | Hafıza araçları |
 | Kullanıcılar arası izolasyon | TEST | Sahip kimliğine göre ayrım; kapsamlı güvenlik denetimi Paket 6'da |
 | PDF, OCR, parçalama, gömme, hibrit arama, yeniden sıralama | TEST | Belge RAG bölüm seçimi (#1449); OCR var. Embedding ve rerank modellerinin karşılaştırmalı ölçümü yok |
-| Derin araştırma, kaynak güvenilirliği, çelişki analizi | KISMİ | `research_run`, atıf doğrulaması (#1448); çelişen kaynak karşılaştırması zayıf |
+| Derin araştırma, kaynak güvenilirliği, çelişki analizi | KISMİ (güçlendi) | `research_run`, atıf doğrulaması (#1448). Her çelişkide iki tarafın kaynakları güvenilirlik, bağımsız site sayısı ve yayın tarihiyle karşılaştırılıyor; bütün göstergeler aynı yönü göstermedikçe "kararsız" deniyor ve iki değer de yazılıyor. Eksik: aynı değeri söyleyen çelişen iddialar tek grupta birleştirilmiyor; tarih bilgisi olmayan kaynaklarda güncellik değerlendirilemiyor. |
 | Yanıt motoru: hızlı/derin ayrımı, belirsizliği söyleme | KISMİ | Türkçe çoktan seçmeli kontrol (#1466); araçla desteklenmeyen "yaptım" iddiasına düzeltme notu (#1516); bozuk kodlanmış Türkçe harf onarımı, art arda tekrarlanan paragrafın teke indirilmesi, Türkçe soruya İngilizce kayan yanıtta not ve doğal Türkçe/bağlam kuralı (bu tur). Canlı model doğruluğu ölçülmedi |
 | Önce/sonra ölçümleri (gecikme, tüketim, başarı oranı) | KISMİ | Her Render yayını ve gece doğrulaması ana sayfa ve sağlık yanıt süresini (ortanca, en yavaş) özete yazıyor; tüketim ve başarı oranı tablosu yok |
 
