@@ -507,3 +507,14 @@ export function publicBackupState(service: Pick<BackupService, 'configured' | 'h
   if (h.lastSuccessAt) return 'ok';
   return 'pending';
 }
+
+/** One coarse word for whether the encrypted copy was really read on the server: verified (read
+ * back, decrypted and identical to what was sent), restored (the newest copy was decrypted and
+ * merged at start-up), problem (a copy could not be read or did not match) or none yet. */
+export function publicBackupProof(service: Pick<BackupService, 'configured' | 'verification'> | null | undefined): 'none' | 'verified' | 'restored' | 'problem' {
+  if (!service?.configured) return 'none';
+  const v = service.verification;
+  if (v.state === 'mismatch' || v.state === 'unreadable') return 'problem';
+  if (v.state === 'verified') return 'verified';
+  return v.restoredAtBoot ? 'restored' : 'none';
+}

@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { deploymentActivityVerdict, hookForCommit, planRelease, qualityVerdict, RENDER_ORIGIN, validateDeployHook } from './render-release-plan.mjs';
-import { latencyLine, measureLiveLatency, runLiveFunctionCheck } from './live-function-check.mjs';
+import { latencyLine, liveStateLine, measureLiveLatency, runLiveFunctionCheck, settledLiveHealth } from './live-function-check.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY || 'umitalgan061-sudo/hafize';
 const token = process.env.GH_TOKEN || '';
@@ -23,14 +23,6 @@ async function checkLiveFunctions() {
   if (!verdict.ok) process.exitCode = 1;
   // Speed is recorded for comparison only; a slow or failed measurement never fails the release.
   try { summary(latencyLine(await measureLiveLatency(RENDER_ORIGIN))); } catch { summary('Ölçüm yapılamadı.'); }
-}
-
-// Coarse, public words only: how long the process has run and the one-word backup state.
-const BACKUP_WORDS = { off: 'kapalı', pending: 'ilk kontrol bekleniyor', ok: 'çalışıyor', empty: 'yedeklenecek kayıt yok', error: 'sorun var (ayrıntı yönetim merkezinde)' };
-function liveStateLine(health) {
-  const uptime = typeof health?.uptimeSeconds === 'number' && Number.isFinite(health.uptimeSeconds) ? Math.round(health.uptimeSeconds / 60) + ' dk' : 'bilinmiyor';
-  const backup = Object.hasOwn(BACKUP_WORDS, health?.backup) ? BACKUP_WORDS[health.backup] : 'bilinmiyor';
-  return 'Canlı durum: çalışma süresi ' + uptime + ', şifreli yedek ' + backup + '.';
 }
 
 async function github(path) {
@@ -132,7 +124,7 @@ async function main() {
     await sleep(30000);
     if ((await liveCommit(1)) === head) {
       const live = await fetch(RENDER_ORIGIN + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) }).catch(() => null);
-      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); summary(liveStateLine(await fetch(RENDER_ORIGIN + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) }).then(r => r.ok ? r.json() : null).catch(() => null))); await checkLiveFunctions(); return; }
+      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); summary(liveStateLine(await settledLiveHealth(RENDER_ORIGIN))); await checkLiveFunctions(); return; }
     }
   }
   console.error(`::error::Render 30 dk içinde ${head.slice(0, 7)} sürümünü yayınlamadı; Render panelindeki Deploys sayfasına bakın.`);

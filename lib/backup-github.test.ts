@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createBackupService, decryptSnapshot, publicBackupState, replicatedTarget, upstashTarget, type BackupTarget } from './backup.ts';
+import { createBackupService, decryptSnapshot, publicBackupProof, publicBackupState, replicatedTarget, upstashTarget, type BackupTarget } from './backup.ts';
 import { githubTarget } from './backup-github.ts';
 import { redactSecrets, REDACTED, secretValues } from './backup-redact.ts';
 import { openHafizeDb } from './hafize-db.ts';
@@ -294,6 +294,22 @@ describe('failure scenarios, simulated (no real quota is spent)', () => {
     // A corrupt newest copy stops the automatic cycle before any upload, so it cannot be replaced by a partial one unseen.
     await expect(b.service.autoSync(600_000)).rejects.toMatchObject({ code: 'BACKUP_FORMAT_INVALID' });
     expect(gh.branchFiles()).toHaveLength(1);
+  });
+  it('public proof word: verified after the first upload is read back, restored after a restart merge', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const first = install(target, clock, [], true);
+    expect(publicBackupProof(first.service)).toBe('none');
+    await first.memory.put({ ownerId: 'u1', content: 'kanıt notu' });
+    await first.service.autoSync(600_000);
+    expect(publicBackupProof(first.service)).toBe('verified');
+    clock.t += 60_000;
+    const restarted = install(target, clock, [], true);
+    await restarted.service.autoSync(600_000);
+    expect(restarted.service.verification.restoredAtBoot).toBe(true);
+    expect(['restored', 'verified']).toContain(publicBackupProof(restarted.service));
+    expect(publicBackupProof(null)).toBe('none');
   });
   it('a wrong key cannot open a copy', async () => {
     const gh = fakeGithub();

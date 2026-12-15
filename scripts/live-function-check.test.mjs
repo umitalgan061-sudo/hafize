@@ -51,3 +51,20 @@ test('measures response time with anonymous GETs and reports failures without ti
   assert.equal(latencyLine(m), 'Ölçüm (GitHub sunucusundan, 4 deneme): ana sayfa ortanca 130 ms, en yavaş 300 ms; sağlık ortanca 50 ms, en yavaş 60 ms (1 istek başarısız).');
   assert.match(latencyLine({ home: { median: null, samples: 0 }, health: null }), /ana sayfa ölçülemedi; sağlık ölçülemedi/);
 });
+
+test('live state line names whether the encrypted copy was really read on the server', async () => {
+  const { liveStateLine, settledLiveHealth } = await import('./live-function-check.mjs');
+  assert.equal(liveStateLine({ uptimeSeconds: 90, backup: 'ok', backupProof: 'restored' }), "Canlı durum: çalışma süresi 2 dk, şifreli yedek çalışıyor; son kopya açılışta Render'da çözülüp birleştirildi.");
+  assert.equal(liveStateLine({ uptimeSeconds: 0, backup: 'pending', backupProof: 'none' }), 'Canlı durum: çalışma süresi 0 dk, şifreli yedek ilk kontrol bekleniyor.');
+  assert.match(liveStateLine({ backup: 'ok', backupProof: 'verified' }), /geri okunup gönderilenle aynı/);
+  assert.match(liveStateLine({ backup: 'error', backupProof: 'problem' }), /okunamadı veya eşleşmedi/);
+  assert.equal(liveStateLine({ backup: 'ok', backupProof: '<script>' }), 'Canlı durum: çalışma süresi bilinmiyor, şifreli yedek çalışıyor.');
+  const answers = [{ backup: 'pending', backupProof: 'none' }, { backup: 'ok', backupProof: 'none' }, { backup: 'ok', backupProof: 'restored' }];
+  let clock = 0;
+  const fetchImpl = async () => ({ ok: true, json: async () => answers.shift() });
+  const settled = await settledLiveHealth('https://x', { fetchImpl, sleep: async (ms) => { clock += ms; }, now: () => clock });
+  assert.equal(settled.backupProof, 'restored');
+  clock = 0;
+  const stuck = await settledLiveHealth('https://x', { fetchImpl: async () => ({ ok: true, json: async () => ({ backup: 'pending' }) }), waitMs: 20_000, sleep: async (ms) => { clock += ms; }, now: () => clock });
+  assert.equal(stuck.backup, 'pending');
+});
