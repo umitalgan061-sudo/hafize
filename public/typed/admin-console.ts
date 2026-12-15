@@ -1,4 +1,4 @@
-import {runtimeIntelligenceRows} from './runtime-intelligence-display.ts';
+import {runtimeIntelligenceRows,modelAccessRows,modelAccessError} from './runtime-intelligence-display.ts';
 import {startOwnerDevicePanel,refreshOwnerDevice,currentOwnerDeviceRef,openOwnerDevicePanel} from './owner-device-panel.ts';
 import {isFreshSharedPoint,isDisplayableSharedPoint} from './admin-map-selection.ts';
 import {renderStreetMap,disposeStreetMap} from './street-map.ts';
@@ -327,8 +327,17 @@ async function modelStats(ticket){
   }catch{if(ticket===sequence){el('provider-status').textContent='Model ölçümleri alınamadı.';el('model-rows').replaceChildren();}}
 }
 let intelligenceRequest=0;
-async function intelligenceStats(ticket){const id=++intelligenceRequest;const current=()=>ticket===sequence&&id===intelligenceRequest&&!el('panel').hidden;const output=el('runtime-intelligence-metrics'),status=el('runtime-intelligence-status');if(!current())return;status.textContent='Kontrol ediliyor…';output.replaceChildren();try{const r=await fetch('/api/models/status/lab',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error(r.status===403?'owner':'unavailable');const rows=runtimeIntelligenceRows(await r.json());if(!current())return;for(const entry of rows){const item=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=entry.label;value.textContent=entry.value;item.append(label,value);output.append(item);}status.textContent='Son kontrol: '+date(Date.now())+' · Süreç içi gözlem';}catch(error){if(current()){output.replaceChildren();status.textContent=error instanceof Error&&error.message==='owner'?'Model laboratuvarı için yapılandırılmış sahip erişimi gerekli.':'Güncel ölçüm alınamadı; çalışma durumu doğrulanmadı.';}}}
+async function intelligenceStats(ticket){const id=++intelligenceRequest;const current=()=>ticket===sequence&&id===intelligenceRequest&&!el('panel').hidden;const output=el('runtime-intelligence-metrics'),status=el('runtime-intelligence-status');if(!current())return;status.textContent='Kontrol ediliyor…';output.replaceChildren();try{const r=await fetch('/api/models/status/lab',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error(r.status===403?'owner':'unavailable');const labStatus=await r.json();const rows=runtimeIntelligenceRows(labStatus);if(!current())return;renderModelAccess(labStatus);for(const entry of rows){const item=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=entry.label;value.textContent=entry.value;item.append(label,value);output.append(item);}status.textContent='Son kontrol: '+date(Date.now())+' · Süreç içi gözlem';}catch(error){if(current()){output.replaceChildren();status.textContent=error instanceof Error&&error.message==='owner'?'Model laboratuvarı için yapılandırılmış sahip erişimi gerekli.':'Güncel ölçüm alınamadı; çalışma durumu doğrulanmadı.';}}}
 el('runtime-intelligence-refresh').onclick=()=>void intelligenceStats(sequence);
+function renderModelAccess(body){const output=el('model-access-rows');output.replaceChildren();for(const entry of modelAccessRows(body)){const item=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=entry.label;value.textContent=entry.value;item.append(label,value);output.append(item);}}
+/** Owner-started, bounded check on the live server: at most two models per press, inside the lab's 12-request / 10-minute budget. The NVIDIA key never leaves the server. */
+el('model-access-run').onclick=async()=>{const button=el('model-access-run'),status=el('model-access-status');button.disabled=true;status.textContent='Ölçülüyor… (en fazla 2 model)';
+ try{const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());if(!session.admin||!session.csrf)throw Error('MODEL_LAB_OWNER_REQUIRED');
+  const response=await fetch('/api/models/status/lab',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:JSON.stringify({action:'batch'}),signal:AbortSignal.timeout(170000)});
+  const body=await response.json().catch(()=>({}));if(!response.ok)throw Error(typeof body?.error==='string'?body.error:'failed');
+  renderModelAccess(body);status.textContent='Son ölçüm: '+date(Date.now())+' · canlı sunucuda, sentetik kısa test';
+ }catch(error){status.textContent=modelAccessError(error instanceof Error?error.message:'');}
+ finally{button.disabled=false;}};
 let deleteTarget=null;
 function showDelete(row){
   deleteTarget={sub:row.sub,email:row.email};el('delete-target').textContent=row.email;el('delete-input').value='';el('delete-dialog').showModal();
