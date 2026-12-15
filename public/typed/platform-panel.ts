@@ -2,6 +2,7 @@
 // collapsed <details> that loads its data only when opened, so Settings stays light.
 import { hafizeApi } from './hafize-api.ts';
 import { askConfirm } from './theme-polish.ts';
+import { backupHealthRows } from './runtime-intelligence-display.ts';
 
 type Json = Record<string, any>;
 
@@ -179,13 +180,16 @@ function buildPanel(): HTMLElement {
     }));
   }));
 
-  panel.append(section('Yedekleme', 'Şifreli yedekler; klasöre (OneDrive/Drive eşitleme klasörü olabilir) veya WebDAV sunucusuna.', async (body) => {
+  panel.append(section('Yedekleme', 'Şifreli yedekler; özel GitHub deposuna, Upstash\'e, klasöre veya WebDAV sunucusuna.', async (body) => {
     const data = await hafizeApi.platform<Json>('/api/backup');
     if (!data.configured) {
-      body.append(el('p', 'platform-empty', 'Yedekleme kapalı. Açmak için .env dosyasına HAFIZE_BACKUP_DIR (veya HAFIZE_BACKUP_WEBDAV_URL) ve en az 8 karakterlik HAFIZE_BACKUP_PASSPHRASE ekleyip sunucuyu yeniden başlat.'));
+      body.append(el('p', 'platform-empty', 'Yedekleme kapalı. Render ortamında HAFIZE_BACKUP_GITHUB_REPO ve HAFIZE_BACKUP_GITHUB_TOKEN (özel depo, ince ayarlı anahtar) tanımlı olmalı; yerel kurulumda HAFIZE_BACKUP_DIR veya HAFIZE_BACKUP_WEBDAV_URL kullanılabilir.'));
       return;
     }
-    body.append(el('p', 'platform-kpis', data.last ? `Son yedek: ${date(data.last.at)} · ${data.last.memories} not, ${data.last.images} görsel` : 'Bu oturumda henüz yedek alınmadı.'));
+    const targets: Record<string, string> = { github: 'özel GitHub deposu', upstash: 'Upstash', folder: 'klasör', webdav: 'WebDAV' };
+    body.append(el('p', 'platform-kpis', (data.last ? `Son yedek: ${date(data.last.at)} · ${data.last.memories} not, ${data.last.images} görsel` : 'Sunucu açıldığından beri yeni yükleme yok; son başarılı yedek aşağıda.') + (typeof data.target === 'string' && targets[data.target] ? ` · Hedef: ${targets[data.target]}` : '')));
+    const health = backupHealthRows(data.health);
+    if (health.length) body.append(table(['Durum', ''], health.map((row) => [row.label, row.value])));
     body.append(table(['Yedek dosyası', ''], (data.snapshots || []).slice(-10).reverse().map((name: string) => [name, button('Geri yükle', async () => {
       if (!await askConfirm('Daha yeni kayıtların üzerine yazılmaz.', { title: `${name} geri yüklensin mi?`, ok: 'Geri yükle' })) return;
       const result = await hafizeApi.platform<Json>('/api/backup/restore', 'POST', { name });
