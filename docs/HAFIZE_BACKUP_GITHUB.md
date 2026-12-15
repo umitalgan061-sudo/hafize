@@ -25,7 +25,7 @@ GitHub kullanım şartları açısından: depo yalnızca uygulamanın kendi kü�
 - Depo **gizli olmalı**. Depo herkese açık yapılırsa en geç 6 saat içinde yükleme durur ve yönetim merkezinde "Yedek deposu gizli değil" görünür.
 - Depo kaynak kod deposu (`umitalgan061-sudo/hafize`) olamaz.
 - Anahtar Hafize'nin kod ajanının `GITHUB_TOKEN` anahtarıyla aynı olamaz.
-- Anahtar depoda **yönetici** yetkisine sahipse yükleme reddedilir. Kabul edilen biçim: yalnızca bu depoda "Contents: Read and write" izni olan ince ayarlı (fine-grained) anahtar.
+- Klasik anahtar (`ghp_`) ya da hesap genelinde `repo`/`admin` kapsamı taşıyan anahtar reddedilir. Kabul edilen biçim: yalnızca bu depoda "Contents: Read and write" izni olan ince ayarlı (fine-grained) anahtar. Not: GitHub'ın depo yanıtındaki yetki alanı anahtarın değil hesabın rolünü gösterir (depo sahibi için her zaman "yönetici"); bu yüzden anahtarın genişliği o alandan değil, anahtar türünden ve kapsam başlığından anlaşılır. İlk kurulumda (15 Aralık) eski kontrol sahibin ince ayarlı anahtarını yanlışlıkla reddediyordu; #1503 ile düzeltildi.
 - API anahtarları, parolalar ve oturum bilgileri yedeğe girmez: sunucunun kendi gizli ortam değerleri ve bilinen anahtar biçimleri (GitHub, NVIDIA, OpenAI, AWS, Slack, Google, JWT, özel anahtar) şifrelemeden önce `[gizli değer yedeğe alınmadı]` ile değiştirilir. Hafıza zaten anahtar biçimindeki metni kaydetmeyi reddediyor; bu ikinci bir koruma.
 - Her yükleme yedek dalını **tek, üst kaydı olmayan bir commit** ile değiştirir. Silinen kopyalar dal geçmişinde kalmaz. Her kopyayı tamamen silmek için depoyu silmek yeterlidir (GitHub erişilemeyen nesneleri kendi temizliğine kadar bir süre tutabilir).
 - Görseller bu yedeğe girmez; onların kendi kalıcı deposu var.
