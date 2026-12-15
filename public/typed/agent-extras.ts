@@ -180,9 +180,10 @@ function readCache(): Array<{ id: string; text: string; tags?: string[]; created
 }
 
 /** The server is the source of truth; the browser keeps a copy for the settings list. */
-function replaceMemoryCache(notes: ReadonlyArray<{ id: string; text: string; tags?: string[] }>): void {
+function replaceMemoryCache(notes: ReadonlyArray<{ id: string; text: string; tags?: string[]; createdAt?: string; updatedAt?: string }>): void {
   const previous = new Map(readCache().map((note) => [note.id, note]));
-  const next = notes.slice(0, 200).map((note) => ({ id: note.id, text: String(note.text).slice(0, 300), tags: (note.tags ?? previous.get(note.id)?.tags ?? []).slice(0, 8), createdAt: previous.get(note.id)?.createdAt || new Date().toISOString() }));
+  const iso = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : '';
+  const next = notes.slice(0, 200).map((note) => ({ id: note.id, text: String(note.text).slice(0, 300), tags: (note.tags ?? previous.get(note.id)?.tags ?? []).slice(0, 8), createdAt: iso(note.createdAt) || previous.get(note.id)?.createdAt || new Date().toISOString(), ...(iso(note.updatedAt) ? { updatedAt: iso(note.updatedAt) } : {}) }));
   try { localStorage.setItem(MEMORY_KEY, JSON.stringify(next)); } catch {}
   window.dispatchEvent(new CustomEvent('hafize:memory-changed'));
 }
@@ -190,7 +191,7 @@ function replaceMemoryCache(notes: ReadonlyArray<{ id: string; text: string; tag
 async function refreshMemoryCache(): Promise<void> {
   try {
     const result = await hafizeApi.memoryList('semantic');
-    if (Array.isArray(result.records)) replaceMemoryCache(result.records.map((record) => ({ id: String(record.id), text: String(record.content), tags: Array.isArray(record.tags) ? record.tags.map(String) : [] })));
+    if (Array.isArray(result.records)) replaceMemoryCache(result.records.map((record) => ({ id: String(record.id), text: String(record.content), tags: Array.isArray(record.tags) ? record.tags.map(String) : [], ...(typeof record.createdAt === 'string' ? { createdAt: record.createdAt } : {}), ...(typeof record.updatedAt === 'string' ? { updatedAt: record.updatedAt } : {}) })));
   } catch { /* offline or signed out: keep the cache */ }
 }
 
