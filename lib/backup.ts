@@ -281,7 +281,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const runs = db.prepare('SELECT id, owner_id, trace_id, goal, status, state, created_at, updated_at FROM orchestrator_runs ORDER BY updated_at DESC LIMIT 200').all();
     const ruleRows = rules ? [...rules.all()] : [];
     const resultRows = taskResults ? [...taskResults.exportAll(2_000)] : [];
-    const clean = redactSecrets({ memories: [...memories, ...shared], skills, orchestratorRuns: runs as unknown[], rules: ruleRows, taskResults: resultRows, ...(dailyImprovement ? { dailyImprovement: dailyImprovement.exportAll() } : {}) }, secrets);
+    const clean = redactSecrets({ memories: [...memories, ...shared], memoryTombstones: memory.tombstones(), skills, orchestratorRuns: runs as unknown[], rules: ruleRows, taskResults: resultRows, ...(dailyImprovement ? { dailyImprovement: dailyImprovement.exportAll() } : {}) }, secrets);
     lastRedacted = clean.redacted;
     return { format: 'hafize-backup/v1', createdAt: now().toISOString(), images, ...clean.value };
   }
@@ -313,7 +313,8 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     if (now().getTime() - lastUploadAt < minIntervalMs) { checked('too_soon'); return null; }
     const snapshot = collect();
     // An empty disk has nothing worth keeping; uploading it would only push a real copy out.
-    if (!snapshot.memories.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) { checked('empty'); return null; }
+    // A deletion is data too: deleting the last note must still reach the copy. A wiped disk has no tombstones.
+    if (!snapshot.memories.length && !snapshot.memoryTombstones.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) { checked('empty'); return null; }
     if (fingerprint(snapshot) === lastFingerprint) { checked('unchanged'); return null; }
     try { const uploaded = await backupNow(snapshot); checked('uploaded'); return uploaded; }
     catch (error) { checked('failed'); throw error; }
@@ -416,13 +417,17 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const snapshot = decryptSnapshot(await source.get(chosen), passphrase);
     if (snapshot.format !== 'hafize-backup/v1') throw new BackupError('BACKUP_FORMAT_INVALID');
     let restoredMemories = 0; let skipped = 0; let restoredImages = 0;
+    // Deletions first: a note deleted on one side stays deleted, whichever copy is older.
+    const deletedByBackup = memory.adoptTombstones(snapshot.memoryTombstones);
+    let keptDeleted = 0;
     for (const item of (snapshot.memories as Array<Record<string, unknown>>) || []) {
       const ownerId = String(item.ownerId || '');
       const namespace = String(item.namespace || 'private');
       if (namespace === 'private' && !ownerId) { skipped += 1; continue; }
+      if (memory.isDeleted(ownerId, namespace, String(item.id), String(item.updatedAt))) { keptDeleted += 1; skipped += 1; continue; }
       const existing = memory.get(ownerId, String(item.id));
       if (existing && existing.updatedAt >= String(item.updatedAt)) { skipped += 1; continue; }
-      if (existing) memory.remove(ownerId, [existing.id]);
+      if (existing) memory.remove(ownerId, [existing.id], { replace: true });
       try {
         await memory.put({ ownerId: ownerId || 'restore', content: item.content, namespace, consentScope: namespace, kind: item.kind, tags: item.tags, source: String(item.source || 'restore'), sourceRef: String(item.sourceRef || ''), id: String(item.id), deferEmbedding });
         restoredMemories += 1;
@@ -449,7 +454,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     if (taskResults && Array.isArray(snapshot.taskResults)) for (const result of snapshot.taskResults.slice(0, 10_000)) if (taskResults.adopt(result)) restoredResults += 1;
     let daily = { claim: false, history: 0 };
     if (dailyImprovement && snapshot.dailyImprovement) { try { daily = dailyImprovement.adopt(snapshot.dailyImprovement); } catch { /* a bad ledger never blocks a restore */ } }
-    return { ...runs, dailyImprovement: daily, rules: restoredRules, taskResults: restoredResults, restored: chosen, memories: restoredMemories, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
+    return { ...runs, dailyImprovement: daily, rules: restoredRules, taskResults: restoredResults, restored: chosen, memories: restoredMemories, deletedByBackup, keptDeleted, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
   }
 
   async function list() { return target ? target.list() : []; }

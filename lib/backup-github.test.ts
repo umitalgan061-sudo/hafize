@@ -172,6 +172,76 @@ describe('GitHub primary with Upstash second copy (reconciliation after the quot
     expect(service.health.replicas).toMatchObject([{ state: 'ok' }, { kind: 'upstash', state: 'ok', merged: true }]);
     expect(gh.branchFiles()).toHaveLength(2);
   });
+  it('a note deleted since the older Upstash copy stays deleted when that copy becomes readable again', async () => {
+    const r = redis(), gh = fakeGithub();
+    const clock = { t: Date.parse('2026-12-01T10:00:00Z') };
+    const upstash = upstashTarget({ env: { UPSTASH_REDIS_REST_URL: 'https://test.upstash.io', UPSTASH_REDIS_REST_TOKEN: 'test' }, fetchImpl: r.fetchImpl })!;
+    const old = install(upstash, clock); r.online();
+    await old.memory.put({ ownerId: 'u1', content: 'Silinecek eski not', id: 'notEski1' });
+    await old.memory.put({ ownerId: 'u1', content: 'Kalacak eski not', id: 'notEski2' });
+    await old.service.backupNow();
+    const down = redis();
+    for (const [k, v] of r.h) down.h.set(k, v);
+    const offlineUpstash = upstashTarget({ env: { UPSTASH_REDIS_REST_URL: 'https://test.upstash.io', UPSTASH_REDIS_REST_TOKEN: 'test' }, fetchImpl: down.fetchImpl })!;
+    clock.t = Date.parse('2026-12-15T10:00:00Z');
+    const target = replicatedTarget(githubTarget({ env, fetchImpl: gh.fetchImpl })!, [offlineUpstash], () => new Date(clock.t));
+    const { memory, service } = install(target, clock);
+    await memory.put({ ownerId: 'u1', content: 'Silinecek eski not', id: 'notEski1' });
+    clock.t += 60_000;
+    expect(memory.remove('u1', ['notEski1'])).toBe(1);
+    clock.t += 600_000;
+    expect((await service.autoSync(600_000)).uploaded).toMatchObject({ memories: 0 });
+    const sent = decryptSnapshot(await githubTarget({ env, fetchImpl: gh.fetchImpl })!.get(gh.branchFiles().at(-1)!), 'otomatik-yedek-anahtari');
+    expect(sent.memoryTombstones).toEqual([{ ownerScope: 'u1', id: 'notEski1', deletedAt: expect.any(Number) }]);
+    expect(JSON.stringify(sent.memoryTombstones)).not.toContain('Silinecek');
+    // The quota returns on 1 January: the old copy is merged, the deleted note stays deleted.
+    down.online(); clock.t += 600_000;
+    const next = await service.autoSync(600_000);
+    expect(next.restored).toMatchObject({ memories: 1, keptDeleted: 1 });
+    expect(memory.list('u1', { namespace: 'private' }).map((m) => m.content)).toEqual(['Kalacak eski not']);
+  });
+});
+
+describe('deleted notes stay deleted across backups', () => {
+  it('restoring an older snapshot does not bring back a note deleted later, and its tombstone travels to a fresh install', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const a = install(target, clock, [], true);
+    await a.memory.put({ ownerId: 'u1', content: 'özel not', id: 'notOzel1' });
+    await a.service.autoSync(600_000);
+    const older = gh.branchFiles()[0]!;
+    clock.t += 60_000;
+    a.memory.remove('u1', ['notOzel1']);
+    await a.memory.put({ ownerId: 'u1', content: 'başka not' });
+    clock.t += 600_000;
+    await a.service.autoSync(600_000);
+    expect((await a.service.restore(older)).keptDeleted).toBe(1);
+    expect(a.memory.get('u1', 'notOzel1')).toBeNull();
+    // A wiped disk merges the newest copy and learns the deletion; the older copy then restores nothing deleted.
+    clock.t += 60_000;
+    const b = install(target, clock, [], true);
+    await b.service.autoSync(600_000);
+    expect(b.memory.tombstones().map((t) => t.id)).toEqual(['notOzel1']);
+    expect((await b.service.restore(older)).keptDeleted).toBe(1);
+    expect(b.memory.list('u1', { namespace: 'private' }).map((m) => m.content)).toEqual(['başka not']);
+  });
+  it('saving the note again ends its deletion; expiry and a full purge also leave tombstones', async () => {
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const { memory } = install(githubTarget({ env, fetchImpl: fakeGithub().fetchImpl })!, clock);
+    await memory.put({ ownerId: 'u1', content: 'geri alınan not', id: 'notGeri1' });
+    memory.remove('u1', ['notGeri1']);
+    expect(memory.isDeleted('u1', 'private', 'notGeri1', new Date(clock.t).toISOString())).toBe(true);
+    await memory.put({ ownerId: 'u1', content: 'geri alınan not', id: 'notGeri1' });
+    expect(memory.isDeleted('u1', 'private', 'notGeri1', new Date(clock.t).toISOString())).toBe(false);
+    await memory.put({ ownerId: 'u1', content: 'süreli not', id: 'notSure1', ttlMs: 1_000 });
+    clock.t += 5_000;
+    memory.pruneExpired();
+    memory.purge('u1');
+    expect(memory.tombstones().map((t) => t.id).sort()).toEqual(['notGeri1', 'notSure1']);
+    // A restore that replaces a note with a newer copy is not a deletion.
+    expect(memory.adoptTombstones([{ ownerScope: 'u1', id: 'kötü id!', deletedAt: 1 }, 'x', null])).toBe(0);
+  });
 });
 
 describe('failure scenarios, simulated (no real quota is spent)', () => {
