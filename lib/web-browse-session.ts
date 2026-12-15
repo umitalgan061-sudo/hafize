@@ -60,14 +60,20 @@ const SELECTORS: Record<string, string> = {
   button: 'button,[role="button"],input[type="submit"],input[type="button"],summary',
   tab: '[role="tab"]'
 };
+/** Page-side helper shared by every expression: the document, every OPEN shadow root and every
+ * SAME-ORIGIN frame, at most six levels deep and 200 roots. Closed shadow roots and frames from
+ * another origin are not entered (they cannot be read without bypassing the browser's isolation,
+ * and the session's host check covers the top page only). */
+export const DEEP_ROOTS = `const hafizeRoots = () => { const out = [document]; const walk = (root, depth) => { if (depth > 6) return; for (const node of root.querySelectorAll('*')) { if (out.length >= 200) return; if (node.shadowRoot) { out.push(node.shadowRoot); walk(node.shadowRoot, depth + 1); } if (node.tagName === 'IFRAME' || node.tagName === 'FRAME') { let doc = null; try { if (node.contentWindow && node.contentWindow.location.origin === location.origin) doc = node.contentDocument; } catch { doc = null; } if (doc && doc.documentElement) { out.push(doc); walk(doc, depth + 1); } } } }; walk(document, 0); return out; }; const hafizeAll = (selector) => hafizeRoots().flatMap((root) => [...root.querySelectorAll(selector)]); const hafizeMarked = (nonce) => hafizeAll('[data-hafize-step=' + JSON.stringify(nonce) + ']')[0] || null;`;
 /** Fixed expression; the only inputs are JSON literals. It marks the single match and reports what it is. */
 export function locateExpression(text: string, role: string | undefined, nonce: string): string {
   const selector = role ? SELECTORS[role] : Object.values(SELECTORS).join(',');
   return `(() => {
+  ${DEEP_ROOTS}
   const want = ${JSON.stringify(text)}.toLocaleLowerCase('tr');
   const name = (el) => String(el.innerText || el.textContent || el.getAttribute('aria-label') || el.getAttribute('value') || '').replace(/\\s+/g, ' ').trim();
   const visible = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0; };
-  const hits = [...document.querySelectorAll(${JSON.stringify(selector)})].filter(visible).filter((el) => name(el).toLocaleLowerCase('tr') === want);
+  const hits = hafizeAll(${JSON.stringify(selector)}).filter(visible).filter((el) => name(el).toLocaleLowerCase('tr') === want);
   if (hits.length !== 1) return { found: hits.length };
   const el = hits[0];
   el.setAttribute('data-hafize-step', ${JSON.stringify(nonce)});
@@ -81,12 +87,13 @@ const FIELD_SELECTOR = 'textarea,input:not([type]),input[type="text"],input[type
 /** Finds one visible text field by its label, aria-label, placeholder or name. Its value is never read. */
 export function locateFieldExpression(label: string, nonce: string): string {
   return `(() => {
+  ${DEEP_ROOTS}
   const want = ${JSON.stringify(label)}.toLocaleLowerCase('tr');
   const clean = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
-  const labelOf = (el) => { const byFor = el.id ? document.querySelector('label[for="' + CSS.escape(el.id) + '"]') : null; const host = byFor || el.closest('label'); return clean(host && (host.innerText || host.textContent)); };
+  const labelOf = (el) => { const byFor = el.id ? el.getRootNode().querySelector('label[for="' + CSS.escape(el.id) + '"]') : null; const host = byFor || el.closest('label'); return clean(host && (host.innerText || host.textContent)); };
   const names = (el) => [labelOf(el), el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('name')].map(clean).filter(Boolean);
   const visible = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0 && !el.disabled && !el.readOnly; };
-  const hits = [...document.querySelectorAll(${JSON.stringify(FIELD_SELECTOR)})].filter(visible).filter((el) => names(el).some((name) => name.toLocaleLowerCase('tr') === want));
+  const hits = hafizeAll(${JSON.stringify(FIELD_SELECTOR)}).filter(visible).filter((el) => names(el).some((name) => name.toLocaleLowerCase('tr') === want));
   if (hits.length !== 1) return { found: hits.length };
   const el = hits[0];
   el.setAttribute('data-hafize-step', ${JSON.stringify(nonce)});
@@ -95,17 +102,18 @@ export function locateFieldExpression(label: string, nonce: string): string {
 }
 /** Sets the marked field the way a user's typing does, so the page's own listeners see it. */
 export function fillExpression(nonce: string, value: string): string {
-  return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (!el) return false; el.removeAttribute('data-hafize-step'); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; el.focus(); Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.value === ${JSON.stringify(value)}; })()`;
+  return `(() => { ${DEEP_ROOTS} const el = hafizeMarked(${JSON.stringify(nonce)}); if (!el) return false; el.removeAttribute('data-hafize-step'); const view = el.ownerDocument.defaultView || window; const proto = el.tagName === 'TEXTAREA' ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype; el.focus(); Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.value === ${JSON.stringify(value)}; })()`;
 }
 export function unmarkExpression(nonce: string): string {
-  return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (el) el.removeAttribute('data-hafize-step'); return true; })()`;
+  return `(() => { ${DEEP_ROOTS} const el = hafizeMarked(${JSON.stringify(nonce)}); if (el) el.removeAttribute('data-hafize-step'); return true; })()`;
 }
 /** Clicks the marked element. A link or form that would open a new tab is kept in this tab, so the
  * session (and its host check) follows the result instead of losing it to a tab it cannot see. */
 export function clickExpression(nonce: string): string {
-  return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (!el) return false; el.removeAttribute('data-hafize-step'); const keep = (node) => { if (node && node.getAttribute && node.hasAttribute('target') && node.getAttribute('target') !== '_self') node.setAttribute('target', '_self'); }; keep(el.closest('a')); keep(el.form || el.closest('form')); el.scrollIntoView({ block: 'center' }); el.click(); return true; })()`;
+  return `(() => { ${DEEP_ROOTS} const el = hafizeMarked(${JSON.stringify(nonce)}); if (!el) return false; el.removeAttribute('data-hafize-step'); const keep = (node) => { if (node && node.getAttribute && node.hasAttribute('target') && node.getAttribute('target') !== '_self') node.setAttribute('target', '_self'); }; keep(el.closest('a')); keep(el.form || el.closest('form')); el.scrollIntoView({ block: 'center' }); el.click(); return true; })()`;
 }
-export const STATE_EXPRESSION = `(() => ({ url: location.href, title: document.title, ready: document.readyState, scrollY: Math.round(window.scrollY), text: (document.body ? document.body.innerText : '').slice(0, 60000) }))()`;
+// Page text includes open shadow roots and same-origin frames, so a result rendered there can be verified.
+export const STATE_EXPRESSION = `(() => { ${DEEP_ROOTS} const parts = hafizeRoots().map((root) => root === document ? (document.body ? document.body.innerText : '') : root.nodeType === 9 ? (root.body ? root.body.innerText : '') : Array.from(root.children).map((child) => child.innerText || child.textContent || '').join(' ')); return { url: location.href, title: document.title, ready: document.readyState, scrollY: Math.round(window.scrollY), text: parts.join('\\n').slice(0, 60000) }; })()`;
 
 type PageState = { url: string; title: string; ready: string; scrollY: number; text: string };
 function fingerprint(text: string) { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + text.length; }
