@@ -107,21 +107,27 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
   };
   const settle = async () => { await sleep(1200); for (let i = 0; i < 8; i++) { const state = await read(); if (state.ready === 'complete') return state; await sleep(500); } return read(); };
   const reports: StepReport[] = [];
+  const emptyState=():PageState=>({url:'',title:'',ready:'',scrollY:0,text:''});
+  const permitted=(value:PageState)=>Boolean(allowedUrl(value.url,policy.hosts));
   let state = await read();
-  let stopped: string | null = null;
+  let stopped: string | null = permitted(state)?null:'BROWSER_TARGET_CHANGED';
+  if(stopped)state=emptyState();
   let approvedSubmits = 0;
   const typed: { field: string; value: string }[] = [];
   for (let index = 0; index < steps.length; index++) {
     const step = steps[index]!;
     const label = step.kind === 'click' ? step.text : step.kind === 'type' ? step.field : `${step.dy > 0 ? 'aşağı' : 'yukarı'} ${Math.abs(step.dy)}px`;
     if (stopped) { reports.push({ index, kind: step.kind, label, status: 'skipped', code: stopped }); continue; }
+    state=await read();
+    if(!permitted(state)){stopped='BROWSER_TARGET_CHANGED';state=emptyState();reports.push({index,kind:step.kind,label,status:'denied',code:stopped});continue;}
     if (step.kind === 'scroll') {
       const decision = policy.decide({ kind: 'scroll', dy: step.dy });
       if (decision.verdict !== 'allow') { reports.push({ index, kind: 'scroll', label, status: 'denied', code: decision.code }); stopped = decision.code; continue; }
       policy.record();
-      await page.evaluate(`window.scrollBy(0, ${Math.trunc(step.dy)})`).catch(() => null);
+      try{await page.evaluate(`window.scrollBy(0, ${Math.trunc(step.dy)})`);}catch{stopped='BROWSE_STEP_FAILED';reports.push({index,kind:'scroll',label,status:'failed',code:stopped});continue;}
       await sleep(600);
       const after = await read();
+      if(!permitted(after)){stopped='BROWSER_TARGET_CHANGED';state=emptyState();reports.push({index,kind:'scroll',label,status:'failed',code:stopped});continue;}
       reports.push({ index, kind: 'scroll', label, status: 'done', code: 'OK', changed: after.scrollY !== state.scrollY || fingerprint(after.text) !== fingerprint(state.text), url: strip(after.url) });
       state = after;
       continue;
@@ -139,6 +145,9 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
       policy.record();
       const filled = await page.evaluate<boolean>(fillExpression(mark, step.value)).catch(() => false);
       if (filled !== true) { reports.push({ index, kind: 'type', label, status: 'failed', code: 'BROWSE_STEP_FAILED' }); stopped = 'BROWSE_STEP_FAILED'; continue; }
+      const after=await read();
+      if(!permitted(after)){stopped='BROWSER_TARGET_CHANGED';state=emptyState();reports.push({index,kind:'type',label,status:'failed',code:stopped});continue;}
+      state=after;
       typed.push({ field: label, value: step.value });
       reports.push({ index, kind: 'type', label, status: 'done', code: 'OK', changed: true, url: strip(state.url) });
       continue;
@@ -153,7 +162,7 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
     if (found.download) action = { kind: 'download', url: String(found.href || '') };
     let decision = policy.decide(action);
     // A link may only lead somewhere the session is already allowed to go.
-    if (decision.verdict === 'allow' && found.href && !/^javascript:/i.test(found.href) && !found.href.startsWith('#') && !allowedUrl(found.href.split('#')[0]!, policy.hosts)) decision = { verdict: 'deny', code: 'BROWSER_HOST_NOT_ALLOWED' };
+    if (decision.verdict !== 'deny' && found.href && !found.href.startsWith('#') && !allowedUrl(found.href, policy.hosts)) decision = { verdict: 'deny', code: 'BROWSER_HOST_NOT_ALLOWED' };
     if (decision.verdict === 'approve') {
       // Downloads and uploads are never run here. One consequential click per session may run, and only on the user's own yes.
       const askable = action.kind === 'click' && decision.code === 'BROWSER_ACTION_NEEDS_APPROVAL' && approvedSubmits === 0 && typeof approve === 'function';
@@ -164,23 +173,39 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
         stopped = askable ? 'BROWSER_ACTION_DECLINED' : decision.code;
         continue;
       }
+      // The approval applies only to the exact observed page and element, not a
+      // later redirect or a different button that appeared while waiting.
+      const current=await read();
+      if(!permitted(current)||current.url!==state.url){
+        stopped='BROWSER_TARGET_CHANGED';state=emptyState();reports.push({index,kind:'click',label,status:'denied',code:stopped});continue;
+      }
+      await page.evaluate(unmarkExpression(mark)).catch(()=>null);
+      const confirmed:Located=await page.evaluate<Located>(locateExpression(step.text,step.role,mark)).catch(():Located=>({found:-1}));
+      if(confirmed.found!==1||confirmed.name!==found.name||confirmed.tag!==found.tag||confirmed.role!==found.role||confirmed.inputType!==found.inputType||confirmed.href!==found.href||confirmed.download!==found.download){
+        await page.evaluate(unmarkExpression(mark)).catch(()=>null);stopped='BROWSER_APPROVAL_TARGET_CHANGED';reports.push({index,kind:'click',label,status:'denied',code:stopped});continue;
+      }
       approvedSubmits += 1;
       decision = { verdict: 'allow', code: 'APPROVED' };
     }
-    if (decision.verdict === 'deny') { reports.push({ index, kind: 'click', label, status: 'denied', code: decision.code }); stopped = decision.code; continue; }
+    if (decision.verdict === 'deny') { await page.evaluate(unmarkExpression(mark)).catch(()=>null);reports.push({ index, kind: 'click', label, status: 'denied', code: decision.code }); stopped = decision.code; continue; }
     policy.record();
     const clicked = await page.evaluate<boolean>(clickExpression(mark)).catch(() => false);
     if (clicked !== true) { reports.push({ index, kind: 'click', label, status: 'failed', code: 'BROWSE_STEP_FAILED' }); stopped = 'BROWSE_STEP_FAILED'; continue; }
     const after = await settle();
-    const host = (() => { try { return new URL(after.url); } catch { return null; } })();
-    if (!host || !allowedUrl(host.origin + host.pathname, policy.hosts)) {
+    if (!permitted(after)) {
       reports.push({ index, kind: 'click', label, status: 'failed', code: 'BROWSER_TARGET_CHANGED' });
       stopped = 'BROWSER_TARGET_CHANGED';
-      state = { url: '', title: '', ready: '', scrollY: 0, text: '' };
+      state = emptyState();
       continue;
     }
     reports.push({ index, kind: 'click', label, status: 'done', code: decision.code === 'APPROVED' ? 'APPROVED' : 'OK', changed: strip(after.url) !== strip(state.url) || fingerprint(after.text) !== fingerprint(state.text), url: strip(after.url) });
     state = after;
+  }
+  // A delayed redirect can occur even after the last step. Never return text
+  // or a URL from a page outside the authorized host boundary.
+  if(stopped!=='BROWSER_TARGET_CHANGED'){
+    const finalState=await read();
+    if(!permitted(finalState)){stopped='BROWSER_TARGET_CHANGED';state=emptyState();}else state=finalState;
   }
   const text = redactPlaintextCredentials(state.text.replace(/\n{3,}/g, '\n\n').trim());
   return {
