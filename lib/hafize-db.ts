@@ -170,6 +170,16 @@ const MIGRATIONS: readonly string[] = [
     read_at INTEGER
   );
   CREATE INDEX task_results_owner ON task_results (owner_id, created_at DESC);
+  `,
+  // A deleted record must stay deleted when an older encrypted backup is merged back (after a
+  // Render restart or when a second copy becomes readable again). Only kind, ids and times.
+  ` CREATE TABLE backup_tombstones (
+    kind TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    deleted_at INTEGER NOT NULL,
+    PRIMARY KEY (kind, owner_id, id)
+  );
   `
 ];
 

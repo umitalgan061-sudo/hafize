@@ -173,6 +173,8 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     const id = input.id && /^[A-Za-z0-9_-]{1,40}$/.test(input.id) ? input.id : newMemoryId();
     const timestamp = now();
     transaction(db, () => {
+      // Writing the note again (an undo, or the user saving it anew) ends its deletion.
+      db.prepare("DELETE FROM backup_tombstones WHERE kind = 'memory' AND owner_id = ? AND id = ?").run(scope, id);
       if (sourceRef) {
         for (const old of db.prepare('SELECT rid FROM memories WHERE owner_id = ? AND source = ? AND source_ref = ?').all(scope, source, sourceRef) as Array<{ rid: number }>) {
           db.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(old.rid);
@@ -227,7 +229,54 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     return saved;
   }
 
-  function remove(ownerId: string, ids: readonly string[]): number {
+  function tombstone(scope: string, id: string, at: number): void {
+    db.prepare("INSERT INTO backup_tombstones (kind, owner_id, id, deleted_at) VALUES ('memory', ?, ?, ?) ON CONFLICT(kind, owner_id, id) DO UPDATE SET deleted_at = MAX(deleted_at, excluded.deleted_at)").run(scope, id, at);
+  }
+  /** Tombstones older than this are dropped: every backup older than that has long rotated out. */
+  const TOMBSTONE_KEEP_MS = 400 * 24 * 60 * 60_000;
+  const MAX_TOMBSTONES = 50_000;
+  function pruneTombstones(): void {
+    db.prepare("DELETE FROM backup_tombstones WHERE kind = 'memory' AND deleted_at < ?").run(now() - TOMBSTONE_KEEP_MS);
+    db.prepare("DELETE FROM backup_tombstones WHERE rowid IN (SELECT rowid FROM backup_tombstones WHERE kind = 'memory' ORDER BY deleted_at DESC LIMIT -1 OFFSET ?)").run(MAX_TOMBSTONES);
+  }
+  /** Deletions for the encrypted backup: owner scope, id and time only. */
+  function tombstones(): Array<{ readonly ownerScope: string; readonly id: string; readonly deletedAt: number }> {
+    pruneTombstones();
+    return (db.prepare("SELECT owner_id, id, deleted_at FROM backup_tombstones WHERE kind = 'memory' ORDER BY owner_id, id").all() as Array<{ owner_id: string; id: string; deleted_at: number }>).map((row) => ({ ownerScope: row.owner_id, id: row.id, deletedAt: Number(row.deleted_at) }));
+  }
+  /** True when this note was deleted at or after the given version time. */
+  function isDeleted(ownerId: string, namespace: unknown, id: string, updatedAt: string): boolean {
+    const scope = ownerScope(ownerId, MEMORY_NAMESPACES.includes(namespace as MemoryNamespace) ? namespace as MemoryNamespace : 'private');
+    const row = db.prepare("SELECT deleted_at FROM backup_tombstones WHERE kind = 'memory' AND owner_id = ? AND id = ?").get(scope, id) as { deleted_at: number } | undefined;
+    if (!row) return false;
+    const version = Date.parse(updatedAt);
+    return !Number.isFinite(version) || Number(row.deleted_at) >= version;
+  }
+  /** Takes deletions from a backup: records them and removes local copies that are not newer. */
+  function adoptTombstones(list: unknown): number {
+    if (!Array.isArray(list)) return 0;
+    let applied = 0;
+    transaction(db, () => {
+      for (const item of list.slice(0, MAX_TOMBSTONES)) {
+        if (!item || typeof item !== 'object') continue;
+        const { ownerScope: scope, id, deletedAt } = item as Record<string, unknown>;
+        if (typeof scope !== 'string' || scope.length > 200 || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(id) || typeof deletedAt !== 'number' || !Number.isSafeInteger(deletedAt) || deletedAt <= 0 || deletedAt > now() + 24 * 60 * 60_000) continue;
+        tombstone(scope, id, deletedAt);
+        const row = db.prepare('SELECT rid, updated_at FROM memories WHERE owner_id = ? AND id = ?').get(scope, id) as { rid: number; updated_at: number } | undefined;
+        if (row && Number(row.updated_at) <= deletedAt) {
+          db.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(row.rid);
+          db.prepare('DELETE FROM memories WHERE rid = ?').run(row.rid);
+          vectorCache.delete(scope);
+          applied += 1;
+        }
+      }
+    });
+    return applied;
+  }
+
+  /** Deletes notes. A deletion leaves a tombstone (id and time only) so a backup taken before it
+   * cannot bring the note back; `replace` is for a restore that writes a newer copy at once. */
+  function remove(ownerId: string, ids: readonly string[], { replace = false }: { readonly replace?: boolean } = {}): number {
     let removed = 0;
     transaction(db, () => {
       for (const id of ids.slice(0, 500)) {
@@ -235,6 +284,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
         if (!row) continue;
         db.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(row.rid);
         db.prepare('DELETE FROM memories WHERE rid = ?').run(row.rid);
+        if (!replace) tombstone(ownerId, id, now());
         removed += 1;
       }
     });
@@ -251,6 +301,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   function purge(ownerId: string): number {
     let removed = 0;
     transaction(db, () => {
+      for (const row of db.prepare('SELECT id FROM memories WHERE owner_id = ?').all(ownerId) as Array<{ id: string }>) tombstone(ownerId, row.id, now());
       db.prepare('DELETE FROM memory_fts WHERE rowid IN (SELECT rid FROM memories WHERE owner_id = ?)').run(ownerId);
       removed = Number(db.prepare('DELETE FROM memories WHERE owner_id = ?').run(ownerId).changes);
       db.prepare('DELETE FROM episodes WHERE owner_id = ?').run(ownerId);
@@ -388,11 +439,12 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   }
 
   function pruneExpired(): number {
-    const rows = db.prepare('SELECT rid, owner_id FROM memories WHERE expires_at IS NOT NULL AND expires_at <= ?').all(now()) as Array<{ rid: number; owner_id: string }>;
+    const rows = db.prepare('SELECT rid, id, owner_id FROM memories WHERE expires_at IS NOT NULL AND expires_at <= ?').all(now()) as Array<{ rid: number; id: string; owner_id: string }>;
     transaction(db, () => {
       for (const row of rows) {
         db.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(row.rid);
         db.prepare('DELETE FROM memories WHERE rid = ?').run(row.rid);
+        tombstone(row.owner_id, row.id, now());
         vectorCache.delete(row.owner_id);
       }
     });
@@ -424,6 +476,6 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   }
 
   function coverage(ownerId:string){const row=db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN embedding_enc IS NOT NULL AND embedding_model <> \'\' THEN 1 ELSE 0 END),0) AS indexed FROM memories WHERE owner_id = ? AND namespace = \'private\' AND (expires_at IS NULL OR expires_at > ?)').get(ownerId,now()) as {total:number;indexed:number};return {total:Number(row.total),indexed:Number(row.indexed),pending:Number(row.total)-Number(row.indexed)};}
-  return Object.freeze({ coverage, put, get, list, update, remove, removeBySourceRef, purge, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
+  return Object.freeze({ coverage, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
 }
 export type MemoryBackend = ReturnType<typeof createMemoryBackend>;
