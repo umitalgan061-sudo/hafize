@@ -22,14 +22,15 @@ export function proposeSchedule(user:string,now:Date=new Date()):ScheduleOffer|n
   if(d){
     let hour=Number(d[3]);const minute=d[4]?Number(d[4]):0;const part=(d[2]||'').toLocaleLowerCase('tr');
     if(hour>23||minute>59)return null;
-    if((part==='akşam'||part==='öğleden sonra'||part==='gece')&&hour>=1&&hour<12)hour+=12;
-    if(part==='gece'&&hour===24)hour=0;
+    if(part==='gece' && hour===12)hour=0;
+    else if((part==='akşam'||part==='öğleden sonra'||part==='öğle'||(part==='gece'&&hour>=9)) && hour>=1 && hour<12)hour+=12;
+    else if(part==='gece'&&hour>=6&&hour<=8)return null;
     at=new Date(now);at.setSeconds(0,0);at.setHours(hour,minute);
     if(d[1]!.toLocaleLowerCase('tr')==='yarın')at.setDate(at.getDate()+1);
     phrase=d[0];
   }else{
     const r=relative.exec(text);
-    if(r){const n=Number(r[1]);const ms=r[2]!.toLocaleLowerCase('tr')==='saat'?n*3_600_000:n*60_000;if(n<1||ms>7*86_400_000)return null;at=new Date(now.getTime()+ms);at.setSeconds(0,0);phrase=r[0];}
+    if(r){const n=Number(r[1]);const ms=r[2]!.toLocaleLowerCase('tr')==='saat'?n*3_600_000:n*60_000;if(n<1||ms>7*86_400_000)return null;at=new Date(Math.ceil((now.getTime()+ms)/60_000)*60_000);phrase=r[0];}
   }
   // Two minutes of slack: the user still has to read and press the button.
   if(!at||at.getTime()<now.getTime()+2*60_000||at.getTime()>now.getTime()+30*86_400_000)return null;
@@ -47,19 +48,21 @@ const messages:Record<string,string>={
   INVALID_SCHEDULE_COMMAND:'Görev metni geçersiz. Görev oluşturulmadı.'
 };
 /** Creates the schedule and reports only what the server confirmed. */
-export async function submitScheduleOffer(api:typeof fetch,input:{agentId:string;task:string;runAt:string},now=Date.now()):Promise<{ok:true;id:string;text:string}|{ok:false;text:string}>{
+const uncertain = () => ({ok:false as const,uncertain:true as const,text:'Görevin kaydedilip kaydedilmediği doğrulanamadı. Yeniden planlamadan önce Görevler panelini kontrol et.'});
+export async function submitScheduleOffer(api:typeof fetch,input:{agentId:string;task:string;runAt:string},now=Date.now()):Promise<{ok:true;id:string;text:string}|{ok:false;uncertain?:true;text:string}>{
   const task=input.task.trim();
   if(!input.agentId)return {ok:false,text:'Önce bir ajan seç. Görev oluşturulmadı.'};
   if(task.length<6)return {ok:false,text:'Görev metni çok kısa. Görev oluşturulmadı.'};
+  if(outward.test(task)||sensitive.test(task)||decline.test(task))return {ok:false,text:'Bu görev önerisi yalnız okuma, inceleme ve hatırlatma için kullanılabilir.'};
   if(!Number.isFinite(Date.parse(input.runAt))||Date.parse(input.runAt)<=now)return {ok:false,text:'Çalıştırma zamanı gelecekte olmalı. Görev oluşturulmadı.'};
   try{
     const response=await api(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agentId:input.agentId,task,runAt:input.runAt,maxAttempts:2})});
     let data:Record<string,unknown>|null=null;try{data=await response.json();}catch{}
     const schedule=data?.schedule as {scheduleId?:unknown;status?:unknown}|undefined;
-    if(response.ok&&typeof schedule?.scheduleId==='string'&&schedule.status==='scheduled')return {ok:true,id:schedule.scheduleId,text:'Görev planlandı. Durumunu ve sonucunu Görevler panelinde görebilirsin.'};
+    if(response.ok&&typeof schedule?.scheduleId==='string'&&schedule.scheduleId.trim()&&data?.ok!==false&&schedule.status==='scheduled')return {ok:true,id:schedule.scheduleId,text:'Görev planlandı. Durumunu ve sonucunu Görevler panelinde görebilirsin.'};
     const code=typeof data?.error==='string'?data.error:typeof (data?.error as {code?:unknown})?.code==='string'?String((data!.error as {code:string}).code):typeof data?.code==='string'?data.code:'';
-    return {ok:false,text:messages[code]??'Görev kaydı doğrulanamadı; görev oluşturulmuş sayma. Görevler panelinden tekrar deneyebilirsin.'};
-  }catch{return {ok:false,text:'Sunucuya ulaşılamadı. Görev oluşturulmadı.'};}
+    return !response.ok && Object.hasOwn(messages,code) ? {ok:false,text:messages[code]!} : uncertain();
+  }catch{return uncertain();}
 }
 const make=<K extends keyof HTMLElementTagNameMap>(doc:Document,tag:K,text='')=>{const node=doc.createElement(tag);node.textContent=text;return node;};
 export function mountScheduleOffer(article:HTMLElement,offer:ScheduleOffer,doc:Document=article.ownerDocument,api=authFetch){
@@ -78,8 +81,8 @@ export function mountScheduleOffer(article:HTMLElement,offer:ScheduleOffer,doc:D
     create.disabled=true;task.disabled=true;when.disabled=true;status.textContent='Görev kaydediliyor…';
     const result=await submitScheduleOffer(api,{agentId:agent,task:task.value,runAt:Number.isFinite(parsed.getTime())?parsed.toISOString():''});
     status.textContent=result.text;
-    if(result.ok){
-      create.textContent='Görev planlandı';
+    if(result.ok || result.uncertain){
+      create.textContent=result.ok?'Görev planlandı':'Kayıt doğrulanamadı';
       const open=make(doc,'button','Görevler panelini aç');open.type='button';open.className='message-action';
       open.addEventListener('click',()=>(globalThis as typeof globalThis&{ScheduledTasksWorkspace?:{open():void}}).ScheduledTasksWorkspace?.open());
       card.append(open);
