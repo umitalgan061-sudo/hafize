@@ -15,6 +15,7 @@ import { loadModelPreferences } from './model-preferences.ts';
 import { hafizeApi } from './hafize-api.ts';
 import {proposeWatch,mountProactiveOffer} from './proactive-watch-ui.ts';
 import {proposeSchedule,mountScheduleOffer} from './proactive-schedule-ui.ts';
+import {proposePreference,mountPreferenceOffer} from './proactive-preference-ui.ts';
 import { isLightweightVoiceTurn } from './voice-turn-routing.ts';
 import { handleAgentEvent } from './agent-extras.ts';
 import { HafizeSseClient, type HafizeSseStats, type HafizeSseEvent } from './hafize-sse.ts';
@@ -703,7 +704,11 @@ interface JsonPayload { readonly [key: string]: unknown; }
     // A rule the agent already saved needs no second offer for the same request.
     if(last.toolActivities?.some(item=>item.tool==='rule_create'||item.label.startsWith('Kural kaydedil')))return;
     const schedule=proposeSchedule(user.content);
-    if(schedule)mountScheduleOffer(article,schedule);
+    if(schedule){mountScheduleOffer(article,schedule);return;}
+    // A note the answer already saved needs no second offer.
+    if(last.toolActivities?.some(item=>item.tool==='memory_save'||item.label.startsWith('Hafızaya kaydedil')))return;
+    const preference=proposePreference(user.content);
+    if(preference)mountPreferenceOffer(article,preference);
   }
   function renderMessages() {
     ui.messages.replaceChildren();

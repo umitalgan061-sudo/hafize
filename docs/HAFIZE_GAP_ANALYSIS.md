@@ -41,7 +41,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 |---|---|---|
 | Niyet anlama ve görev ayrıştırma | KISMİ | Uzman seçimi ve geniş plan (`broadPlan`) var; ayrı, ölçülmüş bir niyet sınıflandırıcı yok |
 | Çok adımlı plan, uygulama, bağımsız doğrulama | KISMİ | GitHub geliştirme işlerinde kanıta dayalı doğrulama var (`github-run-evidence.ts`); genel görevlerde bağımsız doğrulayıcı yok |
-| Kullanıcı düzeltmelerinden izinli öğrenme | KISMİ | Hafıza kaydı izinli; düzeltmeden kalıcı kural öğrenme yok |
+| Kullanıcı düzeltmelerinden izinli öğrenme | KISMİ (yeni) | Kullanıcı "bundan sonra", "artık", "her zaman", "bir daha" veya "bana ... diye hitap et" gibi kalıcı bir tercih yazdığında ve yanıt bunu zaten kaydetmediyse, yanıtın altında düzenlenebilir bir not kartı çıkar. Not yalnız kullanıcı "Tercihi kaydet"e basınca hafızaya (semantic, etiket "tercih") yazılır; parola, sağlık, para ve e-posta/sayfa kaynaklı metin önerilmez. Sunucunun kaydı geri döndürmediği durumda "kaydedildi" denmez. Eksik: yanıtın içeriğinden çıkarılan düzeltmeler (ör. kullanıcının sessizce düzelttiği bir dosya) öğrenilmiyor. |
 | Araç sonucu ile metni ayırma, yapılmamışı yapılmış gösterme | TEST | Kanıt raporları, `formatGitHubRunEvidence`; genel araçlarda kapsam incelenecek |
 | NVIDIA kota yöneticisi, anahtar başına RPM, günlük pay | TEST | Bulgu 9, 10, 17; #1440 |
 | Model yetenek kaydı, otomatik keşif, gecikme/kalite ölçümü | KISMİ | Günlük iyileştirme ve model laboratuvarı; keşif varsayılan kapalı (`HAFIZE_DAILY_CATALOG_DISCOVERY`) |
