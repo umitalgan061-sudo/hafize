@@ -23,6 +23,40 @@
   const MEMORY_MAX = 200;
   const MEMORY_TEXT_MAX = 300;
 
+  // Review hints for the Hafıza list (gap analysis: memory merge and staleness). Hints only: the
+  // owner decides with the note's own Sil button; nothing is merged or deleted by itself.
+  const STALE_MS = 180 * 86_400_000;
+  const normalNote = (text) => String(text || '').normalize('NFC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const wordsOf = (text) => new Set(normalNote(text).split(' ').filter((word) => word.length > 2));
+  function memoryReviewHints(notes, now = Date.now()) {
+    const hints = new Map();
+    const timeOf = (note) => { const t = Date.parse(note.updatedAt || note.createdAt || ''); return Number.isFinite(t) ? t : NaN; };
+    const list = Array.isArray(notes) ? notes.slice(0, 500) : [];
+    for (let i = 0; i < list.length; i += 1) {
+      for (let j = i + 1; j < list.length; j += 1) {
+        const a = list[i], b = list[j];
+        if (hints.has(a.id) && hints.has(b.id)) continue;
+        const same = normalNote(a.text) && normalNote(a.text) === normalNote(b.text);
+        let similar = false;
+        if (!same) {
+          const wa = wordsOf(a.text), wb = wordsOf(b.text);
+          if (wa.size >= 4 && wb.size >= 4) { const shared = [...wa].filter((w) => wb.has(w)).length; similar = shared / (wa.size + wb.size - shared) >= 0.7; }
+        }
+        if (!same && !similar) continue;
+        // The older note gets the hint; with no dates, the later one in the list.
+        const ta = timeOf(a), tb = timeOf(b);
+        const [older, newer] = Number.isFinite(ta) && Number.isFinite(tb) && ta < tb ? [a, b] : [b, a];
+        if (!hints.has(older.id)) hints.set(older.id, { kind: same ? 'duplicate' : 'similar', text: same ? 'Aynı not daha yeni haliyle de kayıtlı; birini silebilirsin.' : 'Çok benzer bir not var: “' + String(newer.text).slice(0, 80) + '”. Gerekirse birini silebilirsin.' });
+      }
+    }
+    for (const note of list) {
+      if (hints.has(note.id)) continue;
+      const t = timeOf(note);
+      if (Number.isFinite(t) && now - t >= STALE_MS) hints.set(note.id, { kind: 'stale', text: '180 günden uzun süredir güncellenmedi; hâlâ doğruysa bırakabilirsin.' });
+    }
+    return hints;
+  }
+
   function readMemory(storage) {
     try {
       const value = JSON.parse(storage?.getItem?.(MEMORY_KEY) || '[]');
@@ -300,10 +334,26 @@
         memoryList.append(empty);
         return;
       }
+      const hints = memoryReviewHints(all);
+      const counts = { duplicate: 0, similar: 0, stale: 0 };
+      for (const hint of hints.values()) counts[hint.kind] += 1;
+      if (hints.size) {
+        const summary = documentRef.createElement('li');
+        summary.className = 'settings-memory-review';
+        summary.textContent = 'İnceleme önerisi: ' + [counts.duplicate ? counts.duplicate + ' tekrar' : '', counts.similar ? counts.similar + ' benzer' : '', counts.stale ? counts.stale + ' eski not' : ''].filter(Boolean).join(', ') + '. Hiçbir not kendiliğinden silinmez.';
+        memoryList.append(summary);
+      }
       for (const note of notes) {
         const item = documentRef.createElement('li');
         const text = documentRef.createElement('span');
         text.textContent = note.text;
+        const hint = hints.get(note.id);
+        if (hint) {
+          const label = documentRef.createElement('small');
+          label.className = 'settings-memory-hint';
+          label.textContent = hint.text;
+          text.append(documentRef.createElement('br'), label);
+        }
         for (const tag of tagsOf(note)) {
           const label = documentRef.createElement('span');
           label.className = 'settings-memory-tag';
@@ -485,7 +535,7 @@
     return Object.freeze({ view, showSettings, refresh: () => formatCount(storage) });
   }
 
-  return Object.freeze({ THEME_KEY, REDUCED_MOTION_KEY, STORAGE_KEY, readTheme, readReducedMotion, readConversations, formatCount, mount });
+  return Object.freeze({ THEME_KEY, REDUCED_MOTION_KEY, STORAGE_KEY, readTheme, readReducedMotion, readConversations, formatCount, memoryReviewHints, mount });
 });
 
 // The global above stays the browser contract; these exports let the same
@@ -500,5 +550,6 @@ export const {
   readReducedMotion,
   readConversations,
   formatCount,
+  memoryReviewHints,
   mount
 } = hafizesettingsworkspaceApi;
