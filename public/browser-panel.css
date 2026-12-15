@@ -87,3 +87,11 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
  html[data-hz-browser-dock="open"] .main .primary-column #composer .composer-actions{min-width:0;max-width:100%;flex-wrap:wrap}
  html[data-hz-browser-dock="open"] .main .primary-column #composer textarea#messageInput{box-sizing:border-box;width:100%;min-width:0}
 }
+
+/* Compare only existing sandboxed frames; mobile keeps one active tab. */
+@media(min-width:1000px){
+ .hz-browser-stage[data-compare="true"]{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+ .hz-browser-stage[data-compare="true"]>.hz-browser-frame[hidden]{display:block}
+ .hz-browser-stage[data-compare="true"]>.hz-browser-frame{min-width:0;min-height:0}
+}
+@media(max-width:999px){.hz-browser-compare{display:none}}

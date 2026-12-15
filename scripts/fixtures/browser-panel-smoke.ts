@@ -69,6 +69,16 @@ async function run(){
  click('Etkin sekmeyi kapat');assert(document.querySelectorAll('.hz-browser-frame').length===2,'tab close failed');
  click('Tarayıcıyı kapat');assert(panel.activeContext()===null,'closed panel context leaked');assert(!document.querySelector('.hz-browser-panel'),'panel not cleaned');assert(!document.documentElement.hasAttribute('data-hz-browser-dock'),'dock state not cleared');assert(!root.style.getPropertyValue('--hz-chat-width'),'split geometry not cleared');
  assert(panel.open(),'empty panel did not reopen');panel.close();
+  const bulk=panel.openMany([other,'https://example.org/','https://example.net/'],true);
+  assert(bulk.opened===3&&bulk.skipped===0,'bulk open did not create three tabs');
+  assert(document.querySelectorAll('.hz-browser-frame').length===3,'bulk open frame count');
+  assert(document.querySelector('.hz-browser-stage')?.getAttribute('data-compare')==='true','compare not enabled');
+  if(innerWidth>=1000){const frames=[...document.querySelectorAll<HTMLElement>('.hz-browser-frame')];assert(frames.every(f=>f.getBoundingClientRect().width>0),'desktop comparison frames are hidden');}
+  else assert([...document.querySelectorAll<HTMLElement>('.hz-browser-frame')].filter(f=>f.getBoundingClientRect().width>0).length===1,'mobile should show only active frame');
+  const full=panel.openMany([other,'https://example.edu/']);
+  assert(full.existing===1&&full.skipped===1&&full.opened===0,'bulk open replaced existing tabs or missed duplicate');
+  panel.close();
+
  let remoteCalls=0, fallbackPreviews=0;
  const fallback=createBrowserPanel({ask:()=>{},preview:async url=>{
   fallbackPreviews++;

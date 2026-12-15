@@ -28,6 +28,7 @@ import { mountImageGenerationVisual, hasGeneratedImage, imageFailureText, standa
 import { explicitImageIntent } from './image-intent.ts';
 import { explicitBrowserOpen, openVisibleBrowser, browserOpenAnswer } from './browser-open.ts';
 import { createBrowserPanel } from './browser-panel.ts';
+import {browserResearchIntent,addReadEvidence,citedResearchTabs} from './browser-research-tabs.ts';
 import { withBrowserChatContext } from './browser-chat-context.ts';
 import { externalBrowserRequested } from './browser-panel-state.ts';
 import { mountConversationSync } from './conversation-sync.ts';
@@ -1397,6 +1398,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
     activeCheckpointPollAt=0;
     const assistantRow=getActiveConversation()?.messages.find(item=>item.id===assistantId);
     const latestUser=requestRows.findLast(row=>row?.role==='user')?.content;
+    const researchTurn=currentTurn;
+    const researchQuestion=getActiveConversation()?.messages.find(m=>m.id===researchTurn?.userMessageId)?.content;
+    const researchTabs=endpoint==='/api/agent/run'&&browserResearchIntent(researchQuestion);
+    const readEvidence=new Set<string>();
     const draftAdmission=Boolean(assistantRow&&activeAgentCheckpoint&&isExplicitProjectTask(latestUser));
     if(draftAdmission){
       assistantRow.agentCheckpoint=activeAgentCheckpoint;
@@ -1418,6 +1423,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
       maxEvents: 20_000,
         onEvent: async (event) => {
           streamState.chunk(0, 1);
+          if(event.type==='hafize-browser-read-evidence'){
+            if(researchTabs)addReadEvidence(readEvidence,event.payload,location.origin);
+            return;
+          }
           if (imageTurn && event.type === 'hafize-image-result' && standaloneStudioImage(event.payload?.markdown)) {
             confirmedImage = event.payload.markdown;
             appendToolActivity(assistantId, {tool:'image_generate', state:'success', label:'Görsel oluşturuldu'});
@@ -1467,6 +1476,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
       if (imageTurn && !hasGeneratedImage(content) && row) {
         const activity = getMessageToolActivities(row).find(item => item.tool === 'image_generate');
         if (activity?.state !== 'failure') appendToolActivity(assistantId, { tool: 'image_generate', state: 'failure', label: 'Görsel tamamlanamadı', error: 'IMAGE_RESULT_MISSING' });
+      }
+      if(researchTabs&&stats.done&&!stopper.signal.aborted&&researchTurn===currentTurn&&getActiveConversation()?.id===researchTurn?.conversationId&&!cloudTakesOver){
+        const urls=citedResearchTabs(content,readEvidence,location.origin);
+        if(urls.length){
+          const result=browserPanel.openMany(urls,/yan yana/i.test(String(researchQuestion)));
+          content+='\n\nTarayıcı: '+result.opened+' yeni sekme açılmak üzere gönderildi, '+result.existing+' zaten açık.'+(result.skipped?' '+result.skipped+' sonuç için boş sekme yok.':'')+' Gömülü sitelerin gerçekten görüntülendiği doğrulanmadı; engellenen siteler için harici aç seçeneğini kullanabilirsin.';
+        }else content+='\n\nTarayıcıda otomatik açılabilecek doğrulanmış sonuç bağlantısı bulunamadı; sekme açılmadı.';
       }
       updateMessage(assistantId, content.trim() ? content : emptyMessage, { persist: true });
       return stats;
