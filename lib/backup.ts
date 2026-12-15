@@ -208,7 +208,8 @@ export function snapshotTime(name: string | undefined): number | null {
 type RuleBackup = { all(): readonly unknown[]; adopt(rule: unknown): boolean };
 type ResultBackup = { exportAll(limit?: number): readonly unknown[]; adopt(result: unknown): boolean };
 type DailyBackup = { exportAll(): unknown; adopt(value: unknown): { claim: boolean; history: number } };
-export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, dailyImprovement, verifyEveryMs = BACKUP_VERIFY_EVERY_MS, secrets = [] }: {
+export type BackupCheckOutcome = 'uploaded' | 'unchanged' | 'empty' | 'too_soon' | 'failed';
+export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, dailyImprovement, verifyEveryMs = BACKUP_VERIFY_EVERY_MS, secrets = [], automatic = false, checkEveryMs = null }: {
   readonly db: DatabaseSync; readonly memory: MemoryBackend; readonly imagesDir: string; readonly userSkillsDir: string;
   readonly target: BackupTarget | null; readonly passphrase: string; readonly now?: () => Date;
   /** Images already have their own durable store on Upstash; leave them out of small targets. */
@@ -219,6 +220,10 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
   readonly verifyEveryMs?: number;
   /** The server's own secret values; any copy of them in user data is replaced before encryption. */
   readonly secrets?: readonly string[];
+  /** Automatic targets (Upstash, GitHub) merge the newest copy before any upload; a manual upload uses the same path. */
+  readonly automatic?: boolean;
+  /** How often the server's timer checks for changes, so the admin centre can show the next check. */
+  readonly checkEveryMs?: number | null;
 }) {
   let lastRedacted = 0;
   let lastResult: Record<string, unknown> | null = null;
@@ -226,6 +231,11 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
   let lastFingerprint = '';
   let lastUploadAt = -Infinity;
   let lastVerifyAt = -Infinity;
+  // Newest snapshot time seen on the target (read during the start-up merge), so a restart does not
+  // show "no backup yet" while the repository already holds one.
+  let latestRemoteAt: number | null = null;
+  let lastCheck: { at: number; outcome: BackupCheckOutcome } | null = null;
+  const checked = (outcome: BackupCheckOutcome) => { lastCheck = { at: now().getTime(), outcome }; };
   let verification: BackupVerification = { state: 'never', at: null, name: null, code: null, counts: null, restoredAtBoot: false };
   const counts = (snapshot: Record<string, unknown>) => Object.fromEntries(['memories', 'rules', 'taskResults', 'orchestratorRuns', 'skills', 'images'].map(k => [k, Array.isArray(snapshot[k]) ? (snapshot[k] as unknown[]).length : 0]));
   function record(next: Omit<BackupVerification, 'at' | 'restoredAtBoot'>) {
@@ -289,7 +299,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
       const all = await target.list();
       for (const old of all.slice(0, Math.max(0, all.length - (target.keep ?? KEEP_SNAPSHOTS)))) await target.remove(old).catch(() => {});
     } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_FAILED'; throw error; }
-    lastError = null; lastFingerprint = fingerprint(snapshot); lastUploadAt = now().getTime();
+    lastError = null; lastFingerprint = fingerprint(snapshot); lastUploadAt = now().getTime(); latestRemoteAt = Math.max(latestRemoteAt ?? 0, snapshotTime(name) ?? 0) || null;
     // The first upload of a process, then one a day, is read back to prove it restores.
     if (now().getTime() - lastVerifyAt >= verifyEveryMs) await verify(name, lastFingerprint);
     lastResult = { name, bytes: data.length, memories: snapshot.memories.length, images: snapshot.images.length, skills: snapshot.skills.length, orchestratorRuns:snapshot.orchestratorRuns.length, rules: snapshot.rules.length, taskResults: snapshot.taskResults.length, redactedSecrets: lastRedacted, at: snapshot.createdAt, target: target.kind };
@@ -300,21 +310,24 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
    * when nothing changed, so it can run often enough to beat Render's 15-minute sleep. */
   async function backupIfChanged(minIntervalMs: number) {
     if (!target || !passphrase) return null;
-    if (now().getTime() - lastUploadAt < minIntervalMs) return null;
+    if (now().getTime() - lastUploadAt < minIntervalMs) { checked('too_soon'); return null; }
     const snapshot = collect();
     // An empty disk has nothing worth keeping; uploading it would only push a real copy out.
-    if (!snapshot.memories.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) return null;
-    if (fingerprint(snapshot) === lastFingerprint) return null;
-    return backupNow(snapshot);
+    if (!snapshot.memories.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) { checked('empty'); return null; }
+    if (fingerprint(snapshot) === lastFingerprint) { checked('unchanged'); return null; }
+    try { const uploaded = await backupNow(snapshot); checked('uploaded'); return uploaded; }
+    catch (error) { checked('failed'); throw error; }
   }
 
   // The newest snapshot on the target decides, not process uptime: a timer alone would never fire
   // on a server that restarts more often than the interval.
   async function backupIfDue(intervalMs: number) {
     if (!target) return null;
-    const latest = snapshotTime((await target.list()).at(-1));
-    if (latest != null && now().getTime() - latest < intervalMs) return null;
-    return backupNow();
+    let latest: number | null;
+    try { latest = snapshotTime((await target.list()).at(-1)); } catch (error) { checked('failed'); throw error; }
+    if (latest != null) latestRemoteAt = Math.max(latestRemoteAt ?? 0, latest);
+    if (latest != null && now().getTime() - latest < intervalMs) { checked('too_soon'); return null; }
+    try { const uploaded = await backupNow(); checked('uploaded'); return uploaded; } catch (error) { checked('failed'); throw error; }
   }
 
   let baselineMerged = false;
@@ -335,6 +348,8 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
         if (target.health()[i]!.merged) continue;
         try {
           const newest = (await replica.list()).at(-1);
+          const newestAt = snapshotTime(newest);
+          if (newestAt != null) latestRemoteAt = Math.max(latestRemoteAt ?? 0, newestAt);
           if (newest) {
             const result = await restore(newest, { deferEmbedding: true, from: replica });
             restored = restored ? { ...result, memories: restored.memories + result.memories, rules: restored.rules + result.rules, taskResults: restored.taskResults + result.taskResults, restoredRuns: restored.restoredRuns + result.restoredRuns } : result;
@@ -345,17 +360,20 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
         } catch (error) {
           const code = error instanceof BackupError ? error.code : 'BACKUP_RESTORE_FAILED';
           target.note(i, code);
-          if (i === 0) { lastError = code; throw error; }
+          if (i === 0) { lastError = code; checked('failed'); throw error; }
         }
       }
       // A replica merged just now has not received the current state yet.
       if (restored) lastFingerprint = '';
     } else if (!baselineMerged) {
       try {
-        if ((await target.list()).length) { restored = await restore(undefined, { deferEmbedding: true }); verification = { ...verification, restoredAtBoot: true }; }
+        const names = await target.list();
+        const newestAt = snapshotTime(names.at(-1));
+        if (newestAt != null) latestRemoteAt = Math.max(latestRemoteAt ?? 0, newestAt);
+        if (names.length) { restored = await restore(undefined, { deferEmbedding: true }); verification = { ...verification, restoredAtBoot: true }; }
         baselineMerged = true;
         lastFingerprint = '';
-      } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_RESTORE_FAILED'; throw error; }
+      } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_RESTORE_FAILED'; checked('failed'); throw error; }
     }
     const uploaded = await backupIfChanged(minIntervalMs);
     return { restored, uploaded };
@@ -436,6 +454,39 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
 
   async function list() { return target ? target.list() : []; }
 
-  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, get health() { return { lastError, lastUploadAt: Number.isFinite(lastUploadAt) ? new Date(lastUploadAt).toISOString() : null, redactedSecrets: lastRedacted, replicas: isReplicated(target) ? target.health() : null }; }, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
+  /** The owner's "back up now". On an automatic target it takes the same path as the timer: merge
+   * the newest copy first, then upload only real, changed data, so a press on a freshly wiped disk
+   * can never make an empty snapshot the newest copy. */
+  async function syncNow() {
+    if (!target || !passphrase) throw new BackupError('BACKUP_TARGET_NOT_CONFIGURED', 503);
+    if (!automatic) { const uploaded = await backupNow(); checked('uploaded'); return { outcome: 'uploaded' as BackupCheckOutcome, uploaded, restored: null }; }
+    const { uploaded, restored } = await autoSync(0);
+    return { outcome: lastCheck?.outcome ?? 'unchanged', uploaded, restored };
+  }
+  function health() {
+    const lastCheckAt = lastCheck ? new Date(lastCheck.at).toISOString() : null;
+    const lastSuccess = Math.max(Number.isFinite(lastUploadAt) ? lastUploadAt : 0, latestRemoteAt ?? 0);
+    return {
+      lastError, lastUploadAt: Number.isFinite(lastUploadAt) ? new Date(lastUploadAt).toISOString() : null, redactedSecrets: lastRedacted,
+      replicas: isReplicated(target) ? target.health() : null,
+      lastSuccessAt: lastSuccess > 0 ? new Date(lastSuccess).toISOString() : null,
+      lastCheckAt, lastCheckOutcome: lastCheck?.outcome ?? null,
+      // The timer runs only while the server is awake (Render Free sleeps); a sleeping server checks again at wake-up.
+      nextCheckAt: lastCheck && checkEveryMs ? new Date(lastCheck.at + checkEveryMs).toISOString() : null
+    };
+  }
+
+  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, get health() { return health(); }, syncNow, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
 }
 export type BackupService = ReturnType<typeof createBackupService>;
+
+/** One coarse word for the public liveness check, so a release run can see whether the encrypted
+ * backup works without an owner session. No codes, times, counts or repository names. */
+export function publicBackupState(service: Pick<BackupService, 'configured' | 'health'> | null | undefined): 'off' | 'pending' | 'ok' | 'empty' | 'error' {
+  if (!service?.configured) return 'off';
+  const h = service.health;
+  if (h.lastError || h.lastCheckOutcome === 'failed') return 'error';
+  if (h.lastCheckOutcome === 'empty' && !h.lastSuccessAt) return 'empty';
+  if (h.lastSuccessAt) return 'ok';
+  return 'pending';
+}

@@ -17,6 +17,7 @@ const BACKUP_CODES:Record<string,string>={UPSTASH_BACKUP_UNAVAILABLE:'Upstash er
  BACKUP_GITHUB_REPO_NOT_FOUND:'Yedek deposu bulunamadı',BACKUP_GITHUB_REPO_NOT_PRIVATE:'Yedek deposu gizli değil, yükleme durduruldu',BACKUP_GITHUB_REPO_IS_SOURCE:'Yedek deposu kaynak kod deposu olamaz',
  BACKUP_GITHUB_TOKEN_TOO_BROAD:'Anahtarın yetkisi fazla (yönetici), yükleme durduruldu',BACKUP_GITHUB_TOKEN_SHARED:'Yedek için ayrı anahtar gerekli',BACKUP_GITHUB_REPO_EMPTY:'Yedek deposu boş: README ile başlatın',
  BACKUP_GITHUB_WRITE_FAILED:'GitHub yazma işlemi başarısız',BACKUP_RECONCILE_PENDING:'Önce eski kopya birleştirilecek',BACKUP_RESTORE_FAILED:'Geri yükleme başarısız',BACKUP_FAILED:'Yükleme başarısız'};
+const CHECK_OUTCOMES:Record<string,string>={uploaded:'Yüklendi',unchanged:'Değişiklik yok',empty:'Yedeklenecek kayıt yok, yükleme yapılmadı',too_soon:'Az önce yüklendi',failed:'Başarısız'};
 const REPLICA_LABELS:Record<string,string>={github:'GitHub yedeği',upstash:'Upstash yedeği'};
 const when=(v:unknown)=>typeof v==='string'&&!Number.isNaN(Date.parse(v))?new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):'';
 const problem=(code:unknown)=>'Sorun: '+(typeof code==='string'&&Object.hasOwn(BACKUP_CODES,code)?BACKUP_CODES[code]:'Doğrulanamadı');
@@ -24,6 +25,9 @@ const problem=(code:unknown)=>'Sorun: '+(typeof code==='string'&&Object.hasOwn(B
 export function backupHealthRows(input:unknown):{label:string;value:string}[]{
  const h=object(input);if(!Object.keys(h).length)return [];
  const rows=[{label:'Son yedek yüklemesi',value:h.lastError?problem(h.lastError):when(h.lastUploadAt)?'Başarılı · '+when(h.lastUploadAt):'Henüz yükleme yok'}];
+ if('lastSuccessAt' in h)rows.push({label:'Son başarılı yedek',value:when(h.lastSuccessAt)||'Henüz yok'});
+ if(typeof h.lastCheckOutcome==='string'&&Object.hasOwn(CHECK_OUTCOMES,h.lastCheckOutcome)&&when(h.lastCheckAt))rows.push({label:'Son yedek kontrolü',value:when(h.lastCheckAt)+' · '+CHECK_OUTCOMES[h.lastCheckOutcome]});
+ if('nextCheckAt' in h)rows.push({label:'Sonraki yedek kontrolü',value:when(h.nextCheckAt)?when(h.nextCheckAt)+' · değişiklik varsa yüklenir (sunucu uyurken uyanınca)':'Açılıştan sonra ilk kontrol bekleniyor'});
  for(const r of Array.isArray(h.replicas)?h.replicas:[]){const x=object(r);const label=typeof x.kind==='string'&&Object.hasOwn(REPLICA_LABELS,x.kind)?REPLICA_LABELS[x.kind]!:null;if(!label)continue;
   const value=x.state==='ok'?'Çalışıyor'+(when(x.at)?' · '+when(x.at):''):x.state==='failed'?problem(x.code)+(when(x.lastOkAt)?' · son başarılı '+when(x.lastOkAt):''):x.state==='waiting'?'Bekliyor: önce eski kopya birleştirilecek'+(typeof x.code==='string'&&x.code!=='BACKUP_RECONCILE_PENDING'&&Object.hasOwn(BACKUP_CODES,x.code)?' ('+BACKUP_CODES[x.code]+')':''):'Henüz denenmedi';
   rows.push({label,value});}

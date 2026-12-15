@@ -138,6 +138,7 @@ import { createRateLimiter } from './lib/rate-limit.ts';
 import { createUpstreamCircuitBreaker, UpstreamCircuitOpenError } from './lib/upstream-circuit-breaker.ts';
 import { createModelProviderRuntime } from './lib/model-provider-runtime.ts';
 import { createHafizePlatform } from './lib/hafize-platform.ts';
+import { publicBackupState } from './lib/backup.ts';
 import { startLocalHttps } from './lib/local-tls.ts';
 import { freeLlmGateway } from './lib/freellm-gateway.ts';
 import { markCompletionOrigin, completionOrigin } from './lib/model-response-origin.ts';
@@ -3013,6 +3014,7 @@ const server = createServer(async (req, res) => {
         scopedWorkerMode: SCOPED_WORKER_MODE,
         durableGitHubDeploymentPending: AGENT_REQUEST_DRAIN.closing()||PLATFORM.agentTurns.deploymentPending(),
         uptimeSeconds: Number(process.uptime().toFixed(3)),
+        backup: publicBackupState(PLATFORM.backup),
         time: new Date().toISOString()
       });
       return;

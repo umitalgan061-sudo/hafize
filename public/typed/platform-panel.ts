@@ -192,7 +192,11 @@ function buildPanel(): HTMLElement {
       toast(`Geri yüklendi: ${result.memories} not, ${result.images} görsel, ${result.restoredRuns||0} görev.`);
     })])));
     body.append(button('Şimdi yedekle', async () => {
-      try { const result = await hafizeApi.platform<Json>('/api/backup', 'POST', {}); toast(`Yedek alındı: ${result.name}`); } catch { toast('Yedek alınamadı.'); }
+      try {
+        const result = await hafizeApi.platform<Json>('/api/backup', 'POST', {});
+        const messages: Record<string, string> = { unchanged: 'Değişiklik yok; son yedek güncel.', empty: 'Yedeklenecek kayıt yok; boş bir kopya yüklenmedi.', too_soon: 'Az önce yedeklendi; birkaç dakika sonra tekrar deneyin.' };
+        toast(result.outcome === 'uploaded' || (!result.outcome && result.name) ? `Yedek alındı: ${result.name}` : messages[String(result.outcome)] ?? 'Yedek durumu doğrulanamadı.');
+      } catch { toast('Yedek alınamadı.'); }
     }));
   }));
   return panel;

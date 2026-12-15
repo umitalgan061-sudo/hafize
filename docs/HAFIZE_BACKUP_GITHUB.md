@@ -1,6 +1,6 @@
 # Şifreli hafıza yedeği: gizli GitHub deposu
 
-Durum: kodlandı ve otomatik testlerden geçti. Canlıda çalışması için aşağıdaki kurulumu Ümit'in yapması gerekiyor.
+Durum: kodlandı ve otomatik testlerden geçti. Ümit 15 Aralık 2026'da depoyu, anahtarı ve Render değişkenlerini kurdu. İlk yükleme, sunucuda yedeklenecek kayıt (not, kural, görev sonucu) oluştuğunda yapılır; boş disk hiçbir zaman yüklenmez.
 
 ## Neden bu yol
 
@@ -37,9 +37,36 @@ GitHub birincil kopyadır. Upstash erişilebilir olduğunda ikinci kopya olarak 
 ## Yönetim merkezinde görünenler
 
 - Şifreli hafıza yedeği: son okuma ve şifre çözme kanıtı.
-- Son yedek yüklemesi: Başarılı ya da sorunun adı.
+- Son yedek yüklemesi: bu açılıştan beri yükleme; Başarılı ya da sorunun adı.
+- Son başarılı yedek: depodaki en yeni kopyanın zamanı (yeniden başlatmadan sonra da doğru).
+- Son yedek kontrolü: Yüklendi, Değişiklik yok, Yedeklenecek kayıt yok, Az önce yüklendi ya da Başarısız.
+- Sonraki yedek kontrolü: GitHub için 10 dakikada bir; yalnızca değişiklik varsa yüklenir. Render uykudayken kontrol yapılmaz, sunucu uyanınca 5 saniye içinde yapılır.
 - GitHub yedeği / Upstash yedeği: Çalışıyor, Sorun ya da Bekliyor (nedeniyle birlikte).
 - Yedekten çıkarılan gizli değer: varsa sayısı.
+
+Herkese açık `/api/health/live` yanıtında yalnızca tek kelimelik `backup` durumu bulunur (`off`, `pending`, `ok`, `empty`, `error`). Hata kodu, zaman, sayı veya depo adı yoktur. Render yayın iş akışı bu kelimeyi özetine yazar.
+
+"Şimdi yedekle" düğmesi zamanlayıcıyla aynı yolu izler: önce depodaki en yeni kopya birleştirilir, sonra yalnızca değişen gerçek veri yüklenir. Böylece yeniden başlatmadan hemen sonra basılsa bile boş bir kopya en yeni kopya olamaz.
+
+## Saklama ve silme politikası
+
+- **Ne yedeklenir:** sahibin notları (özel ve paylaşılan), kurallar, görev sonuçları, en fazla 200 görev geçmişi, kullanıcı becerileri ve günlük gelişim kaydı. Görseller, oturumlar, parolalar ve API anahtarları yedeklenmez. Üye hesapları sunucuda not tutmaz (üye sohbeti yalnız cihazdaki hafızayı kullanır), bu yüzden yedekte üye notu yoktur.
+- **Kaç kopya:** GitHub'da en fazla 7, Upstash'te en fazla 2 kopya. Yeni kopya gelince en eskisi silinir.
+- **Dal geçmişi:** her yükleme dalı tek ve üst kaydı olmayan bir commit ile değiştirir; silinen kopya dal geçmişinde kalmaz. GitHub erişilemeyen nesneleri kendi temizliğine kadar bir süre tutabilir.
+- **Bir not silinince:** sonraki yükleme (sunucu uyanıksa en geç yaklaşık 10 dakika) o notu içermez. Daha eski kopyalarda not, 7 yeni yükleme onları itene kadar şifreli olarak kalır. Geri yükleme her zaman en yeni kopyadan yapılır; silinen not yalnızca silmeden sonraki yükleme gerçekleşmeden disk silinirse geri gelir.
+- **Tamamen silmek için:** `hafize-backups` dalını ya da `hafize-yedek` deposunu silmek bütün kopyaları kaldırır. Upstash kopyaları için `HAFIZE_BACKUP_UPSTASH=off` ve Upstash'teki yedek anahtarının silinmesi gerekir. Bu işlemler geri alınamaz; Hafize bunları kendiliğinden yapmaz.
+- **Anahtar:** kopyalar `HAFIZE_MASTER_KEY` değerinden türetilen anahtarla şifrelenir. Bu değer değişirse eski kopyalar açılamaz; bu yüzden değiştirilmemelidir.
+
+## Kurtarma davranışı (test edildi)
+
+| Durum | Ne olur |
+|---|---|
+| Render yeniden başlar, disk boş | Açılıştan 5 sn sonra GitHub'daki en yeni kopya kayıt kayıt birleştirilir; bu bitmeden hiçbir şey yüklenmez ve zamanlanmış kurallar birleştirmeyi bekler. |
+| Upstash erişilemez | GitHub tek başına çalışır; Upstash "Bekliyor" görünür ve eski kayıtları okunmadan ona yazılmaz. |
+| GitHub erişilemez | Yükleme yapılmaz, yerel veri korunur, yönetim merkezinde "GitHub erişilemedi" görünür; GitHub dönünce kendiliğinden devam eder. |
+| Anahtar süresi doldu (401) / yazma izni yok (403) | "GitHub anahtarı reddedildi veya yazma izni yok"; yükleme durur. Yeni anahtar Render'a girilince düzelir. |
+| İstek sınırı (429 veya 403 ve kalan 0) | "GitHub istek sınırı"; sonraki kontrolde yeniden denenir. |
+| Kopya bozuk ya da yanlış anahtar | Şifre çözme reddedilir ("Şifre çözülemedi" / "Kopya bozuk"); yerel veri değişmez ve otomatik döngü bozuk kopyanın üzerine yazmaz. |
 
 ## Ümit'in yapacağı kurulum
 

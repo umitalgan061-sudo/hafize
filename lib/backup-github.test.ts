@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createBackupService, decryptSnapshot, replicatedTarget, upstashTarget, type BackupTarget } from './backup.ts';
+import { createBackupService, decryptSnapshot, publicBackupState, replicatedTarget, upstashTarget, type BackupTarget } from './backup.ts';
 import { githubTarget } from './backup-github.ts';
 import { redactSecrets, REDACTED, secretValues } from './backup-redact.ts';
 import { openHafizeDb } from './hafize-db.ts';
@@ -42,11 +42,11 @@ function fakeGithub({ repo = { private: true, visibility: 'private', full_name: 
   const branchFiles = () => { const head = refs.get('hafize-backups'); return head ? trees.get(commits.get(head)!.tree)!.map((e) => e.path) : []; };
   return { fetchImpl: fetchImpl as unknown as typeof fetch, refs, commits, blobs, branchFiles, seen, offline: (v: boolean) => { down = v; } };
 }
-function install(target: BackupTarget, clock: { t: number }, secrets: readonly string[] = []) {
+function install(target: BackupTarget, clock: { t: number }, secrets: readonly string[] = [], automatic = false) {
   const db = openHafizeDb(':memory:');
   const crypto = createEnvelopeCrypto({ db, masterKey: randomBytes(32) });
   const memory = createMemoryBackend({ db, crypto });
-  const service = createBackupService({ db, memory, imagesDir: mkdtempSync(join(tmpdir(), 'hz-img-')), userSkillsDir: mkdtempSync(join(tmpdir(), 'hz-sk-')), target, passphrase: 'otomatik-yedek-anahtari', includeImages: false, now: () => new Date(clock.t), secrets });
+  const service = createBackupService({ db, memory, imagesDir: mkdtempSync(join(tmpdir(), 'hz-img-')), userSkillsDir: mkdtempSync(join(tmpdir(), 'hz-sk-')), target, passphrase: 'otomatik-yedek-anahtari', includeImages: false, now: () => new Date(clock.t), secrets, automatic, checkEveryMs: 600_000 });
   return { db, memory, service };
 }
 const name = (t: number) => `hafize-backup-${new Date(t).toISOString().replace(/[:.]/g, '-').slice(0, 19)}.hzb`;
@@ -158,6 +158,110 @@ describe('GitHub primary with Upstash second copy (reconciliation after the quot
     expect([...down.h.keys()]).toContain(upstashOnly[0]);
     expect(service.health.replicas).toMatchObject([{ state: 'ok' }, { kind: 'upstash', state: 'ok', merged: true }]);
     expect(gh.branchFiles()).toHaveLength(2);
+  });
+});
+
+describe('failure scenarios, simulated (no real quota is spent)', () => {
+  /** Wraps the fake so selected calls answer like GitHub does when a token expires or a limit is hit. */
+  function failing(gh: ReturnType<typeof fakeGithub>, answer: () => Response | null) {
+    return (async (url: unknown, init?: RequestInit) => answer() ?? gh.fetchImpl(url as string, init)) as unknown as typeof fetch;
+  }
+  it.each([
+    ['expired or revoked token (401)', () => Response.json({ message: 'Bad credentials' }, { status: 401 }), 'BACKUP_GITHUB_AUTH'],
+    ['token without write access (403)', () => Response.json({}, { status: 403, headers: { 'x-ratelimit-remaining': '4000' } }), 'BACKUP_GITHUB_AUTH'],
+    ['secondary rate limit (429)', () => Response.json({}, { status: 429 }), 'BACKUP_GITHUB_RATE_LIMITED'],
+    ['hourly quota used up (403, remaining 0)', () => Response.json({}, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }), 'BACKUP_GITHUB_RATE_LIMITED'],
+    ['GitHub server error (502)', () => new Response('bad gateway', { status: 502 }), 'BACKUP_GITHUB_UNAVAILABLE']
+  ])('%s: fails with a fixed code, uploads nothing, recovers when GitHub answers again', async (_label, response, code) => {
+    const gh = fakeGithub(); let broken = true;
+    const target = githubTarget({ env, fetchImpl: failing(gh, () => broken ? response() : null) })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const { memory, service } = install(target, clock, [], true);
+    await memory.put({ ownerId: 'u1', content: 'kayıt' });
+    await expect(service.autoSync(600_000)).rejects.toMatchObject({ code });
+    expect(gh.branchFiles()).toEqual([]);
+    expect(service.health).toMatchObject({ lastError: code, lastCheckOutcome: 'failed', lastSuccessAt: null });
+    expect(publicBackupState(service)).toBe('error');
+    expect(JSON.stringify(service.health)).not.toContain(TOKEN);
+    broken = false; clock.t += 600_000;
+    expect((await service.autoSync(600_000)).uploaded).toMatchObject({ memories: 1 });
+    expect(service.health).toMatchObject({ lastError: null, lastCheckOutcome: 'uploaded', lastSuccessAt: new Date(clock.t).toISOString(), nextCheckAt: new Date(clock.t + 600_000).toISOString() });
+  });
+  it('a corrupted or truncated copy is refused, reported, and leaves local data untouched', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const a = install(target, clock, [], true);
+    await a.memory.put({ ownerId: 'u1', content: 'sağlam not' });
+    await a.service.autoSync(600_000);
+    const [sha, content] = [...gh.blobs][0]!;
+    const bytes = Buffer.from(content, 'base64');
+    // Ciphertext only: the magic header, then salt, IV and tag; no readable note text.
+    expect(bytes.subarray(0, 4).toString()).toBe('HZB1');
+    expect(bytes.toString('latin1')).not.toContain('sağlam');
+    const flipped = Buffer.from(bytes); flipped[flipped.length - 1]! ^= 0xff;
+    gh.blobs.set(sha, flipped.toString('base64'));
+    expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'BACKUP_DECRYPT_FAILED' });
+    const b = install(target, clock, [], true);
+    await b.memory.put({ ownerId: 'u1', content: 'yerel not' });
+    await expect(b.service.restore()).rejects.toMatchObject({ code: 'BACKUP_DECRYPT_FAILED' });
+    expect(b.memory.list('u1', { namespace: 'private' }).map((m) => m.content)).toEqual(['yerel not']);
+    gh.blobs.set(sha, bytes.subarray(0, 20).toString('base64'));
+    expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'BACKUP_FORMAT_INVALID' });
+    // A corrupt newest copy stops the automatic cycle before any upload, so it cannot be replaced by a partial one unseen.
+    await expect(b.service.autoSync(600_000)).rejects.toMatchObject({ code: 'BACKUP_FORMAT_INVALID' });
+    expect(gh.branchFiles()).toHaveLength(1);
+  });
+  it('a wrong key cannot open a copy', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const a = install(target, clock, [], true);
+    await a.memory.put({ ownerId: 'u1', content: 'gizli not' });
+    await a.service.autoSync(600_000);
+    expect(() => decryptSnapshot(Buffer.from([...gh.blobs.values()][0]!, 'base64'), 'baska-bir-anahtar')).toThrow(expect.objectContaining({ code: 'BACKUP_DECRYPT_FAILED' }));
+  });
+  it('"back up now" on a freshly wiped disk merges the GitHub copy first and never uploads an empty snapshot', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const before = install(target, clock, [], true);
+    await before.memory.put({ ownerId: 'u1', content: 'uyku öncesi not' });
+    await before.service.autoSync(600_000);
+    // Render restart: empty disk, and the owner presses the button before the timer runs.
+    clock.t += 60_000;
+    const wiped = install(target, clock, [], true);
+    const first = await wiped.service.syncNow();
+    expect(first.restored).toMatchObject({ memories: 1 });
+    expect(first.outcome).toBe('uploaded');
+    expect(gh.branchFiles()).toHaveLength(2);
+    expect(decryptSnapshot(await target.get(gh.branchFiles().at(-1)!), 'otomatik-yedek-anahtari').memories).toHaveLength(1);
+    expect(await wiped.service.syncNow()).toMatchObject({ outcome: 'unchanged', uploaded: null });
+    // A disk that is empty and has nothing on GitHub uploads nothing at all.
+    const gh2 = fakeGithub();
+    const empty = install(githubTarget({ env, fetchImpl: gh2.fetchImpl })!, clock, [], true);
+    expect(await empty.service.syncNow()).toMatchObject({ outcome: 'empty', uploaded: null });
+    expect(gh2.branchFiles()).toEqual([]);
+    expect(empty.service.health).toMatchObject({ lastCheckOutcome: 'empty', lastSuccessAt: null });
+    expect(publicBackupState(empty.service)).toBe('empty');
+    expect(publicBackupState(wiped.service)).toBe('ok');
+    expect(publicBackupState(null)).toBe('off');
+  });
+  it('after a restart the last successful backup comes from the repository, not from process memory', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const a = install(target, clock, [], true);
+    await a.memory.put({ ownerId: 'u1', content: 'not' });
+    await a.service.autoSync(600_000);
+    clock.t += 3_600_000;
+    // Reading works, writing is rate limited: the restart still knows the 10:00 copy exists.
+    const readOnly = githubTarget({ env, fetchImpl: (async (url: unknown, init?: RequestInit) => init?.method === 'POST' ? Response.json({}, { status: 429 }) : gh.fetchImpl(url as string, init)) as unknown as typeof fetch })!;
+    const b = install(readOnly, clock, [], true);
+    expect(b.service.health.lastSuccessAt).toBeNull();
+    await expect(b.service.autoSync(600_000)).rejects.toMatchObject({ code: 'BACKUP_GITHUB_RATE_LIMITED' });
+    expect(b.memory.list('u1', { namespace: 'private' })).toHaveLength(1);
+    expect(b.service.health).toMatchObject({ lastSuccessAt: '2026-12-15T10:00:00.000Z', lastUploadAt: null, lastCheckOutcome: 'failed', lastError: 'BACKUP_GITHUB_RATE_LIMITED' });
   });
 });
 

@@ -39,6 +39,15 @@ describe('backup upload and copy health rows',()=>{
   expect(r['Yedekten çıkarılan gizli değer']).toBe('2');
   expect(JSON.stringify(r)).not.toContain('<b>');
  });
+ it('shows the last success, the last check and the next check with fixed words',()=>{
+  const at='2026-12-15T13:10:00.000Z',next='2026-12-15T13:20:00.000Z',t=(v:string)=>new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'});
+  const r=rows({lastError:null,lastUploadAt:null,lastSuccessAt:'2026-12-15T12:00:00.000Z',lastCheckAt:at,lastCheckOutcome:'empty',nextCheckAt:next});
+  expect(r['Son başarılı yedek']).toBe(t('2026-12-15T12:00:00.000Z'));
+  expect(r['Son yedek kontrolü']).toBe(t(at)+' · Yedeklenecek kayıt yok, yükleme yapılmadı');
+  expect(r['Sonraki yedek kontrolü']).toBe(t(next)+' · değişiklik varsa yüklenir (sunucu uyurken uyanınca)');
+  const fresh=rows({lastError:null,lastUploadAt:null,lastSuccessAt:null,lastCheckAt:null,lastCheckOutcome:'<x>',nextCheckAt:null});
+  expect(fresh['Son başarılı yedek']).toBe('Henüz yok');expect(fresh['Son yedek kontrolü']).toBeUndefined();expect(fresh['Sonraki yedek kontrolü']).toBe('Açılıştan sonra ilk kontrol bekleniyor');
+ });
  it('adds nothing when the server sends no health',()=>{expect(rows(null)['Son yedek yüklemesi']).toBeUndefined();expect(rows({lastError:null,lastUploadAt:null})['Son yedek yüklemesi']).toBe('Henüz yükleme yok');});
 });
 
