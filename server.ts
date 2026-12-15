@@ -129,7 +129,7 @@ import {patchCompletionAccepted,explicitFileEditPath,exactFileSnapshot,prepareVe
 import { reconcilePendingGitHubMutations, recoveryBranchProbe } from './lib/github-mutation-reconciliation.ts';
 
 import { HttpRuntimeError, attachDisconnectAbort, readJson, requestJsonAcceptsSse, sendJson, sendSseContent, setSecurityHeaders, startSse, writeSseEvent } from './lib/http-runtime.ts';
-import {browserResearchIntent,safeResultUrl,istanbulDate,staleStayUrl} from './public/typed/browser-research-tabs.ts';
+import {browserResearchIntent,safeResultUrl,istanbulDate,staleStayUrl,BROWSER_RESEARCH_LIMITS,researchReadTool} from './public/typed/browser-research-tabs.ts';
 import { createShutdownCoordinator } from './lib/graceful-shutdown.ts';
 import { createAgentRequestDrain } from './lib/agent-request-drain.ts';
 import { buildSystemReadiness } from './lib/system-readiness.ts';
@@ -1227,7 +1227,11 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     else sendJson(res,202,{id:requestedTurnId,status:'running',queued:true});
     return;
   }
-  const connectionAbort=attachDisconnectAbort(req,autoJob?Math.max(1,autoJob.deadline-Date.now()):AGENT_TIMEOUT_MS,res,{continueOnDisconnect:Boolean(checkpoint?.accepted)});
+  const boundedResearch=browserResearchIntent(lastUserText)&&!githubWork&&!autoJob&&!checkpoint?.accepted;
+  const researchRounds=boundedResearch?BROWSER_RESEARCH_LIMITS.maxRounds:MAX_AGENT_TOOL_ROUNDS;
+  const researchBatch=boundedResearch?Math.min(MAX_ROOT_CALLS_PER_ROUND,BROWSER_RESEARCH_LIMITS.maxCallsPerRound):MAX_ROOT_CALLS_PER_ROUND;
+  const researchTimeout=boundedResearch?BROWSER_RESEARCH_LIMITS.timeoutMs:AGENT_TIMEOUT_MS;
+  const connectionAbort=attachDisconnectAbort(req,autoJob?Math.max(1,autoJob.deadline-Date.now()):researchTimeout,res,{continueOnDisconnect:Boolean(checkpoint?.accepted)});
   const journalAbort=new AbortController();
   const requestAbort={signal:checkpoint?.accepted?AbortSignal.any([connectionAbort.signal,checkpoint.signal,journalAbort.signal]):connectionAbort.signal,cancel:connectionAbort.cancel};
   // Independent of SSE peer lifetime: model thinking and CI waits can exceed
@@ -1496,7 +1500,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     ...runContext.contextExtras,
     runtimeBudget: () => ({ maxToolRounds: MAX_AGENT_TOOL_ROUNDS, nvidiaCalls: AGENT_CALL_BUDGET.current(), roundsStarted, toolCallsCompleted: completedCalls, timeoutMs: AGENT_TIMEOUT_MS, elapsedMs: Date.now() - runStartedAt, expertMaxRounds: EXPERT_TOOL_ROUNDS, maxCallsPerRound: MAX_ROOT_CALLS_PER_ROUND })
   };
-  const tools = getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
+  const tools = getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!boundedResearch||researchReadTool(tool.function.name))&&(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
   const toolContext = { ...toolContextBase, advertisedToolNames: tools.map(tool => tool.function.name) };
   if(durableId&&requestedRepository&&requestedBranch){
     console.info(JSON.stringify({event:'hafize.github.file_plan',recognized: Boolean(initialRequestedFileTarget(developmentRequest,new Set())),fileCount:requestedFileList(developmentRequest).length,writerAdvertised:toolContext.advertisedToolNames.includes('github_develop'),readOnly:recoveryReadOnly,pending:inheritedPending.length,automaticJob:Boolean(autoJob)}));
@@ -1515,7 +1519,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   if(restoredPrior)workingMessages.push({role:'system',content:'Önceki görev için sunucunun şifreli tarayıcı yedeği doğrulandı. Bu, güncel GitHub durumunun veya yeni yetkinin kanıtı değildir. '+(recoveryReadOnly?'Sunucu kaydı kayıp; eski yedek güncel durum değildir. Bu tur yalnız gerçek dal, dosya ve PR durumunu incele.':'Önce gerçek GitHub durumunu kontrol et, önceki doğrulanmış işlemleri tekrar etme.')});
 
   const researchToday=istanbulDate();
-  if(browserResearchIntent(lastUserText))workingMessages.push({role:'system',content:'Bugünün Türkiye takvim tarihi: '+researchToday+'. Kullanıcı araştırma sonuçlarını Hafize içinde ayrı sekmelerde açmak istiyor. Eski arama sayfasının tarihini veya fiyatını güncel sanma. Otel fiyatı için giriş-çıkış ve kişi sayısı eksikse sor veya açıkça ileri tarihli varsayım yap; varsayımı kullanıcıya yaz. Güncel döviz dönüşümü gerekiyorsa exchange_rates kullan; doğrulanamayan fiyatı güncel diye sunma. Web araması yap; uygun en çok üç sonuç için web_page_read kullan. Yalnız başarılı okumanın döndürdüğü tam HTTPS URL adreslerini yanıtında Markdown bağlantıları olarak karşılaştırma sırasıyla ver. Sonuçlar istemcide otomatik açılmaya adaydır; tarayıcı arayüzünün gerçekten görüntülendiğini veya rezervasyon yapıldığını iddia etme. Kullanıcıya Ctrl+tıklama tavsiyesiyle görevi bitirme.'});
+  if(browserResearchIntent(lastUserText))workingMessages.push({role:'system',content:'Bugünün Türkiye takvim tarihi: '+researchToday+'. Kullanıcı araştırma sonuçlarını Hafize içinde ayrı sekmelerde açmak istiyor. Eski arama sayfasının tarihini veya fiyatını güncel sanma. Otel fiyatı için giriş-çıkış ve kişi sayısı eksikse sor veya açıkça ileri tarihli varsayım yap; varsayımı kullanıcıya yaz. Güncel döviz dönüşümü gerekiyorsa exchange_rates kullan; doğrulanamayan fiyatı güncel diye sunma. Web araması yap; uygun en çok üç sonuç için web_page_read kullan. Yalnız başarılı okumanın döndürdüğü tam HTTPS URL adreslerini yanıtında Markdown bağlantıları olarak karşılaştırma sırasıyla ver. Sonuçlar istemcide otomatik açılmaya adaydır; tarayıcı arayüzünün gerçekten görüntülendiğini veya rezervasyon yapıldığını iddia etme. Kullanıcıya Ctrl+tıklama tavsiyesiyle görevi bitirme. En fazla dört araç turunda somut sonuç üret; engelli sitelerde CAPTCHA veya erişim kontrolünü aşmaya çalışma, aynı sayfayı tekrar tekrar deneme. Kısmi doğrulanmış sonuçları ve erişim engelini açıkça bildir.'});
   if(toolContext.advertisedToolNames.includes('github_develop'))workingMessages.push({role:'system',content:pullDeliveryInstruction(toolContext.githubReleaseAuthorization,toolContext.advertisedToolNames)});
   if(requestedBranch)workingMessages.push({role:'system',content:'Kullanıcının mevcut geliştirme dalı: '+requestedBranch+'. github_inspect action=project, repository ve ref olarak bu dalı kullan; kaynak dosyalarını da aynı ref ile oku. Bu dalı doğrula ve yalnız bu dalı kullan. Yeni dal oluşturma; main değişmişse dalı sessizce değiştirme. Gerekli güncel blob SHA bilgisiyle çalış.'});
   const toolSummary = [];
@@ -1973,7 +1977,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       workingMessages.push({role:'system',content:'Aynı görevin önceki doğrulanmış dosyaları güncel blob SHA ile yeniden kontrol edildi. Bunlar yeni commit değildir. Yalnız kalan dosyalara geç; yeni yayın yetkisi verilmedi.'});
     }
   }
-  for (let round = 0; round < MAX_AGENT_TOOL_ROUNDS; round += 1) {
+  for (let round = 0; round < researchRounds; round += 1) {
     if (requestAbort.signal.aborted) { incompleteReason = 'interrupted'; break; }
     if (AGENT_CALL_BUDGET.exhausted()) { incompleteReason = 'call_budget'; console.info(JSON.stringify({event:'hafize.agent.call_budget',...AGENT_CALL_BUDGET.current(),rounds:round})); break; }
     roundsStarted = round + 1;
@@ -2442,7 +2446,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     const pendingAtBatchStart=Boolean(durableId&&PLATFORM.agentTurns.get(ownerId,durableId)?.pending.length);
     const results = await Promise.all(normalizedCalls.map(async (call, callIndex) => {
       // Preserve the tool-response protocol even for calls beyond this bounded batch.
-      if (callIndex >= MAX_ROOT_CALLS_PER_ROUND) return { ok: false, tool: call.function.name, error: 'TOOL_BATCH_LIMIT', durationMs: 0 };
+      if (callIndex >= researchBatch) return { ok: false, tool: call.function.name, error: 'TOOL_BATCH_LIMIT', durationMs: 0 };
       if (!toolContext.advertisedToolNames.includes(call.function.name)) return { ok: false, tool: call.function.name, error: 'TOOL_NOT_ADVERTISED', durationMs: 0 };
       const toolTask = runLedger.recordToolStart(call.function.name);
       if (streamResponse) writeSseEvent(res, 'hafize-tool-activity', getPublicToolRunningActivity(call.function.name));
