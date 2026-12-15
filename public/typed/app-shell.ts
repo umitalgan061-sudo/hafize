@@ -1126,6 +1126,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const rows = (conversation?.messages ?? [])
       .filter((message) => message.content && !message.agentCheckpoint && !isCloudWait(message.content))
       .map(({ role, content }) => ({ role, content }));
+    // A new research request is not a reference to the currently open site.
+    // Keep the exact explicit command intact for the server's intent gate.
+    if(browserResearchIntent(rows.at(-1)?.content))return rows;
     return withBrowserChatContext(rows, browserPanel.activeContext());
   }
 
@@ -1820,7 +1823,16 @@ interface JsonPayload { readonly [key: string]: unknown; }
       const visualEvidence = clean ? await globalThis.HafizeLiveScreen?.beforeSend?.(clean) : undefined;
       if (getActiveConversation()?.id !== turnChat?.id) return;
       const taskText = clean || turnChat?.messages.findLast(m=>m.role==='user')?.content || '';
-      if(isExplicitProjectTask(taskText) && (turnChat?.toolsEnabled===false || ui.providerSelect.value==='local')){
+      if(browserResearchIntent(taskText)){
+        if(ui.providerSelect.value==='local'){
+          addMessage('assistant','Araştırma ve sekme açma için bulut web araçları gerekli. Bulut sağlayıcısını seç; bu turda sekme açılmadı.');return;
+        }
+        if(turnChat?.toolsEnabled===false){
+          const consent=await askConfirm('Araştırma ve sekmeleri açma için yalnız bu turda web araçları kullanılsın mı?',{title:'İnternet araştırması',ok:'Bu görev için kullan'});
+          if(!consent||getActiveConversation()?.id!==turnChat?.id){if(getActiveConversation()?.id===turnChat?.id)addMessage('assistant','Web araçlarına izin verilmedi; araştırma ve sekme açma yapılmadı.');return;}
+        }
+        await runAssistantWithTools(visualEvidence);
+      } else if(isExplicitProjectTask(taskText) && (turnChat?.toolsEnabled===false || ui.providerSelect.value==='local')){
         if(ui.providerSelect.value==='local'){
           addMessage('assistant','Bu proje işlemi bulut araçlarını gerektiriyor. Yerel modelde işlem yapılmadı; Bulut · otomatik sağlayıcısını seçerek yeniden gönder.');
           return;

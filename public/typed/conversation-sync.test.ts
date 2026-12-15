@@ -152,3 +152,14 @@ it('derives one recovery ID across timestamp churn, preserving full titles and s
 });
 
 it('backs off unconfigured storage without hammering the server',async()=>{const {syncRetryDelay}=await import('./conversation-sync.ts');expect(syncRetryDelay('CONVERSATION_SYNC_NOT_CONFIGURED',1)).toBe(60000);expect(syncRetryDelay('CONVERSATION_SYNC_UNAVAILABLE',20)).toBe(900000);expect(syncRetryDelay('OTHER',1)).toBe(6000);});
+
+it('avoids false conflicts on omitted JSON properties and backs off account quota failures',async()=>{
+ const {syncRetryDelay}=await import('./conversation-sync.ts');
+ const left={id:'chat-1',title:'test',messages:[{id:'m1',content:'hi',feedback:undefined}]};
+ const right=JSON.parse(JSON.stringify(left));
+ expect(await conversationFingerprint(left)).toBe(await conversationFingerprint(right));
+ expect(appendOnlyResolution(left,right)).toBe('remote');
+ expect(syncRetryDelay('ACCOUNT_SESSION_UNAVAILABLE',1)).toBe(300000);
+ expect(syncRetryDelay('UPSTASH_QUOTA',10)).toBe(3600000);
+ expect(syncRetryDelay('SYNC_HTTP_429',1)).toBe(300000);
+});
