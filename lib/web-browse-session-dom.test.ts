@@ -37,6 +37,25 @@ const OTHER_FRAME = `new Promise(resolve => {
   setTimeout(() => resolve(true), 2000);
 })`;
 
+const PROBES: Record<string, string> = {
+  sandboxedSrcdoc: '<iframe sandbox="allow-scripts" srcdoc="<button>Yabancı</button>"></iframe>',
+  sandboxedEmpty: '<iframe sandbox="allow-scripts"></iframe>',
+  plainSrcdoc: '<iframe srcdoc="<button>Yabancı</button>"></iframe>',
+  dataUrl: '<iframe src="data:text/html,<button>Yabancı</button>"></iframe>',
+};
+describe.skipIf(!findBrowser())('diagnostic: which frame kinds the lean browser survives', () => {
+  for (const [name, html] of Object.entries(PROBES)) it(name, async () => {
+    const browser = createHeadlessBrowser({ idleMs: 1000 });
+    const page = await browser.openPage({ guardNetwork: true });
+    let outcome = 'ok';
+    try {
+      await page.evaluate(`new Promise(r => { document.body.innerHTML = ${JSON.stringify(html)}; const f = document.querySelector('iframe'); f.addEventListener('load', () => r(true), { once: true }); setTimeout(() => r(true), 2000); })`);
+      outcome = 'ok ' + JSON.stringify(await page.evaluate(locateExpression('Yabancı', 'button', 'p1')));
+    } catch (error) { outcome = 'error ' + String((error as Error)?.message || error); } finally { await page.close(); browser.shutdown(); }
+    console.log('FRAME_PROBE ' + name + ' ' + outcome);
+  }, 60000);
+});
+
 describe.skipIf(!findBrowser())('page actions reach open shadow roots and same-origin frames only', () => {
   it('finds, fills and clicks inside an open shadow root, never a closed one', async () => {
     await withPage(SHADOW, async run => {
