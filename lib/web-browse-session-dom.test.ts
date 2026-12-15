@@ -9,8 +9,15 @@ let shared: ReturnType<typeof createHeadlessBrowser> | null = null;
 afterAll(() => { shared?.shutdown(); shared = null; });
 async function withPage(build: string, steps: (run: <T>(name: string, expression: string) => Promise<T>) => Promise<void>): Promise<void> {
   shared ??= createHeadlessBrowser({ idleMs: 60_000 });
-  const browser = shared;
-  const page = await browser.openPage({ guardNetwork: true });
+  let page;
+  try { page = await shared.openPage({ guardNetwork: true }); }
+  catch (error) {
+    // A cold Chromium start on a loaded CI runner can pass the 15 s start limit once; the product
+    // limit stays as it is, the test starts a fresh browser one more time before failing.
+    if ((error as { code?: unknown })?.code !== 'BROWSER_START_TIMEOUT') throw error;
+    shared.shutdown(); shared = createHeadlessBrowser({ idleMs: 60_000 });
+    page = await shared.openPage({ guardNetwork: true });
+  }
   let step = 'build';
   const run = async <T,>(name: string, expression: string) => { step = name; return page.evaluate<T>(expression); };
   try {
