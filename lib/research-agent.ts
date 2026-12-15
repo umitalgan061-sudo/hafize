@@ -19,7 +19,51 @@ export interface ResearchFinding {
   readonly text: string;
   readonly confidence: number;
   readonly citations: readonly number[];
-  readonly conflicts: readonly { readonly text: string; readonly citations: readonly number[] }[];
+  readonly conflicts: readonly { readonly text: string; readonly citations: readonly number[]; readonly comparison: ConflictComparison }[];
+}
+/** Which side of a conflict its sources favour, and why, in plain Turkish. */
+export interface ConflictComparison {
+  readonly favours: 'finding' | 'conflict' | 'undecided';
+  readonly reason: string;
+}
+type SideMeta = { readonly credibility: number; readonly domain: string; readonly published: string };
+const fmt=(n:number)=>n.toFixed(2).replace('.',',');
+/**
+ * Compares the sources behind a finding with the sources behind one conflicting claim on three
+ * signals: mean credibility, independent domains and the newest publication date. A side is
+ * favoured only when every signal that differs clearly points the same way; otherwise the reader
+ * is told it is undecided, so the answer shows both values instead of picking one silently.
+ */
+export function compareConflictSides(finding: readonly number[], conflict: readonly number[], meta: ReadonlyMap<number, SideMeta>): ConflictComparison {
+  const side = (citations: readonly number[]) => {
+    const known = citations.map(n => meta.get(n)).filter((m): m is SideMeta => !!m);
+    const dates = known.map(m => Date.parse(m.published)).filter(Number.isFinite);
+    return {
+      credibility: known.length ? known.reduce((sum, m) => sum + m.credibility, 0) / known.length : 0.5,
+      domains: new Set(known.map(m => m.domain)).size,
+      newest: dates.length ? Math.max(...dates) : NaN
+    };
+  };
+  const a = side(finding), b = side(conflict);
+  const votes: Array<{ to: 'finding' | 'conflict'; text: string }> = [];
+  if (Math.abs(a.credibility - b.credibility) >= 0.15) votes.push(a.credibility > b.credibility
+    ? { to: 'finding', text: `bulguyu destekleyen kaynaklar daha güvenilir (${fmt(a.credibility)} / ${fmt(b.credibility)})` }
+    : { to: 'conflict', text: `çelişen değerin kaynakları daha güvenilir (${fmt(b.credibility)} / ${fmt(a.credibility)})` });
+  if (Math.abs(a.domains - b.domains) >= 2) votes.push(a.domains > b.domains
+    ? { to: 'finding', text: `bulguyu ${a.domains} bağımsız site destekliyor, çelişen değeri ${b.domains}` }
+    : { to: 'conflict', text: `çelişen değeri ${b.domains} bağımsız site destekliyor, bulguyu ${a.domains}` });
+  if (Number.isFinite(a.newest) && Number.isFinite(b.newest) && Math.abs(a.newest - b.newest) >= 180 * 86_400_000) {
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    votes.push(a.newest > b.newest
+      ? { to: 'finding', text: `bulgunun kaynağı daha yeni (${day(a.newest)} / ${day(b.newest)})` }
+      : { to: 'conflict', text: `çelişen değerin kaynağı daha yeni (${day(b.newest)} / ${day(a.newest)})` });
+  }
+  if (!votes.length) return { favours: 'undecided', reason: 'Kaynaklar güvenilirlik, bağımsızlık ve tarih bakımından belirgin biçimde ayrışmıyor; iki değer de belirtilmeli.' };
+  const sides = new Set(votes.map(v => v.to));
+  const reasons = votes.map(v => v.text).join('; ');
+  if (sides.size > 1) return { favours: 'undecided', reason: `Göstergeler farklı yönleri işaret ediyor: ${reasons}. İki değer de belirtilmeli.` };
+  const favours = votes[0]!.to;
+  return { favours, reason: `${favours === 'finding' ? 'Bulgu' : 'Çelişen değer'} daha güçlü destekleniyor: ${reasons}. Diğer değer de belirtilmeli.` };
 }
 export interface ResearchReport {
   readonly question: string;
@@ -329,13 +373,14 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     const credibilityOf = new Map(sourceList.map((source) => [source.n, source.credibility]));
     const domainOfSource = new Map(sourceList.map((source) => [source.n, source.domain]));
     const fullTextOf=new Map(sourceList.map(source=>[source.n,source.read]));
+    const sideMeta=new Map(sourceList.map(source=>[source.n,{credibility:source.credibility,domain:source.domain,published:source.published}]));
     const findings: ResearchFinding[] = clusters.map((members) => {
       const lead = members.reduce((best, index) => (claims[index]!.sources.length > claims[best]!.sources.length ? index : best), members[0]!);
       const opposing=members.filter(index=>index!==lead&&(numericConflict(claims[lead]!.text,claims[index]!.text)||claims[index]!.stance==='contradicts'));
       // A citation for a related qualitative claim is not necessarily evidence of the lead figure.
       const supporting = members.filter(index => !opposing.includes(index)).flatMap(index => claims[index]!.sources);
       const citations = [...new Set(supporting)].filter(n => numbersSupported(claims[lead]!.text, sourceTextOf.get(n) || '')).sort((a,b) => a-b);
-      const conflicts=opposing.map(index=>({text:claims[index]!.text,citations:claims[index]!.sources}));
+      const conflicts=opposing.map(index=>({text:claims[index]!.text,citations:claims[index]!.sources,comparison:compareConflictSides(citations,claims[index]!.sources,sideMeta)}));
       const independentDomains = new Set(citations.map((n) => domainOfSource.get(n))).size;
       const meanCredibility = citations.reduce((sum, n) => sum + (credibilityOf.get(n) ?? 0.5), 0) / Math.max(1, citations.length);
       const onlySnippets=citations.every(n=>!fullTextOf.get(n));
@@ -348,7 +393,7 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
     return {
       question: topic,
       depth,
-      executiveSummary: findings.length?findings.slice(0,3).map(finding=>finding.text+' ['+finding.citations.join('], [')+']'+(finding.conflicts.length?' Çelişen kaynaklar: '+finding.conflicts.map(conflict=>conflict.text+' ['+conflict.citations.join('], [')+']').join(' '):'')).join(' ').slice(0,2000):'Kaynaklar bulundu ancak kaynak numarası doğrulanmış bir iddia çıkarılamadı.',
+      executiveSummary: findings.length?findings.slice(0,3).map(finding=>finding.text+' ['+finding.citations.join('], [')+']'+(finding.conflicts.length?' Çelişen kaynaklar: '+finding.conflicts.map(conflict=>conflict.text+' ['+conflict.citations.join('], [')+'] ('+conflict.comparison.reason+')').join(' '):'')).join(' ').slice(0,2000):'Kaynaklar bulundu ancak kaynak numarası doğrulanmış bir iddia çıkarılamadı.',
       findings,
       gaps: [...(!findings.length?['Kaynaklardan doğrulanabilir iddia çıkarılamadı.']:[]),...(ungroundedClaims?[`${ungroundedClaims} sayısal iddia kaynak metninde doğrulanamadığı için rapora alınmadı.`]:[]),...(sourceList.some(source=>!source.read)?['Bazı kaynaklar yalnız arama özeti veya metadata ile değerlendirildi.']:[]),...(Array.isArray(extracted.gaps) ? extracted.gaps : []).map((gap) => String(gap).slice(0, 300)).filter(Boolean)].slice(0,6),
       sources: sourceList.map(({ passages, tables, ...source }) => ({ ...source, excerpt: passages[0]?.slice(0, 300) || '', ...(tables.length ? { table: tables[0]!.slice(0, 6) } : {}) })),
@@ -358,7 +403,7 @@ export function createResearchAgent({ webTools, sources, models }: { readonly we
         iso690: bibliographyEntries.map((entry) => formatCitation('iso690', entry))
       },
       engines: [...engineStats.entries()].map(([engine, stat]) => ({ engine, ...stat })),
-      note: `Yanıtı bu rapora dayandır; her olgusal cümlede [n] biçiminde kaynak numarası göster ve sonda kaynak listesini ver. ${conflictCount ? `${conflictCount} bulguda kaynaklar çelişiyor; bunu açıkça belirt. ` : ''}Güven puanı 0.5'in altındaki bulguları "doğrulanamadı" diye işaretle.`
+      note: `Yanıtı bu rapora dayandır; her olgusal cümlede [n] biçiminde kaynak numarası göster ve sonda kaynak listesini ver. ${conflictCount ? `${conflictCount} bulguda kaynaklar çelişiyor; her iki değeri kaynak numaralarıyla yaz, karşılaştırma gerekçesini (güvenilirlik, bağımsız site sayısı, tarih) kısaca söyle ve kesin olmayan durumda birini doğru ilan etme. ` : ''}Güven puanı 0.5'in altındaki bulguları "doğrulanamadı" diye işaretle.`
     };
   }
 

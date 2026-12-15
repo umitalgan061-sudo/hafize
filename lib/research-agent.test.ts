@@ -59,6 +59,8 @@ describe('research agent pipeline', () => {
     expect(report.findings[0]).toMatchObject({ text: 'Türkiye nüfusu 85,3 milyondur.', citations: [1] });
     expect(report.findings[0]!.conflicts).toHaveLength(1);
     expect(report.findings[0]!.conflicts[0]?.citations).toEqual([2]);
+    expect(report.findings[0]!.conflicts[0]?.comparison.favours).toMatch(/^(finding|conflict|undecided)$/);
+    expect(report.executiveSummary).toContain(report.findings[0]!.conflicts[0]!.comparison.reason);
     expect(report.executiveSummary).not.toContain('[99]');expect(report.executiveSummary).toContain('[2]');
     expect(report.bibliography.apa).toHaveLength(2);
     expect(report.engines.find((engine) => engine.engine === 'wikipedia')?.error).toBeTruthy();
