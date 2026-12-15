@@ -110,7 +110,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirmenin son başlangıcı şifreli yedekle taşınıyor ve geri yüklemede yalnız daha yenisi alınıyor (#1470, canlı 671fca8). Yedek hedefi yazılabilir olana kadar (GitHub kurulumu veya 1 Ocak) etkisi yok. İzleme takiplerinde telafi zaten var: `nextCheckAt` bulutta kalıcı, uyanınca gecikenler en eskiden başlayarak tek kez kontrol edilir, kaçırılan aralıklar tek kontrole iner, kira çift çalışmayı önler (`proactive-watch-store.ts`) |
 | Öz tanılama | TEST | Sağlayıcı ve CI tanılama modülleri |
 | Kontrollü kendi kendini geliştirme (ayrı dal, PR, CI, insan onayı) | TEST | `github_develop`, `github_release`, kural 8 |
-| Uçtan uca gerçek zamanlanmış test görevi | YOK | |
+| Uçtan uca gerçek zamanlanmış test görevi | KISMİ (izole test) | `lib/schedule-end-to-end.test.ts`: sunucudaki zincirin aynısı (komut sınırı → depo → işçi → kira → sonuç teslimi → ajan → şifreli görev sonucu → bildirim etiketi), Upstash, Redis ve NVIDIA yerine süreç içi yedeklerle. Vadesi gelmeden çalışmama, tek çalışma, sahip yalıtımı, şifreli saklama, yeniden çalıştırmada tekrar olmaması, hata sonrası yeniden deneme ve tek başarısızlık kaydı, iptal ve parola içeren görevin reddi deneniyor. Eksik: canlı Upstash deposuyla gerçek görev; depo 1 Ocak'a kadar kotada |
 
 ## Paket 6: Nihai denetim
 
