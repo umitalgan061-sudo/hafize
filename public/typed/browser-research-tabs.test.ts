@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {browserResearchIntent,safeResultUrl,addReadEvidence,citedResearchTabs} from './browser-research-tabs.ts';
+import {browserResearchIntent,safeResultUrl,addReadEvidence,citedResearchTabs,staleStayUrl,istanbulDate} from './browser-research-tabs.ts';
 const origin='https://hafize-free.onrender.com';
 describe('research results to browser tabs',()=>{
   it.each([
@@ -30,4 +30,14 @@ describe('research results to browser tabs',()=>{
     for(let i=0;i<100;i++)addReadEvidence(evidence,{url:'https://example.com/'+i},origin);
     expect(evidence.size).toBe(24);
   });
+});
+
+it('rejects past stay URLs even if read evidence was received',()=>{
+ const today='2026-12-15';
+ const past='https://example.com/search?checkin=2024-12-20&checkout=2024-12-21';
+ const future='https://example.com/search?checkin=2026-12-20&checkout=2026-12-21';
+ expect(staleStayUrl(past,today)).toBe(true);
+ expect(staleStayUrl(future,today)).toBe(false);
+ expect(citedResearchTabs(past+' '+future,new Set([past,future]),origin,today)).toEqual([future]);
+ expect(istanbulDate(new Date('2026-12-14T21:30:00Z'))).toBe(today);
 });
