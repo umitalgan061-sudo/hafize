@@ -4,6 +4,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { createRecordTombstones } from './record-tombstones.ts';
+import { validResultCheck, type ResultCheck } from './result-check.ts';
 
 const MAX_CONTENT = 20_000;
 const KEEP_PER_OWNER = 100;
@@ -16,6 +17,7 @@ export interface TaskResult {
   readonly error: string;
   readonly createdAt: string;
   readonly readAt: string | null;
+  readonly check?: ResultCheck;
 }
 type Cipher = { encrypt(plain: string): string; decrypt(sealed: string): string };
 type Row = { id: string; owner_id: string; ok: number; body_enc: string; error: string; created_at: number; read_at: number | null };
@@ -23,18 +25,20 @@ type Row = { id: string; owner_id: string; ok: number; body_enc: string; error: 
 export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { readonly db: DatabaseSync; readonly cipherFor: (ownerId: string) => Cipher; readonly now?: () => number }) {
   const toResult = (row: Row): TaskResult | null => {
     try {
-      const body = JSON.parse(cipherFor(row.owner_id).decrypt(row.body_enc)) as { task?: string; content?: string };
-      return Object.freeze({ id: row.id, task: String(body.task ?? ''), ok: row.ok === 1, content: String(body.content ?? ''), error: row.error, createdAt: new Date(row.created_at).toISOString(), readAt: row.read_at == null ? null : new Date(row.read_at).toISOString() });
+      const body = JSON.parse(cipherFor(row.owner_id).decrypt(row.body_enc)) as { task?: string; content?: string; check?: unknown };
+      const check = row.ok === 1 ? validResultCheck(body.check) : null;
+      return Object.freeze({ id: row.id, task: String(body.task ?? ''), ok: row.ok === 1, content: String(body.content ?? ''), error: row.error, createdAt: new Date(row.created_at).toISOString(), readAt: row.read_at == null ? null : new Date(row.read_at).toISOString(), ...(check ? { check } : {}) });
     } catch { return null; }
   };
 
   function executionId(ownerId:string,executionKey:string){return 'res_exec_'+createHash('sha256').update(JSON.stringify([ownerId,executionKey])).digest('hex');}
   function readExecution(ownerId:string,executionKey:string):TaskResult|null{const row=db.prepare('SELECT * FROM task_results WHERE owner_id=? AND id=?').get(ownerId,executionId(ownerId,executionKey)) as Row|undefined;if(!row)return null;const decoded=toResult(row);if(!decoded)throw Error('TASK_RESULT_UNCONFIRMED');return decoded;}
-  function record({ ownerId, task, ok, content = '', error = '',executionKey }: { readonly ownerId: string; readonly task: string; readonly ok: boolean; readonly content?: string; readonly error?: string;readonly executionKey?:string }): string | null {
+  function record({ ownerId, task, ok, content = '', error = '',executionKey,check }: { readonly ownerId: string; readonly task: string; readonly ok: boolean; readonly content?: string; readonly error?: string;readonly executionKey?:string; readonly check?: unknown }): string | null {
     if (!ownerId) return null;
     const id = executionKey?executionId(ownerId,executionKey):`res_${randomUUID()}`;
     if(executionKey&&readExecution(ownerId,executionKey))return id;
-    const body = JSON.stringify({ task: String(task).slice(0, 4_000), content: String(content).slice(0, MAX_CONTENT) });
+    const safeCheck = ok ? validResultCheck(check) : null;
+    const body = JSON.stringify({ task: String(task).slice(0, 4_000), content: String(content).slice(0, MAX_CONTENT), ...(safeCheck ? { check: safeCheck } : {}) });
     db.prepare('INSERT OR IGNORE INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)')
       .run(id, ownerId, ok ? 1 : 0, cipherFor(ownerId).encrypt(body), String(error).slice(0, 120), now());
     db.prepare('DELETE FROM task_results WHERE owner_id = ? AND id NOT IN (SELECT id FROM task_results WHERE owner_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)').run(ownerId, ownerId, KEEP_PER_OWNER);
@@ -80,7 +84,8 @@ export function createTaskResults({ db, cipherFor, now = () => Date.now() }: { r
     const read = typeof item.readAt === 'string' ? Date.parse(item.readAt) : null;
     if (!ownerId || ownerId.length > 200 || !/^res_[A-Za-z0-9_-]{1,80}$/.test(id) || !Number.isFinite(created) || (read !== null && !Number.isFinite(read))) return false;
     if (db.prepare('SELECT 1 FROM task_results WHERE id = ?').get(id) || tombstones.has('task_result', id)) return false;
-    const body = JSON.stringify({ task: String(item.task ?? '').slice(0, 4_000), content: String(item.content ?? '').slice(0, MAX_CONTENT) });
+    const check = item.ok === true ? validResultCheck(item.check) : null;
+    const body = JSON.stringify({ task: String(item.task ?? '').slice(0, 4_000), content: String(item.content ?? '').slice(0, MAX_CONTENT), ...(check ? { check } : {}) });
     db.prepare('INSERT OR IGNORE INTO task_results (id, owner_id, ok, body_enc, error, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(id, ownerId, item.ok === true ? 1 : 0, cipherFor(ownerId).encrypt(body), String(item.error ?? '').slice(0, 120), created, read);
     return true;

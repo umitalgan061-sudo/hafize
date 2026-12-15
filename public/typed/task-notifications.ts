@@ -4,7 +4,19 @@ import {mountWatchPush} from './watch-push-ui.ts';
 // sonuçları", and a new one raises a toast plus, if the user allows it, a system notification.
 // Nothing asks for permission on its own; only the button in the panel does.
 
-export interface TaskResult { readonly id: string; readonly task: string; readonly ok: boolean; readonly content: string; readonly error: string; readonly createdAt: string; readonly readAt: string | null; }
+export interface TaskResult { readonly id: string; readonly task: string; readonly ok: boolean; readonly content: string; readonly error: string; readonly createdAt: string; readonly readAt: string | null; readonly check?: { readonly state?: unknown; readonly toolsOk?: unknown; readonly toolsFailed?: unknown }; }
+/** What stands behind a finished result, in plain Turkish; empty for failures and older results. */
+export function checkLabel(result: TaskResult): string {
+  if (!result.ok || !result.check) return '';
+  const ok = Number(result.check.toolsOk), failed = Number(result.check.toolsFailed);
+  const tools = Number.isInteger(ok) && ok > 0 ? `${ok} araç başarılı${Number.isInteger(failed) && failed > 0 ? `, ${failed} araç başarısız` : ''}` : '';
+  switch (result.check.state) {
+    case 'tool_backed': return `Araç sonucuyla desteklendi (${tools}). Yanıtın doğruluğu ayrıca denetlenmedi.`;
+    case 'answer_only': return 'Yalnız model yanıtı: araç kullanılmadı, bilgi doğrulanmadı.';
+    case 'unbacked_claim': return 'Dikkat: yanıtta araç sonucuyla desteklenmeyen bir iddia var; alttaki doğrulama notunu oku.';
+    default: return '';
+  }
+}
 
 const POLL_MS = 60_000;
 const NOTICE_ID = /^bildirim-[A-Za-z0-9_-]{1,100}$/;
@@ -45,7 +57,7 @@ export function noticeChat(results: readonly TaskResult[], locale = 'tr-TR'): { 
   const shown = newestFirst.slice(0, MAX_IN_ONE_NOTICE);
   const when = (result: TaskResult) => { const date = new Date(result.createdAt); return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
   const body = (result: TaskResult) => (result.ok ? (result.content || 'Görev tamamlandı, yanıt boş.') : `Bu görev tamamlanamadı: ${errorText(result.error)}`).slice(0, MAX_NOTICE_CHARS);
-  const one = (result: TaskResult) => `**Görev:** ${taskTitle(result.task, 160)}\n**Ne zaman:** ${when(result)}\n**Sonuç:** ${result.ok ? 'tamamlandı' : 'başarısız'}\n\n${body(result)}`;
+  const one = (result: TaskResult) => `**Görev:** ${taskTitle(result.task, 160)}\n**Ne zaman:** ${when(result)}\n**Sonuç:** ${result.ok ? 'tamamlandı' : 'başarısız'}${checkLabel(result) ? `\n**Dayanak:** ${checkLabel(result)}` : ''}\n\n${body(result)}`;
   const content = shown.length === 1
     ? `Arka planda yürüttüğüm bir görev bitti.\n\n${one(shown[0])}`
     : `Arka planda yürüttüğüm ${results.length} görevin sonucu geldi${results.length > shown.length ? `; en yeni ${shown.length} tanesi aşağıda, hepsi Ayarlar > Görev sonuçları'nda` : ''}.\n\n${shown.map((result, index) => `### ${index + 1}. ${taskTitle(result.task, 80)}\n${one(result)}`).join('\n\n---\n\n')}`;
@@ -223,6 +235,8 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
       // Agent output goes in as plain text, never as markup.
       const body = el('div', 'task-result-body', result.ok ? result.content || 'Görev tamamlandı, yanıt boş.' : errorText(result.error));
       item.append(body);
+      const label = checkLabel(result);
+      if (label) item.append(el('small', result.check?.state === 'unbacked_claim' ? 'task-result-check is-warning' : 'task-result-check', label));
       if(result.ok&&result.content.trim()){
         const listen=el('button','message-action','Türkçe seslendir');listen.type='button';
         listen.addEventListener('click',()=>documentRef.dispatchEvent(new CustomEvent('hafize:voice-output-speak',{detail:{text:result.content,origin:'task-result'}})));
@@ -336,7 +350,7 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
   return () => { disposed=true;if (timer) clearInterval(timer); watcher?.disconnect(); panel?.remove();root.navigator?.serviceWorker?.removeEventListener?.('message',onWorkerNotice);root.removeEventListener?.('hafize:chat-ready',onReady);root.removeEventListener?.('online',onReady);documentRef.removeEventListener?.('visibilitychange',onVisible); };
 }
 
-const api = Object.freeze({ errorText, installTaskNotifications, newResults, noticeChat, taskTitle, MUTED_KEY });
+const api = Object.freeze({ checkLabel, errorText, installTaskNotifications, newResults, noticeChat, taskTitle, MUTED_KEY });
 (globalThis as typeof globalThis & { HafizeTaskNotifications?: unknown }).HafizeTaskNotifications = api;
 if (typeof document !== 'undefined') {
   const start = () => installTaskNotifications(document, globalThis);

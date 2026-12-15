@@ -3,6 +3,7 @@ import { createAgentRunLedger } from './agent-run-ledger.ts';
 import { runDelegatedAgent, type DelegatedAgentRunInput } from './delegated-agent-runner.ts';
 // @ts-ignore Typed credential boundary is the single policy source.
 import { containsPlaintextCredential } from './plaintext-credential-policy.ts';
+import { checkRunResult, toolOutcomesFromLedger } from './result-check.ts';
 
 const clean=(value:unknown,max:number)=>{const text=typeof value==='string'?value.trim():'';return text&&text.length<=max?text:null;};
 const errorCode=(value:unknown)=>{const text=clean(value,120);return text&&/^[A-Z0-9_:-]+$/.test(text)?text:'SCHEDULE_AGENT_RUN_FAILED';};
@@ -58,7 +59,8 @@ export function createScheduledAgentExecutor(args:{
     if(result?.ok!==true){const error=errorCode(result?.error);ledger.finish({ok:false,detail:error});return{ok:false as const,error,taskLedger:ledger.snapshot()};}
     const content=typeof result.content==='string'?result.content:'';
     if(containsPlaintextCredential(content)){ledger.finish({ok:false,detail:'SCHEDULE_AGENT_RESULT_CREDENTIAL_BLOCKED'});return{ok:false as const,error:'SCHEDULE_AGENT_RESULT_CREDENTIAL_BLOCKED',taskLedger:ledger.snapshot()};}
-    ledger.finish({ok:true});return{ok:true as const,content,taskLedger:ledger.snapshot()};
+    ledger.finish({ok:true});const snapshot=ledger.snapshot();const checked=checkRunResult(content,toolOutcomesFromLedger(snapshot.entries));
+    return{ok:true as const,content:checked.content,check:checked.check,taskLedger:snapshot};
   }
   return Object.freeze({configured:Boolean(safeModel),executeAgentTask});
 }

@@ -9,6 +9,8 @@
 .settings-memory-list li.task-result .task-result-body { grid-column: 1 / -1; grid-row: 2; max-height: 220px; overflow-y: auto; color: var(--ink); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .settings-memory-list li.task-result.is-failed .task-result-body { color: var(--muted); }
 .settings-memory-list li.task-result .task-result-remove { grid-column: 2; grid-row: 1; min-height: 32px; }
+.settings-memory-list li.task-result .task-result-check { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.settings-memory-list li.task-result .task-result-check.is-warning { color: #9a6700; font-weight: 600; }
 
 .hafize-proactive-offer{display:grid;gap:.55rem;margin:.8rem 0;padding:.85rem;border:1px solid currentColor;border-radius:14px;max-width:100%;overflow-wrap:anywhere}
 .hafize-proactive-offer p,.hafize-proactive-offer small{margin:0}
