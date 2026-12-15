@@ -13,10 +13,21 @@ import {REPLAY_SAFE,ORCHESTRATOR_MAX_STEPS,ORCHESTRATOR_MAX_WALL_MS,ORCHESTRATOR
 import {validatePlan} from './task-plan.ts';
 import type { MemoryBackend } from './memory-backend.ts';
 import { redactSecrets } from './backup-redact.ts';
+import { createRecordTombstones } from './record-tombstones.ts';
+import { createBackupQuarantine, type QuarantineDecision, type QuarantineKind, type ReconcileReport } from './backup-quarantine.ts';
 
 const MAGIC = Buffer.from('HZB1');
 const MAX_IMAGE_BYTES = 200 * 1024 * 1024;
 const KEEP_SNAPSHOTS = 14;
+/** From these times on every deletion leaves a mark (notes since #1514, rules and task results
+ * since the release that added their marks). A record from an older copy that is missing here and
+ * has no mark is only "recoverable" when it changed after this time; anything older might have
+ * been deleted before marks existed, so it is held as "unverified". */
+export const MEMORY_DELETION_MARKS_SINCE = Date.parse('2026-12-15T22:00:00Z');
+export const RECORD_DELETION_MARKS_SINCE = Date.parse('2026-12-16T06:00:00Z');
+const DELETION_MARKS_KEEP_MS = 400 * 24 * 60 * 60_000;
+type QuarantineCipher = { encrypt(plain: string): string; decrypt(sealed: string): string };
+const plainCipher: QuarantineCipher = { encrypt: (v) => Buffer.from(v, 'utf8').toString('base64'), decrypt: (v) => Buffer.from(v, 'base64').toString('utf8') };
 
 export class BackupError extends Error {
   readonly code: string;
@@ -205,11 +216,11 @@ export function snapshotTime(name: string | undefined): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-type RuleBackup = { all(): readonly unknown[]; adopt(rule: unknown): boolean };
+type RuleBackup = { all(): ReadonlyArray<{ readonly id: string; readonly ownerId: string; readonly name: string }>; adopt(rule: unknown): boolean };
 type ResultBackup = { exportAll(limit?: number): readonly unknown[]; adopt(result: unknown): boolean };
 type DailyBackup = { exportAll(): unknown; adopt(value: unknown): { claim: boolean; history: number } };
 export type BackupCheckOutcome = 'uploaded' | 'unchanged' | 'empty' | 'too_soon' | 'failed';
-export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, dailyImprovement, verifyEveryMs = BACKUP_VERIFY_EVERY_MS, secrets = [], automatic = false, checkEveryMs = null }: {
+export function createBackupService({ db, memory, imagesDir, userSkillsDir, target, passphrase, now = () => new Date(), includeImages = true, rules, taskResults, dailyImprovement, verifyEveryMs = BACKUP_VERIFY_EVERY_MS, secrets = [], automatic = false, checkEveryMs = null, quarantineCipher }: {
   readonly db: DatabaseSync; readonly memory: MemoryBackend; readonly imagesDir: string; readonly userSkillsDir: string;
   readonly target: BackupTarget | null; readonly passphrase: string; readonly now?: () => Date;
   /** Images already have their own durable store on Upstash; leave them out of small targets. */
@@ -224,7 +235,11 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
   readonly automatic?: boolean;
   /** How often the server's timer checks for changes, so the admin centre can show the next check. */
   readonly checkEveryMs?: number | null;
+  /** Encrypts records held from an older second copy with their owner's key. */
+  readonly quarantineCipher?: (ownerId: string) => QuarantineCipher;
 }) {
+  const recordTombstones = createRecordTombstones(db, () => now().getTime());
+  const quarantine = createBackupQuarantine({ db, cipherFor: quarantineCipher ?? (() => plainCipher), now: () => now().getTime() });
   let lastRedacted = 0;
   let lastResult: Record<string, unknown> | null = null;
   let lastError: string | null = null;
@@ -281,7 +296,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const runs = db.prepare('SELECT id, owner_id, trace_id, goal, status, state, created_at, updated_at FROM orchestrator_runs ORDER BY updated_at DESC LIMIT 200').all();
     const ruleRows = rules ? [...rules.all()] : [];
     const resultRows = taskResults ? [...taskResults.exportAll(2_000)] : [];
-    const clean = redactSecrets({ memories: [...memories, ...shared], memoryTombstones: memory.tombstones(), skills, orchestratorRuns: runs as unknown[], rules: ruleRows, taskResults: resultRows, ...(dailyImprovement ? { dailyImprovement: dailyImprovement.exportAll() } : {}) }, secrets);
+    const clean = redactSecrets({ memories: [...memories, ...shared], memoryTombstones: memory.tombstones(), recordTombstones: recordTombstones.exportAll(), quarantine: quarantine.exportAll(), reconcileReports: quarantine.reports(20), skills, orchestratorRuns: runs as unknown[], rules: ruleRows, taskResults: resultRows, ...(dailyImprovement ? { dailyImprovement: dailyImprovement.exportAll() } : {}) }, secrets);
     lastRedacted = clean.redacted;
     return { format: 'hafize-backup/v1', createdAt: now().toISOString(), images, ...clean.value };
   }
@@ -314,7 +329,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const snapshot = collect();
     // An empty disk has nothing worth keeping; uploading it would only push a real copy out.
     // A deletion is data too: deleting the last note must still reach the copy. A wiped disk has no tombstones.
-    if (!snapshot.memories.length && !snapshot.memoryTombstones.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) { checked('empty'); return null; }
+    if (!snapshot.memories.length && !snapshot.memoryTombstones.length && !snapshot.recordTombstones.length && !snapshot.quarantine.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) { checked('empty'); return null; }
     if (fingerprint(snapshot) === lastFingerprint) { checked('unchanged'); return null; }
     try { const uploaded = await backupNow(snapshot); checked('uploaded'); return uploaded; }
     catch (error) { checked('failed'); throw error; }
@@ -351,10 +366,14 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
           const newest = (await replica.list()).at(-1);
           const newestAt = snapshotTime(newest);
           if (newestAt != null) latestRemoteAt = Math.max(latestRemoteAt ?? 0, newestAt);
-          if (newest) {
+          if (newest && i === 0) {
             const result = await restore(newest, { deferEmbedding: true, from: replica });
             restored = restored ? { ...result, memories: restored.memories + result.memories, rules: restored.rules + result.rules, taskResults: restored.taskResults + result.taskResults, restoredRuns: restored.restoredRuns + result.restoredRuns } : result;
             verification = { ...verification, restoredAtBoot: true };
+          } else if (newest) {
+            // A second copy (Upstash) may be weeks older than the primary: its records are compared
+            // and held for the owner, never written into active memory by themselves.
+            await reconcile(newest, replica);
           }
           target.markMerged(i); target.note(i, null);
           if (i === 0) { baselineMerged = true; lastFingerprint = ''; }
@@ -450,11 +469,183 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     }
     const runs=restoreRuns(snapshot.orchestratorRuns);
     let restoredRules = 0, restoredResults = 0;
-    if (rules && Array.isArray(snapshot.rules)) for (const rule of snapshot.rules.slice(0, 1_000)) if (rules.adopt(rule)) restoredRules += 1;
-    if (taskResults && Array.isArray(snapshot.taskResults)) for (const result of snapshot.taskResults.slice(0, 10_000)) if (taskResults.adopt(result)) restoredResults += 1;
+    recordTombstones.adopt(snapshot.recordTombstones);
+    if (rules && Array.isArray(snapshot.rules)) for (const rule of snapshot.rules.slice(0, 1_000)) {
+      const id = rule && typeof rule === 'object' ? String((rule as { id?: unknown }).id ?? '') : '';
+      if (id && recordTombstones.has('rule', id)) { keptDeleted += 1; continue; }
+      if (rules.adopt(rule)) restoredRules += 1;
+    }
+    if (taskResults && Array.isArray(snapshot.taskResults)) for (const result of snapshot.taskResults.slice(0, 10_000)) {
+      const id = result && typeof result === 'object' ? String((result as { id?: unknown }).id ?? '') : '';
+      if (id && recordTombstones.has('task_result', id)) { keptDeleted += 1; continue; }
+      if (taskResults.adopt(result)) restoredResults += 1;
+    }
+    // Held records travel inside this server's own copies, so a disk wipe does not lose them;
+    // they come back held, never active, and only when they are not known deleted or active.
+    const heldRestored = quarantine.adopt(snapshot.quarantine, (entry) => heldIsSettled(entry.kind, entry.ownerId, entry.id, entry.payload));
+    quarantine.adoptReports(snapshot.reconcileReports);
     let daily = { claim: false, history: 0 };
     if (dailyImprovement && snapshot.dailyImprovement) { try { daily = dailyImprovement.adopt(snapshot.dailyImprovement); } catch { /* a bad ledger never blocks a restore */ } }
-    return { ...runs, dailyImprovement: daily, rules: restoredRules, taskResults: restoredResults, restored: chosen, memories: restoredMemories, deletedByBackup, keptDeleted, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
+    return { ...runs, dailyImprovement: daily, rules: restoredRules, taskResults: restoredResults, heldRestored, restored: chosen, memories: restoredMemories, deletedByBackup, keptDeleted, skipped, images: restoredImages, skills: restoredSkills, snapshotCreatedAt: snapshot.createdAt };
+  }
+
+  // ---- Second-copy reconciliation (three-way: active database, primary copy, older second copy)
+  const taskResultExists = (id: string) => Boolean(db.prepare('SELECT 1 FROM task_results WHERE id = ?').get(id));
+  const ruleExists = (id: string) => Boolean(rules?.all().some((rule) => rule.id === id));
+  const memoryVersion = (payload: Record<string, unknown>) => { const t = Date.parse(String(payload.updatedAt ?? '')); return Number.isFinite(t) ? t : 0; };
+  const ruleVersion = (payload: Record<string, unknown>) => Math.max(0, ...[payload.createdAt, payload.lastFiredAt].map((v) => Date.parse(String(v ?? ''))).filter(Number.isFinite));
+  const resultVersion = (payload: Record<string, unknown>) => { const t = Date.parse(String(payload.createdAt ?? '')); return Number.isFinite(t) ? t : 0; };
+  /** True when a held record no longer needs holding: it is known deleted, or the active copy is at least as new. */
+  function heldIsSettled(kind: QuarantineKind, ownerId: string, id: string, payload: Record<string, unknown>): boolean {
+    if (kind === 'memory') {
+      if (memory.isDeleted(ownerId, payload.namespace ?? 'private', id, String(payload.updatedAt ?? ''))) return true;
+      const active = memory.get(ownerId, id);
+      return Boolean(active && active.updatedAt >= String(payload.updatedAt ?? ''));
+    }
+    if (kind === 'rule') return recordTombstones.has('rule', id) || ruleExists(id);
+    return recordTombstones.has('task_result', id) || taskResultExists(id);
+  }
+  const normalized = (text: unknown) => String(text ?? '').normalize('NFC').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  const contentHash = (text: unknown) => createHash('sha256').update(normalized(text)).digest('hex');
+
+  /** Compares an older second copy with the active database and the primary copy's deletion marks.
+   * Writes nothing active: missing or newer records are held for their owner, known deletions are
+   * never brought back, duplicates are skipped. Running it again on the same copy changes nothing. */
+  async function reconcile(name: string, source: BackupTarget): Promise<ReconcileReport> {
+    const snapshot = decryptSnapshot(await source.get(name), passphrase);
+    if (snapshot.format !== 'hafize-backup/v1') throw new BackupError('BACKUP_FORMAT_INVALID');
+    const atMs = now().getTime();
+    const tally = { memory: {} as Record<string, number>, rule: {} as Record<string, number>, task_result: {} as Record<string, number> };
+    const bump = (kind: QuarantineKind, key: string) => { tally[kind][key] = (tally[kind][key] ?? 0) + 1; };
+    // Deletion marks from the old copy are kept only where nothing with that id is active here.
+    const deletionMarks = memory.markTombstonesIfAbsent(snapshot.memoryTombstones);
+    for (const mark of Array.isArray(snapshot.memoryTombstones) ? snapshot.memoryTombstones as Array<Record<string, unknown>> : []) if (typeof mark?.id === 'string') quarantine.dropEverywhere('memory', mark.id);
+    for (const mark of Array.isArray(snapshot.recordTombstones) ? (snapshot.recordTombstones as Array<Record<string, unknown>>).slice(0, 40_000) : []) {
+      const kind = mark?.kind === 'rule' || mark?.kind === 'task_result' ? mark.kind : null;
+      const id = typeof mark?.id === 'string' ? mark.id : '';
+      if (!kind || !id) continue;
+      const active = kind === 'rule' ? ruleExists(id) : taskResultExists(id);
+      if (active) { deletionMarks.keptLocal += 1; continue; }
+      if (recordTombstones.adopt([mark])) { deletionMarks.marked += 1; quarantine.dropEverywhere(kind, id); }
+    }
+    let full = false;
+    const holdOne = (kind: QuarantineKind, ownerId: string, id: string, decision: QuarantineDecision, version: number, payload: Record<string, unknown>) => {
+      const outcome = quarantine.hold({ kind, ownerId, id, decision, version, source: source.kind, snapshot: name, payload });
+      if (outcome === 'full') { full = true; bump(kind, 'notHeldFull'); return; }
+      if (outcome === 'invalid') { bump(kind, 'invalid'); return; }
+      bump(kind, decision); if (outcome === 'same') bump(kind, 'alreadyHeld');
+    };
+    const missingDecision = (version: number, since: number): QuarantineDecision => version >= Math.max(since, atMs - DELETION_MARKS_KEEP_MS) && version <= atMs + 60_000 ? 'recoverable' : 'unverified';
+
+    // Notes. An owner's notes are compared only with that owner's own active notes.
+    const hashesByScope = new Map<string, Set<string>>();
+    const activeHashes = (ownerId: string, namespace: string) => {
+      const key = `${namespace}\u0000${ownerId}`;
+      let set = hashesByScope.get(key);
+      if (!set) { set = new Set(memory.list(ownerId, { namespace: namespace as 'private', limit: 5_000 }).map((r) => contentHash(r.content))); hashesByScope.set(key, set); }
+      return set;
+    };
+    for (const raw of Array.isArray(snapshot.memories) ? (snapshot.memories as Array<Record<string, unknown>>).slice(0, 20_000) : []) {
+      const ownerId = typeof raw?.ownerId === 'string' ? raw.ownerId : '';
+      const namespace = typeof raw?.namespace === 'string' ? raw.namespace : 'private';
+      const id = typeof raw?.id === 'string' ? raw.id : '';
+      if (!id || !/^[A-Za-z0-9_-]{1,40}$/.test(id) || (namespace === 'private' && !ownerId) || !['private', 'shared'].includes(namespace) || typeof raw.content !== 'string') { bump('memory', 'invalid'); continue; }
+      bump('memory', 'compared');
+      const version = memoryVersion(raw);
+      if (memory.isDeleted(ownerId, namespace, id, String(raw.updatedAt ?? ''))) { bump('memory', 'deleted'); quarantine.drop('memory', ownerId, id); continue; }
+      const active = memory.get(ownerId, id);
+      if (active && active.updatedAt >= String(raw.updatedAt ?? '')) { bump('memory', 'present'); quarantine.drop('memory', ownerId, id); continue; }
+      if (!active && activeHashes(ownerId, namespace).has(contentHash(raw.content))) { bump('memory', 'duplicate'); quarantine.drop('memory', ownerId, id); continue; }
+      const payload = { ownerId, namespace, id, content: raw.content, kind: raw.kind, tags: raw.tags, source: raw.source, sourceRef: raw.sourceRef, createdAt: raw.createdAt, updatedAt: raw.updatedAt };
+      holdOne('memory', ownerId, id, active ? 'newer' : missingDecision(version, MEMORY_DELETION_MARKS_SINCE), version, payload);
+    }
+    // Rules (scheduled and event tasks).
+    const activeRules = rules ? rules.all() : [];
+    for (const raw of Array.isArray(snapshot.rules) ? (snapshot.rules as Array<Record<string, unknown>>).slice(0, 1_000) : []) {
+      const id = typeof raw?.id === 'string' ? raw.id : '';
+      const ownerId = typeof raw?.ownerId === 'string' ? raw.ownerId.trim() : '';
+      if (!/^rule_[A-Za-z0-9_-]{1,40}$/.test(id) || !ownerId) { bump('rule', 'invalid'); continue; }
+      bump('rule', 'compared');
+      if (recordTombstones.has('rule', id)) { bump('rule', 'deleted'); quarantine.drop('rule', ownerId, id); continue; }
+      if (activeRules.some((rule) => rule.id === id)) { bump('rule', 'present'); quarantine.drop('rule', ownerId, id); continue; }
+      if (activeRules.some((rule) => rule.ownerId === ownerId && rule.name === raw.name)) { bump('rule', 'duplicate'); quarantine.drop('rule', ownerId, id); continue; }
+      const version = ruleVersion(raw);
+      holdOne('rule', ownerId, id, missingDecision(version, RECORD_DELETION_MARKS_SINCE), version, { ...raw });
+    }
+    // Task results.
+    for (const raw of Array.isArray(snapshot.taskResults) ? (snapshot.taskResults as Array<Record<string, unknown>>).slice(0, 10_000) : []) {
+      const id = typeof raw?.id === 'string' ? raw.id : '';
+      const ownerId = typeof raw?.ownerId === 'string' ? raw.ownerId : '';
+      if (!/^res_[A-Za-z0-9_-]{1,80}$/.test(id) || !ownerId) { bump('task_result', 'invalid'); continue; }
+      bump('task_result', 'compared');
+      if (recordTombstones.has('task_result', id)) { bump('task_result', 'deleted'); quarantine.drop('task_result', ownerId, id); continue; }
+      if (taskResultExists(id)) { bump('task_result', 'present'); quarantine.drop('task_result', ownerId, id); continue; }
+      const version = resultVersion(raw);
+      holdOne('task_result', ownerId, id, missingDecision(version, RECORD_DELETION_MARKS_SINCE), version, { ...raw });
+    }
+    const report: ReconcileReport = { at: now().toISOString(), source: source.kind, snapshot: name, snapshotCreatedAt: typeof snapshot.createdAt === 'string' ? snapshot.createdAt : null, kinds: tally, deletionMarks, heldTotal: quarantine.size() };
+    quarantine.saveReport(report);
+    // Counts only: never owners, ids or text.
+    console.info(JSON.stringify({ event: 'hafize.backup.reconcile', source: report.source, kinds: report.kinds, deletionMarks, heldTotal: report.heldTotal }));
+    // The held set (and its report) must reach the primary before the second copy is written to.
+    lastFingerprint = '';
+    // When not everything could be held, the second copy stays unread-for-writes so none of its
+    // records is pushed out; the admin centre shows why.
+    if (full) throw new BackupError('BACKUP_QUARANTINE_FULL', 507);
+    return report;
+  }
+
+  type HeldOutcome = 'recovered' | 'deleted' | 'present' | 'conflict' | 'discarded' | 'not_found' | 'forbidden';
+  const mayTouch = (ownerId: string, entryOwner: string) => entryOwner === ownerId || (entryOwner === '' && !ownerId.startsWith('connector:'));
+  /** The owner brings one held record back. Deletion marks are checked again first. */
+  async function recoverHeld(ownerId: string, kind: QuarantineKind, id: string, entryOwner = ownerId): Promise<{ outcome: HeldOutcome }> {
+    if (!mayTouch(ownerId, entryOwner)) return { outcome: 'forbidden' };
+    const entry = quarantine.get(kind, entryOwner, id);
+    if (!entry) return { outcome: 'not_found' };
+    const p = entry.payload;
+    if (kind === 'memory') {
+      const namespace = String(p.namespace || 'private');
+      if (memory.isDeleted(entryOwner, namespace, id, String(p.updatedAt ?? ''))) { quarantine.drop(kind, entryOwner, id); return { outcome: 'deleted' }; }
+      const active = memory.get(entryOwner, id);
+      if (active && active.updatedAt >= String(p.updatedAt ?? '')) { quarantine.drop(kind, entryOwner, id); return { outcome: 'present' }; }
+      if (active) memory.remove(entryOwner, [active.id], { replace: true });
+      await memory.put({ ownerId: entryOwner || 'restore', content: p.content, namespace, consentScope: namespace, kind: p.kind, tags: p.tags, source: String(p.source || 'restore'), sourceRef: String(p.sourceRef || ''), id });
+    } else if (kind === 'rule') {
+      if (recordTombstones.has('rule', id)) { quarantine.drop(kind, entryOwner, id); return { outcome: 'deleted' }; }
+      if (ruleExists(id)) { quarantine.drop(kind, entryOwner, id); return { outcome: 'present' }; }
+      if (!rules?.adopt(p)) return { outcome: 'conflict' };
+    } else {
+      if (recordTombstones.has('task_result', id)) { quarantine.drop(kind, entryOwner, id); return { outcome: 'deleted' }; }
+      if (taskResultExists(id)) { quarantine.drop(kind, entryOwner, id); return { outcome: 'present' }; }
+      if (!taskResults?.adopt(p)) return { outcome: 'conflict' };
+    }
+    quarantine.drop(kind, entryOwner, id);
+    lastFingerprint = '';
+    return { outcome: 'recovered' };
+  }
+  /** The owner lets one held record go: it is removed from the holding area and remembered as
+   * deleted (unless a record with that id is active here, which is left as it is). */
+  function discardHeld(ownerId: string, kind: QuarantineKind, id: string, entryOwner = ownerId): { outcome: HeldOutcome } {
+    if (!mayTouch(ownerId, entryOwner)) return { outcome: 'forbidden' };
+    const entry = quarantine.get(kind, entryOwner, id);
+    if (!entry) return { outcome: 'not_found' };
+    if (kind === 'memory') memory.markDeletedIfAbsent(entryOwner, entry.payload.namespace ?? 'private', id);
+    else if (kind === 'rule' ? !ruleExists(id) : !taskResultExists(id)) recordTombstones.mark(kind, id);
+    quarantine.drop(kind, entryOwner, id);
+    lastFingerprint = '';
+    return { outcome: 'discarded' };
+  }
+  /** An owner's held records, short previews only (their own, plus shared notes for owner sessions). */
+  function heldFor(ownerId: string) {
+    const scopes = ownerId.startsWith('connector:') ? [ownerId] : [ownerId, ''];
+    return scopes.flatMap((scope) => quarantine.list(scope)).map((e) => ({
+      kind: e.kind, id: e.id, ownerScope: e.ownerId === '' ? 'shared' : 'own', decision: e.decision, version: new Date(e.version).toISOString(), source: e.source, firstSeen: new Date(e.firstSeen).toISOString(),
+      preview: String(e.kind === 'memory' ? e.payload.content : e.kind === 'rule' ? (e.payload.description || e.payload.name) : e.payload.task ?? '').replace(/\s+/g, ' ').slice(0, 160)
+    }));
+  }
+  function reconcileStatus() {
+    const last = quarantine.reports(1)[0] ?? null;
+    return { held: quarantine.counts(), heldTotal: quarantine.size(), last };
   }
 
   async function list() { return target ? target.list() : []; }
@@ -489,11 +680,12 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
       lastSuccessAt: lastSuccess > 0 ? new Date(lastSuccess).toISOString() : null,
       lastCheckAt, lastCheckOutcome: lastCheck?.outcome ?? null,
       // The timer runs only while the server is awake (Render Free sleeps); a sleeping server checks again at wake-up.
-      nextCheckAt: lastCheck && checkEveryMs ? new Date(lastCheck.at + checkEveryMs).toISOString() : null
+      nextCheckAt: lastCheck && checkEveryMs ? new Date(lastCheck.at + checkEveryMs).toISOString() : null,
+      reconcile: reconcileStatus()
     };
   }
 
-  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, get health() { return health(); }, syncNow, flushBeforeExit, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
+  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, get health() { return health(); }, syncNow, flushBeforeExit, verifyLatest, reconcile, recoverHeld, discardHeld, heldFor, reconcileStatus, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
 }
 export type BackupService = ReturnType<typeof createBackupService>;
 

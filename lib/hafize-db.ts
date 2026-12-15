@@ -180,6 +180,28 @@ const MIGRATIONS: readonly string[] = [
     deleted_at INTEGER NOT NULL,
     PRIMARY KEY (kind, owner_id, id)
   );
+  `,
+  // Records from an older second copy (Upstash after its quota returns) are never written into
+  // active memory by themselves. They wait here, encrypted with their owner's key, until the
+  // owner recovers or lets each one go. The log keeps counts only, never text.
+  ` CREATE TABLE backup_quarantine (
+    kind TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    payload_enc TEXT NOT NULL,
+    first_seen INTEGER NOT NULL,
+    last_seen INTEGER NOT NULL,
+    PRIMARY KEY (kind, owner_id, id)
+  );
+  CREATE TABLE backup_reconcile_log (
+    id TEXT PRIMARY KEY,
+    at INTEGER NOT NULL,
+    report TEXT NOT NULL
+  );
   `
 ];
 

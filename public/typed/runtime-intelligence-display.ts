@@ -16,7 +16,7 @@ const BACKUP_CODES:Record<string,string>={UPSTASH_BACKUP_UNAVAILABLE:'Upstash er
  BACKUP_TOO_LARGE:'Kopya hedef için çok büyük',BACKUP_GITHUB_UNAVAILABLE:'GitHub erişilemedi',BACKUP_GITHUB_RATE_LIMITED:'GitHub istek sınırı',BACKUP_GITHUB_AUTH:'GitHub anahtarı reddedildi veya yazma izni yok',
  BACKUP_GITHUB_REPO_NOT_FOUND:'Yedek deposu bulunamadı',BACKUP_GITHUB_REPO_NOT_PRIVATE:'Yedek deposu gizli değil, yükleme durduruldu',BACKUP_GITHUB_REPO_IS_SOURCE:'Yedek deposu kaynak kod deposu olamaz',
  BACKUP_GITHUB_TOKEN_TOO_BROAD:'Klasik anahtar kullanılamaz: yalnız bu depo için ince ayarlı anahtar gerekli',BACKUP_GITHUB_TOKEN_SHARED:'Yedek için ayrı anahtar gerekli',BACKUP_GITHUB_REPO_EMPTY:'Yedek deposu boş: README ile başlatın',
- BACKUP_GITHUB_WRITE_FAILED:'GitHub yazma işlemi başarısız',BACKUP_RECONCILE_PENDING:'Önce eski kopya birleştirilecek',BACKUP_RESTORE_FAILED:'Geri yükleme başarısız',BACKUP_FAILED:'Yükleme başarısız'};
+ BACKUP_GITHUB_WRITE_FAILED:'GitHub yazma işlemi başarısız',BACKUP_RECONCILE_PENDING:'Önce eski kopya karşılaştırılacak',BACKUP_QUARANTINE_FULL:'Bekletme alanı dolu; eski kopyaya yazılmıyor',BACKUP_RESTORE_FAILED:'Geri yükleme başarısız',BACKUP_FAILED:'Yükleme başarısız'};
 const CHECK_OUTCOMES:Record<string,string>={uploaded:'Yüklendi',unchanged:'Değişiklik yok',empty:'Yedeklenecek kayıt yok, yükleme yapılmadı',too_soon:'Az önce yüklendi',failed:'Başarısız'};
 const REPLICA_LABELS:Record<string,string>={github:'GitHub yedeği',upstash:'Upstash yedeği'};
 const when=(v:unknown)=>typeof v==='string'&&!Number.isNaN(Date.parse(v))?new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):'';
@@ -29,9 +29,30 @@ export function backupHealthRows(input:unknown):{label:string;value:string}[]{
  if(typeof h.lastCheckOutcome==='string'&&Object.hasOwn(CHECK_OUTCOMES,h.lastCheckOutcome)&&when(h.lastCheckAt))rows.push({label:'Son yedek kontrolü',value:when(h.lastCheckAt)+' · '+CHECK_OUTCOMES[h.lastCheckOutcome]});
  if('nextCheckAt' in h)rows.push({label:'Sonraki yedek kontrolü',value:when(h.nextCheckAt)?when(h.nextCheckAt)+' · değişiklik varsa yüklenir (sunucu uyurken uyanınca)':'Açılıştan sonra ilk kontrol bekleniyor'});
  for(const r of Array.isArray(h.replicas)?h.replicas:[]){const x=object(r);const label=typeof x.kind==='string'&&Object.hasOwn(REPLICA_LABELS,x.kind)?REPLICA_LABELS[x.kind]!:null;if(!label)continue;
-  const value=x.state==='ok'?'Çalışıyor'+(when(x.at)?' · '+when(x.at):''):x.state==='failed'?problem(x.code)+(when(x.lastOkAt)?' · son başarılı '+when(x.lastOkAt):''):x.state==='waiting'?'Bekliyor: önce eski kopya birleştirilecek'+(typeof x.code==='string'&&x.code!=='BACKUP_RECONCILE_PENDING'&&Object.hasOwn(BACKUP_CODES,x.code)?' ('+BACKUP_CODES[x.code]+')':''):'Henüz denenmedi';
+  const value=x.state==='ok'?'Çalışıyor'+(when(x.at)?' · '+when(x.at):''):x.state==='failed'?problem(x.code)+(when(x.lastOkAt)?' · son başarılı '+when(x.lastOkAt):''):x.state==='waiting'?'Bekliyor: önce eski kopya karşılaştırılacak'+(typeof x.code==='string'&&x.code!=='BACKUP_RECONCILE_PENDING'&&Object.hasOwn(BACKUP_CODES,x.code)?' ('+BACKUP_CODES[x.code]+')':''):'Henüz denenmedi';
   rows.push({label,value});}
  if(typeof h.redactedSecrets==='number'&&h.redactedSecrets>0)rows.push({label:'Yedekten çıkarılan gizli değer',value:number(h.redactedSecrets)});
+ rows.push(...reconcileRows(h.reconcile));
+ return rows;
+}
+const KIND_LABELS:Record<string,string>={memory:'Notlar',rule:'Kurallar ve zamanlanmış görevler',task_result:'Görev sonuçları'};
+const SOURCE_LABELS:Record<string,string>={upstash:'Upstash',github:'GitHub',folder:'klasör',webdav:'WebDAV'};
+/** Second-copy reconciliation: what an older copy held and what became of it. Counts only, never text. */
+export function reconcileRows(input:unknown):{label:string;value:string}[]{
+ const r=object(input);if(!Object.keys(r).length)return [];
+ const last=object(r.last);const held=object(r.held);
+ const rows:{label:string;value:string}[]=[];
+ const source=typeof last.source==='string'&&Object.hasOwn(SOURCE_LABELS,last.source)?SOURCE_LABELS[last.source]:'';
+ rows.push({label:'Eski kopya karşılaştırması',value:when(last.at)?when(last.at)+(source?' · '+source:'')+(when(last.snapshotCreatedAt)?' · kopya tarihi '+when(last.snapshotCreatedAt):''):'Henüz çalışmadı; Upstash okunabilir olunca kendiliğinden çalışır'});
+ const kinds=object(last.kinds);
+ for(const kind of Object.keys(KIND_LABELS)){const k=object(kinds[kind]);if(!Object.keys(k).length)continue;
+  const n=(key:string)=>typeof k[key]==='number'?k[key] as number:0;
+  const parts=['karşılaştırılan '+number(n('compared')),'zaten var '+number(n('present')),'tekrar '+number(n('duplicate')),'silinmiş, geri yüklenmedi '+number(n('deleted')),'bekletilen '+number(n('recoverable')+n('unverified')+n('newer'))];
+  if(n('notHeldFull'))parts.push('alan dolu olduğu için bekletilemeyen '+number(n('notHeldFull')));
+  rows.push({label:KIND_LABELS[kind]!,value:parts.join(' · ')});}
+ const dm=object(last.deletionMarks);if(typeof dm.keptLocal==='number'&&dm.keptLocal>0)rows.push({label:'Eski kopyadaki silme işaretleri',value:number(dm.marked)+' işaret alındı · etkin '+number(dm.keptLocal)+' kayıt korundu'});
+ let recoverable=0,unverified=0,newer=0;for(const v of Object.values(held)){const x=object(v);recoverable+=typeof x.recoverable==='number'?x.recoverable:0;unverified+=typeof x.unverified==='number'?x.unverified:0;newer+=typeof x.newer==='number'?x.newer:0;}
+ rows.push({label:'Bekletilen kayıtlar',value:recoverable+unverified+newer?'güvenle kurtarılabilir '+number(recoverable)+' · silinip silinmediği doğrulanamayan '+number(unverified)+' · etkin kayıttan daha yeni '+number(newer)+' (hiçbiri kendiliğinden geri yüklenmez)':'Yok'});
  return rows;
 }
 /** Encrypted memory backup proof: read back, decrypted and compared, or merged back at start-up. */
