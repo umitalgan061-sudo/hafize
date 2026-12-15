@@ -23,6 +23,14 @@ async function checkLiveFunctions() {
   if (!verdict.ok) process.exitCode = 1;
 }
 
+// Coarse, public words only: how long the process has run and the one-word backup state.
+const BACKUP_WORDS = { off: 'kapalı', pending: 'ilk kontrol bekleniyor', ok: 'çalışıyor', empty: 'yedeklenecek kayıt yok', error: 'sorun var (ayrıntı yönetim merkezinde)' };
+function liveStateLine(health) {
+  const uptime = typeof health?.uptimeSeconds === 'number' && Number.isFinite(health.uptimeSeconds) ? Math.round(health.uptimeSeconds / 60) + ' dk' : 'bilinmiyor';
+  const backup = Object.hasOwn(BACKUP_WORDS, health?.backup) ? BACKUP_WORDS[health.backup] : 'bilinmiyor';
+  return 'Canlı durum: çalışma süresi ' + uptime + ', şifreli yedek ' + backup + '.';
+}
+
 async function github(path) {
   const response = await fetch('https://api.github.com/repos/' + repo + path, {
     headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'hafize-render-release' },
@@ -87,7 +95,7 @@ async function main() {
     // Nightly runs can recheck an already live revision without deploying again.
     if(plan.reason==='ALREADY_LIVE'&&quality==='success') {
       const health=await fetch(RENDER_ORIGIN+'/api/health/live',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(60000)}).then(r=>r.ok?r.json():null).catch(()=>null);
-      if(health?.status==='ok'&&health.revision===head)verifiedOutput(head);
+      if(health?.status==='ok'&&health.revision===head){verifiedOutput(head);summary(liveStateLine(health));}
     }
     return;
   }
@@ -122,7 +130,7 @@ async function main() {
     await sleep(30000);
     if ((await liveCommit(1)) === head) {
       const live = await fetch(RENDER_ORIGIN + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) }).catch(() => null);
-      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); await checkLiveFunctions(); return; }
+      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); summary(liveStateLine(await fetch(RENDER_ORIGIN + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) }).then(r => r.ok ? r.json() : null).catch(() => null))); await checkLiveFunctions(); return; }
     }
   }
   console.error(`::error::Render 30 dk içinde ${head.slice(0, 7)} sürümünü yayınlamadı; Render panelindeki Deploys sayfasına bakın.`);

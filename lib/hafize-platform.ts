@@ -238,8 +238,11 @@ export function createHafizePlatform(deps: PlatformDeps) {
   // label stays the original one: older Upstash snapshots must remain readable.
   const backupPassphrase = env.HAFIZE_BACKUP_PASSPHRASE
     || (automaticTarget && master.source === 'env' ? Buffer.from(hkdfSync('sha256', master.key, Buffer.alloc(0), 'hafize-backup-upstash-v1', 32)).toString('hex') : '');
+  // GitHub writes a commit per upload, so it uploads changes at most every 10 minutes.
+  const backupCheckEveryMs = automaticTarget ? (backupTarget?.kind === 'upstash' ? 5 : 10) * 60 * 1000 : 60 * 60 * 1000;
   const backup = createBackupService({
     db, memory, imagesDir: images.dir, userSkillsDir, target: backupPassphrase ? backupTarget : null, passphrase: backupPassphrase,
+    automatic: automaticTarget, checkEveryMs: backupCheckEveryMs,
     includeImages: !automaticTarget, rules: ruleEngine, taskResults, dailyImprovement: createDailyImprovementLedger(db), secrets: secretValues(env)
   });
   backupBaseline = () => !backup.configured || !automaticTarget || backup.baselineMerged;
@@ -690,8 +693,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   every(15*60*1000,()=>{if(embeddingMaintenance||embeddingMaintenanceAbort.signal.aborted)return;memory.pruneExpired();embeddingMaintenance=memory.backfillEmbeddings(8,AbortSignal.any([embeddingMaintenanceAbort.signal,AbortSignal.timeout(45000)])).finally(()=>{embeddingMaintenance=null;});return embeddingMaintenance;});
   every(6 * 60 * 60 * 1000, () => telemetry.prune());
   if (backup.configured && automaticTarget) {
-    // GitHub writes a commit per upload, so it uploads changes at most every 10 minutes.
-    const changedEveryMs = (backup.targetKind === 'upstash' ? 5 : 10) * 60 * 1000;
+    const changedEveryMs = backupCheckEveryMs;
     const runSync = () => backup.autoSync(changedEveryMs)
       .then(({ restored }) => { if (restored) console.info(JSON.stringify({ event: 'hafize.backup.restored', memories: restored.memories, rules: restored.rules, taskResults: restored.taskResults, restoredRuns: restored.restoredRuns })); })
       .catch((error: unknown) => console.warn('hafize.backup failed', String((error as { code?: string })?.code || 'BACKUP_FAILED')));
@@ -701,7 +703,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     const backupIntervalMs = boundedInt(env.HAFIZE_BACKUP_INTERVAL_HOURS, 24, 1, 24 * 30) * 60 * 60 * 1000;
     const runBackup = () => backup.backupIfDue(backupIntervalMs).catch((error: unknown) => console.warn('hafize.backup failed', String((error as Error)?.message || error)));
     setTimeout(runBackup, 30_000).unref?.();
-    every(60 * 60 * 1000, runBackup);
+    every(backupCheckEveryMs, runBackup);
   }
   const skillUpdates = createSkillUpdateChannel({ feedUrl: env.HAFIZE_SKILL_FEED_URL || '', install: (raw) => installSkill(raw) });
   skillUpdates.start();
@@ -1129,7 +1131,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
       if (segments[0] === 'backup') {
         if (!segments[1] && method === 'GET') { sendJson(res, 200, { configured: backup.configured, target: backupTarget?.kind || null, last: backup.last, verification: backup.verification, health: backup.health, snapshots: await backup.list().catch(() => []) }); return true; }
         if (segments[1] === 'verify' && method === 'POST') { sendJson(res, 200, await backup.verifyLatest()); return true; }
-        if (!segments[1] && method === 'POST') { sendJson(res, 200, await backup.backupNow()); return true; }
+        // Same guarded path as the timer: on GitHub/Upstash the newest copy is merged first and an
+        // empty or unchanged disk uploads nothing, so a press cannot push a real copy out.
+        if (!segments[1] && method === 'POST') { const result = await backup.syncNow(); sendJson(res, 200, { outcome: result.outcome, ...(result.uploaded ?? {}), restored: result.restored ? { memories: result.restored.memories, rules: result.restored.rules, taskResults: result.restored.taskResults } : null }); return true; }
         if (segments[1] === 'restore' && method === 'POST') { const body = await readJson(req); sendJson(res, 200, await backup.restore(typeof body.name === 'string' ? body.name : undefined)); return true; }
       }
 
