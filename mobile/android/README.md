@@ -2,7 +2,7 @@
 
 This isolated Android application is a first implementation, not a production APK.
 It uses platform views, Kotlin and Android intents; no paid SDKs, API keys, account tokens,
-background recording, AccessibilityService, overlay permission or app inventory permission.
+unattended background recording, AccessibilityService, overlay permission or app inventory permission.
 
 ## Build (local, JDK 17 / Android SDK 35 / Gradle 8.11.1)
 Open this folder in Android Studio, or install the documented Gradle version and run:
@@ -11,6 +11,21 @@ gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 Gradle wrapper binaries and signing keys are intentionally not included. The debug APK
 is an engineering test package, not an official signed release.
+
+## "Hey Hafize" listening (foreground microphone service)
+`HafizeListenService` is the only place the app listens without a per-utterance tap. Its
+rules are in `ListenPolicy.kt` and unit-tested:
+- It starts only from the "Hey Hafize dinlemesini başlat" button (never at boot, never
+  restarted by the system: `START_NOT_STICKY`).
+- It needs microphone permission and, on Android 13+, notification permission so the
+  ongoing notification and its **Durdur** button are always visible. Android's own
+  microphone indicator shows while it runs.
+- It stops when the screen turns off or locks, when the microphone permission is
+  revoked, when the notification's Durdur is pressed, or after 30 minutes.
+- Audio frames go only to the on-device `WakeEngine`; nothing is sent to a server.
+- No trained keyword model is bundled, so today the button reports that the model is
+  missing and does **not** start the microphone. It will start once a real model passes
+  the wake-rate and false-wake measurements.
 
 ## Pilot workflow
 - Open Hafize, optionally choose it as the Android assistant. OEM role eligibility,

@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- "Hey Hafize": a microphone foreground service that only the user's tap starts. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
     <queries>
         <intent><action android:name="android.speech.RecognitionService"/></intent>
@@ -26,5 +30,7 @@
         </service>
         <service android:name=".HafizeSessionService" android:permission="android.permission.BIND_VOICE_INTERACTION"
             android:exported="true" android:process=":assistant"/>
+        <service android:name=".HafizeListenService" android:exported="false"
+            android:foregroundServiceType="microphone"/>
     </application>
 </manifest>

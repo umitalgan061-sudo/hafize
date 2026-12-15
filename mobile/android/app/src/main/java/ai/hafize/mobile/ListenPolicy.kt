@@ -1,0 +1,61 @@
+package ai.hafize.mobile
+
+/**
+ * Rules for the "Hey Hafize" foreground microphone service. Pure Kotlin so the
+ * conditions the owner approved are unit-tested:
+ *  - listening only starts from the user's own tap in the app,
+ *  - it needs the microphone and (Android 13+) notification permission, so the
+ *    ongoing notification with its Stop button is always visible,
+ *  - it never starts with the screen off and stops when the screen turns off,
+ *  - it never starts without a trained keyword model (no fake readiness),
+ *  - it stops by itself after [maxSessionMinutes].
+ */
+enum class ListenRefusal { NOT_USER_INITIATED, MIC_PERMISSION, NOTIFICATION_PERMISSION, SCREEN_OFF, MODEL_MISSING }
+enum class ListenStop { USER_STOPPED, SCREEN_OFF, PERMISSION_REVOKED, TIME_LIMIT, WOKE, AUDIO_ERROR }
+
+data class ListenRequest(
+    val userInitiated: Boolean,
+    val micGranted: Boolean,
+    val notificationsAllowed: Boolean,
+    val screenInteractive: Boolean,
+    val modelAvailable: Boolean,
+)
+
+object ListenPolicy {
+    const val maxSessionMinutes = 30L
+
+    /** Null means listening may start; otherwise the first reason it may not. */
+    fun refusal(request: ListenRequest): ListenRefusal? = when {
+        !request.userInitiated -> ListenRefusal.NOT_USER_INITIATED
+        !request.micGranted -> ListenRefusal.MIC_PERMISSION
+        !request.notificationsAllowed -> ListenRefusal.NOTIFICATION_PERMISSION
+        !request.screenInteractive -> ListenRefusal.SCREEN_OFF
+        !request.modelAvailable -> ListenRefusal.MODEL_MISSING
+        else -> null
+    }
+
+    /** Checked on every audio frame; null means keep listening. */
+    fun stopReason(startedAtMs: Long, nowMs: Long, screenInteractive: Boolean, micGranted: Boolean): ListenStop? = when {
+        !screenInteractive -> ListenStop.SCREEN_OFF
+        !micGranted -> ListenStop.PERMISSION_REVOKED
+        nowMs - startedAtMs >= maxSessionMinutes * 60_000L -> ListenStop.TIME_LIMIT
+        else -> null
+    }
+
+    fun message(refusal: ListenRefusal): String = when (refusal) {
+        ListenRefusal.NOT_USER_INITIATED -> "Dinleme yalnız uygulamadaki düğmeyle başlatılabilir."
+        ListenRefusal.MIC_PERMISSION -> "Dinleme için mikrofon izni gerekiyor."
+        ListenRefusal.NOTIFICATION_PERMISSION -> "Durdur düğmesinin görünmesi için bildirim izni gerekiyor."
+        ListenRefusal.SCREEN_OFF -> "Ekran kapalıyken dinleme başlatılmaz."
+        ListenRefusal.MODEL_MISSING -> "\"Hey Hafize\" anahtar kelime modeli henüz yüklü değil; dinleme başlatılmadı."
+    }
+
+    fun message(stop: ListenStop): String = when (stop) {
+        ListenStop.USER_STOPPED -> "Dinleme durduruldu."
+        ListenStop.SCREEN_OFF -> "Ekran kilitlendiği için dinleme durdu."
+        ListenStop.PERMISSION_REVOKED -> "Mikrofon izni kaldırıldığı için dinleme durdu."
+        ListenStop.TIME_LIMIT -> "Dinleme $maxSessionMinutes dakika sonra kendiliğinden durdu."
+        ListenStop.WOKE -> "\"Hey Hafize\" duyuldu. Açmak için dokun."
+        ListenStop.AUDIO_ERROR -> "Mikrofon okunamadığı için dinleme durdu."
+    }
+}
