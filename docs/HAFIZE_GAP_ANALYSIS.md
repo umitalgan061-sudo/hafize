@@ -25,7 +25,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Yönetim merkezinin açılması, ajan ve model listeleri | TEST | Önbellek, zaman aşımı, kesintide son liste (bulgu 5, 14). Canlıda sahip oturumuyla tıklama testi yapılmadı |
 | Oturum geri yükleme Upstash'e bağımlı olmasın (bulgu 4) | KISMİ | `HAFIZE_KNOWN_ISSUES.md` bulgu 4 açık |
 | Upstash kotası dolunca API çökmesin | TEST | Tek devre kesici, kota bütçesi (#1410 ve sonrası). Upstash 1 Ocak'a kadar kotada; gerçek kesintide sunucu açık kaldı (canlı sürüm çalışıyor) |
-| /tmp SQLite kaybı | KISMİ | Şifreli yedek ve açılışta geri yükleme kodu var (#1462). Etkin hedef yok: Upstash kotada, GitHub yedeği için **KULLANICI** kurulumu gerekiyor |
+| /tmp SQLite kaybı | KISMİ | Şifreli yedek ve açılışta geri yükleme (#1462). GitHub yedeği 15 Aralık'ta kuruldu ve canlıda bağlanıyor (#1502, #1503); kapanmadan önce son yedek alınıyor (#1505). İlk gerçek yedek sunucuda bir kayıt oluşunca yüklenecek |
 | Redis denetim yazımı tüketimi | TEST | İstek başına yazım kaldırıldı (#1410) |
 | Yarım görev kurtarma | TEST | Görev kapsülü, ajan günlüğü; #1465 yayın sırasında yeni görev kabulünü engeller |
 | Merkezi kota bütçesi ve yönetim merkezinde gösterge | TEST | Bulgu 19-21 |
@@ -66,7 +66,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Uzak etkileşimli tarayıcı (yalnız kentrehberi.ankara.bel.tr) | TEST | `browser-worker/`: koordinatla tıklama, kaydırma, sürükleme, metin; parola ve iframe alanlarına yazmaz |
 | Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | KISMİ | `web_page_browse`: kullanıcının verdiği https adresinde en çok 6 adım (görünür metinle tıklama, etiketle metin alanına yazma, kaydırma). Parola, kart, kod ve kimlik alanlarına yazmaz; indirme ve yükleme yok. Gönder/ara/sil gibi tek düğme yalnız kullanıcının onay kartında açık onayıyla ve sayfa ile öğe yeniden doğrulanarak basılır (#1477, #1492). İsteğe bağlı `expect` ile sonuç son sayfada doğrulanır (#1500). Birim testleri geçti; canlı oturumla uçtan uca deneme yapılmadı |
 | DOM ve erişilebilirlik ağacı, element seçimi, tıklama sonucu doğrulama | KISMİ | Salt okunur DOM yapısı ve ağ özeti (#1451); görünüm ve sezgisel erişilebilirlik denetimi (#1484); görünür metinle öğe seçimi, her adımdan sonra sayfanın yeniden okunması ve beklenen metinle sonuç doğrulama (#1477, #1500). Tam erişilebilirlik ağacı ve WCAG testi yok |
-| Çoklu sekme, iframe/Shadow DOM, açılır menü | KISMİ | Araştırmadan tarayıcıya çoklu sekme ve Türkçe sekme komutları (#1490, #1491); sunucu ajanında yeni sekmede açılan bağlantı aynı sekmede izleniyor (#1500). Açık Shadow DOM ve aynı kaynaklı iframe içinde bulma, yazma, tıklama ve sonuç metni okuma var (#1504, gerçek Chromium testiyle). Kapalı Shadow DOM ve başka kaynaklı iframe bilerek girilmez (tarayıcı yalıtımı aşılmaz). Açılır menü için özel destek yok |
+| Çoklu sekme, iframe/Shadow DOM, açılır menü | KISMİ | Araştırmadan tarayıcıya çoklu sekme ve Türkçe sekme komutları (#1490, #1491); sunucu ajanında yeni sekmede açılan bağlantı aynı sekmede izleniyor (#1500). Açık Shadow DOM ve aynı kaynaklı iframe içinde bulma, yazma, tıklama ve sonuç metni okuma var (#1504, gerçek Chromium testiyle). Kapalı Shadow DOM ve başka kaynaklı iframe bilerek girilmez (tarayıcı yalıtımı aşılmaz). Yerel açılır listeden (`select`) etiket ve görünür seçenek metniyle seçme var; kart son kullanma, kimlik gibi listeler reddedilir, eşleşmeyen veya iki kez geçen seçenek tahmin edilmez (#1506, gerçek Chromium testiyle). Sayfanın kendi çizdiği menüler iki tıklamayla açılır |
 | Dosya yükleme/indirme | YOK | İndirme bilerek kapalı (`Page.setDownloadBehavior deny`) |
 | Ağ denetçisi (WMS/WMTS, ArcGIS REST, gizli bilgi sızdırmadan) | KISMİ | Harita servisi denetimi ve iç ağ koruması (#1453); çerez, yetki başlığı, anahtar ve gizli sorgu parametrelerini gizleyen görünüm (#1472, bağlanmadı) |
 | 254 katman denetim altyapısı | KISMİ | `geo_layer_check` katman katman (#1455), hız sınırlı ve salt okunur. Gerçek 254 katman koşusu yapılmadı: kurum ağı ve yerel bağlantı gerekiyor (**KULLANICI**) |
@@ -127,6 +127,6 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 
 1. Tamamlandı: kullanıcının başlattığı dinleme servisi (#1496). Sırada: Türkçe anahtar kelime modeli ve gerçek cihaz testi.
 2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
-3. Tarayıcı ajanı: yazma, onaylı tek gönderim, sonuç doğrulama ve aynı sekmede izleme var (#1477, #1492, #1500). Açık Shadow DOM ve aynı kaynaklı iframe desteği eklendi (#1504). Sırada: canlı uçtan uca deneme ve açılır menüler.
+3. Tarayıcı ajanı: yazma, onaylı tek gönderim, sonuç doğrulama ve aynı sekmede izleme var (#1477, #1492, #1500). Açık Shadow DOM ve aynı kaynaklı iframe desteği (#1504) ve yerel açılır liste seçimi (#1506) eklendi. Sırada: canlı uçtan uca deneme.
 4. NVIDIA erişim tablosu: yönetim sayfasındaki düğmeyle canlıda ölçülecek (#1499).
 5. Kalan eski PR'lar (#1286, #1328) ve performans ölçümleri. #1283, #1100 ve #1015 tamamlandı.
