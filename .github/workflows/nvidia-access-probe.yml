@@ -1,0 +1,32 @@
+name: NVIDIA model access probe
+
+# Manual only. One model list call plus at most eight small chat calls, two seconds apart,
+# so a run stays far inside the free tier. Prints statuses and timings, never the key or model text.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nvidia-access-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - name: Unit-test the probe
+        run: node --test scripts/nvidia-access-probe-plan.test.mjs
+      - name: Probe Hafize's routed models
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.HAFIZE_CLOUD_RUN_NVIDIA_API_KEY }}
+          NVIDIA_KEY_NAME: ${{ secrets.NVIDIA_API_KEY != '' && 'NVIDIA_API_KEY' || 'HAFIZE_CLOUD_RUN_NVIDIA_API_KEY' }}
+        run: node scripts/nvidia-access-probe.mjs
