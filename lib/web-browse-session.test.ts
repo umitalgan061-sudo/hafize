@@ -174,3 +174,30 @@ describe('web page browse session', () => {
   });
 
 });
+
+describe('result verification and new-tab links', () => {
+  it('reports whether the final page shows the expected text', async () => {
+    const { page, state } = fakePage({ url: 'https://kentrehberi.ankara.bel.tr/', text: 'Ana sayfa', elements: [{ text: 'Ara', tag: 'button', inputType: 'button', onClick: () => { state.text = 'Arama   sonuçları: 3 kayıt'; } }] });
+    const found = await runBrowseSteps(page, [{ kind: 'click', text: 'Ara' }], { ...opts, expect: 'arama sonuçları' });
+    expect(found.verification).toEqual({ expected: 'arama sonuçları', found: true });
+    const missing = await runBrowseSteps(page, [], { ...opts, expect: 'Teşekkürler' });
+    expect(missing.verification).toEqual({ expected: 'Teşekkürler', found: false });
+    expect((await runBrowseSteps(page, [], opts)).verification).toBeUndefined();
+  });
+  it('never verifies against a page outside the allowed host', async () => {
+    const { page, state } = fakePage({ url: 'https://kentrehberi.ankara.bel.tr/', text: 'Ana sayfa', elements: [{ text: 'Git', tag: 'button', inputType: 'button', onClick: () => { state.url = 'https://evil.example/'; state.text = 'Başarılı'; } }] });
+    const result = await runBrowseSteps(page, [{ kind: 'click', text: 'Git' }], { ...opts, expect: 'Başarılı' });
+    expect(result.verification).toEqual({ expected: 'Başarılı', found: false });
+    expect(result.content).toBe('');
+  });
+  it('validates the expectation and keeps new-tab links in the session tab', async () => {
+    const { parseBrowseExpectation, clickExpression } = await import('./web-browse-session.ts');
+    expect(parseBrowseExpectation(undefined)).toBeNull();
+    expect(parseBrowseExpectation('  Sonuç  bulundu ')).toBe('Sonuç bulundu');
+    expect(() => parseBrowseExpectation('x'.repeat(201))).toThrow('BROWSE_EXPECT_INVALID');
+    expect(() => parseBrowseExpectation(42)).toThrow('BROWSE_EXPECT_INVALID');
+    const expression = clickExpression('n1');
+    expect(() => new Function(`return ${expression}`)).not.toThrow();
+    expect(expression).toContain("setAttribute('target', '_self')");
+  });
+});

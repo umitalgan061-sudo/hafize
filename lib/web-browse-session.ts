@@ -16,6 +16,19 @@ export interface StepReport { readonly index: number; readonly kind: BrowseStep[
 export class BrowseInputError extends Error { readonly code: string; constructor(code: string) { super(code); this.code = code; } }
 
 const ROLES = new Set(['link', 'button', 'tab']);
+/** The text the user expects to see when the steps succeed, e.g. "Arama sonuçları". Checked on the final page, never guessed. */
+export function parseBrowseExpectation(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  if (!text || text.length > 200) throw new BrowseInputError('BROWSE_EXPECT_INVALID');
+  return text;
+}
+/** Whether the final page shows the expected text. Matching ignores case and runs of whitespace. */
+export function verifyExpectation(pageText: string, expected: string | null) {
+  if (!expected) return null;
+  const norm = (value: string) => value.replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
+  return { expected, found: norm(pageText).includes(norm(expected)) };
+}
 export function parseBrowseSteps(raw: unknown): BrowseStep[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw) || raw.length > MAX_BROWSE_STEPS) throw new BrowseInputError('BROWSE_STEPS_INVALID');
@@ -87,8 +100,10 @@ export function fillExpression(nonce: string, value: string): string {
 export function unmarkExpression(nonce: string): string {
   return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (el) el.removeAttribute('data-hafize-step'); return true; })()`;
 }
+/** Clicks the marked element. A link or form that would open a new tab is kept in this tab, so the
+ * session (and its host check) follows the result instead of losing it to a tab it cannot see. */
 export function clickExpression(nonce: string): string {
-  return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (!el) return false; el.removeAttribute('data-hafize-step'); el.scrollIntoView({ block: 'center' }); el.click(); return true; })()`;
+  return `(() => { const el = document.querySelector('[data-hafize-step=' + JSON.stringify(${JSON.stringify(nonce)}) + ']'); if (!el) return false; el.removeAttribute('data-hafize-step'); const keep = (node) => { if (node && node.getAttribute && node.hasAttribute('target') && node.getAttribute('target') !== '_self') node.setAttribute('target', '_self'); }; keep(el.closest('a')); keep(el.form || el.closest('form')); el.scrollIntoView({ block: 'center' }); el.click(); return true; })()`;
 }
 export const STATE_EXPRESSION = `(() => ({ url: location.href, title: document.title, ready: document.readyState, scrollY: Math.round(window.scrollY), text: (document.body ? document.body.innerText : '').slice(0, 60000) }))()`;
 
@@ -98,7 +113,7 @@ const strip = (value: string) => { try { const u = new URL(value); u.search = ''
 
 /** What the user is shown before a step the policy marks "approve" runs: the site, the page's own label for the button, and every value typed in this session. */
 export interface BrowseApprovalRequest { readonly host: string; readonly label: string; readonly typed: readonly { field: string; value: string }[] }
-export async function runBrowseSteps(page: PageSession, steps: readonly BrowseStep[], { startUrl, approve, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)), nonce = () => crypto.randomUUID() }: { readonly startUrl: URL; readonly approve?: (request: BrowseApprovalRequest) => Promise<boolean>; readonly sleep?: (ms: number) => Promise<void>; readonly nonce?: () => string }) {
+export async function runBrowseSteps(page: PageSession, steps: readonly BrowseStep[], { startUrl, approve, expect: expected = null, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)), nonce = () => crypto.randomUUID() }: { readonly startUrl: URL; readonly approve?: (request: BrowseApprovalRequest) => Promise<boolean>; readonly expect?: string | null; readonly sleep?: (ms: number) => Promise<void>; readonly nonce?: () => string }) {
   // The host list comes from the address the user gave, never from the page.
   const policy = createBrowserAgentPolicy({ allowedHosts: [startUrl.hostname], maxPerMinute: 20, maxPerSession: MAX_BROWSE_STEPS });
   const read = async (): Promise<PageState> => {
@@ -215,6 +230,8 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
     truncated: text.length > 12_000,
     steps: reports,
     completed: reports.filter((step) => step.status === 'done').length,
+    // Checked against the page actually shown at the end (empty when the session left the allowed host).
+    ...(expected ? { verification: verifyExpectation(state.text, expected) } : {}),
     ...(stopped ? { stoppedBecause: stopped } : {})
   };
 }

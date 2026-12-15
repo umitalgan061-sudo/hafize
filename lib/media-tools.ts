@@ -12,7 +12,7 @@ import type { ModelServices } from './model-services.ts';
 import { parsePublicUrl } from './web-tools.ts';
 import { redactPlaintextCredentials } from './plaintext-credential-policy.ts';
 import { browserAuditExpression, browserViewport } from './browser-quality-audit.ts';
-import { parseBrowseSteps, runBrowseSteps, type BrowseApprovalRequest } from './web-browse-session.ts';
+import { parseBrowseSteps, parseBrowseExpectation, runBrowseSteps, type BrowseApprovalRequest } from './web-browse-session.ts';
 import { DOM_SNAPSHOT_EXPRESSION, NETWORK_ENTRIES_EXPRESSION, sanitizeDomSnapshot, summarizeNetwork } from './page-inspection.ts';
 import type { createDurableImageStore } from './durable-image-store.ts';
 
@@ -223,9 +223,11 @@ export function createMediaTools({ models, images, browser }: { readonly models:
     }
   }
 
-  async function browsePage({ url, steps, approve }: { readonly ownerId: string; readonly url: unknown; readonly steps?: unknown; readonly approve?: (request: BrowseApprovalRequest) => Promise<boolean> }) {
+  async function browsePage({ url, steps, expect, approve }: { readonly ownerId: string; readonly url: unknown; readonly steps?: unknown; readonly expect?: unknown; readonly approve?: (request: BrowseApprovalRequest) => Promise<boolean> }) {
     let plan: ReturnType<typeof parseBrowseSteps>;
     try { plan = parseBrowseSteps(steps); } catch { throw new MediaToolError('BROWSE_STEPS_INVALID', 400); }
+    let expected: string | null;
+    try { expected = parseBrowseExpectation(expect); } catch { throw new MediaToolError('BROWSE_EXPECT_INVALID', 400); }
     const target = parsePublicUrl(String(url || ''));
     if (target.protocol !== 'https:') throw new MediaToolError('BROWSE_HTTPS_REQUIRED', 400);
     const page = await browser.openPage({ guardNetwork: true });
@@ -235,7 +237,7 @@ export function createMediaTools({ models, images, browser }: { readonly models:
       if (navigation.errorText) throw new MediaToolError('WEB_RENDER_FAILED', 502);
       const loadEventObserved = await loaded;
       await new Promise((resolve) => setTimeout(resolve, 1_500));
-      const result = await runBrowseSteps(page, plan, { startUrl: target, ...(approve ? { approve } : {}) });
+      const result = await runBrowseSteps(page, plan, { startUrl: target, expect: expected, ...(approve ? { approve } : {}) });
       return { ...result, mode: 'background_browse', interactive: false, loadEventObserved, note: 'Sunucudaki anonim tarayıcıda yapıldı; kullanıcının oturumu yoktu. Yükleme ve indirme yapılmadı. Onay gereken adım yalnız code APPROVED ise kullanıcının açık onayıyla bir kez çalıştı; needs_approval veya declined adımlar çalışmadı. changed alanı adımdan sonra sayfanın gerçekten değişip değişmediğini gösterir.' };
     } finally {
       await page.close();
