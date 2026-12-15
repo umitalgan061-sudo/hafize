@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {browserResearchIntent,safeResultUrl,addReadEvidence,citedResearchTabs,staleStayUrl,istanbulDate} from './browser-research-tabs.ts';
+import {browserResearchIntent,safeResultUrl,addReadEvidence,citedResearchTabs,staleStayUrl,istanbulDate,BROWSER_RESEARCH_LIMITS,researchReadTool} from './browser-research-tabs.ts';
 const origin='https://hafize-free.onrender.com';
 describe('research results to browser tabs',()=>{
   it.each([
@@ -40,4 +40,16 @@ it('rejects past stay URLs even if read evidence was received',()=>{
  expect(staleStayUrl(future,today)).toBe(false);
  expect(citedResearchTabs(past+' '+future,new Set([past,future]),origin,today)).toEqual([future]);
  expect(istanbulDate(new Date('2026-12-14T21:30:00Z'))).toBe(today);
+});
+
+describe('multi-sentence browser research and bounded execution',()=>{
+ it('recognizes the reported production request verbatim',()=>{
+  expect(browserResearchIntent("20–21 Aralık 2026 tarihleri arasında Eskişehir'de 1 yetişkin için en ucuz 3 oteli araştır. Güncel fiyatlarını doğrula ve Türk lirası cinsinden karşılaştır. Otellerin gerçek internet sayfalarını kendi entegre tarayıcında ayrı ayrı sekmelerde aç ve üçünü yan yana göster. Bana yalnızca bağlantı listesi verme; sekmeleri gerçekten aç.")).toBe(true);
+ });
+ it.each(['Otelleri araştır. Sekmelerde açma.','Otelleri araştır ve sekmelerde açmak istiyorum.','Otelleri araştır ve sekmelerde açarsan ne olur?','Otelleri araştır ve sekmelerde aç, örnek komut.','Otelleri araştır. Harici sekmelerde aç.'])('does not activate ambiguous or negated request: %s',raw=>expect(browserResearchIntent(raw)).toBe(false));
+ it('limits read-only research without granting mutation or delegated work',()=>{
+  expect(BROWSER_RESEARCH_LIMITS).toEqual({timeoutMs:120000,maxRounds:4,maxCallsPerRound:3});
+  for(const name of ['web_search','web_page_read','web_page_render','exchange_rates'])expect(researchReadTool(name)).toBe(true);
+  for(const name of ['web_page_browse','agent_delegate','orchestrator_run','github_develop','github_release','memory_save','shell_run'])expect(researchReadTool(name)).toBe(false);
+ });
 });
