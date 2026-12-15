@@ -1,4 +1,4 @@
-# Hafize altı paket: eksik analizi (14 Aralık 2026, main `58582d3`)
+# Hafize altı paket: eksik analizi (son gözden geçirme 15 Aralık 2026)
 
 Ümit'in 16:32 talimatının 8. maddesi. Her gereksinim yedi durumdan birine konur. Kaynak kodun var olması tamamlandı sayılmaz.
 
@@ -46,8 +46,8 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | NVIDIA kota yöneticisi, anahtar başına RPM, günlük pay | TEST | Bulgu 9, 10, 17; #1440 |
 | Model yetenek kaydı, otomatik keşif, gecikme/kalite ölçümü | KISMİ | Günlük iyileştirme ve model laboratuvarı; keşif varsayılan kapalı (`HAFIZE_DAILY_CATALOG_DISCOVERY`) |
 | Dinamik yönlendirme, alternatif model, devre kesici | TEST | `lib/model-router.ts`, sağlayıcı devre kesicileri |
-| Çok modelli ortak çalışma | KISMİ | İki adaylı yarış (`agent-candidate-race.ts`); #1283'teki iptal iyileştirmeleri incelenecek |
-| Inkling, Perplexity Decider, GLiNER2, NemoClaw, RAG Blueprint | KISMİ | Bazıları için dağıtım sondaları var; hangilerinin ücretsiz ve erişilebilir olduğu tek tabloda yeniden ölçülmedi. **Yeniden değerlendirme işi açık** |
+| Çok modelli ortak çalışma | KISMİ | İki adaylı yarış (`agent-candidate-race.ts`); süre aşımı ile sağlayıcı hatası ayrı kaydediliyor, tek hata sağlıklı modeli dışlamıyor (#1498, #1283 kapatıldı). Genel görevlerde çok modelli doğrulama yok |
+| Inkling, Perplexity Decider, GLiNER2, NemoClaw, RAG Blueprint | KISMİ | Bazıları için dağıtım sondaları var. NVIDIA anahtarı yalnız Render'da (GitHub'da yok, #1497 çalıştırması bunu gösterdi); yönetim sayfasındaki "Model erişimini ölç" düğmesi (#1499) canlı anahtarla kota içinde ölçer. Ölçüm Ümit'in oturumuyla yapılmalı (**KULLANICI**) |
 | Çok ajanlı sistem: devir, bütçe, döngü önleme | TEST | Orkestratör bütçeleri ve adım sınırları |
 | Hafıza: anlamsal, olaysal, prosedürel | TEST | `personal-memory-*`, geri çağırma türleri |
 | Hafıza birleştirme, çelişki ve eskime | KISMİ | `memory-consolidation.ts`; çelişki tespiti sınırlı |
@@ -64,9 +64,9 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 |---|---|---|
 | Aktif sekme farkındalığı (#1391) | TEST | Kod canlı sürümde. Canlı doğrulama ChatGPT kaydına dayanıyor; bu programda yeniden denenmedi |
 | Uzak etkileşimli tarayıcı (yalnız kentrehberi.ankara.bel.tr) | TEST | `browser-worker/`: koordinatla tıklama, kaydırma, sürükleme, metin; parola ve iframe alanlarına yazmaz |
-| Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | KISMİ | Okuma amaçlı gezinme bağlandı: `web_page_browse` (#1477, canlı 02a9a11) kullanıcının verdiği https adresini sunucudaki anonim tarayıcıda açar, en çok 6 tıklama/kaydırma adımını `browser-agent-policy.ts` (#1472) üzerinden yürütür; gönderim, satın alma, silme, indirme, yükleme `needs_approval` döner ve çalışmaz, başka siteye çıkan adım oturumu durdurur, her adımdan sonra sayfa yeniden okunur (`changed`). Birim testleri geçti; canlı oturumla uçtan uca deneme yapılmadı. Yazı yazma, form doldurma ve onaylı gönderim henüz yok |
-| DOM ve erişilebilirlik ağacı, element seçimi, tıklama sonucu doğrulama | KISMİ | Salt okunur DOM yapısı ve ağ özeti (#1451); mobil/tablet/masaüstü görünüm ve sezgisel erişilebilirlik ve taşma denetimi (#1484); görünür metinle öğe seçimi, tıklama ve her adımdan sonra sayfanın yeniden okunması (`web_page_browse`, #1477, #1483). Tam erişilebilirlik ağacı ve WCAG testi yok |
-| Çoklu sekme, iframe/Shadow DOM, açılır menü | YOK | |
+| Hafize'nin kendi başına gezinmesi, tıklaması, form doldurması (tarayıcı ajanı) | KISMİ | `web_page_browse`: kullanıcının verdiği https adresinde en çok 6 adım (görünür metinle tıklama, etiketle metin alanına yazma, kaydırma). Parola, kart, kod ve kimlik alanlarına yazmaz; indirme ve yükleme yok. Gönder/ara/sil gibi tek düğme yalnız kullanıcının onay kartında açık onayıyla ve sayfa ile öğe yeniden doğrulanarak basılır (#1477, #1492). İsteğe bağlı `expect` ile sonuç son sayfada doğrulanır (#1500). Birim testleri geçti; canlı oturumla uçtan uca deneme yapılmadı |
+| DOM ve erişilebilirlik ağacı, element seçimi, tıklama sonucu doğrulama | KISMİ | Salt okunur DOM yapısı ve ağ özeti (#1451); görünüm ve sezgisel erişilebilirlik denetimi (#1484); görünür metinle öğe seçimi, her adımdan sonra sayfanın yeniden okunması ve beklenen metinle sonuç doğrulama (#1477, #1500). Tam erişilebilirlik ağacı ve WCAG testi yok |
+| Çoklu sekme, iframe/Shadow DOM, açılır menü | KISMİ | Araştırmadan tarayıcıya çoklu sekme ve Türkçe sekme komutları (#1490, #1491); sunucu ajanında yeni sekmede açılan bağlantı aynı sekmede izleniyor (#1500). iframe ve Shadow DOM içinde öğe seçimi yok |
 | Dosya yükleme/indirme | YOK | İndirme bilerek kapalı (`Page.setDownloadBehavior deny`) |
 | Ağ denetçisi (WMS/WMTS, ArcGIS REST, gizli bilgi sızdırmadan) | KISMİ | Harita servisi denetimi ve iç ağ koruması (#1453); çerez, yetki başlığı, anahtar ve gizli sorgu parametrelerini gizleyen görünüm (#1472, bağlanmadı) |
 | 254 katman denetim altyapısı | KISMİ | `geo_layer_check` katman katman (#1455), hız sınırlı ve salt okunur. Gerçek 254 katman koşusu yapılmadı: kurum ağı ve yerel bağlantı gerekiyor (**KULLANICI**) |
@@ -82,7 +82,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Kotlin uygulama, sistem asistanı servisi | TEST | #1393: `HafizeVoiceService`, `BIND_VOICE_INTERACTION`; CI'da derleme, birim testi, lint |
 | Varsayılan asistan olarak seçilebilme | KULLANICI | Gerçek telefonda denenmedi |
 | Jetpack Compose | YOK | Arayüz klasik View ile |
-| Hey Hafize: ses etkinliği, anahtar kelime, doğrulama | KOD | #1468 (CI'da): motor çekirdeği ve birim testleri. Eğitilmiş Türkçe model yok; sürekli dinleme servisi yeni izin gerektiriyor (**KULLANICI** onayı) |
+| Hey Hafize: ses etkinliği, anahtar kelime, doğrulama | KISMİ | Motor çekirdeği (#1468) ve kullanıcının başlattığı ön plan dinleme servisi (#1496; Ümit 15 Aralık'ta izni onayladı): bildirimden durdurma, ekran kilitlenince ve 30 dakikada kapanma. Eğitilmiş Türkçe anahtar kelime modeli yok, bu yüzden servis mikrofonu açmıyor. Gerçek cihazda denenmedi |
 | Türkçe uyandırma modeli eğitimi ve veri altyapısı | YOK | |
 | Turuncu kenar animasyonu | KISMİ | `OrangeEdgeView`; 12 ayrı durum animasyonu, çentik ve köşe uyumu, başka uygulama üstünde çizim yok |
 | Ses: tanıma, sesli yanıt | TEST | `SpeechInput`, `ReplySpeaker` (#1461). Akış halinde yanıt ve araya girme (barge-in) yok |
@@ -119,14 +119,14 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Tam işlev envanteri | KISMİ | Bu belge ilk geçiş |
 | Regresyon (2.066 Vitest testi, backend doğrulama, araç çalışma zamanı) | TEST | Her PR'da dört zorunlu denetim |
 | Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | YOK | |
-| Güvenlik denetimi (SSRF, XSS, CSRF, prompt injection, izolasyon) | KISMİ | Parça parça testler var; bütünsel denetim yapılmadı |
+| Güvenlik denetimi (SSRF, XSS, CSRF, prompt injection, izolasyon) | TEST | `docs/HAFIZE_SECURITY_AUDIT.md` (15 Aralık): ciddi açık yok, HSTS eklendi; açık kalan: Upstash'e bağlı sahip oturumu ve kurulmamış yedek hedefi. Dış sızma testi yapılmadı |
 | Ücretsiz kaynak denetimi | TEST | `docs/HAFIZE_FREE_RESOURCE_AUDIT.md`: otomatik ücretli yol yok; Render ayında 30 yükleme (500 dakikanın yaklaşık 45'i); Render faturalama ve Firebase planı Ümit'in panelinden doğrulanmalı; NVIDIA ölçülemedi |
 | Nihai rapor | YOK | |
 
 ## Sonraki uygulama sırası
 
-1. Sürekli dinleme servisi için Ümit'in izin kararı (#1468 birleşti).
+1. Tamamlandı: kullanıcının başlattığı dinleme servisi (#1496). Sırada: Türkçe anahtar kelime modeli ve gerçek cihaz testi.
 2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
-3. Tarayıcı ajanı: okuma amaçlı gezinme bağlandı (#1477). Sırada: arama kutusu gibi hassas olmayan alanlara yazma, onay kartıyla tek adımlık gönderim, canlı uçtan uca deneme.
-4. NVIDIA ve ek modellerin ücretsiz erişim tablosunun ölçülerek yenilenmesi.
-5. Kalan eski PR'lar (#1286, #1283, #1100, #1015, #1328) ve performans ölçümleri.
+3. Tarayıcı ajanı: yazma, onaylı tek gönderim, sonuç doğrulama ve aynı sekmede izleme var (#1477, #1492, #1500). Sırada: canlı uçtan uca deneme, iframe ve Shadow DOM.
+4. NVIDIA erişim tablosu: yönetim sayfasındaki düğmeyle canlıda ölçülecek (#1499).
+5. Kalan eski PR'lar (#1286, #1328) ve performans ölçümleri. #1283, #1100 ve #1015 tamamlandı.
