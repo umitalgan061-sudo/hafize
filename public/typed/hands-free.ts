@@ -20,7 +20,7 @@
   const RESTART_DELAY_MS = 350;
   const HANDOFF_TIMEOUT_MS = 1500;
   const POST_OUTPUT_COOLDOWN_MS = 1800;
-  const SESSION_LIMIT_MS = 24 * 60 * 60 * 1000;
+  const SESSION_LIMIT_MS = 30 * 60 * 1000;
   const NETWORK_RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000, 30_000, 60_000]);
   const TERMINAL_RECOGNITION_ERRORS = new Set([
     'audio-capture',
@@ -40,7 +40,7 @@
 
   function normalizeSpeech(value) {
     return typeof value === 'string'
-      ? value.normalize('NFKC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
+      ? value.normalize('NFKC').toLocaleLowerCase('tr-TR').replace(/(?<![\p{L}\p{N}])h[âa]f[ıi]ze(?![\p{L}\p{N}])/gu,'hafize').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
       : '';
   }
 
@@ -57,10 +57,13 @@
     if (typeof value !== 'string') return '';
     const wake = normalizeSpeech(wakePhrase).split(' ').filter(Boolean);
     if (!wake.length) return '';
-    const words = value.trim().split(/\s+/);
+    // Split on punctuation too, preserving casing and punctuation inside the command.
+    const words = [...value.matchAll(/[\p{L}\p{N}\p{M}]+/gu)];
     for (let index = 0; index + wake.length <= words.length; index += 1) {
-      const matches = wake.every((part, offset) => normalizeSpeech(words[index + offset]) === part);
-      if (matches) return words.slice(index + wake.length).join(' ').replace(/^[\s,.:;!?…-]+/u, '').trim();
+      if (wake.every((part, offset) => normalizeSpeech(words[index + offset][0]) === part)) {
+        const last = words[index + wake.length - 1];
+        return value.slice(last.index + last[0].length).replace(/^[\s,.:;!?…–—-]+/u, '').trim();
+      }
     }
     return '';
   }
@@ -70,6 +73,7 @@
     const chunks = [];
     const start = Number.isInteger(event.resultIndex) ? event.resultIndex : 0;
     for (let index = start; index < event.results.length; index += 1) {
+      if (event.results[index]?.isFinal === false) continue;
       const transcript = event.results[index]?.[0]?.transcript;
       if (typeof transcript === 'string') chunks.push(transcript);
     }
@@ -205,6 +209,8 @@
     let sessionTimer = null;
     let cooldownTimer = null;
     let handoffWaiting = false;
+    let handoffOwner = null;
+    let deadline = 0;
     let coolingDown = false;
     let voiceInputListening = false;
     let voiceOutputSpeaking = false;
@@ -242,6 +248,11 @@
     function render() {
       if (destroyed) return;
       const status = statusText();
+      const edge = enabled && !documentRef.hidden
+        ? voiceOutputSpeaking ? 'speaking' : voiceInputListening ? 'listening' : handoffWaiting ? 'wake' : ''
+        : '';
+      if (edge) documentRef.documentElement?.setAttribute?.('data-hafize-edge',edge);
+      else documentRef.documentElement?.removeAttribute?.('data-hafize-edge');
       if (composer) {
         composer.classList?.toggle?.('hands-free', enabled);
         composer.setAttribute?.('data-hands-free', String(enabled));
@@ -297,6 +308,7 @@
       if (handoffTimer != null && typeof root?.clearTimeout === 'function') root.clearTimeout(handoffTimer);
       handoffTimer = null;
       handoffWaiting = false;
+      handoffOwner = null;
     }
 
     function clearSessionTimer() {
@@ -396,6 +408,7 @@
     function armSessionTimer() {
       clearSessionTimer();
       if (!enabled || destroyed || typeof root?.setTimeout !== 'function') return;
+      deadline = Date.now() + SESSION_LIMIT_MS;
       sessionTimer = root.setTimeout(expireSession, SESSION_LIMIT_MS);
     }
 
@@ -429,6 +442,7 @@
       }
       handoffTimer = root.setTimeout(() => {
         handoffTimer = null;
+        handoffOwner = null;
         if (!handoffWaiting || voiceInputListening || destroyed || !enabled) return;
         handoffWaiting = false;
         render();
@@ -440,7 +454,10 @@
     function beginVoiceHandoff() {
       if (handoffWaiting || coolingDown || voiceInputListening || voiceOutputSpeaking) return;
       handoffWaiting = true;
+      handoffOwner = recognition;
       render();
+      // Cover missing end events as well as an unresponsive dictation button.
+      armHandoffFallback();
       stopRecognition();
     }
 
@@ -458,7 +475,10 @@
         || documentRef.hidden
         || input.disabled
       ) return;
-      const current = new Recognition();
+      if (deadline && Date.now() >= deadline) return expireSession();
+      let current;
+      try { current = new Recognition(); }
+      catch { disableForRecognitionError('audio-capture'); return; }
       current.lang = documentRef.documentElement?.lang || root?.navigator?.language || 'tr-TR';
       current.continuous = true;
       current.interimResults = false;
@@ -473,6 +493,8 @@
       };
       current.onresult = (event) => {
         if (destroyed || recognition !== current) return;
+        if (documentRef.hidden || input.disabled || !enabled) return;
+        if (deadline && Date.now() >= deadline) return expireSession();
         const transcript = readRecognitionText(event);
         if (transcript) resetRecognitionRecovery();
         if (coolingDown || voiceOutputSpeaking || !containsWakePhrase(transcript)) return;
@@ -481,6 +503,7 @@
         if (request && !input.disabled) {
           const before = typeof input.value === 'string' ? input.value.replace(/\s+$/u, '') : '';
           input.value = before ? `${before} ${request}` : request;
+          if (input.maxLength > 0) input.value = input.value.slice(0, input.maxLength);
           if (typeof root?.Event === 'function') input.dispatchEvent?.(new root.Event('input', { bubbles: true }));
         }
         beginVoiceHandoff();
@@ -490,16 +513,23 @@
         handleRecognitionError(event?.error);
       };
       current.onend = () => {
-        if (destroyed) return;
+        if (destroyed || (recognition !== current && handoffOwner !== current)) return;
+        const intended = handoffOwner === current;
+        if (intended) handoffOwner = null;
         if (recognition === current) {
           recognition = null;
           listening = false;
         }
         render();
         if (!enabled) return;
-        if (handoffWaiting) {
+        if (handoffWaiting && intended) {
+          if (documentRef.hidden || input.disabled || voiceInputListening || voiceOutputSpeaking || coolingDown) {
+            clearHandoff();
+            render();
+            return;
+          }
+          if (deadline && Date.now() >= deadline) return expireSession();
           micButton.click?.();
-          if (handoffWaiting && !voiceInputListening) armHandoffFallback();
           return;
         }
         scheduleRestart();
@@ -577,6 +607,7 @@
       const wasSpeaking = voiceOutputSpeaking;
       voiceOutputSpeaking = detail.speaking;
       if (voiceOutputSpeaking) {
+        clearHandoff();
         clearCooldown();
         clearRestart();
         stopRecognition({ abort: true });
@@ -672,6 +703,7 @@
         if (toastTimer != null) root?.clearTimeout?.(toastTimer);
         toastTimer = null;
         observer?.disconnect?.();
+        documentRef.documentElement?.removeAttribute?.('data-hafize-edge');
         composer?.removeAttribute?.('data-hands-free-status');
         composer?.removeAttribute?.('data-hands-free-listening');
         const active = recognition;

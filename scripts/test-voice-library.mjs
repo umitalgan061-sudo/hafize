@@ -68,9 +68,10 @@ assert.equal(languages[0].family, 'tr', 'Turkish is the first language');
 assert.equal(languages.reduce((sum, entry) => sum + entry.count, 0), voices.length);
 assert.match(settings.describeVoice({ langName: 'Türkçe', country: 'Turkey', quality: 'medium', size: 63e6, speakers: 3 }), /Türkçe \(Turkey\) · orta kalite · 63 MB · 3 konuşmacı/);
 
-// A saved browser voice of any language is honoured; Turkish stays the automatic choice.
+// Obsolete foreign voice IDs fall back to Turkish, consistent with voice-fast-conversation.test.ts.
 const browser = [{ lang: 'en-US', name: 'E', voiceURI: 'e' }, { lang: 'tr-TR', name: 'T', voiceURI: 't' }];
-assert.equal(output.pickTurkishVoice(browser, 'e').voiceURI, 'e');
+assert.equal(output.pickTurkishVoice(browser, 'e').voiceURI, 't');
+assert.equal(output.pickTurkishVoice([...browser,{lang:'tr-TR',voiceURI:'selected'}], 'selected').voiceURI, 'selected');
 assert.equal(output.pickTurkishVoice(browser, null).voiceURI, 't');
 assert.equal(output.pickTurkishVoice(browser, 'gone').voiceURI, 't');
 
