@@ -32,3 +32,36 @@ export async function runLiveFunctionCheck(origin, fetchImpl = globalThis.fetch)
   }
   return evaluateLiveFunctions({ home: await get(LIVE_FUNCTION_PATHS.home), health: await get(LIVE_FUNCTION_PATHS.health), privateApi: await get(LIVE_FUNCTION_PATHS.privateApi) });
 }
+
+/** Response-time measurement for the release log, so speed can be compared release to release.
+ * Only anonymous GETs of the static home page and the short live health view: no session, no
+ * writes, no model or Upstash call. A request that fails is counted, never timed. */
+export const LATENCY_PATHS = Object.freeze({ home: '/', health: '/api/health/live' });
+export async function measureLiveLatency(origin, { fetchImpl = globalThis.fetch, rounds = 4, now = () => performance.now() } = {}) {
+  const count = Math.min(Math.max(Math.floor(Number(rounds)) || 1, 1), 6);
+  const result = {};
+  for (const [name, path] of Object.entries(LATENCY_PATHS)) {
+    const samples = []; let failed = 0;
+    for (let i = 0; i < count; i++) {
+      const started = now();
+      try {
+        const response = await fetchImpl(origin + path, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(30000) });
+        await response.arrayBuffer();
+        if (response.ok) samples.push(Math.max(0, Math.round(now() - started))); else failed += 1;
+      } catch { failed += 1; }
+    }
+    const sorted = [...samples].sort((a, b) => a - b);
+    const median = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : Math.round((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2)) : null;
+    result[name] = { median, max: sorted.length ? sorted[sorted.length - 1] : null, samples: sorted.length, failed };
+  }
+  return result;
+}
+const LATENCY_LABELS = { home: 'ana sayfa', health: 'sağlık' };
+export function latencyLine(measured) {
+  const parts = Object.entries(LATENCY_LABELS).map(([key, label]) => {
+    const m = measured?.[key];
+    if (!m || m.median === null) return label + ' ölçülemedi';
+    return label + ' ortanca ' + m.median + ' ms, en yavaş ' + m.max + ' ms' + (m.failed ? ' (' + m.failed + ' istek başarısız)' : '');
+  });
+  return 'Ölçüm (GitHub sunucusundan, ' + (measured?.home?.samples ?? 0) + ' deneme): ' + parts.join('; ') + '.';
+}

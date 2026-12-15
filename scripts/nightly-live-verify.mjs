@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {appendFileSync} from 'node:fs';
-import {runLiveFunctionCheck} from './live-function-check.mjs';
+import {latencyLine,measureLiveLatency,runLiveFunctionCheck} from './live-function-check.mjs';
 const expected=process.env.EXPECTED_SHA;
 if(!/^[a-f0-9]{40}$/.test(expected||'')||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==expected)throw Error('EXPECTED_CHECKOUT_SHA_MISMATCH');
 const origin='https://hafize-free.onrender.com';
@@ -11,4 +11,5 @@ const line='Yayın sonrası ikinci doğrulama başarılı: '+expected+' (canlı 
 console.log(line);if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,line+'\n');
 const functions=await runLiveFunctionCheck(origin);
 for(const item of [...functions.passed.map(t=>'İşlev doğrulandı: '+t),...functions.warnings.map(t=>'Uyarı: '+t)]){console.log(item);if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,item+'\n');}
+try{const speed=latencyLine(await measureLiveLatency(origin));console.log(speed);if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,speed+'\n');}catch{}
 if(!functions.ok)throw Error('LIVE_FUNCTION_CHECK_FAILED: '+functions.failures.join('; '));

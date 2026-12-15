@@ -56,7 +56,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | PDF, OCR, parçalama, gömme, hibrit arama, yeniden sıralama | TEST | Belge RAG bölüm seçimi (#1449); OCR var. Embedding ve rerank modellerinin karşılaştırmalı ölçümü yok |
 | Derin araştırma, kaynak güvenilirliği, çelişki analizi | KISMİ | `research_run`, atıf doğrulaması (#1448); çelişen kaynak karşılaştırması zayıf |
 | Yanıt motoru: hızlı/derin ayrımı, belirsizliği söyleme | KISMİ | Türkçe çoktan seçmeli kontrol (#1466); canlı model doğruluğu ölçülmedi |
-| Önce/sonra ölçümleri (gecikme, tüketim, başarı oranı) | YOK | Ölçüm tablosu kurulmadı |
+| Önce/sonra ölçümleri (gecikme, tüketim, başarı oranı) | KISMİ | Her Render yayını ve gece doğrulaması ana sayfa ve sağlık yanıt süresini (ortanca, en yavaş) özete yazıyor; tüketim ve başarı oranı tablosu yok |
 
 ## Paket 3: Tarayıcı ve bilgisayar kullanımı
 
@@ -118,7 +118,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 |---|---|---|
 | Tam işlev envanteri | KISMİ | Bu belge ilk geçiş |
 | Regresyon (2.066 Vitest testi, backend doğrulama, araç çalışma zamanı) | TEST | Her PR'da dört zorunlu denetim |
-| Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | YOK | |
+| Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | KISMİ | Yanıt süresi her yayında ölçülüyor (GitHub sunucusundan, anonim GET); başlangıç süresi, Redis ve bellek ölçümü yok |
 | Güvenlik denetimi (SSRF, XSS, CSRF, prompt injection, izolasyon) | TEST | `docs/HAFIZE_SECURITY_AUDIT.md` (15 Aralık): ciddi açık yok, HSTS eklendi; açık kalan: Upstash'e bağlı sahip oturumu ve kurulmamış yedek hedefi. Dış sızma testi yapılmadı |
 | Ücretsiz kaynak denetimi | TEST | `docs/HAFIZE_FREE_RESOURCE_AUDIT.md`: otomatik ücretli yol yok; Render ayında 30 yükleme (500 dakikanın yaklaşık 45'i); Render faturalama ve Firebase planı Ümit'in panelinden doğrulanmalı; NVIDIA ölçülemedi |
 | Nihai rapor | YOK | |
