@@ -65,3 +65,27 @@ export function latencyLine(measured) {
   });
   return 'Ölçüm (GitHub sunucusundan, ' + (measured?.home?.samples ?? 0) + ' deneme): ' + parts.join('; ') + '.';
 }
+
+// Coarse, public words only: how long the process has run, the backup state and whether the
+// newest encrypted copy was really read on the server. Never codes, counts or repository names.
+const BACKUP_WORDS = { off: 'kapalı', pending: 'ilk kontrol bekleniyor', ok: 'çalışıyor', empty: 'yedeklenecek kayıt yok', error: 'sorun var (ayrıntı yönetim merkezinde)' };
+const PROOF_WORDS = { verified: 'son kopya Render\'da geri okunup gönderilenle aynı bulundu', restored: 'son kopya açılışta Render\'da çözülüp birleştirildi', problem: 'kopya okunamadı veya eşleşmedi (ayrıntı yönetim merkezinde)' };
+export function liveStateLine(health) {
+  const uptime = typeof health?.uptimeSeconds === 'number' && Number.isFinite(health.uptimeSeconds) ? Math.round(health.uptimeSeconds / 60) + ' dk' : 'bilinmiyor';
+  const backup = Object.hasOwn(BACKUP_WORDS, health?.backup) ? BACKUP_WORDS[health.backup] : 'bilinmiyor';
+  const proof = Object.hasOwn(PROOF_WORDS, health?.backupProof) ? '; ' + PROOF_WORDS[health.backupProof] : '';
+  return 'Canlı durum: çalışma süresi ' + uptime + ', şifreli yedek ' + backup + proof + '.';
+}
+
+/** Reads the public health until the start-up backup check has run (it starts a few seconds after
+ * boot), at most `waitMs`. Returns the last answer, or null when none came. */
+export async function settledLiveHealth(origin, { fetchImpl = fetch, waitMs = 60_000, everyMs = 5_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
+  const deadline = now() + waitMs;
+  let last = null;
+  for (;;) {
+    last = await fetchImpl(origin + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => last);
+    if (last && last.backup !== 'pending' && (last.backup !== 'ok' || last.backupProof !== 'none')) return last;
+    if (now() + everyMs > deadline) return last;
+    await sleep(everyMs);
+  }
+}
