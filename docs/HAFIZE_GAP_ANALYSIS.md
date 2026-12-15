@@ -100,7 +100,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 |---|---|---|
 | Cron ve olay tetikli kurallar, duraklatma, silme | TEST | `rule-engine.ts`, `rule_create`, `rule_set_enabled`, `rule_remove` |
 | Tek seferlik zamanlanmış görevler (durum, deneme, iptal, sonuç teslimi) | TEST | `/api/schedules`, `task-schedule-store.ts`, `schedule-worker.ts`, kiralama ve sonuç teslimi; depolama Upstash'e bağlı ve 1 Ocak'a kadar kotada |
-| Aralıklı, koşullu, dosya ve GitHub olayı tetikleyicileri | KISMİ | Kurallarda yalnız `cron` ve `event` türü var |
+| Aralıklı, koşullu, dosya ve GitHub olayı tetikleyicileri | KISMİ | `cron`, `interval` (en az 15 dakikada bir, uykudan sonra bir kez, yedek geri yüklenmeden çalışmaz) ve `file.changed` olayı var. GitHub olayı tetikleyicisi ve kullanıcının yazdığı koşullar yok |
 | Kaçırılan zamanlamaları telafi, tekrar engelleme | TEST | #1463 (canlıda var, uyanma kaynağı için **KULLANICI** cron-job.org kurulumu önerildi) |
 | İzleyiciler (watch) ve web push bildirimi | TEST | `proactive-watch*.ts`, `watch-web-push.ts`, `proactive-watch-wake.yml` |
 | Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | TEST | İzleme kartı (`proactive-watch-ui.ts`) ve tek seferlik zamanlanmış görev kartı (`proactive-schedule-ui.ts`, #1471); ikisi de tıklanmadan kayıt oluşturmaz, başarı yalnız sunucu `scheduled` döndürünce gösterilir. Gerçek tarayıcıda uçtan uca deneme yapılmadı; görev deposu 1 Ocak'a kadar Upstash kotasına bağlı |

@@ -730,10 +730,10 @@ const CATALOG = new Map<string, ToolEntry>([
     kind: 'orchestrator',
     timeoutMs: timeout(30_000, 30_000),
     activity: { running: 'Kural kaydediliyor', success: 'Kural kaydedildi', failure: 'Kural kaydedilemedi' },
-    definition: strictDefinition('rule_create', "Proaktif bir kural tanımlar: zamana (cron) veya çalışma klasöründeki dosya değişikliğine (file.changed) bağlı olarak kendi başına çalışır; başka olay türü yoktur. Örnek: her sabah 09:00\'de özet çıkar, veya src altındaki bir dosya değişince testleri koş. Sonuç kullanıcıya Ayarlar > Görev sonuçları altında ve bildirimle ulaşır. Kural yalnızca ne zaman çalışacağını belirler; işlem sahibinin kendi ajan politikasıyla koşar, yetkiyi genişletmez.", {
+    definition: strictDefinition('rule_create', "Proaktif bir kural tanımlar: zamana (cron), belirli aralıklara (interval, en az 15 dakikada bir) veya çalışma klasöründeki dosya değişikliğine (file.changed) bağlı olarak kendi başına çalışır; başka olay türü yoktur. Örnek: her sabah 09:00\'de özet çıkar, veya src altındaki bir dosya değişince testleri koş. Sonuç kullanıcıya Ayarlar > Görev sonuçları altında ve bildirimle ulaşır. Kural yalnızca ne zaman çalışacağını belirler; işlem sahibinin kendi ajan politikasıyla koşar, yetkiyi genişletmez.", {
       "name":{"type":"string","maxLength":64},
       "description":{"type":"string","maxLength":300},
-      "trigger":{"type":"object","description":"{kind:'cron', expression:'0 9 * * *'} veya {kind:'event', event:'file.changed', path:'src/**/*.ts'} (path isteğe bağlıdır, çalışma klasörüne görelidir)"},
+      "trigger":{"type":"object","description":"{kind:'cron', expression:'0 9 * * *'}, {kind:'interval', everyMinutes:60} (en az 15, en çok 10080 dakika) veya {kind:'event', event:'file.changed', path:'src/**/*.ts'} (path isteğe bağlıdır, çalışma klasörüne görelidir)"},
       "task":{"type":"string","maxLength":4000},
       "agentId":{"type":"string","maxLength":120},
       "cooldownMs":{"type":"integer","minimum":0,"maximum":86400000}
