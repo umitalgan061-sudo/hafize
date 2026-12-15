@@ -142,6 +142,7 @@ import { createModelProviderRuntime } from './lib/model-provider-runtime.ts';
 import { createHafizePlatform } from './lib/hafize-platform.ts';
 import { publicBackupProof, publicBackupState } from './lib/backup.ts';
 import { claimCorrection, unbackedClaims } from './lib/answer-claim-check.ts';
+import { checkTurkishAnswer } from './lib/turkish-answer-quality.ts';
 import { startLocalHttps } from './lib/local-tls.ts';
 import { freeLlmGateway } from './lib/freellm-gateway.ts';
 import { markCompletionOrigin, completionOrigin } from './lib/model-response-origin.ts';
@@ -1719,13 +1720,21 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       // receipts the formatter never asserts full user-task completion.
       unresolved = unresolved || !githubReceipts.some(r=>['file','pull','merge','dispatch'].includes(r.kind)) || githubReceipts.some(r=>r.kind==='error');
     } else {
+      // Deterministic Turkish checks: repair double-encoded letters and repeated
+      // paragraphs in an answer not yet on screen; note an English drift either way.
+      const quality = checkTurkishAnswer(typeof lastUserText === 'string' ? lastUserText : '', alreadyWritten ? answerText : content, Boolean(alreadyWritten));
+      if (!alreadyWritten) content = quality.text;
+      if (quality.flags.mojibake || quality.flags.repeated || quality.flags.englishDrift) console.info(JSON.stringify({ event: 'hafize.answer.quality', ...quality.flags }));
       // An action the answer claims as done must be backed by a successful call of that kind this turn.
       const correction = claimCorrection(alreadyWritten ? answerText : content, toolSummary);
       if (correction) {
         console.info(JSON.stringify({ event: 'hafize.answer.unbacked_claim', categories: unbackedClaims(alreadyWritten ? answerText : content, toolSummary).map((c) => c.category) }));
-        if (alreadyWritten && streamedAnswer) { content = correction; alreadyWritten = false; }
-        else content = (content ? content + '\n\n' : '') + correction;
         unresolved = true;
+      }
+      const extra = [quality.note, correction].filter(Boolean).join('\n\n');
+      if (extra) {
+        if (alreadyWritten && streamedAnswer) { content = extra; alreadyWritten = false; }
+        else content = (content ? content + '\n\n' : '') + extra;
       }
     }
     if(durableId){

@@ -55,7 +55,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Kullanıcılar arası izolasyon | TEST | Sahip kimliğine göre ayrım; kapsamlı güvenlik denetimi Paket 6'da |
 | PDF, OCR, parçalama, gömme, hibrit arama, yeniden sıralama | TEST | Belge RAG bölüm seçimi (#1449); OCR var. Embedding ve rerank modellerinin karşılaştırmalı ölçümü yok |
 | Derin araştırma, kaynak güvenilirliği, çelişki analizi | KISMİ | `research_run`, atıf doğrulaması (#1448); çelişen kaynak karşılaştırması zayıf |
-| Yanıt motoru: hızlı/derin ayrımı, belirsizliği söyleme | KISMİ | Türkçe çoktan seçmeli kontrol (#1466); canlı model doğruluğu ölçülmedi |
+| Yanıt motoru: hızlı/derin ayrımı, belirsizliği söyleme | KISMİ | Türkçe çoktan seçmeli kontrol (#1466); araçla desteklenmeyen "yaptım" iddiasına düzeltme notu (#1516); bozuk kodlanmış Türkçe harf onarımı, art arda tekrarlanan paragrafın teke indirilmesi, Türkçe soruya İngilizce kayan yanıtta not ve doğal Türkçe/bağlam kuralı (bu tur). Canlı model doğruluğu ölçülmedi |
 | Önce/sonra ölçümleri (gecikme, tüketim, başarı oranı) | KISMİ | Her Render yayını ve gece doğrulaması ana sayfa ve sağlık yanıt süresini (ortanca, en yavaş) özete yazıyor; tüketim ve başarı oranı tablosu yok |
 
 ## Paket 3: Tarayıcı ve bilgisayar kullanımı
@@ -82,7 +82,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Kotlin uygulama, sistem asistanı servisi | TEST | #1393: `HafizeVoiceService`, `BIND_VOICE_INTERACTION`; CI'da derleme, birim testi, lint |
 | Varsayılan asistan olarak seçilebilme | KULLANICI | Gerçek telefonda denenmedi |
 | Jetpack Compose | YOK | Arayüz klasik View ile |
-| Hey Hafize: ses etkinliği, anahtar kelime, doğrulama | KISMİ | Motor çekirdeği (#1468) ve kullanıcının başlattığı ön plan dinleme servisi (#1496; Ümit 15 Aralık'ta izni onayladı): bildirimden durdurma, ekran kilitlenince ve 30 dakikada kapanma. Eğitilmiş Türkçe anahtar kelime modeli yok, bu yüzden servis mikrofonu açmıyor. Gerçek cihazda denenmedi |
+| Hey Hafize: ses etkinliği, anahtar kelime, doğrulama | KISMİ | Motor çekirdeği (#1468) ve kullanıcının başlattığı ön plan dinleme servisi (#1496; Ümit 15 Aralık'ta izni onayladı): bildirimden durdurma, ekran kilitlenince ve 30 dakikada kapanma. Kişisel örnek modeli (#1517): sahibi dokunarak 3–5 örnek kaydeder, yalnız ses özellikleri telefonda tutulur, MFCC ve DTW ile eşleştirilir; en az 3 tutarlı örnek olmadan servis mikrofonu açmaz. Eğitilmiş Türkçe model yok; kişisel modelin doğruluğu gerçek cihazda ölçülmedi |
 | Türkçe uyandırma modeli eğitimi ve veri altyapısı | YOK | |
 | Turuncu kenar animasyonu | KISMİ | `OrangeEdgeView`; 12 ayrı durum animasyonu, çentik ve köşe uyumu, başka uygulama üstünde çizim yok |
 | Ses: tanıma, sesli yanıt | TEST | `SpeechInput`, `ReplySpeaker` (#1461). Akış halinde yanıt ve araya girme (barge-in) yok |
@@ -125,7 +125,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 
 ## Sonraki uygulama sırası
 
-1. Tamamlandı: kullanıcının başlattığı dinleme servisi (#1496). Sırada: Türkçe anahtar kelime modeli ve gerçek cihaz testi.
+1. Tamamlandı: kullanıcının başlattığı dinleme servisi (#1496) ve kişisel örnek modeli (#1517). Sırada: gerçek cihazda uyanma ve yanlış uyanma ölçümü, ardından eğitilmiş Türkçe model.
 2. Tamamlandı: günlük iyileştirme kaydı yedekte (#1470), sohbetten zamanlanmış görev kartı (#1471).
 3. Tarayıcı ajanı: yazma, onaylı tek gönderim, sonuç doğrulama ve aynı sekmede izleme var (#1477, #1492, #1500). Açık Shadow DOM ve aynı kaynaklı iframe desteği (#1504) ve yerel açılır liste seçimi (#1506) eklendi. Sırada: canlı uçtan uca deneme.
 4. NVIDIA erişim tablosu: yönetim sayfasındaki düğmeyle canlıda ölçülecek (#1499).
