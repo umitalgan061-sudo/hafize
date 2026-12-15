@@ -6,8 +6,15 @@ export function browserResearchIntent(raw:unknown):boolean {
   if(typeof raw!=='string'||raw.length>1500||/[\r\n"\x60“”«»]/u.test(raw))return false;
   const s=raw.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').trim();
   if(/\b(?:acma|acmayin|acmadan|acmasin|harici|disarida|acma[yıi]|ornek|dedigimde|dersem|komut|nasil)\b/.test(s))return false;
-  return /\b(?:bul|bulup|arastir|arastirip|listele|karsilastir|incele)\b/.test(s)
-    && /\b(?:yan yana |ayri ayri |ayri |birden fazla )?sekmeler(?:de|inde)\s+(?:ac|acar misin|acabilir misin)(?:\s+(?:lutfen|ve goster))?[.!?]*$/.test(s);
+  // Match a complete imperative clause, not just the end of the whole turn.
+  // Refuse negated, quoted, hypothetical and external-browser instructions.
+  const research=/\b(?:bul|bulup|arastir|arastirip|listele|karsilastir|incele|dogrula)\b/.test(s);
+  const open=/\b(?:sekmeler(?:de|inde)\s+(?:ac|acar misin|acabilir misin)|sekmeleri\s+(?:gercekten\s+)?ac)(?=\s*(?:[.!?;,]|$|\bve\b|\blutfen\b|\bsonra\b))/.test(s);
+  return research&&open&&!/\b(?:acmak|acilmasi|acmayi|acarsan|acinca|diyelim|varsayalim|acmasini|acmiyor|acabilir mi)\b/.test(s);
+}
+export const BROWSER_RESEARCH_LIMITS=Object.freeze({timeoutMs:120000,maxRounds:4,maxCallsPerRound:3});
+export function researchReadTool(name:string):boolean{
+ return ['web_search','web_page_read','web_page_render','exchange_rates'].includes(name);
 }
 /** Read-only research URL dates must not describe a completed stay. A
  * user explicitly requesting historical analysis can still read old sources;
