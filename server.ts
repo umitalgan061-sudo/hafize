@@ -3329,7 +3329,22 @@ const server = createServer(async (req, res) => {
 if(MODEL_LAB&&LAB_DIRECT&&!MODEL_LAB_STORAGE){try{MODEL_LAB.attachStorage(createModelLabSqliteStorage(PLATFORM.db,LAB_DIRECT.apiKey,[...LAB_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,...MODEL_LAB.status().specialists]));}catch{console.warn('hafize.model_lab sqlite storage unavailable');}}
 try{RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,process.env.HAFIZE_FAST_MODEL||MODEL_SERVICE_DEFAULTS.fastModel]);}catch{console.warn('hafize.runtime_evidence unavailable');}
 try{VOICE_RUNTIME_EVIDENCE=createRuntimeEvidence(PLATFORM.db,[...CONFIGURED_MODEL_CHAIN,...MODEL_LAB_EXTRA_CANDIDATES,process.env.HAFIZE_FAST_MODEL||MODEL_SERVICE_DEFAULTS.fastModel],Date.now,'voice');}catch{console.warn('hafize.voice_runtime_evidence unavailable');}
-const NATIVE_NIGHTLY = createNativeNightlyMaintenance(PLATFORM.db, () => auditExpertContracts(AGENT_REGISTRY));
+// Nightly health counts only (no text): memory duplicates and unreadable notes, backup age and
+// held records, schedule store state, old unread task results. Nothing is changed or deleted.
+const nightlyChecks = () => {
+  const stats = (()=>{try{return PLATFORM.memory.healthStats();}catch{return null;}})();
+  const health = PLATFORM.backup?.health;
+  const lastSuccess = health?.lastSuccessAt ? Date.parse(health.lastSuccessAt) : NaN;
+  const unread = (()=>{try{return Number(PLATFORM.db.prepare('SELECT COUNT(*) AS n FROM task_results WHERE read_at IS NULL AND created_at < ?').get(Date.now()-30*86_400_000)?.n??-1);}catch{return -1;}})();
+  return {
+    memoryNotes: stats?.notes ?? -1, memoryDuplicates: stats?.duplicates ?? -1, memoryUnreadable: stats?.unreadable ?? -1, memoryUnchanged180d: stats?.unchanged180d ?? -1,
+    backupAgeHours: PLATFORM.backup?.configured && Number.isFinite(lastSuccess) ? Math.max(0, Math.floor((Date.now()-lastSuccess)/3_600_000)) : -1,
+    backupHeld: PLATFORM.backup?.configured ? Number(health?.reconcile?.heldTotal ?? 0) : -1,
+    schedulesDegraded: Boolean(SCHEDULE_STORAGE.degraded),
+    unreadResults30d: unread,
+  };
+};
+const NATIVE_NIGHTLY = createNativeNightlyMaintenance(PLATFORM.db, () => auditExpertContracts(AGENT_REGISTRY), Date.now, nightlyChecks);
 const DAILY_IMPROVEMENT = createDailyImprovement({voiceEvidence:()=>{VOICE_RUNTIME_EVIDENCE?.prune();return VOICE_RUNTIME_EVIDENCE?.summary()??[];},expertReadiness:()=>auditExpertContracts(AGENT_REGISTRY),runtimeEvidence:()=>{RUNTIME_EVIDENCE?.prune();return RUNTIME_EVIDENCE?.summary()??[];},adaptLeaders:ids=>RUNTIME_EVIDENCE?.reorder(ids)??ids,db:PLATFORM.db,lab:MODEL_LAB,expertHealth:()=>PLATFORM.experts.cards().map(card=>PLATFORM.experts.healthCheck(card.agentId)),enabled:process.env.HAFIZE_DAILY_IMPROVEMENT!=='false',discoverCatalog:process.env.HAFIZE_DAILY_CATALOG_DISCOVERY==='true',liveProbes:process.env.HAFIZE_DAILY_LIVE_PROBES==='true'});
 let dailyTimer;
 let BACKGROUND_PROBES=null;

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {runtimeIntelligenceRows} from './runtime-intelligence-display.ts';
+import {nightlyCheckRows,runtimeIntelligenceRows} from './runtime-intelligence-display.ts';
 describe('owner runtime metrics',()=>{
  it('separates local deferrals from provider rejection and reports quota honestly',()=>{const rows=runtimeIntelligenceRows({providerPressure:{foregroundStreams:2,throttles:1,attempts:8},labPressure:{deferred:5,backgroundPausedMs:0},storagePressure:{reason:'quota',pausedMs:3600000,blocked:12},verifiedAgentModels:['a'],requestsRemaining:6});const byLabel=Object.fromEntries(rows.map(r=>[r.label,r.value]));expect(byLabel['NVIDIA aktif yanıt akışı']).toBe('2');expect(byLabel['Yerel laboratuvar ertelemesi']).toBe('5');expect(byLabel['Upstash gözlemi']).toBe('Sağlayıcı kotası dolu');expect(byLabel['Upstash yeniden deneme']).toBe('3600 sn');});
  it('never renders arbitrary error text or turns missing metrics into success',()=>{const rows=runtimeIntelligenceRows({storagePressure:{reason:'private token',attempts:0},providerPressure:{attempts:-1}});expect(JSON.stringify(rows)).not.toContain('private token');expect(rows.find(x=>x.label==='Upstash gözlemi')?.value).toBe('Doğrulanmadı');expect(rows.find(x=>x.label==='NVIDIA gerçek istek denemesi')?.value).toBe('—');});
@@ -85,4 +85,17 @@ describe('modelAccessRows',()=>{
   expect(modelAccessError('MODEL_LAB_BUDGET')).toMatch(/10 dakika/);
   expect(modelAccessError('provider said <b>x</b>')).toBe('Ölçüm tamamlanamadı.');
  });
+});
+
+describe('nightly health rows', () => {
+  it('shows counts and states that nothing was deleted', () => {
+    const rows = nightlyCheckRows({ checks: { integrity: 'ok', memoryNotes: 12, memoryDuplicates: 2, memoryUnreadable: -1, memoryUnchanged180d: 3, backupAgeHours: 30, backupHeld: 4, schedulesDegraded: true, unreadResults30d: 0 } });
+    const text = rows.map((r) => r.label + ': ' + r.value).join('\n');
+    expect(text).toContain('Sorun bulunmadı');
+    expect(text).toContain('aynı metinli 2 · çözülemeyen okunamadı');
+    expect(text).toContain('hiçbiri silinmedi');
+    expect(text).toContain('30 saat önce (24 saati geçti) · karar bekleyen eski kayıt 4');
+    expect(text).toContain('Erişilemiyor');
+    expect(nightlyCheckRows({ scheduledAt: 1 })).toEqual([]);
+  });
 });

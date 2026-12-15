@@ -498,6 +498,28 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   }
 
   function coverage(ownerId:string){const row=db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN embedding_enc IS NOT NULL AND embedding_model <> \'\' THEN 1 ELSE 0 END),0) AS indexed FROM memories WHERE owner_id = ? AND namespace = \'private\' AND (expires_at IS NULL OR expires_at > ?)').get(ownerId,now()) as {total:number;indexed:number};return {total:Number(row.total),indexed:Number(row.indexed),pending:Number(row.total)-Number(row.indexed)};}
-  return Object.freeze({ coverage, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, markTombstonesIfAbsent, markDeletedIfAbsent, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
+  /**
+   * Counts for the nightly check. Reads every active note once and returns only
+   * numbers: notes whose normalised text repeats within the same owner and
+   * namespace, notes that cannot be decrypted, and notes unchanged for 180 days.
+   * Nothing is changed or deleted, and no text leaves this function.
+   */
+  function healthStats(limit = 20_000): { notes: number; duplicates: number; unreadable: number; unchanged180d: number } {
+    const rows = db.prepare('SELECT owner_id, namespace, content_enc, updated_at FROM memories WHERE (expires_at IS NULL OR expires_at > ?) ORDER BY rid LIMIT ?').all(now(), limit) as Array<Record<string, unknown>>;
+    const seen = new Set<string>();
+    const old = now() - 180 * 86_400_000;
+    let duplicates = 0, unreadable = 0, unchanged180d = 0;
+    for (const row of rows) {
+      if (Number(row.updated_at) < old) unchanged180d++;
+      const namespace = row.namespace as MemoryNamespace;
+      try {
+        const text = crypto.forOwner(namespace === 'private' ? String(row.owner_id) : KEY_OWNER[namespace]('')).decrypt(String(row.content_enc));
+        const key = String(row.owner_id) + '\u0000' + namespace + '\u0000' + text.normalize('NFC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        if (seen.has(key)) duplicates++; else seen.add(key);
+      } catch { unreadable++; }
+    }
+    return { notes: rows.length, duplicates, unreadable, unchanged180d };
+  }
+  return Object.freeze({ coverage, healthStats, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, markTombstonesIfAbsent, markDeletedIfAbsent, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
 }
 export type MemoryBackend = ReturnType<typeof createMemoryBackend>;

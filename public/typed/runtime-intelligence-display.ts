@@ -76,13 +76,27 @@ export function nativeNightlyLabel(input:unknown):string {
  if(typeof r.ranAt!=='number'||typeof r.scheduledAt!=='number'||!Number.isFinite(new Date(r.ranAt).getTime())||!Number.isFinite(new Date(r.scheduledAt).getTime()))return 'Henüz doğrulanmış kayıt yok';
  return 'Plan '+when(new Date(r.scheduledAt).toISOString())+' · Gerçekleşen '+when(new Date(r.ranAt).toISOString())+' · '+number(r.experts)+' uzman denetlendi · '+number(r.failedExperts)+' başarısız · SQLite bakımı tamamlandı';
 }
+/** Rows for the nightly health counts; -1 means the value could not be read that night. */
+export function nightlyCheckRows(input:unknown):{label:string;value:string}[]{
+ const c=object(object(input).checks);
+ if(c.integrity!=='ok'&&c.integrity!=='failed')return [];
+ const n=(v:unknown)=>typeof v==='number'&&v>=0?number(v):'okunamadı';
+ const backup=c.backupAgeHours===-1?'yapılandırılmamış ya da henüz yüklenmedi':(typeof c.backupAgeHours==='number'&&c.backupAgeHours>24?'son başarılı kopya '+number(c.backupAgeHours)+' saat önce (24 saati geçti)':'son başarılı kopya '+n(c.backupAgeHours)+' saat önce')+(typeof c.backupHeld==='number'&&c.backupHeld>0?' · karar bekleyen eski kayıt '+number(c.backupHeld):'');
+ return [
+  {label:'Gece denetimi: veritabanı bütünlüğü',value:c.integrity==='ok'?'Sorun bulunmadı':'Sorun bulundu; veri değiştirilmedi, inceleme gerekli'},
+  {label:'Gece denetimi: hafıza',value:n(c.memoryNotes)+' not · aynı metinli '+n(c.memoryDuplicates)+' · çözülemeyen '+n(c.memoryUnreadable)+' · 180 gündür değişmeyen '+n(c.memoryUnchanged180d)+' (hiçbiri silinmedi)'},
+  {label:'Gece denetimi: yedek',value:backup},
+  {label:'Gece denetimi: zamanlanmış görev deposu',value:c.schedulesDegraded===true?'Erişilemiyor (bulut kotası); yeni görev kaydedilmez':'Erişilebilir'},
+  {label:'Gece denetimi: okunmamış eski görev sonucu',value:n(c.unreadResults30d)+' (30 günden eski)'},
+ ];
+}
 export function runtimeIntelligenceRows(input:unknown):{label:string;value:string}[]{
  const d=object(input),p=object(d.providerPressure),lab=object(d.labPressure),s=object(d.storagePressure),w=object(d.scopedWorker);
  const reasons:Record<string,string>={quota:'Sağlayıcı kotası dolu',auth:'Kimlik doğrulama reddi',rate_limit:'İstek sınırı'};
  const storage=typeof s.reason==='string'&&Object.hasOwn(reasons,s.reason)?reasons[s.reason]!:s.reason===null&&typeof s.attempts==='number'&&s.attempts>0?'Bekleme kaydı yok — erişim garantisi değil':'Doğrulanmadı';
  const verified=Array.isArray(d.verifiedAgentModels)?number(d.verifiedAgentModels.length):'—';
  return [
- ...(d.nativeNightly!==undefined?[{label:'Hafize yerleşik gece bakımı',value:nativeNightlyLabel(d.nativeNightly)}]:[]),
+ ...(d.nativeNightly!==undefined?[{label:'Hafize yerleşik gece bakımı',value:nativeNightlyLabel(d.nativeNightly)},...nightlyCheckRows(d.nativeNightly)]:[]),
  {label:'NVIDIA aktif yanıt akışı',value:number(p.foregroundStreams)},
  {label:'NVIDIA gerçek istek denemesi',value:number(p.attempts)},
  {label:'NVIDIA kota / hız / kimlik reddi',value:number(p.throttles)},
