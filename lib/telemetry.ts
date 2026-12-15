@@ -187,7 +187,22 @@ export function createTelemetry(options: TelemetryOptions) {
     const spans = db.prepare('SELECT name, status, end_ms - start_ms AS duration, attributes FROM spans WHERE start_ms >= ?').all(since) as Array<{ name: string; status: string; duration: number; attributes: string }>;
     const groups = new Map<string, { durations: number[]; errors: number }>();
     const tools = new Map<string, { ok: number; error: number }>();
+    // How often the rule-based intent guess matches the tools the agent turn really used.
+    const intents = new Map<string, { count: number; agree: number; otherTools: number; noTools: number }>();
     for (const span of spans) {
+      if (span.attributes.includes('"intent.name"')) {
+        let attrs: Record<string, unknown> = {};
+        try { attrs = JSON.parse(span.attributes); } catch {}
+        const name = typeof attrs['intent.name'] === 'string' ? attrs['intent.name'] : '';
+        if (name) {
+          const entry = intents.get(name) ?? { count: 0, agree: 0, otherTools: 0, noTools: 0 };
+          entry.count += 1;
+          if (attrs['intent.agreement'] === 'agree') entry.agree += 1;
+          else if (attrs['intent.agreement'] === 'other_tools') entry.otherTools += 1;
+          else if (attrs['intent.agreement'] === 'no_tools') entry.noTools += 1;
+          intents.set(name, entry);
+        }
+      }
       const group = groups.get(span.name) ?? { durations: [], errors: 0 };
       group.durations.push(Number(span.duration));
       if (span.status !== 'ok') group.errors += 1;
@@ -223,7 +238,11 @@ export function createTelemetry(options: TelemetryOptions) {
       tools: [...tools.entries()].map(([name, value]) => ({ name, ...value, successRate: value.ok + value.error ? value.ok / (value.ok + value.error) : 1 })).sort((a, b) => (b.ok + b.error) - (a.ok + a.error)),
       tokens: { total: totalTokens, estimatedCost: Math.round((totalTokens / 1_000_000) * costPerMillion * 10_000) / 10_000, byModel: usageRows.map((row) => ({ model: row.model, purpose: row.purpose, promptTokens: Number(row.prompt), completionTokens: Number(row.completion), calls: Number(row.calls) })) },
       feedback: { up, down, satisfaction: up + down ? up / (up + down) : null, byVariant: [...variants.entries()].map(([variant, value]) => ({ variant, ...value })) },
-      hallucinationFlags
+      hallucinationFlags,
+      intents: [...intents.entries()].map(([intent, value]) => {
+        const judged = value.agree + value.otherTools + value.noTools;
+        return { intent, ...value, agreementRate: judged ? Math.round((value.agree / judged) * 1000) / 1000 : null };
+      }).sort((a, b) => b.count - a.count)
     };
   }
 

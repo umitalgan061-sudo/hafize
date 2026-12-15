@@ -106,6 +106,11 @@ function buildPanel(): HTMLElement {
     body.append(table(['İşlem', 'Adet', 'p50', 'p99', 'Hata'], (data.operations || []).map((op: Json) => [op.name, op.count, ms(op.p50Ms), ms(op.p99Ms), `%${Math.round(op.errorRate * 100)}`])));
     body.append(table(['Araç / beceri', 'Başarılı', 'Hatalı', 'Başarı'], (data.tools || []).map((tool: Json) => [tool.name, tool.ok, tool.error, `%${Math.round(tool.successRate * 100)}`])));
     body.append(table(['Amaç', 'Model', 'Token', 'Çağrı'], (data.tokens?.byModel || []).map((row: Json) => [row.purpose, String(row.model).split('/').pop(), (row.promptTokens + row.completionTokens).toLocaleString('tr-TR'), row.calls])));
+    if ((data.intents || []).length) {
+      const names: Record<string, string> = { image: 'Görsel', develop: 'Geliştirme', memory: 'Hafıza', schedule: 'Zamanlama', device: 'Cihaz', browse: 'Tarayıcı', email: 'E-posta', weather: 'Hava', research: 'Araştırma', question: 'Soru', chat: 'Sohbet' };
+      body.append(el('p', 'platform-hint', 'İstek türü tahmini kurallarla yapılır ve modelin araç seçimini değiştirmez. Uyum, tahminin o turda gerçekten kullanılan araçlarla örtüşme oranıdır; zamanlama, cihaz ve genel sorular araçla ölçülmez.'));
+      body.append(table(['İstek türü', 'Adet', 'Uyum', 'Başka araç', 'Araçsız'], data.intents.map((row: Json) => [names[row.intent] || row.intent, row.count, row.agreementRate === null || row.agreementRate === undefined ? '—' : `%${Math.round(row.agreementRate * 100)}`, row.otherTools, row.noTools])));
+    }
     if ((data.feedback?.byVariant || []).length) body.append(table(['Yanıt üslubu (A/B)', '👍', '👎'], data.feedback.byVariant.map((row: Json) => [row.variant, row.up, row.down])));
   }));
 
