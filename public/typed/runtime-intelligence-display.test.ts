@@ -56,3 +56,24 @@ it('reports the actual native maintenance result only when present', () => {
  expect(row(null)).toContain('Henüz');
  expect(row({scheduledAt:Date.UTC(2026,11,14,1),ranAt:Date.UTC(2026,11,14,3),experts:45,failedExperts:1})).toMatch(/04:00.*06:00.*45 uzman.*1 başarısız/);
 });
+
+describe('modelAccessRows',()=>{
+ it('lists measured models with fixed labels and drops unsafe ids',async()=>{
+  const {modelAccessRows,modelAccessError}=await import('./runtime-intelligence-display.ts');
+  const rows=modelAccessRows({results:[
+   {model:'nvidia/nemotron-ultra',status:'passed',tools:true,toolProbeStatus:'passed',chatLatencyMs:1234,testedAt:'2026-12-15T10:00:00Z'},
+   {model:'z-ai/glm-flash',status:'quota',tools:false,toolProbeStatus:'not_run',chatLatencyMs:null},
+   {model:'<img src=x>',status:'passed'},
+   {model:'a/b',status:'weird-provider-text'}
+  ],pendingModels:['x/y','z/w'],requestsRemaining:8});
+  expect(rows[0]!.label).toBe('nvidia/nemotron-ultra');
+  expect(rows[0]!.value).toMatch(/^Erişilebilir · araç çağrısı var · 1,2 sn/);
+  expect(rows[1]!.value).toBe('Kota dolu');
+  expect(rows.some(r=>r.label.includes('<'))).toBe(false);
+  expect(rows.find(r=>r.label==='a/b')!.value).toBe('Bilinmiyor');
+  expect(rows.at(-2)).toEqual({label:'Henüz ölçülmeyen model',value:'2'});
+  expect(rows.at(-1)!.value).toBe('8');
+  expect(modelAccessError('MODEL_LAB_BUDGET')).toMatch(/10 dakika/);
+  expect(modelAccessError('provider said <b>x</b>')).toBe('Ölçüm tamamlanamadı.');
+ });
+});

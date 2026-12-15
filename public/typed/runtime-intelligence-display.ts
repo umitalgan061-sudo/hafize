@@ -76,3 +76,27 @@ export function runtimeIntelligenceRows(input:unknown):{label:string;value:strin
  ...ruleWakeRow(d.ruleWake)
  ];
 }
+
+const MODEL_ID=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/;
+const PROBE_STATUS:Record<string,string>={passed:'Erişilebilir',failed:'Başarısız',timeout:'Zaman aşımı',rate_limited:'Hız sınırı',quota:'Kota dolu',auth_rejected:'Anahtar reddedildi',unavailable:'Bu anahtarla erişilemiyor',invalid_response:'Geçersiz yanıt'};
+/** One row per model the owner's bounded access check measured on the live server.
+ * Model ids are shown only when they look like provider/model ids; statuses use fixed labels. */
+export function modelAccessRows(input:unknown):{label:string;value:string}[]{
+ const d=object(input);const rows:{label:string;value:string}[]=[];
+ for(const r of Array.isArray(d.results)?d.results.slice(0,40):[]){
+  const x=object(r);if(typeof x.model!=='string'||!MODEL_ID.test(x.model))continue;
+  const status=typeof x.status==='string'&&Object.hasOwn(PROBE_STATUS,x.status)?PROBE_STATUS[x.status]!:'Bilinmiyor';
+  const tools=x.status!=='passed'?'':x.tools===true?' · araç çağrısı var':x.toolProbeStatus==='not_run'?' · araç testi yapılmadı':' · araç çağrısı yok';
+  const latency=typeof x.chatLatencyMs==='number'&&Number.isFinite(x.chatLatencyMs)&&x.chatLatencyMs>=0?' · '+(Math.round(x.chatLatencyMs/100)/10).toLocaleString('tr-TR')+' sn':'';
+  rows.push({label:x.model,value:status+tools+latency+(when(x.testedAt)?' · '+when(x.testedAt):'')});
+ }
+ const pending=Array.isArray(d.pendingModels)?d.pendingModels.length:0;
+ rows.push({label:'Henüz ölçülmeyen model',value:number(pending)});
+ rows.push({label:'Bu 10 dakikada kalan test isteği',value:number(d.requestsRemaining)});
+ return rows;
+}
+/** Fixed Turkish messages for the lab's error codes; nothing from the provider is shown. */
+export function modelAccessError(code:unknown):string{
+ const map:Record<string,string>={MODEL_LAB_BUDGET:'Test bütçesi doldu; 10 dakika sonra tekrar deneyin.',MODEL_LAB_BUSY:'Başka bir ölçüm sürüyor.',MODEL_LAB_PROVIDER_PAUSED:'NVIDIA şu an sınır bildirdi; ölçüm ertelendi.',MODEL_LAB_FOREGROUND_BUSY:'Hafize şu an yanıt üretiyor; biraz sonra deneyin.',MODEL_LAB_OWNER_REQUIRED:'Bu işlem yalnız sahip hesabıyla yapılabilir.',MODEL_LAB_UNAVAILABLE:'Model laboratuvarı bu sunucuda yapılandırılmamış.'};
+ return typeof code==='string'&&Object.hasOwn(map,code)?map[code]!:'Ölçüm tamamlanamadı.';
+}
