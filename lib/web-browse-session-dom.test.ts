@@ -31,30 +31,14 @@ const SAME_FRAME = `(() => {
   return true;
 })()`;
 
+// A sandboxed srcdoc frame and a data: frame both have an opaque origin. The sandboxed one used to
+// close the lean browser outright, so it doubles as a regression check.
 const OTHER_FRAME = `new Promise(resolve => {
-  document.body.innerHTML = '<p>ana sayfa</p><iframe id="other" sandbox="allow-scripts" srcdoc="<button>Yabancı</button>"></iframe>';
-  document.getElementById('other').addEventListener('load', () => resolve(true), { once: true });
-  setTimeout(() => resolve(true), 2000);
+  document.body.innerHTML = '<p>ana sayfa</p><iframe sandbox="allow-scripts" srcdoc="<button>Yabancı</button>"></iframe><iframe src="data:text/html,<button>Yabancı</button>"></iframe>';
+  let left = 2;
+  for (const frame of document.querySelectorAll('iframe')) frame.addEventListener('load', () => { if (--left === 0) resolve(true); }, { once: true });
+  setTimeout(() => resolve(true), 3000);
 })`;
-
-const PROBES: Record<string, string> = {
-  sandboxedSrcdoc: '<iframe sandbox="allow-scripts" srcdoc="<button>Yabancı</button>"></iframe>',
-  sandboxedEmpty: '<iframe sandbox="allow-scripts"></iframe>',
-  plainSrcdoc: '<iframe srcdoc="<button>Yabancı</button>"></iframe>',
-  dataUrl: '<iframe src="data:text/html,<button>Yabancı</button>"></iframe>',
-};
-describe.skipIf(!findBrowser())('diagnostic: which frame kinds the lean browser survives', () => {
-  for (const [name, html] of Object.entries(PROBES)) it(name, async () => {
-    const browser = createHeadlessBrowser({ idleMs: 1000 });
-    const page = await browser.openPage({ guardNetwork: true });
-    let outcome = 'ok';
-    try {
-      await page.evaluate(`new Promise(r => { document.body.innerHTML = ${JSON.stringify(html)}; const f = document.querySelector('iframe'); f.addEventListener('load', () => r(true), { once: true }); setTimeout(() => r(true), 2000); })`);
-      outcome = 'ok ' + JSON.stringify(await page.evaluate(locateExpression('Yabancı', 'button', 'p1')));
-    } catch (error) { outcome = 'error ' + String((error as Error)?.message || error); } finally { await page.close(); browser.shutdown(); }
-    console.log('FRAME_PROBE ' + name + ' ' + outcome);
-  }, 60000);
-});
 
 describe.skipIf(!findBrowser())('page actions reach open shadow roots and same-origin frames only', () => {
   it('finds, fills and clicks inside an open shadow root, never a closed one', async () => {
@@ -80,7 +64,7 @@ describe.skipIf(!findBrowser())('page actions reach open shadow roots and same-o
     });
   }, 60000);
 
-  it('never reaches into a frame of another origin', async () => {
+  it('survives and never reaches into frames of another origin', async () => {
     await withPage(OTHER_FRAME, async run => {
       expect(await run<unknown>('locate', locateExpression('Yabancı', 'button', 'c4'))).toEqual({ found: 0 });
       expect((await run<{ text: string }>('state', STATE_EXPRESSION)).text).not.toContain('Yabancı');
