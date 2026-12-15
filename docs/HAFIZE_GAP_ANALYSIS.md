@@ -72,7 +72,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | 254 katman denetim altyapısı | KISMİ | `geo_layer_check` katman katman (#1455), hız sınırlı ve salt okunur. Gerçek 254 katman koşusu yapılmadı: kurum ağı ve yerel bağlantı gerekiyor (**KULLANICI**) |
 | Yerel Windows yardımcısı: eşleştirme, cihaz yetkisi | TEST | `browser-worker/local-companion.mjs`, eşleştirme testleri |
 | Yerel yardımcı: izinli dosya işlemleri, uygulama açma, görev kuyruğu, iptal | YOK | Bilerek dar tutuldu; genişletme her işlem için izin listesiyle yapılacak |
-| Acil durdurma | KISMİ | Oturum kapatma var; politika düzeyinde durdurma #1472'de. Tüm görevleri durduran tek düğme yok |
+| Acil durdurma | VAR | Ayarlar → Gelişmiş → "Acil durdurma" (#1507): çalışan ajan görevlerini iptal eder (kaldığı yerden sürmez), çok adımlı çalışmaları ve tarayıcıyı keser; zamanlanmış görevleri, kuralları, izlemeleri ve günlük iyileştirmeyi "Devam et"e kadar bekletir. Sohbet ve şifreli yedek sürer. Yalnız sahip oturumu; bağlayıcı anahtarı kullanamaz. Durum süreç içinde tutulur: sunucu yeniden başlarsa otomasyonlar yeniden açılır (panelde yazıyor). Canlıda düğmeye basılarak denenmedi |
 | Web sayfası talimatlarını komut saymama | TEST | Sabit ifadeler, araç politikası |
 
 ## Paket 4: Native Android

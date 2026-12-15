@@ -51,6 +51,20 @@ const call = (path: string, init: RequestInit & { owner?: string } = {}) => fetc
 });
 
 describe('platform HTTP API', () => {
+  it('engages and releases the emergency stop, and resumes what the server registered', async () => {
+    const calls: string[] = [];
+    platform.emergency.register('testLoop', () => { calls.push('pause'); return 1; }, () => calls.push('resume'));
+    expect(await (await call('/api/emergency-stop')).json()).toMatchObject({ active: false });
+    expect((await call('/api/emergency-stop', { owner: '' })).status).toBe(401);
+    expect((await call('/api/emergency-stop', { method: 'DELETE', owner: 'connector:x' })).status).toBe(403);
+    const engaged = await (await call('/api/emergency-stop', { method: 'POST', body: '{}' })).json() as { active: boolean; stopped: Record<string, number>; failed: string[] };
+    expect(engaged).toMatchObject({ active: true, failed: [] });
+    expect(engaged.stopped).toMatchObject({ agentTurns: 0, orchestratorRuns: 0, browser: 0, testLoop: 1 });
+    expect(platform.emergency.active).toBe(true);
+    expect(await (await call('/api/emergency-stop', { method: 'DELETE' })).json()).toMatchObject({ active: false });
+    expect(calls).toEqual(['pause', 'resume']);
+    expect((await call('/api/emergency-stop', { method: 'PUT', body: '{}' })).status).toBe(405);
+  });
   it('requires a principal and keeps owners apart', async () => {
     expect((await call('/api/memory', { owner: '' })).status).toBe(401);
     expect((await call('/api/memory', { method: 'POST', body: JSON.stringify({ content: 'Kullanıcı mavi rengi sever.' }) })).status).toBe(201);

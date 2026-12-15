@@ -58,6 +58,7 @@ import { createDailyImprovementLedger } from './daily-improvement-ledger.ts';
 import type { MemoryPersistence, MemoryNote } from './memory-tools.ts';
 import type { ToolRuntimeContext, ToolServices, ToolExecutionResult, ToolDefinition } from './tool-runtime.ts';
 import { HttpRuntimeError, readJson, sendJson, setSecurityHeaders } from './http-runtime.ts';
+import { createEmergencyStop } from './emergency-stop.ts';
 import type { WebTools } from './web-tools.ts';
 
 type Json = Record<string, unknown>;
@@ -196,6 +197,11 @@ export function createHafizePlatform(deps: PlatformDeps) {
   });
   const taskResults = createTaskResults({ db, cipherFor: (ownerId) => crypto.forOwner(ownerId) });
   const agentTurns = createAgentTurnCheckpoints({db,cipherFor:ownerId=>crypto.forOwner(ownerId),recoveryKey});
+  // Owner's emergency stop. The server registers its own loops (schedules, rules, watches) too.
+  const emergency = createEmergencyStop();
+  emergency.register('agentTurns', () => agentTurns.cancelAll('AGENT_TURN_CANCELLED'));
+  emergency.register('orchestratorRuns', () => orchestrator.cancelAll());
+  emergency.register('browser', () => { const running = browser.running; browser.shutdown(); return running ? 1 : 0; });
   const agentJournal = createUpstashAgentJournal({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
   const conversationSync = createConversationSyncStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
   const avatarPreferences=createAvatarPreferencesStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
@@ -743,7 +749,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   let videoFrameAnalysisActive=false;
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname;
-    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
+    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|emergency-stop|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
     const principal = (req as { __hafizePrincipal?: Principal }).__hafizePrincipal;
     if (!principal?.ownerId) { sendJson(res, 401, { error: 'AUTH_REQUIRED' }); return true; }
     const ownerId = principal.ownerId;
@@ -1128,6 +1134,15 @@ export function createHafizePlatform(deps: PlatformDeps) {
         return true;
       }
 
+      if (segments[0] === 'emergency-stop' && !segments[1]) {
+        res.setHeader('Cache-Control', 'no-store');
+        // Only the owner's own session may stop or resume Hafize, never a connector token.
+        if (ownerId.startsWith('connector:')) { sendJson(res, 403, { error: 'OWNER_ONLY' }); return true; }
+        if (method === 'GET') { sendJson(res, 200, emergency.state()); return true; }
+        if (method === 'POST') { const state = await emergency.engage(); console.info(JSON.stringify({ event: 'hafize.emergency_stop.engaged', stopped: state.stopped, failed: state.failed })); sendJson(res, 200, state); return true; }
+        if (method === 'DELETE') { const state = emergency.release(); console.info(JSON.stringify({ event: 'hafize.emergency_stop.released' })); sendJson(res, 200, state); return true; }
+        sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' }); return true;
+      }
       if (segments[0] === 'backup') {
         if (!segments[1] && method === 'GET') { sendJson(res, 200, { configured: backup.configured, target: backupTarget?.kind || null, last: backup.last, verification: backup.verification, health: backup.health, snapshots: await backup.list().catch(() => []) }); return true; }
         if (segments[1] === 'verify' && method === 'POST') { sendJson(res, 200, await backup.verifyLatest()); return true; }
@@ -1181,7 +1196,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
 
   return Object.freeze({
     db, telemetry, models, memory, consolidator, approvals, journal, sandbox, images, media, research, orchestrator, experts, localTools, prompts, backup,
-    createRunContext, prepareMemory, analyzeAttachments, visualContextFor, wrapDelegation, handle, capabilities, shutdown, ruleEngine, taskResults, agentTurns, agentJournal,
+    createRunContext, prepareMemory, analyzeAttachments, visualContextFor, wrapDelegation, handle, capabilities, shutdown, ruleEngine, taskResults, agentTurns, agentJournal, emergency,
     watchConfigured:Boolean(watches),
     watchBackend:watches?.backend??null,
     watchTick:()=>watches?.tick()??Promise.resolve(),

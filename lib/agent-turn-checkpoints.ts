@@ -193,7 +193,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
   const controller=active.get(key(owner,id));if(!controller)return false;
   controller.abort(new Error('AGENT_TURN_CANCELLED'));return true;
  }
- function cancelAll(){for(const controller of active.values())controller.abort(new Error('AGENT_TURN_SERVER_SHUTDOWN'));}
+ function cancelAll(reason:'AGENT_TURN_SERVER_SHUTDOWN'|'AGENT_TURN_CANCELLED'='AGENT_TURN_SERVER_SHUTDOWN'){let count=0;for(const controller of active.values()){if(!controller.signal.aborted)count++;controller.abort(new Error(reason));}return count;}
  return Object.freeze({begin,get,previous,setProgress,setBroadPlan,before,preparedBranch,preparedFile,checkpoint,finish,cancel,cancelAll,hasActive:()=>active.size>0,activeCount:()=>active.size,reserveDeployment,reserveIdleDeployment,deploymentPending,exportRecovery,importRecovery,recoveryPreview,recoveryAvailable:()=>Boolean(capsuleKey)});
 }
 export type AgentTurnCheckpoints=ReturnType<typeof createAgentTurnCheckpoints>;
