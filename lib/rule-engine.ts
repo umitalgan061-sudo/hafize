@@ -3,8 +3,8 @@
 // özet çıkar" gibi kalıpları tanımlar, olayları eşleştirir ve ajanı çalıştırır.
 //
 // Design notes:
-// - Two trigger kinds only: `cron` (time) and `event` (a named signal with a payload). Both are
-//   matched by the same rule, so one rule can be fired by either path.
+// - Three trigger kinds: `cron` (clock time), `interval` (every N minutes since the last run,
+//   at least 15) and `event` (a named signal with a payload).
 // - A rule is a small, auditable record: id, ownerId, trigger, task, optional guard and a
 //   cooldown. Cooldown prevents a noisy watcher from hammering the agent.
 // - Execution is delegated to a caller-supplied runner, so this module stays free of agent,
@@ -29,6 +29,7 @@ function fail(code: string, status = 400): never {
 
 export type RuleTrigger =
   | { readonly kind: 'cron'; readonly expression: string }
+  | { readonly kind: 'interval'; readonly everyMinutes: number }
   | { readonly kind: 'event'; readonly event: string; readonly path?: string };
 
 export interface Rule {
@@ -57,9 +58,11 @@ export interface RuleInput {
 
 export interface RuleRunContext {
   readonly rule: Rule;
-  readonly reason: 'cron' | 'event';
+  readonly reason: RuleFireReason;
   readonly payload?: Record<string, unknown>;
 }
+
+export type RuleFireReason = 'cron' | 'interval' | 'event';
 
 export interface RuleStore {
   readonly load: () => readonly Rule[];
@@ -86,6 +89,11 @@ export interface RuleEngineDeps {
     readonly ready?: () => boolean;
   };
 }
+
+/** Interval rules run at most every 15 minutes, so a rule cannot use up free model or
+ * storage quotas by itself, and at least once a week. */
+export const INTERVAL_MIN_MINUTES = 15;
+export const INTERVAL_MAX_MINUTES = 7 * 24 * 60;
 
 /** How many minutes a late timer may look back for a missed cron minute. */
 export const CRON_CATCH_UP_MINUTES = 5;
@@ -159,6 +167,11 @@ function normalizeTrigger(value: unknown): RuleTrigger {
     if (!expression || expression.length > 120) fail('INVALID_RULE_CRON');
     parseCron(expression); // throws on malformed input
     return { kind: 'cron', expression };
+  }
+  if (trigger.kind === 'interval') {
+    const minutes = Number(trigger.everyMinutes);
+    if (!Number.isInteger(minutes) || minutes < INTERVAL_MIN_MINUTES || minutes > INTERVAL_MAX_MINUTES) fail('INVALID_RULE_INTERVAL');
+    return { kind: 'interval', everyMinutes: minutes };
   }
   if (trigger.kind === 'event') {
     const event = typeof trigger.event === 'string' ? trigger.event.trim() : '';
@@ -251,12 +264,13 @@ export function createRuleEngine(deps: RuleEngineDeps) {
     return at.getTime() - Date.parse(rule.lastFiredAt) < rule.cooldownMs;
   }
 
-  async function fire(rule: Rule, reason: 'cron' | 'event', at: Date, payload?: Record<string, unknown>): Promise<{ readonly fired: boolean; readonly reason?: string }> {
+  async function fire(rule: Rule, reason: RuleFireReason, at: Date, payload?: Record<string, unknown>): Promise<{ readonly fired: boolean; readonly reason?: string }> {
     const current=rules.get(rule.id);
     if(!current||current!==rule)return {fired:false,reason:'rule_changed'};
     if(!current.enabled)return {fired:false,reason:'disabled'};
     if(cooling(current,at))return {fired:false,reason:'cooldown'};
     if(reason==='cron'&&current.lastFiredAt&&Math.floor(Date.parse(current.lastFiredAt)/60000)>=Math.floor(at.getTime()/60000))return {fired:false,reason:'already_fired'};
+    if(reason==='interval'&&!intervalDue(current,at))return {fired:false,reason:'already_fired'};
     if(inFlight.has(rule.id))return {fired:false,reason:'busy'};
     // Lock before any await, including asynchronous guards.
     inFlight.add(rule.id);
@@ -277,6 +291,15 @@ export function createRuleEngine(deps: RuleEngineDeps) {
         return {fired:false,reason:typeof code==='string'&&/^[A-Z][A-Z0-9_]{0,119}$/.test(code)?code:'RULE_RUN_FAILED'};
       }
     }finally{inFlight.delete(rule.id);}
+  }
+
+  /** An interval rule is due once everyMinutes have passed since its last run (or its creation).
+   * After a long sleep it runs once, never once per missed interval. */
+  function intervalDue(rule: Rule, at: Date): boolean {
+    if (rule.trigger.kind !== 'interval') return false;
+    const since = Date.parse(rule.lastFiredAt ?? rule.createdAt);
+    if (!Number.isFinite(since)) return true;
+    return at.getTime() - since >= rule.trigger.everyMinutes * 60_000;
   }
 
   // Minute index of the last sweep in this process; a timer that fires late (busy event loop,
@@ -347,6 +370,13 @@ export function createRuleEngine(deps: RuleEngineDeps) {
     }
     const from = lastSweepMinute === null || lastSweepMinute >= minute ? minute : Math.max(lastSweepMinute + 1, minute - CRON_CATCH_UP_MINUTES + 1);
     lastSweepMinute = Math.max(lastSweepMinute ?? minute, minute);
+    // Interval rules wait for the backup restore like cron catch-up, so a wiped disk (lastFiredAt
+    // lost) does not run every interval rule straight after a restart.
+    const intervalReady = !deps.catchUp?.ready || deps.catchUp.ready();
+    for (const rule of [...rules.values()]) {
+      if (rule.trigger.kind !== 'interval' || !rule.enabled || !intervalReady || !intervalDue(rule, at)) continue;
+      results.push({ id: rule.id, ...(await fire(rule, 'interval', at)) });
+    }
     for (const rule of [...rules.values()]) {
       if (rule.trigger.kind !== 'cron') continue;
       const parsed = compiled.get(rule.id);

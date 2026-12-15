@@ -501,6 +501,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
           rule: { id: rule.id, name: rule.name, trigger: rule.trigger, task: rule.task, agentId: rule.agentId, cooldownMs: rule.cooldownMs, enabled: rule.enabled },
           next: rule.trigger.kind === 'cron'
             ? `Kural kaydedildi. Cron "${rule.trigger.expression}" zamanı geldiğinde otomatik çalışacak.`
+            : rule.trigger.kind === 'interval'
+            ? `Kural kaydedildi. Her ${rule.trigger.everyMinutes} dakikada bir otomatik çalışacak; sunucu uyurken kaçan aralıklar uyanınca bir kez çalışır.`
             : `Kural kaydedildi. Çalışma klasöründe ${rule.trigger.path ? `"${rule.trigger.path}" ile eşleşen` : 'bir'} dosya değişince otomatik çalışacak.`
         };
       },
