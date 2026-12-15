@@ -66,8 +66,10 @@ describe('daily improvement ledger', () => {
     await cycle(source.db, () => T0).tick();
     const audit = () => [{passed: true}];
     const nightlyReport = createNativeNightlyMaintenance(source.db, audit, () => T0).runDue();
-    await source.memory.put({ ownerId: 'u1', content: 'not' });
-    await source.service.backupNow();
+    // Even a maintenance-only database must survive cold-start automatic reconciliation.
+    const [first, concurrent] = await Promise.all([source.service.autoSync(300_000), source.service.autoSync(300_000)]);
+    expect(first.uploaded).toMatchObject({ memories: 0, rules: 0, taskResults: 0 });
+    expect(first).toEqual(concurrent);
     const fresh = make();
     expect((await fresh.service.restore()).dailyImprovement).toEqual({ claim: true, history: 1 });
     const nightly = createNativeNightlyMaintenance(fresh.db, audit, () => T0 + 60_000);

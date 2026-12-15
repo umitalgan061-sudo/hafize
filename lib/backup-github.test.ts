@@ -159,6 +159,27 @@ describe('GitHub primary with Upstash second copy (reconciliation after the quot
     expect(service.health.replicas).toMatchObject([{ state: 'ok' }, { kind: 'upstash', state: 'ok', merged: true }]);
     expect(gh.branchFiles()).toHaveLength(2);
   });
+  it('seeds a newly reachable empty replica without rewriting the primary or changing local data', async () => {
+    const gh = fakeGithub();
+    const down = redis();
+    const clock = { t: Date.parse('2026-12-14T10:00:00Z') };
+    const primary = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const secondary = upstashTarget({ env: {UPSTASH_REDIS_REST_URL:'https://test.upstash.io', UPSTASH_REDIS_REST_TOKEN:'test'}, fetchImpl: down.fetchImpl })!;
+    const target = replicatedTarget(primary, [secondary], () => new Date(clock.t));
+    const {service, memory} = install(target, clock);
+    await memory.put({ownerId:'u1',content:'İki kopya için kayıt'});
+    const first = await service.autoSync(600_000);
+    expect(first.uploaded).toBeTruthy();
+    const count = gh.commits.size;
+    down.online(); clock.t += 600_000;
+    expect((await service.autoSync(600_000)).uploaded).toBeNull();
+    expect(down.writes()).toBe(1);
+    expect(gh.commits.size).toBe(count);
+    expect(await secondary.get(String(first.uploaded!.name))).toEqual(await primary.get(String(first.uploaded!.name)));
+    clock.t += 600_000;
+    await service.autoSync(600_000);
+    expect(down.writes()).toBe(1);
+  });
 });
 
 describe('secret redaction', () => {
