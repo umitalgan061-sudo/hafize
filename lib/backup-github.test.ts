@@ -14,7 +14,7 @@ const TOKEN = 'github_pat_backuponly_0123456789';
 const env = { HAFIZE_BACKUP_GITHUB_REPO: 'umit/hafize-yedek', HAFIZE_BACKUP_GITHUB_TOKEN: TOKEN };
 
 /** In-memory GitHub git database: blobs, trees, commits and refs, as the REST git API exposes them. */
-function fakeGithub({ repo = { private: true, visibility: 'private', full_name: 'umit/hafize-yedek', permissions: { admin: false, push: true, pull: true } } as Record<string, unknown>, empty = false } = {}) {
+function fakeGithub({ repo = { private: true, visibility: 'private', full_name: 'umit/hafize-yedek', permissions: { admin: true, push: true, pull: true } } as Record<string, unknown>, empty = false, scopes = null as string | null } = {}) {
   const blobs = new Map<string, string>(), trees = new Map<string, Array<{ path: string; sha: string }>>(), commits = new Map<string, { tree: string; parents: string[] }>(), refs = new Map<string, string>();
   const sha = (x: string) => createHash('sha1').update(x).digest('hex');
   let down = false; const seen: string[] = [];
@@ -25,7 +25,7 @@ function fakeGithub({ repo = { private: true, visibility: 'private', full_name: 
     const path = new URL(String(url)).pathname.replace('/repos/umit/hafize-yedek', '');
     const method = init?.method ?? 'GET'; seen.push(`${method} ${path}`);
     const body = init?.body ? JSON.parse(String(init.body)) : null;
-    if (method === 'GET' && path === '') return Response.json(repo);
+    if (method === 'GET' && path === '') return Response.json(repo, scopes === null ? {} : { headers: { 'x-oauth-scopes': scopes } });
     if (method === 'POST' && path === '/git/blobs') { if (empty) return Response.json({}, { status: 409 }); const s = sha(body.content); blobs.set(s, body.content); return Response.json({ sha: s }, { status: 201 }); }
     if (method === 'POST' && path === '/git/trees') { const s = sha(JSON.stringify(body.tree)); trees.set(s, body.tree); return Response.json({ sha: s }, { status: 201 }); }
     if (method === 'POST' && path === '/git/commits') { const s = sha(JSON.stringify(body) + Math.random()); commits.set(s, { tree: body.tree, parents: body.parents }); return Response.json({ sha: s }, { status: 201 }); }
@@ -52,6 +52,18 @@ function install(target: BackupTarget, clock: { t: number }, secrets: readonly s
 const name = (t: number) => `hafize-backup-${new Date(t).toISOString().replace(/[:.]/g, '-').slice(0, 19)}.hzb`;
 
 describe('GitHub backup target: refuses unsafe settings before sending anything', () => {
+  it('accepts the owner\'s fine-grained token although the repository reports the owner\'s admin role', async () => {
+    const gh = fakeGithub({ scopes: '' });
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    await target.put(name(Date.parse('2026-12-15T10:00:00Z')), Buffer.from('x'));
+    expect(gh.branchFiles()).toHaveLength(1);
+  });
+  it('refuses a classic personal access token before any request', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env: { ...env, HAFIZE_BACKUP_GITHUB_TOKEN: 'ghp_' + 'a'.repeat(36) }, fetchImpl: gh.fetchImpl })!;
+    await expect(target.list()).rejects.toMatchObject({ code: 'BACKUP_GITHUB_TOKEN_TOO_BROAD' });
+    expect(gh.seen).toEqual([]);
+  });
   it('needs both a repository and its own token', () => {
     expect(githubTarget({ env: {} })).toBeNull();
     expect(githubTarget({ env: { HAFIZE_BACKUP_GITHUB_REPO: 'umit/hafize-yedek' } })).toBeNull();
@@ -59,7 +71,8 @@ describe('GitHub backup target: refuses unsafe settings before sending anything'
   });
   it.each([
     ['public repository', { repo: { private: false, visibility: 'public', permissions: { admin: false, push: true } } }, {}, 'BACKUP_GITHUB_REPO_NOT_PRIVATE'],
-    ['token with admin rights', { repo: { private: true, permissions: { admin: true, push: true } } }, {}, 'BACKUP_GITHUB_TOKEN_TOO_BROAD'],
+    ['classic token with an account-wide repo scope', { scopes: 'read:user, repo' }, {}, 'BACKUP_GITHUB_TOKEN_TOO_BROAD'],
+    ['classic token with an admin scope', { scopes: 'admin:org' }, {}, 'BACKUP_GITHUB_TOKEN_TOO_BROAD'],
     ['source repository', {}, { HAFIZE_SOURCE_REPO: 'umit/hafize-yedek' }, 'BACKUP_GITHUB_REPO_IS_SOURCE'],
     ['token shared with the code agent', {}, { GITHUB_TOKEN: TOKEN }, 'BACKUP_GITHUB_TOKEN_SHARED'],
     ['repository without a first commit', { empty: true }, {}, 'BACKUP_GITHUB_REPO_EMPTY']

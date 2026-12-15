@@ -15,7 +15,7 @@ function topSource(input:unknown){
 const BACKUP_CODES:Record<string,string>={UPSTASH_BACKUP_UNAVAILABLE:'Upstash erişilemedi',BACKUP_NOT_FOUND:'Kopya yok',BACKUP_FORMAT_INVALID:'Kopya bozuk',BACKUP_DECRYPT_FAILED:'Şifre çözülemedi',BACKUP_CONTENT_MISMATCH:'İçerik gönderilenle aynı değil',
  BACKUP_TOO_LARGE:'Kopya hedef için çok büyük',BACKUP_GITHUB_UNAVAILABLE:'GitHub erişilemedi',BACKUP_GITHUB_RATE_LIMITED:'GitHub istek sınırı',BACKUP_GITHUB_AUTH:'GitHub anahtarı reddedildi veya yazma izni yok',
  BACKUP_GITHUB_REPO_NOT_FOUND:'Yedek deposu bulunamadı',BACKUP_GITHUB_REPO_NOT_PRIVATE:'Yedek deposu gizli değil, yükleme durduruldu',BACKUP_GITHUB_REPO_IS_SOURCE:'Yedek deposu kaynak kod deposu olamaz',
- BACKUP_GITHUB_TOKEN_TOO_BROAD:'Anahtarın yetkisi fazla (yönetici), yükleme durduruldu',BACKUP_GITHUB_TOKEN_SHARED:'Yedek için ayrı anahtar gerekli',BACKUP_GITHUB_REPO_EMPTY:'Yedek deposu boş: README ile başlatın',
+ BACKUP_GITHUB_TOKEN_TOO_BROAD:'Klasik anahtar kullanılamaz: yalnız bu depo için ince ayarlı anahtar gerekli',BACKUP_GITHUB_TOKEN_SHARED:'Yedek için ayrı anahtar gerekli',BACKUP_GITHUB_REPO_EMPTY:'Yedek deposu boş: README ile başlatın',
  BACKUP_GITHUB_WRITE_FAILED:'GitHub yazma işlemi başarısız',BACKUP_RECONCILE_PENDING:'Önce eski kopya birleştirilecek',BACKUP_RESTORE_FAILED:'Geri yükleme başarısız',BACKUP_FAILED:'Yükleme başarısız'};
 const CHECK_OUTCOMES:Record<string,string>={uploaded:'Yüklendi',unchanged:'Değişiklik yok',empty:'Yedeklenecek kayıt yok, yükleme yapılmadı',too_soon:'Az önce yüklendi',failed:'Başarısız'};
 const REPLICA_LABELS:Record<string,string>={github:'GitHub yedeği',upstash:'Upstash yedeği'};

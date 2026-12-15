@@ -2,9 +2,11 @@
 // The repository is storage for already-encrypted snapshots only; it is never read during normal
 // requests, so it is not an active database. Rules enforced here, before anything is sent:
 // - the repository must be private and must not be the source repository;
-// - the token must be its own (not GITHUB_TOKEN) and must not have admin rights on the repository,
-//   so a fine-grained token with only "Contents: read and write" on that one repository is the
-//   shape this accepts;
+// - the token must be its own (not GITHUB_TOKEN) and must not be a classic token: a classic "repo"
+//   scope reaches every repository of the account. A fine-grained token with only "Contents: read
+//   and write" on that one repository is the shape this accepts. (The repository's "permissions"
+//   field shows the ACCOUNT's role, so for the owner it always says admin even for a narrow
+//   fine-grained token; it cannot tell how broad the token is and is not used for that.)
 // - every write replaces the backup branch with ONE parentless commit holding only the snapshots
 //   still kept, so removed snapshots leave the branch history (deleting the repository removes
 //   every copy; GitHub may keep unreachable objects for a while before its own clean-up).
@@ -31,7 +33,7 @@ export function githubTarget({ env, fetchImpl = globalThis.fetch, now = () => Da
   const shared = [env.GITHUB_TOKEN, env.HAFIZE_GITHUB_TOKEN, env.GH_TOKEN].some((x) => x && x.trim() === token);
   let checkedAt = -Infinity;
 
-  async function call(method: string, path: string, body?: unknown): Promise<{ status: number; data: any }> {
+  async function call(method: string, path: string, body?: unknown): Promise<{ status: number; data: any; scopes: string | null }> {
     let response: Response;
     try {
       response = await fetchImpl(`${API}/repos/${repo}${path}`, {
@@ -44,7 +46,7 @@ export function githubTarget({ env, fetchImpl = globalThis.fetch, now = () => Da
     if (response.status === 429 || (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')) throw new BackupError('BACKUP_GITHUB_RATE_LIMITED', 503);
     if (response.status === 401 || response.status === 403) throw new BackupError('BACKUP_GITHUB_AUTH', 503);
     if (response.status >= 500) throw new BackupError('BACKUP_GITHUB_UNAVAILABLE', 503);
-    return { status: response.status, data };
+    return { status: response.status, data, scopes: response.headers.get('x-oauth-scopes') };
   }
 
   /** Repository and token checks, repeated every few hours so a repository made public later stops uploads. */
@@ -52,12 +54,14 @@ export function githubTarget({ env, fetchImpl = globalThis.fetch, now = () => Da
     if (now() - checkedAt < CHECK_EVERY_MS) return;
     if (shared) throw new BackupError('BACKUP_GITHUB_TOKEN_SHARED', 503);
     if (sources.includes(repo.toLowerCase())) throw new BackupError('BACKUP_GITHUB_REPO_IS_SOURCE', 503);
-    const { status, data } = await call('GET', '');
+    // Classic personal access tokens (ghp_) and OAuth tokens carry account-wide scopes.
+    if (/^(ghp|gho)_/.test(token)) throw new BackupError('BACKUP_GITHUB_TOKEN_TOO_BROAD', 503);
+    const { status, data, scopes } = await call('GET', '');
+    if (scopes && /(^|[\s,])(repo|public_repo|admin:[a-z_]+|delete_repo|workflow)(?=$|[\s,])/.test(scopes)) throw new BackupError('BACKUP_GITHUB_TOKEN_TOO_BROAD', 503);
     if (status === 404) throw new BackupError('BACKUP_GITHUB_REPO_NOT_FOUND', 503);
     if (status !== 200 || !data || typeof data !== 'object') throw new BackupError('BACKUP_GITHUB_UNAVAILABLE', 503);
     if (data.private !== true || data.visibility === 'public') throw new BackupError('BACKUP_GITHUB_REPO_NOT_PRIVATE', 503);
     if (typeof data.full_name === 'string' && sources.includes(data.full_name.toLowerCase())) throw new BackupError('BACKUP_GITHUB_REPO_IS_SOURCE', 503);
-    if (data.permissions?.admin === true) throw new BackupError('BACKUP_GITHUB_TOKEN_TOO_BROAD', 503);
     if (data.permissions && data.permissions.push !== true) throw new BackupError('BACKUP_GITHUB_AUTH', 503);
     checkedAt = now();
   }
