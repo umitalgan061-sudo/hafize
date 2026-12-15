@@ -21,15 +21,49 @@ const MAX_TOOL_ARGUMENTS=128*1024;
 const MAX_RESPONSE_CHARS=256*1024;
 const TOOL_MARKUP = '<tool_call';
 
+const THINK_OPEN = '<think>';
+const THINK_CLOSE = '</think>';
+
+/** Removes reasoning blocks (`<think>...</think>`) some models put in the answer text. A closing tag
+ * with no opener means everything before it was reasoning; an opener that never closes hides the rest. */
+export function stripThinking(text: string): string {
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').replace(/<think>[\s\S]*$/i, '').replace(/^\s+/, '');
+}
+
+// Case-insensitive search that keeps string positions (toLowerCase can change the length of
+// Turkish text such as "İ", which would shift every index after it).
+const findTag = (text: string, tag: RegExp): number => text.search(tag);
+const OPEN_TAG = /<think>/i;
+const CLOSE_TAG = /<\/think>/i;
+
+/** Length of the longest end of `text` that could be the start of one of `markers`. */
+function partialMarker(text: string, markers: readonly string[]): number {
+  for (let size = Math.min(Math.max(...markers.map((m) => m.length)) - 1, text.length); size > 0; size -= 1) {
+    const tail = text.slice(-size).toLowerCase();
+    if (markers.some((marker) => marker.startsWith(tail))) return size;
+  }
+  return 0;
+}
+
 /**
  * Some models occasionally write a tool call as text (`<tool_call><function=name>...`) instead of
  * using the structured field. The gate forwards normal text but never lets that markup reach the
- * user, including when the marker is split across stream chunks.
+ * user, including when the marker is split across stream chunks. Reasoning blocks (`<think>`) are
+ * never forwarded either.
+ *
+ * With `holdNarrationChars`, the first part of a round is held back until the round ends or the
+ * text grows past that size. A round that ends in a tool call is the model narrating its own plan
+ * ("I will call memory_save now"), not an answer, so `finish(true)` drops it instead of showing it.
  */
-export function createToolMarkupGate(emit: (text: string) => void) {
+export function createToolMarkupGate(emit: (text: string) => void, { holdNarrationChars = 0 }: { readonly holdNarrationChars?: number } = {}) {
   let held = '';
   let blocked = false;
   let started = false;
+  let thinkBuffer = '';
+  let inThink = false;
+  // Text held back while it may still turn out to be narration before a tool call.
+  let pending = '';
+  let released = holdNarrationChars <= 0;
   // Leading whitespace (models often send a blank preamble before a tool call) is never emitted.
   const write = (text: string): void => {
     const output = started ? text : text.replace(/^\s+/, '');
@@ -37,31 +71,65 @@ export function createToolMarkupGate(emit: (text: string) => void) {
     started = true;
     emit(output);
   };
-  return {
-    push(delta: string): void {
-      if (blocked || !delta) return;
-      held += delta;
-      const index = held.indexOf(TOOL_MARKUP);
-      if (index !== -1) {
-        if (held.slice(0, index).trim()) write(held.slice(0, index).trimEnd());
-        held = '';
-        blocked = true;
-        return;
-      }
-      let keep = 0;
-      for (let size = Math.min(TOOL_MARKUP.length - 1, held.length); size > 0; size -= 1) {
-        if (TOOL_MARKUP.startsWith(held.slice(-size))) { keep = size; break; }
-      }
-      // Trailing whitespace is held too, so a cut-off answer does not end in blank lines.
-      while (keep < held.length && /\s/.test(held[held.length - keep - 1])) keep += 1;
-      const ready = held.slice(0, held.length - keep);
-      if (ready) write(ready);
-      held = held.slice(held.length - keep);
-    },
-    flush(): void {
-      if (!blocked && held) write(held);
+  const visible = (text: string): void => {
+    if (released) { write(text.replace(/<\/think>/gi, '')); return; }
+    pending += text;
+    // A closing tag with no opener: everything before it was reasoning.
+    for (let close = findTag(pending, CLOSE_TAG); close !== -1; close = findTag(pending, CLOSE_TAG)) pending = pending.slice(close + THINK_CLOSE.length);
+    if (pending.trim().length > holdNarrationChars) { released = true; const out = pending; pending = ''; write(out); }
+  };
+  const markup = (delta: string): void => {
+    if (blocked || !delta) return;
+    held += delta;
+    const index = held.indexOf(TOOL_MARKUP);
+    if (index !== -1) {
+      if (held.slice(0, index).trim()) visible(held.slice(0, index).trimEnd());
       held = '';
-    },
+      blocked = true;
+      return;
+    }
+    let keep = partialMarker(held, [TOOL_MARKUP, THINK_CLOSE]);
+    // Trailing whitespace is held too, so a cut-off answer does not end in blank lines.
+    while (keep < held.length && /\s/.test(held[held.length - keep - 1])) keep += 1;
+    const ready = held.slice(0, held.length - keep);
+    if (ready) visible(ready);
+    held = held.slice(held.length - keep);
+  };
+  const think = (delta: string): void => {
+    thinkBuffer += delta;
+    for (;;) {
+      if (inThink) {
+        const close = findTag(thinkBuffer, CLOSE_TAG);
+        if (close === -1) { thinkBuffer = thinkBuffer.slice(thinkBuffer.length - partialMarker(thinkBuffer, [THINK_CLOSE])); return; }
+        thinkBuffer = thinkBuffer.slice(close + THINK_CLOSE.length).replace(/^\s+/, '');
+        inThink = false;
+        continue;
+      }
+      const open = findTag(thinkBuffer, OPEN_TAG);
+      if (open !== -1) { markup(thinkBuffer.slice(0, open)); thinkBuffer = thinkBuffer.slice(open + THINK_OPEN.length); inThink = true; continue; }
+      const keep = partialMarker(thinkBuffer, [THINK_OPEN]);
+      markup(thinkBuffer.slice(0, thinkBuffer.length - keep));
+      thinkBuffer = thinkBuffer.slice(thinkBuffer.length - keep);
+      return;
+    }
+  };
+  const finish = (endedWithToolCall: boolean): void => {
+    if (!inThink && thinkBuffer) markup(thinkBuffer);
+    thinkBuffer = '';
+    if (!blocked && held) visible(held);
+    held = '';
+    if (!released) {
+      released = true;
+      const out = pending; pending = '';
+      if (!endedWithToolCall && !blocked) write(out);
+    }
+  };
+  return {
+    push(delta: string): void { if (!blocked && delta) think(delta); },
+    /** Ends the round and shows held text; same as finish(false). */
+    flush(): void { finish(false); },
+    /** Ends the round. When it ended in a tool call, held narration is dropped. */
+    finish,
     get blocked(): boolean { return blocked; }
   };
 }
@@ -100,8 +168,9 @@ export function parseTextualToolCalls(content: string): { readonly toolCalls: St
 }
 
 export function stripToolMarkup(content: string): string {
-  const index = content.indexOf(TOOL_MARKUP);
-  return (index === -1 ? content : content.slice(0, index)).trim();
+  const visible = stripThinking(content);
+  const index = visible.indexOf(TOOL_MARKUP);
+  return (index === -1 ? visible : visible.slice(0, index)).trim();
 }
 
 export async function readNvidiaStream(

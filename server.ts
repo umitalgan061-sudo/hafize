@@ -93,7 +93,9 @@ import {
 import { createWeatherLookup } from './lib/weather-tool.ts';
 import { createWebTools } from './lib/web-tools.ts';
 import { createMemorySession, normalizeClientMemory } from './lib/memory-tools.ts';
-import { createToolMarkupGate, parseTextualToolCalls, readNvidiaStream, stripToolMarkup } from './lib/nvidia-stream.ts';
+import { createToolMarkupGate, parseTextualToolCalls, readNvidiaStream, stripThinking, stripToolMarkup } from './lib/nvidia-stream.ts';
+// How much of a streamed round is held back until it is clear whether it ends in a tool call.
+const NARRATION_HOLD_CHARS = 600;
 import { createToolLoopGuard } from './lib/tool-loop-guard.ts';
 import { createModelLab, modelTaskKind, modelLabCommand, formatModelLabStatus, formatSingleModelProbe, formatModelInventory, formatCouncil, formatComprehensiveLabResult } from './lib/model-lab.ts';
 import { createModelLabFileStorage, createModelLabSqliteStorage } from './lib/model-lab-storage.ts';
@@ -1608,9 +1610,10 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       writeAnswerDelta(text);
       streamedAnswer = true;
       wrote = true;
-    });
+    }, { holdNarrationChars: NARRATION_HOLD_CHARS });
     const round = await readNvidiaStream(upstream.body, (delta) => gate.push(delta));
-    gate.flush();
+    // A round that ends in a tool call was the model's own plan, not an answer: it is not shown.
+    gate.finish(round.toolCalls.length > 0);
     if (round.usage) PLATFORM.telemetry.recordUsage({ traceId, model: MODEL_ROUTER.modelFor(upstream) || model, purpose: 'agent.round', promptTokens: Number(round.usage.prompt_tokens), completionTokens: Number(round.usage.completion_tokens) });
     if (round.error) {
       const error = new Error('NVIDIA_CHAT_ERROR');
@@ -2335,7 +2338,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     }
 
     let calls = completion.toolCalls;
-    let content = completion.content;
+    let content = stripThinking(completion.content);
     if (!calls.length && content.includes('<tool_call')) {
       const textual = parseTextualToolCalls(content);
       calls = textual.toolCalls;

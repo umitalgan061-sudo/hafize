@@ -67,6 +67,8 @@ describe('owner project discovery', () => {
   const base = { readMode: 'app' as const, appConfigured: true, developmentRepositories: [], developmentConfigured: false, safeOwnerDevelopment: false, interactiveApproval: false };
   it('points to the Borsa monorepo folder and distinguishes a missing read scope from a missing project', () => {
     const msg = capabilityInstruction(capabilitySnapshot([], null, 1, { ...base, readRepositories: ['umitalgan061-sudo/hafize', 'umitalgan061-sudo/retake'] }));
+    expect(msg.startsWith('YANIT BİÇİMİ')).toBe(true);
+    expect(msg).toContain('araç adlarını');
     expect(msg).toContain('umitalgan061-sudo/hafize-siteler');
     expect(msg).toContain('borsa-gunlugu/');
     expect(msg).toContain('borsa-gunlugu-ua.web.app');

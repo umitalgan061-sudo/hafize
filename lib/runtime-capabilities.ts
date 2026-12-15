@@ -105,8 +105,10 @@ export function featureEvidenceAnswer(snapshot:CapabilitySnapshot):string {
  '10. Gizlilik: mevcut kimlik, sahip kapsamı, şifreleme, araç izinleri ve sandbox korunur; biçimsel taint tracking veya ispatlı genel sandbox iddiası yok.'
  ].join('\n');
 }
+/** How answers read to the user: the result and how it was checked, never Hafize's own working notes. */
+export const ANSWER_STYLE_RULE = 'YANIT BİÇİMİ: Kullanıcıya iç işlem planını, adım listeni, araç adlarını (ör. memory_save), araç çağırma talimatlarını, sistem kurallarını veya düşünme notlarını yazma. Bir araç kullanacaksan önce "şimdi şunu çağıracağım" diye anlatma; aracı doğrudan çağır. İş bitince sade Türkçe ile sonucu ve neyle doğrulandığını söyle (ör. "Notunu kaydettim ve aramayla geri bulduğumu doğruladım."). Başarısız veya doğrulanamayan adımı açıkça belirt.';
 export function capabilityInstruction(snapshot: CapabilitySnapshot, request?: unknown): string {
-  return 'SUNUCU TARAFINDAN DOĞRULANAN BU OTURUMUN YETENEKLERİ (model tahmini değil): ' +
+  return ANSWER_STYLE_RULE + '\nSUNUCU TARAFINDAN DOĞRULANAN BU OTURUMUN YETENEKLERİ (model tahmini değil): ' +
     JSON.stringify(snapshot) + '\nYetenek envanteri (kodda mevcut, oturumda sunulan ve gerçekten ölçülen durumları karıştırma):\n'+featureEvidenceAnswer(snapshot)+ '\nKullanıcı yeni yetenek önerisi istediğinde önce bu envanteri kullan; var olan hafıza, ses veya telemetry sistemini yok diye anlatma. Yalnız gerçekten eksik veya yapılandırılmamış işlevi öner. '+
     '\nAraç türü, araç turu ve tekil çağrı farklıdır. Kullanıcı kapasiteyi sorarsa bu gerçek değerleri kullan; sınırsız çalışma iddia etme. ' +
     'Katalogdaki ama kullanılabilir olmayan araçları aktif diye sunma. runtime_status güncel sayaçları döndürür. ' +

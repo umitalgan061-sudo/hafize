@@ -29,6 +29,7 @@ export function buildFinalToolInstruction(outcomes: readonly AgentToolOutcome[])
     'Git komutunun, bir çalışma klasörü işleminin veya web sayfası okumanın başarılı olması; kodun değiştirildiğini, testlerin geçtiğini veya PR açıldığını tek başına kanıtlamaz.',
     'İstenen değişiklik yapılmadıysa veya doğrulanmadıysa bunu açıkça söyle; kalan adımları belirt.',
     'Yeni bir işe başlıyorum / şimdi inceleyeceğim diyerek yanıtı bitirme.',
+    'Araç adlarını, iç planını veya araç talimatlarını kullanıcıya yazma; sonucu ve neyle doğrulandığını sade dille anlat.',
     `Bu turdaki araç sayısı: ${outcomes.length}, başarılı: ${successes}, başarısız: ${failures}.`
   ].join(' ');
 }
