@@ -74,7 +74,15 @@ export function liveStateLine(health) {
   const uptime = typeof health?.uptimeSeconds === 'number' && Number.isFinite(health.uptimeSeconds) ? Math.round(health.uptimeSeconds / 60) + ' dk' : 'bilinmiyor';
   const backup = Object.hasOwn(BACKUP_WORDS, health?.backup) ? BACKUP_WORDS[health.backup] : 'bilinmiyor';
   const proof = Object.hasOwn(PROOF_WORDS, health?.backupProof) ? '; ' + PROOF_WORDS[health.backupProof] : '';
-  return 'Canlı durum: çalışma süresi ' + uptime + ', şifreli yedek ' + backup + proof + '.';
+  return 'Canlı durum: çalışma süresi ' + uptime + vitalsPart(health) + ', şifreli yedek ' + backup + proof + '.';
+}
+// Start-up time and memory, only when both are plain, plausible numbers. Render free has 512 MB.
+const plausible = (n, max) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
+function vitalsPart(health) {
+  const parts = [];
+  if (plausible(health?.startupMs, 600000)) parts.push('açılış ' + (health.startupMs / 1000).toFixed(1).replace('.', ',') + ' sn');
+  if (plausible(health?.memoryMb, 65536)) parts.push('bellek ' + health.memoryMb + ' MB / 512 MB' + (health.memoryMb >= 450 ? ' (sınıra yakın)' : ''));
+  return parts.length ? ', ' + parts.join(', ') : '';
 }
 
 /** Reads the public health until the start-up backup check has run (it starts a few seconds after

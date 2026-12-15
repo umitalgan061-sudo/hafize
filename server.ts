@@ -2,6 +2,7 @@
 import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './lib/model-ids.ts';
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import {authReadiness} from './lib/auth-readiness.ts';
+import {markListening,processVitals} from './lib/process-vitals.ts';
 import {createCompressedCache,pickEncoding,streamStaticFile,STATIC_STREAM_MIN_BYTES} from './lib/static-delivery.ts';
 import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET} from './lib/agent-call-budget.ts';
 import {publicHealthView} from './lib/public-health.ts';
@@ -3039,6 +3040,7 @@ const server = createServer(async (req, res) => {
         scopedWorkerMode: SCOPED_WORKER_MODE,
         durableGitHubDeploymentPending: AGENT_REQUEST_DRAIN.closing()||PLATFORM.agentTurns.deploymentPending(),
         uptimeSeconds: Number(process.uptime().toFixed(3)),
+        ...processVitals(),
         backup: publicBackupState(PLATFORM.backup),
         backupProof: publicBackupProof(PLATFORM.backup),
         time: new Date().toISOString()
@@ -3394,6 +3396,7 @@ const SHUTDOWN = createShutdownCoordinator({
 SHUTDOWN.installSignals();
 
 server.listen(PORT, HOST, () => {
+  markListening();
   if (process.env.HAFIZE_PROVIDER_BENCHMARK_UNTIL) {
     const benchRouter = createModelRouter({...routingPreferences, log: () => {}});
     void runProviderBenchmark(PLATFORM.db, process.env.HAFIZE_PROVIDER_BENCHMARK_UNTIL, benchRouter, NVIDIA_DEFAULT_MODEL, process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel, !gateway, FREE_GROQ_BUDGET.transport('probe'))
