@@ -1,3 +1,4 @@
+import type {BrowserPanelCommand} from './browser-panel-command.ts';
 import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHistory, stepBrowserHistory, MAX_BROWSER_TABS, type BrowserHistory } from './browser-panel-state.ts';
 import { openVisibleBrowser } from './browser-open.ts';
 import { browserChatContext } from './browser-chat-context.ts';
@@ -12,6 +13,7 @@ export function createBrowserPanel(options:Options) {
   const tabs:Tab[]=[];
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
   let comparing=false, compareButton:HTMLButtonElement;
+  let interactionRevision=0;
   let releaseLayout:()=>void=()=>{};
   let dockSide:'left'|'right'='right';
   // Store a ratio, so the preferred width adapts to a resized window.
@@ -80,13 +82,19 @@ export function createBrowserPanel(options:Options) {
     tab.timer=window.setTimeout(()=>{if(tabs.includes(tab)&&tab.revision===revision)setStatus(tab,'Site henüz görünmüyor olabilir. Bazı siteler gömülmeyi veya bu güvenli çerçeveyi engeller.');},12000);
     update();
   }
+  function selectTab(item:Tab){
+    interactionRevision++;
+    const previous=current();if(previous&&previous!==item)closeRemote(previous);
+    active=item.id;delete address.dataset.newTab;address.value=browserAddress(item.history);
+    if((localClient||options.remote)&&remoteBrowserTarget(browserAddress(item.history))&&!item.remote&&!item.embeddedFallback)navigate(item);else update();
+  }
   function update(){
     if(!panel)return;
     const tab=current(),url=tab?browserAddress(tab.history):'';
     tabBar.replaceChildren();
     for(const item of tabs){
       const selected=item===tab;
-      const control=button(new URL(browserAddress(item.history)).hostname,()=>{const previous=current();if(previous&&previous!==item)closeRemote(previous);active=item.id;delete address.dataset.newTab;address.value=browserAddress(item.history);if((localClient||options.remote)&&remoteBrowserTarget(browserAddress(item.history))&&!item.remote&&!item.embeddedFallback)navigate(item);else update();},'Sekme: '+new URL(browserAddress(item.history)).hostname);
+      const control=button(new URL(browserAddress(item.history)).hostname,()=>selectTab(item),'Sekme: '+new URL(browserAddress(item.history)).hostname);
       control.setAttribute('aria-pressed',String(selected));
       control.className='hz-browser-tab';
       tabBar.append(control);
@@ -112,6 +120,7 @@ export function createBrowserPanel(options:Options) {
     const previous=current();if(previous)closeRemote(previous);tabs.push(tab);active=tab.id;navigate(tab);return true;
   }
   function go(raw:string, fresh=false):boolean{
+    interactionRevision++;
     const url=embeddedBrowserUrl(raw,doc.location.origin);
     if(!url){status.textContent='Bu adres gömülü tarayıcı için uygun değil. Herkese açık bir HTTPS alan adı gir.';return false;}
     const tab=current();
@@ -119,10 +128,10 @@ export function createBrowserPanel(options:Options) {
     else{tab.history=visitBrowserHistory(tab.history,url);navigate(tab);}
     address.value=url;return true;
   }
-  function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
-  function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
+  function step(direction:-1|1){interactionRevision++;const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
+  function removeTab(){interactionRevision++;const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
   function releasePairing(){pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
-  function close(){releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;comparing=false;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
+  function close(){interactionRevision++;releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;comparing=false;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
     clearTimer(tab);
@@ -172,7 +181,7 @@ export function createBrowserPanel(options:Options) {
     title.addEventListener('pointercancel',clearDrag);title.addEventListener('lostpointercapture',clearDrag);
     const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
     add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
-    closeTab=button('×',removeTab,'Etkin sekmeyi kapat');compareButton=button('Yan yana',()=>{comparing=!comparing;update();},'Sekmeleri yan yana göster');compareButton.className='hz-browser-compare';tabsRow.append(tabBar,compareButton,add,closeTab);
+    closeTab=button('×',removeTab,'Etkin sekmeyi kapat');compareButton=button('Yan yana',()=>{interactionRevision++;comparing=!comparing;update();},'Sekmeleri yan yana göster');compareButton.className='hz-browser-compare';tabsRow.append(tabBar,compareButton,add,closeTab);
     const form=element('form','hz-browser-toolbar');
     back=button('‹',()=>step(-1),'Önceki girilen adres');forward=button('›',()=>step(1),'Sonraki girilen adres');reload=button('↻',()=>{const t=current();if(t)navigate(t);},'Girilen adresi yeniden yükle');
     address=element('input');address.type='url';address.placeholder='https://…';address.autocomplete='off';address.spellcheck=false;address.setAttribute('aria-label','İnternet adresi');
@@ -258,5 +267,25 @@ export function createBrowserPanel(options:Options) {
     comparing=sideBySide;update();
     return {opened,existing,skipped};
   }
-  return Object.freeze({open,openMany,close,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
+  function execute(command:BrowserPanelCommand):string{
+    if(!panel)return 'Hafize tarayıcısı açık değil. Önce bir sayfa aç.';
+    const tab=current();
+    if(command.kind==='closePanel'){close();return 'Hafize tarayıcı panelini kapattım.';}
+    if(command.kind==='list')return tabs.length?tabs.map((item,i)=>`${i+1}. ${new URL(browserAddress(item.history)).hostname}${item===tab?' (etkin)':''}`).join('\n'):'Açık sekme yok.';
+    if(command.kind==='switch'){const item=tabs[command.index];if(!item)return 'Bu numarada açık sekme yok.';selectTab(item);return `${command.index+1}. sekmeye geçtim.`;}
+    if(command.kind==='compare'||command.kind==='single'){
+      if(command.kind==='compare'&&(compareButton.disabled||(doc.defaultView?.innerWidth??0)<1000))return 'Yan yana görünüm için masaüstünde en az iki gömülü sekme gerekli.';
+      interactionRevision++;comparing=command.kind==='compare';update();return comparing?'Sekmeleri yan yana görünümde açtım. Sitelerin görüntülendiği doğrulanmadı.':'Tek sekme görünümüne geçtim.';
+    }
+    if(!tab)return 'Etkin sekme yok.';
+    if(command.kind==='closeTab'){removeTab();return 'Etkin sekmeyi kapattım.';}
+    if(command.kind==='reload'){interactionRevision++;navigate(tab);return 'Etkin sekmeye yeniden yükleme isteği gönderdim.';}
+    if(command.kind==='back'||command.kind==='forward'){
+      const next=stepBrowserHistory(tab.history,command.kind==='back'?-1:1);
+      if(next===tab.history)return 'Bu yönde kayıtlı adres yok.';
+      step(command.kind==='back'?-1:1);return 'Kayıtlı adrese geçiş isteği gönderdim.';
+    }
+    return 'Tarayıcı komutu desteklenmiyor.';
+  }
+  return Object.freeze({open,openMany,close,execute,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
 }
