@@ -74,3 +74,11 @@ it('permits HTTPS frames only on the designated browser-panel shell without weak
  expect(panel.headers.get('Referrer-Policy')).toBe('no-referrer');
  expect(panel.headers.get('Permissions-Policy')).toContain('geolocation=()');
 });
+
+it('sends HSTS for this host only when running on Render',()=>{
+ const before=process.env.RENDER;
+ try{
+  delete process.env.RENDER;const local=responseStub();setSecurityHeaders(local);expect(local.headers.get('Strict-Transport-Security')).toBeUndefined();
+  process.env.RENDER='true';const live=responseStub();setSecurityHeaders(live);expect(live.headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
+ }finally{if(before===undefined)delete process.env.RENDER;else process.env.RENDER=before;}
+});

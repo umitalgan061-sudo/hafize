@@ -32,6 +32,9 @@ export function setSecurityHeaders(res: ServerResponse, locationSharing = false,
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Origin-Agent-Cluster', '?1');
+  // Render serves Hafize only over HTTPS. Tell browsers to never fall back to plain HTTP for this host.
+  // No includeSubDomains/preload: the parent domain is shared and not ours.
+  if (process.env.RENDER === 'true') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https: wss:; media-src 'self' blob:; worker-src 'self' blob:".replace("img-src 'self' data: blob:;",streetMap ? "img-src 'self' data: blob: https://tile.openstreetmap.org;" : "img-src 'self' data: blob:;") .replace("connect-src 'self' https: wss:;",browserPanel?"connect-src 'self' https: wss: http://127.0.0.1:18787;":"connect-src 'self' https: wss:;") + (browserPanel ? "; frame-src https:" : "")
