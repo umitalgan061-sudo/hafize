@@ -62,6 +62,7 @@ Herkese açık `/api/health/live` yanıtında yalnızca tek kelimelik `backup` d
 | Durum | Ne olur |
 |---|---|
 | Render yeniden başlar, disk boş | Açılıştan 5 sn sonra GitHub'daki en yeni kopya kayıt kayıt birleştirilir; bu bitmeden hiçbir şey yüklenmez ve zamanlanmış kurallar birleştirmeyi bekler. |
+| Render kapanıyor (dağıtım ya da boşta uyku) | Kapanmadan hemen önce son değişiklikler en çok 8 sn içinde yüklenir; açılış birleştirmesi bitmemişse ya da disk boşsa hiçbir şey yüklenmez. Böylece son 10 dakikada kaydedilen not kaybolmaz. |
 | Upstash erişilemez | GitHub tek başına çalışır; Upstash "Bekliyor" görünür ve eski kayıtları okunmadan ona yazılmaz. |
 | GitHub erişilemez | Yükleme yapılmaz, yerel veri korunur, yönetim merkezinde "GitHub erişilemedi" görünür; GitHub dönünce kendiliğinden devam eder. |
 | Anahtar süresi doldu (401) / yazma izni yok (403) | "GitHub anahtarı reddedildi veya yazma izni yok"; yükleme durur. Yeni anahtar Render'a girilince düzelir. |

@@ -278,6 +278,63 @@ describe('failure scenarios, simulated (no real quota is spent)', () => {
   });
 });
 
+describe('backup before the server stops (Render SIGTERM)', () => {
+  it('uploads a note saved after the last timer run, so a deploy or sleep does not lose it', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const a = install(target, clock, [], true);
+    await a.memory.put({ ownerId: 'u1', content: 'ilk not' });
+    await a.service.autoSync(600_000);
+    expect(gh.branchFiles()).toHaveLength(1);
+    clock.t += 120_000;
+    await a.memory.put({ ownerId: 'u1', content: 'yeniden başlatmadan hemen önce kaydedilen not' });
+    expect(await a.service.flushBeforeExit(5_000)).toBe('uploaded');
+    expect(gh.branchFiles()).toHaveLength(2);
+    // The next process on a wiped disk gets both notes back.
+    clock.t += 60_000;
+    const b = install(target, clock, [], true);
+    await b.service.autoSync(600_000);
+    expect(b.memory.list('u1', { namespace: 'private' }).map((m) => m.content).sort()).toEqual(['ilk not', 'yeniden başlatmadan hemen önce kaydedilen not']);
+    // Nothing new: no upload.
+    expect(await b.service.flushBeforeExit(5_000)).toBe('unchanged');
+  });
+  it('does nothing before the boot merge and never uploads an empty disk', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const a = install(target, clock, [], true);
+    await a.memory.put({ ownerId: 'u1', content: 'not' });
+    expect(await a.service.flushBeforeExit(5_000)).toBe('skipped');
+    expect(gh.seen.filter((x) => x.startsWith('POST'))).toEqual([]);
+    const gh2 = fakeGithub();
+    const empty = install(githubTarget({ env, fetchImpl: gh2.fetchImpl })!, clock, [], true);
+    await empty.service.autoSync(600_000);
+    expect(await empty.service.flushBeforeExit(5_000)).toBe('empty');
+    expect(gh2.branchFiles()).toEqual([]);
+  });
+  it('gives up after its time limit when GitHub hangs, and reports a failure instead of throwing', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({ env, fetchImpl: gh.fetchImpl })!;
+    const clock = { t: Date.parse('2026-12-15T10:00:00Z') };
+    const a = install(target, clock, [], true);
+    await a.memory.put({ ownerId: 'u1', content: 'not' });
+    await a.service.autoSync(600_000);
+    await a.memory.put({ ownerId: 'u1', content: 'ikinci not' });
+    let hang = false;
+    const hanging = { ...target, put: (n: string, d: Buffer) => hang ? new Promise<void>(() => {}) : target.put(n, d) } as BackupTarget;
+    const h = install(hanging, clock, [], true);
+    await h.service.autoSync(600_000);
+    hang = true;
+    await h.memory.put({ ownerId: 'u1', content: 'askıda kalan yükleme' });
+    const started = Date.now();
+    expect(await h.service.flushBeforeExit(200)).toBe('timeout');
+    expect(Date.now() - started).toBeLessThan(2_000);
+    gh.offline(true);
+    expect(await a.service.flushBeforeExit(5_000)).toBe('failed');
+  });
+});
+
 describe('secret redaction', () => {
   it('replaces server secrets and credential shapes, leaves ordinary text', () => {
     const secrets = secretValues({ HAFIZE_MASTER_KEY: 'a'.repeat(64), SHORT_TOKEN: 'abc', HAFIZE_SITE: 'https://example.org/long-url' });

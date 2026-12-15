@@ -463,6 +463,18 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const { uploaded, restored } = await autoSync(0);
     return { outcome: lastCheck?.outcome ?? 'unchanged', uploaded, restored };
   }
+  /** Last chance before the process stops. Render sends SIGTERM on every deploy and before its idle
+   * sleep, and the free disk is wiped after it, so a note saved since the last timer run would be
+   * lost. Uploads only changed, non-empty data, never before the boot merge (an unmerged disk could
+   * push a fuller copy out), and gives up after timeoutMs so shutdown is never held up. */
+  async function flushBeforeExit(timeoutMs: number): Promise<BackupCheckOutcome | 'skipped' | 'timeout'> {
+    if (!target || !passphrase || !automatic || !baselineMerged) return 'skipped';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs); });
+    try {
+      return await Promise.race([backupIfChanged(0).then(() => lastCheck?.outcome ?? 'unchanged'), timeout]);
+    } catch { return 'failed'; } finally { clearTimeout(timer); }
+  }
   function health() {
     const lastCheckAt = lastCheck ? new Date(lastCheck.at).toISOString() : null;
     const lastSuccess = Math.max(Number.isFinite(lastUploadAt) ? lastUploadAt : 0, latestRemoteAt ?? 0);
@@ -476,7 +488,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     };
   }
 
-  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, get health() { return health(); }, syncNow, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
+  return Object.freeze({ backupNow, backupIfDue, backupIfChanged, autoSync, restore, list, collect, get last() { return lastResult; }, get lastError() { return lastError; }, get baselineMerged() { return baselineMerged; }, get verification() { return verification; }, get health() { return health(); }, syncNow, flushBeforeExit, verifyLatest, targetKind: target?.kind ?? null, configured: Boolean(target && passphrase) });
 }
 export type BackupService = ReturnType<typeof createBackupService>;
 

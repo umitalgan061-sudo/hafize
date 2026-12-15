@@ -1171,6 +1171,11 @@ export function createHafizePlatform(deps: PlatformDeps) {
     await orchestrator.stopDetached();
     browser.shutdown();
     await telemetry.flush().catch(() => {});
+    // The timers are stopped above, so this is the last write the backup sees before the disk goes.
+    if (backup.configured && automaticTarget) {
+      const outcome = await backup.flushBeforeExit(8_000).catch(() => 'failed' as const);
+      console.info(JSON.stringify({ event: 'hafize.backup.shutdown_flush', outcome }));
+    }
     try { db.close(); } catch {}
   }
 
