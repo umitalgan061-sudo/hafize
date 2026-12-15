@@ -53,6 +53,30 @@ export interface MemorySession {
   forget(args: unknown): Promise<unknown>;
 }
 
+// Words that say nothing about the subject of a note ("Kullanıcının şehri Ankara." is about
+// "şehri"). Tokens are cut to five letters so Turkish suffixes still match (şehri / şehrinde).
+const NOTE_STOPWORDS = new Set(['kullanıcı', 'kullanıcının', 'kullanıcıya', 'kullanıcıyı', 'bir', 've', 'ile', 'için', 'olarak', 'çok', 'da', 'de', 'artık', 'şu', 'bu', 'şimdi', 'the', 'and', 'user']);
+function noteStems(text: string): Set<string> {
+  return new Set(text.normalize('NFKC').toLocaleLowerCase('tr').split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 3 && !NOTE_STOPWORDS.has(word)).map((word) => word.slice(0, 5)));
+}
+/** Existing one-line notes that share a subject with a new note but say something else, such as an
+ * old city after a move. Only a hint for the model: nothing is changed or forgotten here. */
+export function relatedMemoryNotes(text: string, notes: readonly MemoryNote[], limit = 3): MemoryNote[] {
+  const fresh = noteStems(text);
+  if (!fresh.size) return [];
+  const scored: Array<{ note: MemoryNote; score: number }> = [];
+  for (const note of notes) {
+    const old = noteStems(note.text);
+    let shared = 0;
+    for (const stem of fresh) if (old.has(stem)) shared += 1;
+    const union = fresh.size + old.size - shared;
+    const score = union ? shared / union : 0;
+    if (shared >= 1 && score >= 0.3 && score < 1) scored.push({ note, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).slice(0, limit).map(({ note }) => note);
+}
+
 export function createMemorySession(notes: readonly MemoryNote[], { newId = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, persist = null }: { readonly newId?: () => string; readonly persist?: MemoryPersistence | null } = {}): MemorySession {
   const updates: MemoryUpdate[] = [];
   let untrusted = false;
@@ -80,9 +104,15 @@ export function createMemorySession(notes: readonly MemoryNote[], { newId = () =
       const id = newId();
       if (persist) await persist.save({ id, text, kind, tags });
       if (kind === 'procedural') return { saved: true, id, text, kind };
+      const related = relatedMemoryNotes(text, [...known.values()]);
       known.set(id, { id, text });
       updates.push({ action: 'save', id, text });
-      return { saved: true, id, text };
+      if (!related.length) return { saved: true, id, text };
+      return {
+        saved: true, id, text,
+        possiblyOutdated: related.map((note) => ({ id: note.id, text: note.text })),
+        hint: 'Bu eski notlar aynı konuda olabilir. Kullanıcı bilginin değiştiğini söylediyse eskisini memory_forget ile sil; emin değilsen kullanıcıya sor, kendiliğinden silme.'
+      };
     },
     async forget(args) {
       const source = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {};

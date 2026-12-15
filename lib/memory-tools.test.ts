@@ -50,3 +50,22 @@ describe('memory tools', () => {
     expect(memory.updates).toHaveLength(1);
   });
 });
+
+describe('memory notes that a new note may replace', () => {
+  it('points at an old note on the same subject and changes nothing by itself', async () => {
+    const notes = [{ id: 'm1', text: 'Kullanıcının yaşadığı şehir Ankara.' }, { id: 'm2', text: 'Kullanıcı vegan.' }, { id: 'm3', text: 'Kullanıcının kedisinin adı Pamuk.' }];
+    const session = createMemorySession(notes, { newId: () => 'new1' });
+    const result = await session.save({ text: 'Kullanıcının yaşadığı şehir artık İzmir.' });
+    expect(result).toMatchObject({ saved: true, id: 'new1', possiblyOutdated: [{ id: 'm1', text: 'Kullanıcının yaşadığı şehir Ankara.' }] });
+    expect((result as { hint: string }).hint).toMatch(/kendiliğinden silme/);
+    expect(session.updates).toEqual([{ action: 'save', id: 'new1', text: 'Kullanıcının yaşadığı şehir artık İzmir.' }]);
+  });
+
+  it('stays quiet for unrelated notes and ignores filler words', async () => {
+    const { relatedMemoryNotes } = await import('./memory-tools.ts');
+    const notes = [{ id: 'm1', text: 'Kullanıcı vegan.' }, { id: 'm2', text: 'Kullanıcı bir yazılım geliştirici.' }];
+    expect(relatedMemoryNotes('Kullanıcı Python ile çalışıyor.', notes)).toEqual([]);
+    expect(relatedMemoryNotes('Kullanıcının kedisinin adı Tarçın.', [{ id: 'k', text: 'Kullanıcının kedisinin adı Pamuk.' }]).map((n) => n.id)).toEqual(['k']);
+    expect(relatedMemoryNotes('...', notes)).toEqual([]);
+  });
+});

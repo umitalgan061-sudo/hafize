@@ -50,7 +50,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Inkling, Perplexity Decider, GLiNER2, NemoClaw, RAG Blueprint | KISMİ | Bazıları için dağıtım sondaları var. NVIDIA anahtarı yalnız Render'da (GitHub'da yok, #1497 çalıştırması bunu gösterdi); yönetim sayfasındaki "Model erişimini ölç" düğmesi (#1499) canlı anahtarla kota içinde ölçer. Ölçüm Ümit'in oturumuyla yapılmalı (**KULLANICI**) |
 | Çok ajanlı sistem: devir, bütçe, döngü önleme | TEST | Orkestratör bütçeleri ve adım sınırları |
 | Hafıza: anlamsal, olaysal, prosedürel | TEST | `personal-memory-*`, geri çağırma türleri |
-| Hafıza birleştirme, çelişki ve eskime | KISMİ | `memory-consolidation.ts`; çelişki tespiti sınırlı |
+| Hafıza birleştirme, çelişki ve eskime | KISMİ | Aynı metin tekrar kaydedilmez. Yeni not aynı konudaki eski bir notla çelişebilecekse `memory_save` eski notu gösterir; silme yalnız kullanıcı bilginin değiştiğini söylerse yapılır. `memory-consolidation.ts` benzer kayıt planlayıcısı canlı akışa bağlı değil. Eskime (zamanla güncelliğini yitirme) tespiti yok |
 | Kullanıcının hafızayı düzenleme ve silme | TEST | Hafıza araçları |
 | Kullanıcılar arası izolasyon | TEST | Sahip kimliğine göre ayrım; kapsamlı güvenlik denetimi Paket 6'da |
 | PDF, OCR, parçalama, gömme, hibrit arama, yeniden sıralama | TEST | Belge RAG bölüm seçimi (#1449); OCR var. Embedding ve rerank modellerinin karşılaştırmalı ölçümü yok |
