@@ -7,7 +7,8 @@ package ai.hafize.mobile
  *  - it needs the microphone and (Android 13+) notification permission, so the
  *    ongoing notification with its Stop button is always visible,
  *  - it never starts with the screen off and stops when the screen turns off,
- *  - it never starts without a trained keyword model (no fake readiness),
+ *  - it never starts without a keyword model: today that means at least 3 of the
+ *    owner's own samples ([PersonalKeywordModel]); no trained model is claimed,
  *  - it stops by itself after [maxSessionMinutes].
  */
 enum class ListenRefusal { NOT_USER_INITIATED, MIC_PERMISSION, NOTIFICATION_PERMISSION, SCREEN_OFF, MODEL_MISSING }
@@ -47,7 +48,7 @@ object ListenPolicy {
         ListenRefusal.MIC_PERMISSION -> "Dinleme için mikrofon izni gerekiyor."
         ListenRefusal.NOTIFICATION_PERMISSION -> "Durdur düğmesinin görünmesi için bildirim izni gerekiyor."
         ListenRefusal.SCREEN_OFF -> "Ekran kapalıyken dinleme başlatılmaz."
-        ListenRefusal.MODEL_MISSING -> "\"Hey Hafize\" anahtar kelime modeli henüz yüklü değil; dinleme başlatılmadı."
+        ListenRefusal.MODEL_MISSING -> "\"Hey Hafize\" için önce en az ${PersonalKeywordModel.MIN_SAMPLES} kişisel örnek kaydet; eğitilmiş Türkçe model henüz yok, dinleme başlatılmadı."
     }
 
     fun message(stop: ListenStop): String = when (stop) {

@@ -30,7 +30,7 @@ class HafizeListenService : Service() {
     @Volatile private var running = false
     private var worker: Thread? = null
     private var startedAt = 0L
-    private val engine = WakeEngine(onWake = { finish(ListenStop.WOKE) })
+    @Volatile private var engine: WakeEngine? = null
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -43,7 +43,9 @@ class HafizeListenService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { finish(ListenStop.USER_STOPPED); return START_NOT_STICKY }
         if (running) return START_NOT_STICKY
-        val refusal = ListenPolicy.refusal(request(this, intent?.getBooleanExtra(EXTRA_USER, false) == true))
+        // The owner's own samples (features only, app-private); without 3 of them this is MissingKeywordModel.
+        val spotter = PersonalKeywordSpotter.load(filesDir)
+        val refusal = ListenPolicy.refusal(request(this, intent?.getBooleanExtra(EXTRA_USER, false) == true, spotter))
         if (refusal != null) { notifyResult(ListenPolicy.message(refusal)); stopSelf(); return START_NOT_STICKY }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(ONGOING_ID, ongoing(), type)
@@ -51,7 +53,7 @@ class HafizeListenService : Service() {
         else registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         running = true
         startedAt = SystemClock.elapsedRealtime()
-        engine.enable()
+        engine = WakeEngine(spotter, onWake = { finish(ListenStop.WOKE) }).also { it.enable() }
         worker = Thread(::capture, "hafize-listen").also { it.start() }
         // Not restarted by the system after being killed: a new session needs a new tap.
         return START_NOT_STICKY
@@ -77,7 +79,7 @@ class HafizeListenService : Service() {
                 val stop = ListenPolicy.stopReason(startedAt, SystemClock.elapsedRealtime(), power?.isInteractive != false,
                     checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                 if (stop != null) { finish(stop); break }
-                if (read == frame.size) engine.accept(frame)
+                if (read == frame.size) engine?.accept(frame)
             }
         } finally {
             runCatching { record.stop() }
@@ -88,7 +90,7 @@ class HafizeListenService : Service() {
     @Synchronized private fun finish(reason: ListenStop) {
         if (!running) return
         running = false
-        engine.disable()
+        engine?.disable()
         runCatching { unregisterReceiver(screenOff) }
         stopForeground(STOP_FOREGROUND_REMOVE)
         notifyResult(ListenPolicy.message(reason))
@@ -112,7 +114,7 @@ class HafizeListenService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Hafize \"Hey Hafize\" için dinliyor")
-            .setContentText("Ses telefonda kalır. Ekran kilitlenince durur.")
+            .setContentText("Kişisel örneklerinle eşleştirir, doğruluğu ölçülmedi. Ses telefonda kalır.")
             .setOngoing(true)
             .setContentIntent(openApp())
             .addAction(Notification.Action.Builder(null, "Durdur", stop).build())
@@ -142,12 +144,12 @@ class HafizeListenService : Service() {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-        fun request(context: Context, userInitiated: Boolean) = ListenRequest(
+        fun request(context: Context, userInitiated: Boolean, spotter: KeywordSpotter = PersonalKeywordSpotter.load(context.filesDir)) = ListenRequest(
             userInitiated = userInitiated,
             micGranted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
             notificationsAllowed = notificationsAllowed(context),
             screenInteractive = context.getSystemService(PowerManager::class.java)?.isInteractive != false,
-            modelAvailable = MissingKeywordModel.available,
+            modelAvailable = spotter.available,
         )
     }
 }
