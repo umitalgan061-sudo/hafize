@@ -23,9 +23,12 @@ rules are in `ListenPolicy.kt` and unit-tested:
 - It stops when the screen turns off or locks, when the microphone permission is
   revoked, when the notification's Durdur is pressed, or after 30 minutes.
 - Audio frames go only to the on-device `WakeEngine`; nothing is sent to a server.
-- No trained keyword model is bundled, so today the button reports that the model is
-  missing and does **not** start the microphone. It will start once a real model passes
-  the wake-rate and false-wake measurements.
+- No trained keyword model is bundled. Listening starts only after the owner records at
+  least 3 personal samples with the "\"Hey Hafize\" örneği kaydet" button
+  (`PersonalKeyword.kt`, `WakeEnrollment.kt`); without them the button reports that the
+  model is missing and does **not** start the microphone. The personal model is labelled
+  as unmeasured everywhere; a trained model still needs wake-rate and false-wake
+  measurements.
 
 ## Pilot workflow
 - Open Hafize, optionally choose it as the Android assistant. OEM role eligibility,
@@ -69,4 +72,10 @@ SpeechRecognizer (single utterance), AlarmClock common intents, AGP 8.9 release 
 
 `WakeEngine.kt` cihaz üzerinde üç katmanı uygular: enerji tabanlı ses etkinliği algılama (uyarlanır gürültü tabanı), anahtar kelime modeli arayüzü (`KeywordSpotter`) ve uyandırma doğrulaması (art arda eşik üstü kare şartı ve tekrar engelleyen bekleme süresi). Anahtar kelime modeli yalnız konuşma varken çalışır; böylece sessizlikte işlemci harcanmaz. Motorun ağ erişimi yoktur.
 
-Durum: kaynak ve birim testleri var (`WakeEngineTest.kt`). **Eğitilmiş bir Türkçe "Hey Hafize" modeli yok**; model yüklenmeden motor `MODEL_MISSING` durumunu bildirir ve hazır gösterilmez. Mikrofonu arka planda sürekli dinleyen servis henüz eklenmedi: bu, `FOREGROUND_SERVICE_MICROPHONE` izni ve kalıcı bildirim gerektirir; yeni hassas izin olduğu için Ümit'in onayı bekleniyor. Gerçek cihazda doğruluk, yanlış uyanma ve pil ölçülmedi.
+Durum: kaynak ve birim testleri var (`WakeEngineTest.kt`, `PersonalKeywordTest.kt`).
+
+**Kişisel örnek modeli (15 Aralık 2026):** Eğitilmiş Türkçe model gelene kadar Hafize, sahibinin kendi sesinden öğrenir. Uygulamadaki "\"Hey Hafize\" örneği kaydet" düğmesine her dokunuşta yaklaşık 2,5 saniyelik tek bir kayıt alınır; konuşma kısmı ses etkinliği algılamasıyla ayrılır, MFCC ses özelliklerine çevrilir ve ses kaydının kendisi saklanmaz. En az 3, en fazla 5 örnek tutulur. Öncekilerden çok farklı (başka bir kelime, öksürük, gürültülü kayıt), çok kısa ya da çok uzun örnek reddedilir; böylece eşik gevşemez. Dinleme sırasında son konuşma parçası dinamik zaman bükmesiyle (DTW) örneklerle karşılaştırılır; eşik, örneklerin birbirine olan uzaklığından türetilir. Özellikler yalnız uygulamanın özel klasöründe (`files/wake/hey-hafize.hzkw`) durur; uygulamada yedekleme kapalıdır ve hiçbir şey sunucuya gönderilmez. "Kişisel örnekleri sil" düğmesi hepsini siler. Bozuk ya da eksik dosya model sayılmaz.
+
+Bu model **eğitilmiş değildir ve doğruluğu ölçülmedi**: gerçek cihazda uyanma oranı, yanlış uyanma, farklı ortamlar ve pil tüketimi ölçülmeden hazır gösterilmez; uygulama ve bildirim de bunu söyler. Birim testleri yalnız yapay seslerle eşleştirme, reddetme, dosya bütünlüğü ve motor entegrasyonunu doğrular.
+
+Önceki durum notu: **Eğitilmiş bir Türkçe "Hey Hafize" modeli yok**; model yüklenmeden motor `MODEL_MISSING` durumunu bildirir ve hazır gösterilmez. Mikrofonu arka planda sürekli dinleyen servis henüz eklenmedi: bu, `FOREGROUND_SERVICE_MICROPHONE` izni ve kalıcı bildirim gerektirir; yeni hassas izin olduğu için Ümit'in onayı bekleniyor. Gerçek cihazda doğruluk, yanlış uyanma ve pil ölçülmedi.

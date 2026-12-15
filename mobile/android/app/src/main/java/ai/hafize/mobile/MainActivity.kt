@@ -2,6 +2,7 @@ package ai.hafize.mobile
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,10 +11,13 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var panel: AssistantPanel
+    private lateinit var enrollment: WakeEnrollment
+    private lateinit var enrollStatus: TextView
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         panel=AssistantPanel(this,{startActivity(it)},{
@@ -38,6 +42,24 @@ class MainActivity : Activity() {
             text="\"Hey Hafize\" dinlemesini başlat"
             setOnClickListener { startListening() }
         })
+        enrollment=WakeEnrollment(this) { message -> runOnUiThread { showEnrollment(message) } }
+        enrollStatus=TextView(this).apply { setPadding(24,8,24,8) }
+        container.addView(enrollStatus)
+        container.addView(Button(this).apply {
+            text="\"Hey Hafize\" örneği kaydet"
+            setOnClickListener { recordSample() }
+        })
+        container.addView(Button(this).apply {
+            text="Kişisel örnekleri sil"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage("Kayıtlı \"Hey Hafize\" örneklerinin tamamı bu telefondan silinsin mi?")
+                    .setPositiveButton("Sil") { _, _ -> showEnrollment(enrollment.deleteAll()) }
+                    .setNegativeButton("Vazgeç",null)
+                    .show()
+            }
+        })
+        showEnrollment(null)
         container.addView(panel.root,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(container)
         panel.activate()
@@ -55,6 +77,17 @@ class MainActivity : Activity() {
         startForegroundService(Intent(this,HafizeListenService::class.java)
             .setAction(HafizeListenService.ACTION_START).putExtra(HafizeListenService.EXTRA_USER,true))
     }
-    override fun onStop() { panel.hide(); super.onStop() }
+    /** A sample is recorded only from this tap, for about 2.5 seconds, while the app is open. */
+    private fun recordSample() {
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),104); return
+        }
+        if(enrollment.start()) Toast.makeText(this,"Şimdi bir kez \"Hey Hafize\" de.",Toast.LENGTH_SHORT).show()
+    }
+    private fun showEnrollment(message: String?) {
+        enrollStatus.text=enrollment.statusText()
+        if(message!=null) Toast.makeText(this,message,Toast.LENGTH_LONG).show()
+    }
+    override fun onStop() { enrollment.cancel(); panel.hide(); super.onStop() }
     override fun onDestroy() { panel.release(); super.onDestroy() }
 }
