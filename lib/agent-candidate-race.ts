@@ -18,12 +18,15 @@ export async function abortableAgentCall<T>(signal:AbortSignal,work:()=>Promise<
 /** Race no more than two distinct generation candidates. A winner is a
  * locally validated candidate, never a GitHub mutation. All writes remain
  * serial and independently reviewed. If neither validates, retain one
- * diagnostic result for repair. */
+ * diagnostic result for repair. `interrupted` lists failed candidates that
+ * were stopped by the caller's signal (deadline or cancellation), so callers
+ * can tell a slow model from a provider that actually errored. */
 export async function raceCandidates<T>(models:readonly string[],signal:AbortSignal,generate:(model:string,signal:AbortSignal)=>Promise<T>,valid:(result:T)=>boolean){
  const selected=[...new Set(models)].slice(0,2);
  const controller=new AbortController();
  const combined=AbortSignal.any([signal,controller.signal]);
  const failures:string[]=[];
+ const interrupted:string[]=[];
  const results:{model:string;result:T}[]=[];
  const tasks=selected.map(async model=>{
   try{
@@ -33,14 +36,14 @@ export async function raceCandidates<T>(models:readonly string[],signal:AbortSig
    if(!valid(result))throw Error('INVALID_CANDIDATE');
    return row;
   }catch(error){
-   if(!controller.signal.aborted&&!results.some(r=>r.model===model))failures.push(model);
+   if(!controller.signal.aborted&&!results.some(r=>r.model===model)){failures.push(model);if(signal.aborted)interrupted.push(model);}
    throw error;
   }
  });
  try{
   const winner=await Promise.any(tasks);
-  return {winner,results:[...results],failures:[...failures]};
+  return {winner,results:[...results],failures:[...failures],interrupted:[...interrupted]};
  }catch{
-  return {winner:null,results:[...results],failures:[...failures]};
+  return {winner:null,results:[...results],failures:[...failures],interrupted:[...interrupted]};
  }finally{controller.abort();}
 }

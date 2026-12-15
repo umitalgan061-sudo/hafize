@@ -38,3 +38,11 @@ it('does not dispatch a provider when the task was already cancelled',async()=>{
  expect((await raceCandidates(['a'],c.signal,generate,x=>x.valid)).winner).toBeNull();
  expect(generate).not.toHaveBeenCalled();
 });
+
+it('separates candidates stopped by the deadline from providers that actually failed',async()=>{
+ const c=new AbortController();
+ const result=await raceCandidates(['broken','slow'],c.signal,(model,signal)=>model==='broken'?Promise.reject(Error('HTTP 500')):new Promise<{valid:boolean}>((_,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});setTimeout(()=>c.abort(new DOMException('deadline','TimeoutError')),5);}),x=>x.valid);
+ expect(result.winner).toBeNull();
+ expect(result.failures.sort()).toEqual(['broken','slow']);
+ expect(result.interrupted).toEqual(['slow']);
+});
