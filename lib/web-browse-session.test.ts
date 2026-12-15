@@ -4,10 +4,12 @@ import type { PageSession } from './headless-browser.ts';
 
 type Element = { text: string; tag: string; inputType?: string; role?: string; href?: string; download?: boolean; onClick?: () => void };
 type Field = { label: string; inputType?: string; autocomplete?: string; name?: string; value?: string; onInput?:()=>void };
-function fakePage(initial: { url: string; text: string; elements: Element[]; fields?: Field[] }) {
-  const state = { ...initial, fields: initial.fields ?? [], scrollY: 0, clicks: [] as string[], onScroll: undefined as undefined|(()=>void) };
+type Select = { label: string; name?: string; options: string[]; chosen?: string; onChange?: () => void };
+function fakePage(initial: { url: string; text: string; elements: Element[]; fields?: Field[]; selects?: Select[] }) {
+  const state = { ...initial, fields: initial.fields ?? [], selects: initial.selects ?? [], scrollY: 0, clicks: [] as string[], onScroll: undefined as undefined|(()=>void) };
   let marked: Element | null = null;
   let markedField: Field | null = null;
+  let markedSelect: Select | null = null;
   const page: PageSession = {
     async send() { return {}; },
     async waitForLoad() { return true; },
@@ -16,10 +18,17 @@ function fakePage(initial: { url: string; text: string; elements: Element[]; fie
       expect(() => new Function(`return ${expression}`)).not.toThrow();
       if (expression === STATE_EXPRESSION) return { url: state.url, title: 'T', ready: 'complete', scrollY: state.scrollY, text: state.text } as T;
       if (expression.startsWith('window.scrollBy')) { state.scrollY += Number(/scrollBy\(0, (-?\d+)\)/.exec(expression)![1]); state.onScroll?.();return undefined as T; }
+      if (expression.includes('HTMLSelectElement')) { if (!markedSelect) return 'not_found' as T; const want = JSON.parse(/const want = (".*?")\.toLocaleLowerCase/.exec(expression)![1]!).toLocaleLowerCase('tr'); const hits = markedSelect.options.filter((o) => o.toLocaleLowerCase('tr') === want); const target = markedSelect; markedSelect = null; if (hits.length !== 1) return (hits.length ? 'ambiguous' : 'not_found') as T; target.chosen = hits[0]; target.onChange?.(); return 'chosen' as T; }
       if (expression.includes('HTMLTextAreaElement')) { if (!markedField) return false as T; markedField.value = JSON.parse(/\.call\(el, (".*?")\);/.exec(expression)![1]!); markedField.onInput?.();markedField = null; return true as T; }
       if (expression.includes('el.click()')) { if (!marked) return false as T; state.clicks.push(marked.text); marked.onClick?.(); marked = null; return true as T; }
-      if (expression.includes('removeAttribute')) { marked = null; markedField = null; return true as T; }
+      if (expression.includes('removeAttribute')) { marked = null; markedField = null; markedSelect = null; return true as T; }
       const want = JSON.parse(/const want = (".*?")\.toLocaleLowerCase/.exec(expression)![1]!).toLocaleLowerCase('tr');
+      if (expression.includes("hafizeAll('select')")) {
+        const hits = state.selects.filter((select) => select.label.toLocaleLowerCase('tr') === want);
+        if (hits.length !== 1) return { found: hits.length } as T;
+        markedSelect = hits[0]!;
+        return { found: 1, tag: 'select', inputType: 'select-one', autocomplete: '', fieldName: markedSelect.name ?? '', name: markedSelect.label } as T;
+      }
       if (expression.includes('CSS.escape')) {
         const hits = state.fields.filter((field) => field.label.toLocaleLowerCase('tr') === want);
         if (hits.length !== 1) return { found: hits.length } as T;
@@ -108,6 +117,27 @@ describe('web page browse session', () => {
       expect(refused.steps[0]!.code).toBe('BROWSER_SENSITIVE_FIELD');
     }
     expect(state.fields.slice(1).every((field) => field.value === undefined)).toBe(true);
+  });
+
+  it('chooses a drop-down option by its text, refuses card and identity drop-downs, and never guesses', async () => {
+    const { page, state } = fakePage({ url: 'https://kentrehberi.ankara.bel.tr/', text: 'liste', elements: [], selects: [
+      { label: 'İlçe', options: ['Seçiniz', 'Çankaya', 'Keçiören'], onChange: () => { state.text = 'Çankaya sonuçları'; } },
+      { label: 'Son kullanma ay', options: ['01', '02'] },
+      { label: 'Sıralama', options: ['En yeni', 'En yeni'] }
+    ] });
+    const ok = await runBrowseSteps(page, [{ kind: 'select', field: 'İlçe', option: 'çankaya' }], opts);
+    expect(ok.steps[0]).toMatchObject({ kind: 'select', status: 'done', changed: true });
+    expect(state.selects[0]!.chosen).toBe('Çankaya');
+    expect(ok.content).toBe('Çankaya sonuçları');
+    const card = await runBrowseSteps(page, [{ kind: 'select', field: 'Son kullanma ay', option: '01' }], opts);
+    expect(card.steps[0]!.code).toBe('BROWSER_SENSITIVE_FIELD');
+    expect(state.selects[1]!.chosen).toBeUndefined();
+    const missing = await runBrowseSteps(page, [{ kind: 'select', field: 'İlçe', option: 'Mamak' }, { kind: 'scroll', dy: 100 }], opts);
+    expect(missing.steps.map((s) => [s.status, s.code])).toEqual([['not_found', 'BROWSE_OPTION_NOT_FOUND'], ['skipped', 'BROWSE_OPTION_NOT_FOUND']]);
+    const twice = await runBrowseSteps(page, [{ kind: 'select', field: 'Sıralama', option: 'En yeni' }], opts);
+    expect(twice.steps[0]!.status).toBe('ambiguous');
+    expect(parseBrowseSteps([{ kind: 'select', field: ' İlçe ', option: ' Çankaya ' }])).toEqual([{ kind: 'select', field: 'İlçe', option: 'Çankaya' }]);
+    for (const bad of [[{ kind: 'select', field: 'İlçe' }], [{ kind: 'select', option: 'Çankaya' }], [{ kind: 'select', field: 'İlçe', option: 'x'.repeat(201) }]]) expect(() => parseBrowseSteps(bad)).toThrow('BROWSE_STEPS_INVALID');
   });
 
   it('runs one consequential click only after the user says yes, showing what was typed', async () => {

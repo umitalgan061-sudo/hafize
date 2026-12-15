@@ -9,7 +9,7 @@ import type { PageSession } from './headless-browser.ts';
 import { redactPlaintextCredentials } from './plaintext-credential-policy.ts';
 
 export const MAX_BROWSE_STEPS = 6;
-export type BrowseStep = { readonly kind: 'click'; readonly text: string; readonly role?: 'link' | 'button' | 'tab' } | { readonly kind: 'scroll'; readonly dy: number } | { readonly kind: 'type'; readonly field: string; readonly value: string };
+export type BrowseStep = { readonly kind: 'click'; readonly text: string; readonly role?: 'link' | 'button' | 'tab' } | { readonly kind: 'scroll'; readonly dy: number } | { readonly kind: 'type'; readonly field: string; readonly value: string } | { readonly kind: 'select'; readonly field: string; readonly option: string };
 export type StepStatus = 'done' | 'needs_approval' | 'declined' | 'denied' | 'not_found' | 'ambiguous' | 'failed' | 'skipped';
 export interface StepReport { readonly index: number; readonly kind: BrowseStep['kind']; readonly label: string; readonly status: StepStatus; readonly code: string; readonly changed?: boolean; readonly url?: string }
 
@@ -44,6 +44,12 @@ export function parseBrowseSteps(raw: unknown): BrowseStep[] {
       const text = typeof value.value === 'string' ? value.value : '';
       if (!field || field.length > 120 || !text || text.length > 500 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) throw new BrowseInputError('BROWSE_STEPS_INVALID');
       return { kind: 'type', field, value: text };
+    }
+    if (value.kind === 'select') {
+      const field = typeof value.field === 'string' ? value.field.replace(/\s+/g, ' ').trim() : '';
+      const option = typeof value.option === 'string' ? value.option.replace(/\s+/g, ' ').trim() : '';
+      if (!field || field.length > 120 || !option || option.length > 200) throw new BrowseInputError('BROWSE_STEPS_INVALID');
+      return { kind: 'select', field, option };
     }
     if (value.kind === 'click') {
       const text = typeof value.text === 'string' ? value.text.replace(/\s+/g, ' ').trim() : '';
@@ -100,6 +106,27 @@ export function locateFieldExpression(label: string, nonce: string): string {
   return { found: 1, tag: el.tagName.toLowerCase(), inputType: String(el.getAttribute('type') || (el.tagName === 'TEXTAREA' ? 'textarea' : 'text')).toLowerCase(), autocomplete: clean(el.getAttribute('autocomplete')), fieldName: clean(el.getAttribute('name')).slice(0, 120), name: names(el).join(' ').slice(0, 300) };
 })()`;
 }
+/** Finds one visible, enabled, single-choice drop-down (<select>) by its label, aria-label or name. */
+export function locateSelectExpression(label: string, nonce: string): string {
+  return `(() => {
+  ${DEEP_ROOTS}
+  const want = ${JSON.stringify(label)}.toLocaleLowerCase('tr');
+  const clean = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
+  const labelOf = (el) => { const byFor = el.id ? el.getRootNode().querySelector('label[for="' + CSS.escape(el.id) + '"]') : null; const host = byFor || el.closest('label'); if (!host) return ''; const copy = host.cloneNode(true); for (const inner of copy.querySelectorAll('select')) inner.remove(); return clean(copy.innerText || copy.textContent); };
+  const names = (el) => [labelOf(el), el.getAttribute('aria-label'), el.getAttribute('name')].map(clean).filter(Boolean);
+  const visible = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0 && !el.disabled && !el.multiple; };
+  const hits = hafizeAll('select').filter(visible).filter((el) => names(el).some((name) => name.toLocaleLowerCase('tr') === want));
+  if (hits.length !== 1) return { found: hits.length };
+  const el = hits[0];
+  el.setAttribute('data-hafize-step', ${JSON.stringify(nonce)});
+  return { found: 1, tag: 'select', inputType: 'select-one', autocomplete: clean(el.getAttribute('autocomplete')), fieldName: clean(el.getAttribute('name')).slice(0, 120), name: names(el).join(' ').slice(0, 300) };
+})()`;
+}
+/** Picks the one enabled option whose visible text matches, the way a user's choice does, so the
+ * page's own change listeners run. Answers 'chosen', 'not_found' or 'ambiguous'; never guesses. */
+export function chooseExpression(nonce: string, option: string): string {
+  return `(() => { ${DEEP_ROOTS} const el = hafizeMarked(${JSON.stringify(nonce)}); if (!el) return 'not_found'; el.removeAttribute('data-hafize-step'); const want = ${JSON.stringify(option)}.toLocaleLowerCase('tr'); const text = (o) => String(o.label || o.text || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr'); const hits = Array.from(el.options).filter((o) => !o.disabled && text(o) === want); if (hits.length === 0) return 'not_found'; if (hits.length > 1) return 'ambiguous'; const view = el.ownerDocument.defaultView || window; el.focus(); Object.getOwnPropertyDescriptor(view.HTMLSelectElement.prototype, 'selectedIndex').set.call(el, hits[0].index); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.selectedIndex === hits[0].index ? 'chosen' : 'not_found'; })()`;
+}
 /** Sets the marked field the way a user's typing does, so the page's own listeners see it. */
 export function fillExpression(nonce: string, value: string): string {
   return `(() => { ${DEEP_ROOTS} const el = hafizeMarked(${JSON.stringify(nonce)}); if (!el) return false; el.removeAttribute('data-hafize-step'); const view = el.ownerDocument.defaultView || window; const proto = el.tagName === 'TEXTAREA' ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype; el.focus(); Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.value === ${JSON.stringify(value)}; })()`;
@@ -139,7 +166,7 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
   const typed: { field: string; value: string }[] = [];
   for (let index = 0; index < steps.length; index++) {
     const step = steps[index]!;
-    const label = step.kind === 'click' ? step.text : step.kind === 'type' ? step.field : `${step.dy > 0 ? 'aşağı' : 'yukarı'} ${Math.abs(step.dy)}px`;
+    const label = step.kind === 'click' ? step.text : step.kind === 'type' || step.kind === 'select' ? step.field : `${step.dy > 0 ? 'aşağı' : 'yukarı'} ${Math.abs(step.dy)}px`;
     if (stopped) { reports.push({ index, kind: step.kind, label, status: 'skipped', code: stopped }); continue; }
     state=await read();
     if(!permitted(state)){stopped='BROWSER_TARGET_CHANGED';state=emptyState();reports.push({index,kind:step.kind,label,status:'denied',code:stopped});continue;}
@@ -156,6 +183,26 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
       continue;
     }
     const mark = nonce().replace(/[^a-f0-9-]/gi, '').slice(0, 36) || 'step';
+    if (step.kind === 'select') {
+      type Field = { found?: number; tag?: string; inputType?: string; autocomplete?: string; fieldName?: string; name?: string };
+      const field: Field = await page.evaluate<Field>(locateSelectExpression(step.field, mark)).catch((): Field => ({ found: -1 }));
+      if (field.found === 0) { reports.push({ index, kind: 'select', label, status: 'not_found', code: 'BROWSE_ELEMENT_NOT_FOUND' }); stopped = 'BROWSE_ELEMENT_NOT_FOUND'; continue; }
+      if ((field.found ?? 0) > 1) { reports.push({ index, kind: 'select', label, status: 'ambiguous', code: 'BROWSE_ELEMENT_AMBIGUOUS' }); stopped = 'BROWSE_ELEMENT_AMBIGUOUS'; continue; }
+      if (field.found !== 1) { reports.push({ index, kind: 'select', label, status: 'failed', code: 'BROWSE_STEP_FAILED' }); stopped = 'BROWSE_STEP_FAILED'; continue; }
+      // Card expiry, identity and similar drop-downs are refused by the same rule as text fields.
+      const decision = policy.decide({ kind: 'select', target: { role: 'combobox', name: String(field.name || ''), tag: 'select', inputType: 'select-one', autocomplete: String(field.autocomplete || ''), fieldName: String(field.fieldName || '') }, value: step.option });
+      if (decision.verdict !== 'allow') { await page.evaluate(unmarkExpression(mark)).catch(() => null); reports.push({ index, kind: 'select', label, status: 'denied', code: decision.code }); stopped = decision.code; continue; }
+      policy.record();
+      const chosen = await page.evaluate<string>(chooseExpression(mark, step.option)).catch(() => 'failed');
+      if (chosen !== 'chosen') { const code = chosen === 'not_found' ? 'BROWSE_OPTION_NOT_FOUND' : chosen === 'ambiguous' ? 'BROWSE_ELEMENT_AMBIGUOUS' : 'BROWSE_STEP_FAILED'; reports.push({ index, kind: 'select', label, status: chosen === 'not_found' ? 'not_found' : chosen === 'ambiguous' ? 'ambiguous' : 'failed', code }); stopped = code; continue; }
+      // A drop-down may navigate on change; settle and re-check the host like a click.
+      const after = await settle();
+      if(!permitted(after)){stopped='BROWSER_TARGET_CHANGED';state=emptyState();reports.push({index,kind:'select',label,status:'failed',code:stopped});continue;}
+      reports.push({ index, kind: 'select', label, status: 'done', code: 'OK', changed: fingerprint(after.text) !== fingerprint(state.text) || after.url !== state.url, url: strip(after.url) });
+      state = after;
+      typed.push({ field: label, value: step.option });
+      continue;
+    }
     if (step.kind === 'type') {
       type Field = { found?: number; tag?: string; inputType?: string; autocomplete?: string; fieldName?: string; name?: string };
       const field: Field = await page.evaluate<Field>(locateFieldExpression(step.field, mark)).catch((): Field => ({ found: -1 }));

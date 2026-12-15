@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHeadlessBrowser, findBrowser } from './headless-browser.ts';
-import { clickExpression, fillExpression, locateExpression, locateFieldExpression, STATE_EXPRESSION, unmarkExpression } from './web-browse-session.ts';
+import { chooseExpression, locateSelectExpression, clickExpression, fillExpression, locateExpression, locateFieldExpression, STATE_EXPRESSION, unmarkExpression } from './web-browse-session.ts';
 
 // Runs where a Chromium is installed (CI); skipped elsewhere. Each page is built in place, nothing is fetched.
 async function withPage(build: string, steps: (run: <T>(name: string, expression: string) => Promise<T>) => Promise<void>): Promise<void> {
@@ -39,6 +39,28 @@ const OTHER_FRAME = `new Promise(resolve => {
   for (const frame of document.querySelectorAll('iframe')) frame.addEventListener('load', () => { if (--left === 0) resolve(true); }, { once: true });
   setTimeout(() => resolve(true), 3000);
 })`;
+
+const DROPDOWN = `(() => {
+  document.body.innerHTML = '<p id="out">seçilmedi</p><label for="il">İl</label><select id="il"><option>Seçiniz</option><option>Ankara</option><option>İzmir</option><option disabled>Kapalı</option></select><label>Sıralama <select name="sort"><option>En yeni</option><option>En eski</option><option>En eski</option></select></label><label for="exp">Son kullanma ay</label><select id="exp"><option>01</option><option>02</option></select>';
+  document.getElementById('il').addEventListener('change', (e) => { document.getElementById('out').textContent = 'il: ' + e.target.value; });
+  return true;
+})()`;
+
+describe.skipIf(!findBrowser())('native drop-downs', () => {
+  it('picks the one option whose text matches, lets the page see the change, never guesses', async () => {
+    await withPage(DROPDOWN, async run => {
+      expect(await run<unknown>('locate', locateSelectExpression('İl', 's1'))).toMatchObject({ found: 1, tag: 'select' });
+      expect(await run<string>('choose', chooseExpression('s1', 'ankara'))).toBe('chosen');
+      expect((await run<{ text: string }>('state', STATE_EXPRESSION)).text).toContain('il: Ankara');
+      expect(await run<unknown>('locate2', locateSelectExpression('İl', 's2'))).toMatchObject({ found: 1 });
+      expect(await run<string>('missing', chooseExpression('s2', 'Bursa'))).toBe('not_found');
+      expect(await run<unknown>('locate3', locateSelectExpression('İl', 's3'))).toMatchObject({ found: 1 });
+      expect(await run<string>('disabled', chooseExpression('s3', 'Kapalı'))).toBe('not_found');
+      expect(await run<unknown>('wrapped', locateSelectExpression('Sıralama', 's4'))).toMatchObject({ found: 1, fieldName: 'sort' });
+      expect(await run<string>('twice', chooseExpression('s4', 'En eski'))).toBe('ambiguous');
+    });
+  }, 60000);
+});
 
 describe.skipIf(!findBrowser())('page actions reach open shadow roots and same-origin frames only', () => {
   it('finds, fills and clicks inside an open shadow root, never a closed one', async () => {
