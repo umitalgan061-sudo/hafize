@@ -847,6 +847,7 @@ async function runScheduleTick() {
 }
 
 function startScheduleWorkerLoop() {
+  if (scheduleWorkerTimer || PLATFORM.emergency.active) return;
   if (!NVIDIA_API_KEY || !SCHEDULE_EXECUTION_RUNTIME.configured) return;
   scheduleWorkerTimer = setInterval(() => {
     void runScheduleTick();
@@ -855,7 +856,7 @@ function startScheduleWorkerLoop() {
 }
 
 function startRuleEngineLoop() {
-  if (ruleEngineTimer) return;
+  if (ruleEngineTimer || PLATFORM.emergency.active) return;
   const runWatches=()=>{if(PLATFORM.watchBackend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
   runWatches();
   ruleEngineTimer = setInterval(() => {
@@ -879,6 +880,8 @@ function stopScheduleWorkerLoop() {
 }
 
 if(SCOPED_WORKER_MODE!=='worker'){startScheduleWorkerLoop();startRuleEngineLoop();}
+// Emergency stop pauses scheduled tasks, rules and watches; releasing it starts them again.
+PLATFORM.emergency.register('schedules',()=>{const paused=(scheduleWorkerTimer?1:0)+(ruleEngineTimer?1:0);stopScheduleWorkerLoop();stopRuleEngineLoop();return paused;},()=>{if(SCOPED_WORKER_MODE!=='worker'){startScheduleWorkerLoop();startRuleEngineLoop();}});
 
 const NVIDIA_MODEL_CATALOG = createNvidiaModelCatalog({ fetchList: (signal) => nvidiaFetch('/models', { signal, headers: { Accept: 'application/json' } }) });
 
@@ -3400,7 +3403,7 @@ server.listen(PORT, HOST, () => {
     void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});
     void probeDedicated();
   }});
-  dailyTimer=setInterval(()=>{if(!BACKGROUND_PROBES?.recentlyActive())return;runTick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void probeDedicated();},15*60_000);dailyTimer.unref?.();
+  dailyTimer=setInterval(()=>{if(PLATFORM.emergency.active||!BACKGROUND_PROBES?.recentlyActive())return;runTick();void GROQ_AGENT.refresh(AbortSignal.timeout(12_000)).catch(()=>{});void probeDedicated();},15*60_000);dailyTimer.unref?.();
 });
 // Off unless asked for: this is the only listener that reaches beyond this computer.
 const LOCAL_HTTPS = startLocalHttps({

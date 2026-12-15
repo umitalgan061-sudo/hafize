@@ -199,6 +199,29 @@ function buildPanel(): HTMLElement {
       } catch { toast('Yedek alınamadı.'); }
     }));
   }));
+  panel.append(section('Acil durdurma', 'Hafize\'nin kendi başına yürüttüğü her işi şimdi durdurur ve otomasyonları sen devam ettirene kadar bekletir.', async (body) => {
+    const labels: Record<string, string> = { agentTurns: 'görev', orchestratorRuns: 'çok adımlı çalışma', browser: 'tarayıcı', schedules: 'zamanlayıcı döngüsü' };
+    const summary = (state: Json) => {
+      const parts = Object.entries(state.stopped || {}).map(([name, count]) => `${count} ${labels[name] ?? name}`);
+      const failed = (state.failed || []).map((name: string) => labels[name] ?? name);
+      return `Durduruldu: ${parts.length ? parts.join(', ') : 'çalışan iş yoktu'}.${failed.length ? ` Durdurulamayan: ${failed.join(', ')}.` : ''}`;
+    };
+    const status = el('p', 'platform-kpis');
+    const render = (state: Json) => {
+      status.textContent = state.active
+        ? `Durduruldu (${date(state.engagedAt)}). Zamanlanmış görevler, kurallar, izlemeler ve günlük iyileştirme bekliyor. Sohbet ve şifreli yedek çalışmaya devam ediyor. Sunucu yeniden başlarsa otomasyonlar yeniden çalışır.`
+        : 'Çalışıyor. Durdurma, şu an çalışan görevleri, çok adımlı çalışmaları ve tarayıcıyı keser; zamanlanmış işleri bekletir.';
+    };
+    render(await hafizeApi.platform<Json>('/api/emergency-stop'));
+    body.append(status);
+    body.append(button('Her şeyi durdur', async () => {
+      if (!await askConfirm('Çalışan görevler iptal edilir ve kaldığı yerden sürmez. Zamanlanmış işler sen devam ettirene kadar bekler.', { title: 'Hafize durdurulsun mu?', ok: 'Durdur' })) return;
+      try { const state = await hafizeApi.platform<Json>('/api/emergency-stop', 'POST', {}); render(state); toast(summary(state)); } catch { toast('Durdurma isteği sunucuya ulaşmadı.'); }
+    }));
+    body.append(button('Devam et', async () => {
+      try { render(await hafizeApi.platform<Json>('/api/emergency-stop', 'DELETE')); toast('Otomasyonlar yeniden açıldı.'); } catch { toast('Devam isteği sunucuya ulaşmadı.'); }
+    }));
+  }));
   return panel;
 }
 

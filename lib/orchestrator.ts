@@ -433,6 +433,13 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     return execute({ state, tools: input.tools, executeTool: input.executeTool, requestApproval: input.requestApproval, emit: input.emit, signal: input.signal });
   }
 
+  /** Emergency stop: aborts every run executing in this process. Answers how many were running. */
+  function cancelAll(): number {
+    let count = 0;
+    for (const controller of live.values()) { if (!controller.signal.aborted) count++; controller.abort('cancelled'); }
+    return count;
+  }
+
   function cancel(runId: string, ownerId: string): boolean {
     load(runId, ownerId);
     const controller = live.get(runId);
@@ -455,6 +462,6 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       .map((row) => ({ id: Number(row.id), ts: Number(row.ts), type: String(row.type), payload: JSON.parse(String(row.payload)) }));
   }
 
-  return Object.freeze({ run, resume, cancel, get, list, events, plan,startDetached,stopDetached });
+  return Object.freeze({ run, resume, cancel, cancelAll, get, list, events, plan,startDetached,stopDetached });
 }
 export type Orchestrator = ReturnType<typeof createOrchestrator>;

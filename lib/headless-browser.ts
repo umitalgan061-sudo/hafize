@@ -279,6 +279,6 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     });
   }
 
-  return Object.freeze({ openPage, waitForLoad, shutdown, get available() { return Boolean(findBrowser()); } });
+  return Object.freeze({ openPage, waitForLoad, shutdown, get available() { return Boolean(findBrowser()); }, get running() { return Boolean(child && child.exitCode === null); } });
 }
 export type HeadlessBrowser = ReturnType<typeof createHeadlessBrowser>;
