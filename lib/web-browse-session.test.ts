@@ -3,9 +3,9 @@ import { parseBrowseSteps, runBrowseSteps, STATE_EXPRESSION } from './web-browse
 import type { PageSession } from './headless-browser.ts';
 
 type Element = { text: string; tag: string; inputType?: string; role?: string; href?: string; download?: boolean; onClick?: () => void };
-type Field = { label: string; inputType?: string; autocomplete?: string; name?: string; value?: string };
+type Field = { label: string; inputType?: string; autocomplete?: string; name?: string; value?: string; onInput?:()=>void };
 function fakePage(initial: { url: string; text: string; elements: Element[]; fields?: Field[] }) {
-  const state = { ...initial, fields: initial.fields ?? [], scrollY: 0, clicks: [] as string[] };
+  const state = { ...initial, fields: initial.fields ?? [], scrollY: 0, clicks: [] as string[], onScroll: undefined as undefined|(()=>void) };
   let marked: Element | null = null;
   let markedField: Field | null = null;
   const page: PageSession = {
@@ -15,8 +15,8 @@ function fakePage(initial: { url: string; text: string; elements: Element[]; fie
     async evaluate<T>(expression: string): Promise<T> {
       expect(() => new Function(`return ${expression}`)).not.toThrow();
       if (expression === STATE_EXPRESSION) return { url: state.url, title: 'T', ready: 'complete', scrollY: state.scrollY, text: state.text } as T;
-      if (expression.startsWith('window.scrollBy')) { state.scrollY += Number(/scrollBy\(0, (-?\d+)\)/.exec(expression)![1]); return undefined as T; }
-      if (expression.includes('HTMLTextAreaElement')) { if (!markedField) return false as T; markedField.value = JSON.parse(/\.call\(el, (".*?")\);/.exec(expression)![1]!); markedField = null; return true as T; }
+      if (expression.startsWith('window.scrollBy')) { state.scrollY += Number(/scrollBy\(0, (-?\d+)\)/.exec(expression)![1]); state.onScroll?.();return undefined as T; }
+      if (expression.includes('HTMLTextAreaElement')) { if (!markedField) return false as T; markedField.value = JSON.parse(/\.call\(el, (".*?")\);/.exec(expression)![1]!); markedField.onInput?.();markedField = null; return true as T; }
       if (expression.includes('el.click()')) { if (!marked) return false as T; state.clicks.push(marked.text); marked.onClick?.(); marked = null; return true as T; }
       if (expression.includes('removeAttribute')) { marked = null; markedField = null; return true as T; }
       const want = JSON.parse(/const want = (".*?")\.toLocaleLowerCase/.exec(expression)![1]!).toLocaleLowerCase('tr');
@@ -135,4 +135,42 @@ describe('web page browse session', () => {
     expect(asked).toBe(false);
     expect(state.clicks).toEqual([]);
   });
+  it('does not read or act on a page that initially escaped its permitted host',async()=>{
+    const {page,state}=fakePage({url:'https://other.example/',text:'outside',elements:[{text:'Git',tag:'button'}]});
+    const result=await runBrowseSteps(page,[{kind:'click',text:'Git'}],opts);
+    expect(result).toMatchObject({url:'',content:'',stoppedBecause:'BROWSER_TARGET_CHANGED'});
+    expect(state.clicks).toEqual([]);
+  });
+  it('stops and discards content after scroll or typing causes navigation',async()=>{
+    const {page,state}=fakePage({url:opts.startUrl.href,text:'inside',elements:[],fields:[{label:'Ara'}]});
+    const escape=()=>{state.url='https://other.example/';state.text='outside';};
+    state.onScroll=escape;
+    const scroll=await runBrowseSteps(page,[{kind:'scroll',dy:200}],opts);
+    expect(scroll).toMatchObject({content:'',stoppedBecause:'BROWSER_TARGET_CHANGED'});
+    expect(scroll.steps[0]?.status).toBe('failed');
+    state.url=opts.startUrl.href;state.text='inside';state.fields[0]!.onInput=escape;
+    const typed=await runBrowseSteps(page,[{kind:'type',field:'Ara',value:'test'}],opts);
+    expect(typed).toMatchObject({content:'',stoppedBecause:'BROWSER_TARGET_CHANGED'});
+    expect(typed.steps[0]?.status).toBe('failed');
+  });
+  it('denies changed approval target or host and does not run the click',async()=>{
+    const {page,state}=fakePage({url:opts.startUrl.href,text:'inside',elements:[{text:'Gönder',tag:'button',inputType:'submit'}]});
+    const result=await runBrowseSteps(page,[{kind:'click',text:'Gönder'}],{...opts,approve:async()=>{state.elements[0]!.inputType='button';return true;}});
+    expect(result.steps[0]).toMatchObject({status:'denied',code:'BROWSER_APPROVAL_TARGET_CHANGED'});
+    expect(state.clicks).toEqual([]);
+    state.elements[0]!.inputType='submit';
+    const redirected=await runBrowseSteps(page,[{kind:'click',text:'Gönder'}],{...opts,approve:async()=>{state.url='https://other.example/';state.text='outside';return true;}});
+    expect(redirected).toMatchObject({content:'',stoppedBecause:'BROWSER_TARGET_CHANGED'});
+    expect(state.clicks).toEqual([]);
+  });
+  it('does not ask approval for an external consequential or javascript link',async()=>{
+    const {page,state}=fakePage({url:opts.startUrl.href,text:'inside',elements:[{text:'Satın al',tag:'a',href:'https://other.example/'},{text:'Git',tag:'a',href:'javascript:void(0)'}]});
+    let asked=0;
+    for(const text of ['Satın al','Git']){
+      const result=await runBrowseSteps(page,[{kind:'click',text}],{...opts,approve:async()=>{asked++;return true;}});
+      expect(result.steps[0]).toMatchObject({status:'denied',code:'BROWSER_HOST_NOT_ALLOWED'});
+    }
+    expect(asked).toBe(0);expect(state.clicks).toEqual([]);
+  });
+
 });
