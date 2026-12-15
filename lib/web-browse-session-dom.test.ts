@@ -1,17 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createHeadlessBrowser, findBrowser } from './headless-browser.ts';
 import { chooseExpression, locateSelectExpression, clickExpression, fillExpression, locateExpression, locateFieldExpression, STATE_EXPRESSION, unmarkExpression } from './web-browse-session.ts';
 
 // Runs where a Chromium is installed (CI); skipped elsewhere. Each page is built in place, nothing is fetched.
+// One browser for the whole file (each page still gets its own context): starting Chromium once
+// keeps a busy CI runner from timing out on repeated starts.
+let shared: ReturnType<typeof createHeadlessBrowser> | null = null;
+afterAll(() => { shared?.shutdown(); shared = null; });
 async function withPage(build: string, steps: (run: <T>(name: string, expression: string) => Promise<T>) => Promise<void>): Promise<void> {
-  const browser = createHeadlessBrowser({ idleMs: 1000 });
+  shared ??= createHeadlessBrowser({ idleMs: 60_000 });
+  const browser = shared;
   const page = await browser.openPage({ guardNetwork: true });
   let step = 'build';
   const run = async <T,>(name: string, expression: string) => { step = name; return page.evaluate<T>(expression); };
   try {
     expect(await run<boolean>('build', build)).toBe(true);
     await steps(run);
-  } catch (error) { throw new Error('failed at ' + step + ': ' + String((error as Error)?.message || error)); } finally { await page.close(); browser.shutdown(); }
+  } catch (error) { throw new Error('failed at ' + step + ': ' + String((error as Error)?.message || error)); } finally { await page.close(); }
 }
 
 const SHADOW = `(() => {
