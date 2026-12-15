@@ -1,4 +1,5 @@
 import {startOwnerDevicePanel} from './owner-device-panel.ts';
+import {createSessionFailureGate} from './session-failure-gate.ts';
 import {resolveAdminMenu,type AdminMenuState} from './admin-menu-policy.ts';
 interface AuthState { required:boolean; authenticated:boolean; googleEnabled:boolean; keyEnabled:boolean; csrf:string; loading:Promise<AuthState>|null; modal:AuthModal|null; }
 interface AuthModal { backdrop:HTMLDivElement; form:HTMLFormElement; input:HTMLInputElement; error:HTMLElement; }
@@ -23,9 +24,10 @@ const AUTH_PATHS=new Set(['/api/auth/session','/api/auth/login','/api/auth/logou
 const SESSION_TIMEOUT_MS=20000;
 const SESSION_RETRY_DELAYS_MS=[2000,5000,15000,30000];
 let sessionRetryIndex=0,sessionRetryTimer:ReturnType<typeof setTimeout>|null=null;
+const sessionFailure=createSessionFailureGate();
 function scheduleSessionRetry(){
  if(sessionRetryTimer||sessionRetryIndex>=SESSION_RETRY_DELAYS_MS.length)return;
- const delay=SESSION_RETRY_DELAYS_MS[sessionRetryIndex++];
+ const delay=Math.max(SESSION_RETRY_DELAYS_MS[sessionRetryIndex++],sessionFailure.remaining());
  sessionRetryTimer=globalThis.setTimeout(()=>{sessionRetryTimer=null;if(typeof document!=='undefined'&&document.hidden)return;void refresh().catch(()=>{});},delay);
 }
 
@@ -58,7 +60,7 @@ function openModal():AuthModal{
    const response=await rawFetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:input.value})});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok||payload.authenticated!==true)throw new Error(typeof payload.error==='string'?payload.error:'AUTH_REQUIRED');
-   setAdminMenu(false);state.authenticated=true;state.csrf=typeof payload.csrf==='string'?payload.csrf:'';input.value='';backdrop.remove();state.modal=null;resolveLogin?.();
+   sessionFailure.clear();setAdminMenu(false);state.authenticated=true;state.csrf=typeof payload.csrf==='string'?payload.csrf:'';input.value='';backdrop.remove();state.modal=null;resolveLogin?.();
  }catch(loginError){error.textContent=loginError instanceof Error&&loginError.message==='AUTH_REQUIRED'?'Erişim anahtarı geçersiz.':'Giriş yapılamadı. Sunucu bağlantısını kontrol et.';
  }finally{form.removeAttribute('aria-busy');if(state.modal)input.focus();}});
  return modal;
@@ -79,9 +81,10 @@ function setAdminMenu(visible:boolean,unavailable=false){adminMenuState=visible?
 function verifyAdminMenu(payload:unknown){adminMenuState=resolveAdminMenu(payload);paintAdminMenu();}
 async function refresh():Promise<AuthState>{
  if(state.loading)return state.loading;
+ if(sessionFailure.remaining()>0){state.required=true;state.authenticated=false;state.csrf='';throw new Error('AUTH_SESSION_FAILED');}
  const controller=new AbortController();
  const timeout=globalThis.setTimeout(()=>controller.abort(new DOMException('Session request timeout','TimeoutError')),SESSION_TIMEOUT_MS);
- const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok){const failure=await response.json().catch(()=>null);state.required=true;state.authenticated=false;state.csrf='';if(failure?.error==='ACCOUNT_SESSION_UNAVAILABLE'||failure?.error==='ACCOUNT_POLICY_UNAVAILABLE'){state.googleEnabled=failure.googleEnabled===true;state.keyEnabled=failure.keyEnabled===true;
+ const pending=(async()=>{const response=await rawFetch('/api/auth/session',{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});if(!response.ok){const failure=await response.json().catch(()=>null);sessionFailure.fail(response.status,failure?.error,response.headers.get('Retry-After'));state.required=true;state.authenticated=false;state.csrf='';if(failure?.error==='ACCOUNT_SESSION_UNAVAILABLE'||failure?.error==='ACCOUNT_POLICY_UNAVAILABLE'){state.googleEnabled=failure.googleEnabled===true;state.keyEnabled=failure.keyEnabled===true;
  if(failure.error==='ACCOUNT_SESSION_UNAVAILABLE'&&state.googleEnabled){
    openLogin();
    const modal=openModal();
@@ -89,10 +92,9 @@ async function refresh():Promise<AuthState>{
    if(!modal.form.querySelector('[data-session-retry]')){
      const retry=document.createElement('button');
      retry.type='button';retry.dataset.sessionRetry='true';retry.textContent='Tekrar dene';
-     retry.onclick=()=>location.reload();modal.form.append(retry);
+     retry.onclick=()=>{if(sessionFailure.remaining()>0){modal.error.textContent='Hesap deposu geçici olarak erişilemiyor. '+Math.ceil(sessionFailure.remaining()/1000)+' saniye sonra tekrar dene.';return;}void refresh().catch(()=>{});};modal.form.append(retry);
    }
-   return state;
- }}throw new Error('AUTH_SESSION_FAILED');}const payload=await response.json();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';verifyAdminMenu(payload);if(payload?.admin===true){try{startOwnerDevicePanel();}catch{console.warn('Cihaz paneli başlatılamadı.');}}if(payload?.member===true&&location.pathname!=='/member.html')location.replace('/member.html');return state;})();
+ }}throw new Error('AUTH_SESSION_FAILED');}const payload=await response.json();sessionFailure.clear();state.required=Boolean(payload?.required);state.authenticated=Boolean(payload?.authenticated);state.googleEnabled=payload?.googleEnabled===true;state.keyEnabled=payload?.keyEnabled!==false;state.csrf=typeof payload?.csrf==='string'?payload.csrf:'';verifyAdminMenu(payload);if(state.authenticated&&state.modal){state.modal.backdrop.remove();state.modal=null;resolveLogin?.();}if(payload?.admin===true){try{startOwnerDevicePanel();}catch{console.warn('Cihaz paneli başlatılamadı.');}}if(payload?.member===true&&location.pathname!=='/member.html')location.replace('/member.html');return state;})();
  state.loading=pending;
  try{const value=await pending;sessionRetryIndex=0;return value;}catch(error){state.required=true;state.authenticated=false;state.csrf='';setAdminMenu(false,true);scheduleSessionRetry();throw error;}finally{globalThis.clearTimeout(timeout);if(state.loading===pending)state.loading=null;}
 }
