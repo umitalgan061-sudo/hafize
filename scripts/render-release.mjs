@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { deploymentActivityVerdict, hookForCommit, planRelease, qualityVerdict, RENDER_ORIGIN, validateDeployHook } from './render-release-plan.mjs';
-import { runLiveFunctionCheck } from './live-function-check.mjs';
+import { latencyLine, measureLiveLatency, runLiveFunctionCheck } from './live-function-check.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY || 'umitalgan061-sudo/hafize';
 const token = process.env.GH_TOKEN || '';
@@ -21,6 +21,8 @@ async function checkLiveFunctions() {
   for (const line of verdict.warnings) summary('::warning::' + line + '.');
   for (const line of verdict.failures) console.error('::error::Canlı işlev doğrulanamadı: ' + line + '.');
   if (!verdict.ok) process.exitCode = 1;
+  // Speed is recorded for comparison only; a slow or failed measurement never fails the release.
+  try { summary(latencyLine(await measureLiveLatency(RENDER_ORIGIN))); } catch { summary('Ölçüm yapılamadı.'); }
 }
 
 // Coarse, public words only: how long the process has run and the one-word backup state.
