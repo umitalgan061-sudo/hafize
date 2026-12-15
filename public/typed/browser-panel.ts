@@ -11,6 +11,7 @@ export function createBrowserPanel(options:Options) {
   const doc=options.document??document;
   const tabs:Tab[]=[];
   let active=0, nextId=0, panel:HTMLElement|null=null, lastFocus:HTMLElement|null=null;
+  let comparing=false, compareButton:HTMLButtonElement;
   let releaseLayout:()=>void=()=>{};
   let dockSide:'left'|'right'='right';
   // Store a ratio, so the preferred width adapts to a resized window.
@@ -71,7 +72,7 @@ export function createBrowserPanel(options:Options) {
     frame.addEventListener('load',()=>{
       if(!tabs.includes(tab)||tab.revision!==revision||tab.preview||tab.image)return;
       clearTimer(tab);
-      setStatus(tab,fallback?'Gömülü görünüm; etkileşim doğrulanmadı.':'');
+      setStatus(tab,'Gömülü görünüm; sitenin gerçekten görüntülendiği doğrulanmadı.');
     });
     frame.addEventListener('error',()=>{if(tabs.includes(tab)&&tab.revision===revision&&!tab.preview&&!tab.image){clearTimer(tab);setStatus(tab,'Gömülü görüntü yüklenemedi. Sunucu önizlemesini veya harici tarayıcıyı kullan.');}});
     frame.src=url;
@@ -93,6 +94,10 @@ export function createBrowserPanel(options:Options) {
       item.remote?.setVisible(selected&&!item.image);
       if(item.image)item.image.hidden=!selected;
     }
+    const canCompare=tabs.length>1&&tabs.every(t=>!t.remote&&!t.image&&!t.preview);
+    compareButton.disabled=!canCompare;
+    stage.dataset.compare=String(canCompare&&comparing);
+    compareButton.setAttribute('aria-pressed',String(canCompare&&comparing));
     if(doc.activeElement!==address&&address.dataset.newTab!=='true')address.value=url;
     status.textContent=tab?tab.status:'Adres gir';status.hidden=!status.textContent;
     back.disabled=!tab||tab.history.index===0;
@@ -117,7 +122,7 @@ export function createBrowserPanel(options:Options) {
   function step(direction:-1|1){const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
   function removeTab(){const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
   function releasePairing(){pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
-  function close(){releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
+  function close(){releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;comparing=false;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
     clearTimer(tab);
@@ -167,7 +172,7 @@ export function createBrowserPanel(options:Options) {
     title.addEventListener('pointercancel',clearDrag);title.addEventListener('lostpointercapture',clearDrag);
     const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
     add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
-    closeTab=button('×',removeTab,'Etkin sekmeyi kapat');tabsRow.append(tabBar,add,closeTab);
+    closeTab=button('×',removeTab,'Etkin sekmeyi kapat');compareButton=button('Yan yana',()=>{comparing=!comparing;update();},'Sekmeleri yan yana göster');compareButton.className='hz-browser-compare';tabsRow.append(tabBar,compareButton,add,closeTab);
     const form=element('form','hz-browser-toolbar');
     back=button('‹',()=>step(-1),'Önceki girilen adres');forward=button('›',()=>step(1),'Sonraki girilen adres');reload=button('↻',()=>{const t=current();if(t)navigate(t);},'Girilen adresi yeniden yükle');
     address=element('input');address.type='url';address.placeholder='https://…';address.autocomplete='off';address.spellcheck=false;address.setAttribute('aria-label','İnternet adresi');
@@ -244,5 +249,14 @@ export function createBrowserPanel(options:Options) {
     update();
   }
   function open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
-  return Object.freeze({open,close,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
+  function openMany(raw:readonly string[],sideBySide=false){
+    const urls=[...new Set(raw.map(u=>embeddedBrowserUrl(u,doc.location.origin)).filter((u):u is string=>Boolean(u)))].slice(0,MAX_BROWSER_TABS);
+    if(!urls.length)return {opened:0,existing:0,skipped:0};
+    mount();delete address.dataset.newTab;
+    let opened=0,existing=0,skipped=0;
+    for(const url of urls){if(tabs.some(t=>browserAddress(t.history)===url)){existing++;continue;}if(addTab(url))opened++;else skipped++;}
+    comparing=sideBySide;update();
+    return {opened,existing,skipped};
+  }
+  return Object.freeze({open,openMany,close,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
 }
