@@ -5,6 +5,7 @@
 import {NIM_TTS_VOICE,nimVoiceStatus} from './nim-voice.ts';
 import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
+import { VOICE_LOOKS, VOICE_LOOK_EVENT, VOICE_LOOK_KEY, normalizeVoiceLook, readVoiceLook, type VoiceLook } from './voice-figure.ts';
 import { PIPER_PREFIX, SPEAKER_KEY, canStoreVoices, downloadVoice, downloadedKeys, formatSize, isPiperVoice, loadCatalog, removeOtherVoices, removeVoice, sampleFor, type PiperVoice } from './voice-library.ts';
 
 const VOICE_KEY = 'hafize.voiceOutput.voice.v1';
@@ -34,7 +35,7 @@ export function describeVoice(voice: PiperVoice): string {
 }
 
 export function installVoiceSettings(documentRef: Document, host: Element, root: typeof globalThis = globalThis): (() => void) | null {
-  if (host.querySelector('.voice-library')) return null;
+  if (host.querySelector('.voice-library:not(.voice-look-settings)')) return null;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
     const node = documentRef.createElement(tag);
     if (className) node.className = className;
@@ -247,13 +248,75 @@ export function installVoiceSettings(documentRef: Document, host: Element, root:
   return () => { disposed=true;nimStatusAbort.abort();listeners.forEach((off) => off()); for (const entry of downloads.values()) entry.controller.abort(); panel.remove(); };
 }
 
-const api = Object.freeze({ describeVoice, installVoiceSettings, languageOptions });
+/** "Sesli giriş" panel: picks how the voice chat screen looks (Görünüm 1 orb, Görünüm 2 figure). */
+export function installVoiceLookSettings(documentRef: Document, host: Element, root: typeof globalThis = globalThis): (() => void) | null {
+  if (host.querySelector('.voice-look-settings')) return null;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
+    const node = documentRef.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const storage = (() => { try { return root.localStorage; } catch { return null; } })();
+  const panel = el('section', 'settings-panel voice-library voice-look-settings');
+  panel.id = 'voiceLookSettings';
+  const title = el('h3', 'voice-group-title', 'Sesli sohbet görünümü');
+  const list = el('ul', 'voice-list');
+  list.setAttribute('role', 'radiogroup');
+  list.setAttribute('aria-label', 'Sesli sohbet görünümü');
+  const status = el('p', 'voice-status');
+  status.setAttribute('role', 'status');
+  panel.append(el('h2', '', 'Sesli giriş'), el('p', '', 'Sesli sohbet düğmesine bastığında açılan ekranın görünümünü seç. Seçimin bu cihazda saklanır ve sesli sohbet bir sonraki açılışında uygulanır.'), title, list, status);
+
+  const render = () => {
+    const current = readVoiceLook(storage);
+    list.replaceChildren();
+    for (const look of VOICE_LOOKS) {
+      const active = current === look.id;
+      const item = el('li', active ? 'voice-row is-selected' : 'voice-row');
+      item.dataset.look = look.id;
+      const copy = el('div', 'voice-copy');
+      copy.append(el('strong', '', look.label), el('small', '', look.note));
+      const actions = el('div', 'voice-actions');
+      if (active) actions.append(el('span', 'voice-badge', 'Seçili'));
+      else {
+        const pick = el('button', '', 'Seç');
+        pick.type = 'button';
+        pick.setAttribute('role', 'radio');
+        pick.setAttribute('aria-checked', 'false');
+        pick.setAttribute('aria-label', `${look.label} görünümünü seç`);
+        pick.addEventListener('click', () => select(look.id));
+        actions.append(pick);
+      }
+      item.append(copy, actions);
+      list.append(item);
+    }
+  };
+  const select = (look: VoiceLook) => {
+    const next = normalizeVoiceLook(look);
+    try { storage?.setItem(VOICE_LOOK_KEY, next); } catch { status.textContent = 'Seçim bu tarayıcıda saklanamadı.'; return; }
+    render();
+    status.textContent = `${VOICE_LOOKS.find((entry) => entry.id === next)?.label ?? ''} seçildi.`;
+    const Custom = root.CustomEvent;
+    if (typeof Custom === 'function') documentRef.dispatchEvent(new Custom(VOICE_LOOK_EVENT, { detail: { look: next } }));
+  };
+  const onStorage = (event: Event) => { if ((event as StorageEvent).key === VOICE_LOOK_KEY) render(); };
+  root.addEventListener?.('storage', onStorage);
+  render();
+
+  // Right after "Sesler", so every voice setting sits together.
+  const voices = host.querySelector(':scope > .voice-library:not(.voice-look-settings)');
+  if (voices) voices.after(panel); else host.append(panel);
+  return () => { root.removeEventListener?.('storage', onStorage); panel.remove(); };
+}
+
+const api = Object.freeze({ describeVoice, installVoiceSettings, installVoiceLookSettings, languageOptions });
 (globalThis as typeof globalThis & { HafizeVoiceSettings?: unknown }).HafizeVoiceSettings = api;
 // settings-workspace.ts builds its page while the app starts, so wait for it once, then stop watching.
 if (typeof document !== 'undefined') {
   const attach = () => {
     const host = document.querySelector('.settings-workspace');
-    if (host) { installVoiceSettings(document, host); return true; }
+    if (host) { installVoiceSettings(document, host); installVoiceLookSettings(document, host); return true; }
     return false;
   };
   if (!attach()) {

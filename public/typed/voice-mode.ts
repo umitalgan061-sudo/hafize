@@ -7,6 +7,7 @@
 
 import {NIM_ASR_KEY,NIM_TTS_VOICE,nimVoiceStatus,NimRecognition,NimCaptureSession,type NimVoiceStatus} from './nim-voice.ts';
 import { createVoiceOrb, type OrbMood, type VoiceOrb } from './voice-orb.ts';
+import { createVoiceFigure, readVoiceLook, type VoiceLook } from './voice-figure.ts';
 import { PIPER_PREFIX, SPEAKER_KEY, downloadedKeys, loadCatalog, findVoice, isPiperVoice, synthesize, downloadVoice, formatSize, type PiperVoice } from './voice-library.ts';
 import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
@@ -238,7 +239,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   documentRef.body.append(screen);
   const $ = <T extends Element>(selector: string) => screen.querySelector(selector) as T;
   const orbButton = $<HTMLButtonElement>('.vm-orb');
-  const canvas = $<HTMLCanvasElement>('.vm-canvas');
+  let canvas = $<HTMLCanvasElement>('.vm-canvas');
   const statusEl = $<HTMLElement>('.vm-status');
   const captionEl = $<HTMLElement>('.vm-caption');
   const capBefore = $<HTMLElement>('.vm-cap-before');
@@ -274,6 +275,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const nimCapture=new NimCaptureSession(root);
 
   let orb: VoiceOrb | null = null;
+  let orbLook: VoiceLook | null = null;
   let state: VoiceModeState = 'closed';
   let recognition: RecognitionLike | null = null;
   let recognitionReady=false;
@@ -346,7 +348,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     state = next;
     screen.dataset.state = next;
     if (next !== 'listening') delete screen.dataset.micPhase;
-    statusEl.textContent = message || statusText(next);
+    statusEl.textContent = message || (screen.dataset.look === 'figure' ? statusText(next).replace('küreye', 'figüre') : statusText(next));
     orbButton.setAttribute('aria-label', next === 'speaking' ? 'Hafize\'nin sözünü kes ve konuş' : next === 'listening' ? 'Dinlemeyi bitir' : 'Konuşmaya başla');
     orb?.setMood((next === 'closed' ? 'idle' : next) as OrbMood);
     if (reduceMotion()) { orb?.setEnergy(next === 'listening' || next === 'speaking' ? 0.45 : 0.15); orb?.renderStill(); }
@@ -764,7 +766,20 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     renderMute(); renderRate(); renderCaptions(); loadVoices(); warmSelected();
     if((root as typeof globalThis&{HafizeAuth?:unknown}).HafizeAuth){const controller=new AbortController();nimStatusAbort?.abort();nimStatusAbort=controller;void nimVoiceStatus(root,controller.signal).then(s=>{if(controller.signal.aborted||state==='closed')return;nimStatus=s;asrField.hidden=!s.asrLanguage||!nimCaptureSupported;asrSelect.value=nimSelected()?'nim':'browser';loadVoices();if(nimSelected()&&!muted){stopRecognition(true);listeningBlocked=false;listen();}});}
     setCaption(['', '', '']);
-    if (!orb && canvas) { orb = createVoiceOrb(canvas, root); screen.classList.toggle('vm-webgl', Boolean(orb)); }
+    // Görünüm 1 (orb) or Görünüm 2 (figure), chosen in Settings. A WebGL context belongs to its
+    // canvas, so switching looks swaps in a fresh canvas instead of reusing the old one.
+    const look = readVoiceLook(storage);
+    if (orb && orbLook !== look && canvas) {
+      orb.destroy(); orb = null;
+      const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
+      canvas.replaceWith(fresh); canvas = fresh;
+    }
+    if (!orb && canvas) {
+      orb = look === 'figure' ? createVoiceFigure(canvas, root) : createVoiceOrb(canvas, root);
+      orbLook = look;
+      screen.classList.toggle('vm-webgl', Boolean(orb));
+    }
+    screen.dataset.look = orb ? look : 'orb';
     setState('idle');
     publishMic(true);
     if (reduceMotion()) orb?.renderStill();
