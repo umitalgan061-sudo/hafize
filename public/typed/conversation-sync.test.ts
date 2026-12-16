@@ -105,6 +105,34 @@ describe('cross-device sync lifecycle and fairness',()=>{
    expect(onChange).not.toHaveBeenCalled();
   }finally{sync.destroy();}
  });
+
+ it('backs off a repeated revision conflict while syncing unrelated chats',async()=>{
+  const storage=browser(),onStatus=vi.fn(),scope='a'.repeat(64);
+  const first={id:'chat-1',title:'First',messages:[{id:'m1',role:'user',content:'first'}]};
+  const second={id:'chat-2',title:'Second',messages:[{id:'m2',role:'user',content:'second'}]};
+  storage.setItem('hafize.conversations.v1',JSON.stringify([first,second]));
+  let conflicts=0,saved=false,indexReads=0;
+  const fetchImpl=vi.fn(async(path:unknown,init?:RequestInit)=>{
+   if(path==='/api/auth/session')return Response.json({required:true,authenticated:true,csrf:'test'});
+   if(path==='/api/conversations'){indexReads++;return Response.json({scope,entries:saved?[{id:second.id,revision,deleted:false}]:[]});}
+   if(path==='/api/conversations/'+first.id&&init?.method==='PUT'){conflicts++;return Response.json({ok:false,conflict:true,current:null},{status:409});}
+   if(path==='/api/conversations/'+second.id&&init?.method==='PUT'){saved=true;return Response.json({ok:true,entry:{id:second.id,revision,deleted:false}});}
+   throw Error('Unexpected request');
+  });
+  const sync=mountConversationSync({storage,fetchImpl:fetchImpl as typeof fetch,onStatus,onChange:vi.fn(),isBusy:()=>false});
+  try{
+   await vi.waitFor(()=>{expect(saved).toBe(true);expect(onStatus).toHaveBeenCalledWith('pending',undefined);});
+   expect(conflicts).toBe(1);
+   sync.notify();
+   await vi.waitFor(()=>expect(indexReads).toBeGreaterThanOrEqual(2));
+   await vi.advanceTimersByTimeAsync(2500);
+   expect(conflicts).toBe(1);
+   expect(JSON.parse(storage.getItem('hafize.conversations.v1')!)).toEqual([first,second]);
+   await vi.advanceTimersByTimeAsync(15000);
+   await vi.waitFor(()=>expect(conflicts).toBe(2));
+  }finally{sync.destroy();}
+ });
+
 });
 
 it('reconciles timestamp churn and exact message prefixes without losing divergent histories',()=>{
