@@ -3,6 +3,7 @@ import {installationAtLogin,installationIdFromCookie,deviceRef,type DeviceAction
 import {projectSharedLocation} from './shared-location-view.ts';
 import {createMemberStateCache} from './member-state-cache.ts';
 import { createMemberAuditStore } from './member-audit-store.ts';
+import { sharedUpstashRestGuard } from './upstash-rest-guard.ts';
 import { createDurableAuditPolicy } from './durable-audit-policy.ts';
 import {normalizeAccountLabels,normalizeSharedLocation} from './member-profile-fields.ts';
 import { memberDirectory } from './member-directory.ts';
@@ -256,7 +257,15 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
         if(!allowance.ok)return rate(res,allowance.retryAfterSeconds);
         res.once('finish',allowance.release);res.once('close',allowance.release);
         try{const query=new URL(req.url!,'http://localhost').searchParams;const result=audit?await audit.list(query):directory().list(query);return send(res,200,(result.view==='users'||result.view==='map')&&'rows' in result&&Array.isArray(result.rows)?{...result,rows:result.rows.map(row=>{const clean=projectSharedLocation({...row,loc_src:row['loc_src'],loc_at:row['loc_at'],lat:row['lat'],lng:row['lng'],loc_acc:row['loc_acc']});return {...clean,owner:typeof row.email==='string'&&row.email.toLowerCase()===member.email.toLowerCase()};})}:result);}
-        catch{return send(res,503,{error:'DIRECTORY_UNAVAILABLE'});}
+        catch{
+          const pressure=audit?sharedUpstashRestGuard().status():null;
+          const reason=pressure?.reason??'store_unavailable';
+          const retryAfter=pressure?.pausedMs?Math.max(15,Math.ceil(pressure.pausedMs/1000)):15;
+          try{security.record({event:'account.directory.unavailable',route:path,method:req.method,outcome:'unavailable',metadata:{reason}});}catch{}
+          res.setHeader('Cache-Control','no-store');
+          res.setHeader('Retry-After',String(retryAfter));
+          return send(res,503,{error:'DIRECTORY_UNAVAILABLE',reason});
+        }
       }
       // Migrate an existing authenticated browser without forcing another OAuth login.
       if(path==='/api/account/device-register'){
