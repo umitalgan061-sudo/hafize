@@ -2,6 +2,8 @@
 
 ## 16 Aralık 2026
 
+- Takip paketi (CI bekliyor): `agent-call-budget.test.ts` eşzamanlı uzmanlar için kesin sınırı; `model-router.test.ts` fallback ve uyumluluk tekrarında aynı sınırı; `upstream-circuit-breaker.test.ts` nötr yarı açık kontrolün serbest bırakılmasını ve eski kontrolün yeni kilidi açmamasını sınar. Gerçek NVIDIA çağrısı yapılmadan çalışır.
+
 | Alan | Ortam | Kanıt |
 |---|---|---|
 | Tam regresyon | GitHub Actions, `5d91638` | [2.316/2.316, Node 24, Node 26 ve Windows Chromium](https://github.com/umitalgan061-sudo/hafize/actions/runs/49732861526) |

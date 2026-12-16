@@ -585,8 +585,9 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
     throw error;
   }
   const finishMetric = RUNTIME_METRICS.startNvidia();
+  let releaseProbe = () => {};
   try {
-    NVIDIA_CIRCUIT.beforeRequest();
+    releaseProbe = NVIDIA_CIRCUIT.beforeRequest();
     const deliver = (body, signal) => (AGENT_CALL_BUDGET.charge(), (gateway?fetch:NVIDIA_FOREGROUND)(`${NIM_BASE_URL}${pathname}`, {
       ...init,
       body,
@@ -623,6 +624,8 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
     }
     finishMetric(!localBudgetStop);
     throw error;
+  } finally {
+    releaseProbe();
   }
 }
 

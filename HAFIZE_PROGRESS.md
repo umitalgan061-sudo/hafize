@@ -3,7 +3,7 @@
 ## 2026-12-16
 
 - #1546 (489cb1f): dört zorunlu PR kontrolü başarılı, ana dala alındı. Canlı Render sürümü son kontrolde 5d91638; yeni yayın doğrulanmadı.
-- Model orkestrasyonu takip paketi: ortak NVIDIA çağrı bütçesi artık taşıma katmanından önce kesin sınırdır; paralel uzmanlar, fallback ve uyumluluk tekrarları sınırı aşamaz. Yerel kota reddi model arızası veya sağlayıcı devre kesici hatası sayılmaz; son yanıt için ek model çağrısı yapılmaz, yerel tamamlanmamış durum raporu döner. Dört regresyon senaryosu eklendi; PR/CI ve yayın ayrı doğrulanmalı.
+- Model orkestrasyonu takip paketi: ortak NVIDIA çağrı bütçesi artık taşıma katmanından önce kesin sınırdır; paralel uzmanlar, fallback ve uyumluluk tekrarları sınırı aşamaz. Yerel kota reddi model arızası veya sağlayıcı devre kesici hatası sayılmaz; son yanıt için ek model çağrısı yapılmaz, yerel tamamlanmamış durum raporu döner. Yarı açık sağlayıcı kontrolü, yerel reddedilme veya iptal sonrası yalnız kendi kilidini serbest bırakır. Altı regresyon senaryosu eklendi; PR/CI ve yayın ayrı doğrulanmalı.
 
 - #1545 (194a6ca): dört zorunlu PR kontrolü başarılı ve squash merge tamamlandı ([CI](https://github.com/umitalgan061-sudo/hafize/actions/runs/49739270921)); yeni Render yayını henüz doğrulanmadı.
 - Görev sonuçları takip paketi: tüm araç denemeleri başarısız olduğunda bildirim bunu açıkça söyler. Çelişkili veya sayısal olmayan kanıt kayıtları yeni yazımda, yedek alımında ve UI'da reddedilir; görev metni korunur. Boş/geçersiz araç adları başarı kanıtı sayılmaz. Dört regresyon senaryosu eklendi; CI ve yayın ayrı doğrulanmalıdır.
