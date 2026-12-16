@@ -17,6 +17,10 @@ export async function modelLabAction(lab:ReturnType<typeof createModelLab>,input
   }
   if(Object.keys(body).some(key=>!['action','model'].includes(key)))throw Error('MODEL_LAB_INVALID_ACTION');
   const action=body.action;
+  if(action==='gliner2_probe'){
+    if(body.model!==undefined)throw Error('MODEL_LAB_INVALID_ACTION');
+    const pii=await lab.gliner2Probe(signal);return {...lab.status(),pii};
+  }
   if(action==='decider_probe'){
     if(body.model!==undefined)throw Error('MODEL_LAB_INVALID_ACTION');
     const decision=await lab.deciderProbe(signal);return {...lab.status(),decision};
