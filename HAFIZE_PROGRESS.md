@@ -2,6 +2,9 @@
 
 ## 2026-12-16
 
+- #1544 (bea887c): dört zorunlu PR kontrolü başarılı, ana dala squash merge edildi. Ana dal CI ve Render yayın kanıtı henüz ayrı doğrulanmalı.
+- Takip paketi: bir yanıttaki tıklama ve form doldurma iddiaları artık ayrı ayrı denetlenir; önceki başarılı araç sonuçları sonraki başarısız veya kanıtsız tarayıcı denemesinden sonra kullanılmaz. Aynı türde birden fazla iddia tek uyarı olarak gruplanır. Bu, işlem türü kanıtıdır; hedef öğe veya sayfa içeriğinin bağımsız doğruluğunu garanti etmez. Yeni regresyon testleri eklendi; CI ve yayın durumu ayrıca doğrulanmalıdır.
+
 - ChatGPT takip geliştirmesi: Türkçe niyet sınıflandırıcısı açık sayfa/sekme açma isteklerini ve yağış sorgularını tanır; GitHub geliştirme komutları ile tarayıcı komutlarını ayırır. Bu değişiklik yalnız niyet gözlemini etkiler; ajan araç yetkisi veya yönlendirme politikası değişmez. Mevcut 94 örnek ve tarihsel 32 örnek, bağımsız kural denetiminde sırasıyla 94/94 ve 32/32 (önce 29/32); ikinci küme artık bağımsız genelleme ölçümü değildir. Ek regresyon testleri eklendi. Zorunlu CI ve canlı yayın kanıtı ayrı doğrulanmalıdır.
 
 - Claude'un 23 ana dal değişikliği ve 18 dağıtımı [tek tek karşılaştırıldı](docs/HAFIZE_DEVIR_2026-12-16.md). 04.00 bakım günlüğü, yedek okuma kanıtı ve canlı sürüm kimliği kontrol edildi.
