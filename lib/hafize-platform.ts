@@ -60,6 +60,7 @@ import type { MemoryPersistence, MemoryNote } from './memory-tools.ts';
 import type { ToolRuntimeContext, ToolServices, ToolExecutionResult, ToolDefinition } from './tool-runtime.ts';
 import { HttpRuntimeError, readJson, sendJson, setSecurityHeaders } from './http-runtime.ts';
 import { createEmergencyStop } from './emergency-stop.ts';
+import { latestBenchmark, realUserStats } from './benchmark-report.ts';
 import type { WebTools } from './web-tools.ts';
 
 type Json = Record<string, unknown>;
@@ -762,7 +763,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   let videoFrameAnalysisActive=false;
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname;
-    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|emergency-stop|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
+    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|benchmark|backup|emergency-stop|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
     const principal = (req as { __hafizePrincipal?: Principal }).__hafizePrincipal;
     if (!principal?.ownerId) { sendJson(res, 401, { error: 'AUTH_REQUIRED' }); return true; }
     const ownerId = principal.ownerId;
@@ -1169,6 +1170,16 @@ export function createHafizePlatform(deps: PlatformDeps) {
           res.end(telemetry.prometheus());
           return true;
         }
+      }
+
+      // Benchmark 2.0: the stored release benchmark and live real-use telemetry, shown apart.
+      if (segments[0] === 'benchmark' && !segments[1] && method === 'GET') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (ownerId.startsWith('connector:')) { sendJson(res, 403, { error: 'OWNER_ONLY' }); return true; }
+        let release: unknown;
+        try { release = latestBenchmark(join(deps.root, 'evals', 'benchmark', 'results')); } catch { release = { available: false, error: 'BENCHMARK_UNREADABLE' }; }
+        sendJson(res, 200, { release, realUser: realUserStats(db, { windowMs: boundedInt(Number(url.searchParams.get('days')), 7, 1, 30) * 24 * 60 * 60 * 1000 }) } as unknown as Json);
+        return true;
       }
 
       if (segments[0] === 'feedback' && method === 'POST') {

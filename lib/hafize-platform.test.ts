@@ -59,6 +59,14 @@ describe('platform HTTP API', () => {
     expect(extra.status).toBe(400);
   });
 
+  it('shows the stored release benchmark and real use apart, to the owner only', async () => {
+    expect((await call('/api/benchmark', { owner: 'connector:x' })).status).toBe(403);
+    const body = await (await call('/api/benchmark')).json() as { release: { available: boolean; areas?: unknown[] }; realUser: { turns: number } };
+    expect(body.release.available).toBe(true);
+    expect((body.release.areas ?? []).length).toBeGreaterThanOrEqual(18);
+    expect(typeof body.realUser.turns).toBe('number');
+  });
+
   it('engages and releases the emergency stop, and resumes what the server registered', async () => {
     const calls: string[] = [];
     platform.emergency.register('testLoop', () => { calls.push('pause'); return 1; }, () => calls.push('resume'));
