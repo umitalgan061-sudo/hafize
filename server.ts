@@ -184,7 +184,7 @@ const MODEL_LAB = LAB_DIRECT ? createModelLab({
   rerankConfigured:true,
   rerankModel:process.env.HAFIZE_NVIDIA_RERANK_MODEL,
   specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || [EMBED_3_1B,EMBED_35_1B,EMBED_35_8B].join(',')).split(',').map(id=>id.trim()),
-  request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/decisions'?'https://integrate.api.nvidia.com/v1/decisions':path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 }) : null;
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;

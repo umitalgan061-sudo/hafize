@@ -17,6 +17,10 @@ export async function modelLabAction(lab:ReturnType<typeof createModelLab>,input
   }
   if(Object.keys(body).some(key=>!['action','model'].includes(key)))throw Error('MODEL_LAB_INVALID_ACTION');
   const action=body.action;
+  if(action==='decider_probe'){
+    if(body.model!==undefined)throw Error('MODEL_LAB_INVALID_ACTION');
+    const decision=await lab.deciderProbe(signal);return {...lab.status(),decision};
+  }
   if(action==='discover'||action==='batch'||action==='comprehensive'||action==='translation'||action==='rerank_probe'||action==='audit_window'){
     if(body.model!==undefined)throw Error('MODEL_LAB_INVALID_ACTION');
     if(action==='discover')await lab.discover(signal);else if(action==='rerank_probe'){const reranking=await lab.rerankProbe(signal);return {...lab.status(),reranking};}else if(action==='audit_window'){const audit=await lab.auditWindow(signal);return {...lab.status(),audit};}else if(action==='translation'){const translation=await lab.translationProbe(signal);return {...lab.status(),translation};}else if(action==='comprehensive'){const comprehensive=await lab.comprehensive(signal);return {...lab.status(),comprehensive};}else await lab.batch(signal);
