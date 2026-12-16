@@ -59,3 +59,44 @@ describe('background result check',()=>{
     for(const state of ['tool_backed','answer_only','unbacked_claim'])expect(checkLabel({...base,check:{state,toolsOk:1,toolsFailed:0}})).not.toMatch(/doğrulandı/i);
   });
 });
+
+describe('task evidence consistency across ledger, backup and notifications',()=>{
+  it('distinguishes an answer after failed calls from a tool-free answer',()=>{
+    const failed=checkRunResult('Bilgiye ulaşamadım.',[{name:'web_search',ok:false,error:'TIMEOUT'},{name:'research_run',ok:false,error:'QUOTA'}]);
+    expect(failed.check).toEqual({state:'answer_only',toolsOk:0,toolsFailed:2});
+    const result={id:'r',task:'t',ok:true,content:failed.content,error:'',createdAt:'2026-12-16T00:00:00Z',readAt:null,check:failed.check};
+    expect(checkLabel(result)).toContain('2 araç denemesi başarısız');
+    expect(checkLabel(result)).not.toContain('araç kullanılmadı');
+  });
+  it('rejects contradictory receipts and nonnumeric counts',()=>{
+    const base={id:'r',task:'t',ok:true,content:'c',error:'',createdAt:'2026-12-16T00:00:00Z',readAt:null};
+    for(const check of [{state:'tool_backed',toolsOk:0,toolsFailed:1},{state:'answer_only',toolsOk:1,toolsFailed:0},{state:'tool_backed',toolsOk:'1',toolsFailed:0},{state:'tool_backed',toolsOk:10001,toolsFailed:0}]){
+      expect(validResultCheck(check)).toBeNull();
+      expect(checkLabel({...base,check})).toBe('');
+    }
+    expect(validResultCheck({state:'answer_only',toolsOk:0,toolsFailed:2})).not.toBeNull();
+  });
+  it('does not turn malformed ledger action names into successful evidence',()=>{
+    expect(toolOutcomesFromLedger([
+      {action:'tool:',status:'completed'},
+      {action:'tool:bad name',status:'completed'},
+      {action:'tool:'+ 'x'.repeat(129),status:'completed'},
+      {action:'tool:research_run',status:'completed'}
+    ])).toEqual([{name:'research_run',ok:true,error:null}]);
+  });
+  it('retains result text but drops impossible proof on recording and backup adoption',()=>{
+    const db=new DatabaseSync(':memory:');migrate(db);
+    const destDb=new DatabaseSync(':memory:');migrate(destDb);
+    try {
+      const results=createTaskResults({db,cipherFor:()=>plain});
+      results.record({ownerId:'u1',task:'x',ok:true,content:'Sonuç',check:{state:'tool_backed',toolsOk:0,toolsFailed:2}});
+      expect(results.list('u1')[0]).toMatchObject({content:'Sonuç',ok:true});
+      expect(results.list('u1')[0]!.check).toBeUndefined();
+      const copy=results.exportAll();
+      const dest=createTaskResults({db:destDb,cipherFor:()=>plain});
+      for(const row of copy)dest.adopt({...row,check:{state:'answer_only',toolsOk:1,toolsFailed:0}});
+      expect(dest.list('u1')[0]!.content).toBe('Sonuç');
+      expect(dest.list('u1')[0]!.check).toBeUndefined();
+    } finally {db.close();destDb.close();}
+  });
+});
