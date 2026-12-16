@@ -1,4 +1,7 @@
 import {HafizeSseClient} from './hafize-sse.ts';
+import {readTimeoutFetch} from './read-timeout.ts';
+// Plain reads get a deadline so a hanging request ends in the panel's error text, not an endless spinner.
+const fetch=readTimeoutFetch();
 const stream=new HafizeSseClient();
 const el=id=>document.getElementById(id);
 let csrf='';const historyRows=[];
