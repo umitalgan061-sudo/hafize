@@ -2,6 +2,9 @@
 
 ## 2026-12-16
 
+- #1545 (194a6ca): dört zorunlu PR kontrolü başarılı ve squash merge tamamlandı ([CI](https://github.com/umitalgan061-sudo/hafize/actions/runs/49739270921)); yeni Render yayını henüz doğrulanmadı.
+- Görev sonuçları takip paketi: tüm araç denemeleri başarısız olduğunda bildirim bunu açıkça söyler. Çelişkili veya sayısal olmayan kanıt kayıtları yeni yazımda, yedek alımında ve UI'da reddedilir; görev metni korunur. Boş/geçersiz araç adları başarı kanıtı sayılmaz. Dört regresyon senaryosu eklendi; CI ve yayın ayrı doğrulanmalıdır.
+
 - #1544 (bea887c): dört zorunlu PR kontrolü başarılı, ana dala squash merge edildi. Ana dal CI ve Render yayın kanıtı henüz ayrı doğrulanmalı.
 - Takip paketi: bir yanıttaki tıklama ve form doldurma iddiaları artık ayrı ayrı denetlenir; önceki başarılı araç sonuçları sonraki başarısız veya kanıtsız tarayıcı denemesinden sonra kullanılmaz. Aynı türde birden fazla iddia tek uyarı olarak gruplanır. Bu, işlem türü kanıtıdır; hedef öğe veya sayfa içeriğinin bağımsız doğruluğunu garanti etmez. Yeni regresyon testleri eklendi; CI ve yayın durumu ayrıca doğrulanmalıdır.
 
