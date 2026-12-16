@@ -29,7 +29,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Redis denetim yazımı tüketimi | TEST | İstek başına yazım kaldırıldı (#1410) |
 | Yarım görev kurtarma | TEST | Görev kapsülü, ajan günlüğü; #1465 yayın sırasında yeni görev kabulünü engeller |
 | Merkezi kota bütçesi ve yönetim merkezinde gösterge | TEST | Bulgu 19-21 |
-| Yönetim merkezi: telefon/bilgisayar oturum ayrımı, cihaz paneli (bulgu 2) | KISMİ | Cihaz paneli eksik |
+| Yönetim merkezi: telefon/bilgisayar oturum ayrımı, cihaz paneli (bulgu 2) | KISMİ | Satır güncellendi (16 Aralık): yönetim merkezinde hesap başına cihaz kartları var; cihaz türü Telefon/Tablet/Bilgisayar olarak ayrılıyor, izinli konum ve cihaza konum isteği gönderme bu kartlarda (`public/typed/admin-console.ts`, `owner-device-panel.ts`). Eksik: oturum iptali yalnız hesap genelinde ("Tüm oturumları iptal et"); tek bir cihazın oturumunu kapatma yok |
 | PWA taşmaları, sonsuz yükleme | KISMİ | Ayrı denetim yapılmadı |
 | Hata senaryosu testleri (14 senaryo) | KISMİ | `HAFIZE_TEST_MATRIX.md`; bellek yetersizliği, eşzamanlı istek ve migrasyon hatası kısmen |
 | Main koruması | CANLI | Ruleset "Hafize Main Protection" dört zorunlu denetimle etkin |
