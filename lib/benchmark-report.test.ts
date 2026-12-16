@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { failureKind, latestBenchmark, realUserStats } from './benchmark-report.ts';
+import { failureKind, latestBenchmark, realUserStats, turnCostAttributes } from './benchmark-report.ts';
 import { openHafizeDb } from './hafize-db.ts';
 
 describe('Benchmark 2.0 report', () => {
@@ -37,14 +37,20 @@ describe('Benchmark 2.0 report', () => {
   it('summarizes real use per intent from telemetry alone', () => {
     const db = openHafizeDb(':memory:');
     const insert = db.prepare('INSERT INTO spans (span_id, trace_id, name, kind, start_ms, end_ms, status, attributes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-    insert.run('a', 't', 'agent', 'internal', 1000, 1300, 'ok', JSON.stringify({ 'intent.name': 'weather' }));
+    insert.run('a', 't', 'agent', 'internal', 1000, 1300, 'ok', JSON.stringify({ 'intent.name': 'weather', 'answer.first_text_ms': 250, 'model.calls': 2 }));
     insert.run('b', 't', 'agent', 'internal', 1000, 3000, 'error', JSON.stringify({ 'intent.name': 'weather', 'tools.failed': true, 'intent.round_limit': 3, 'intent.rounds_used': 3 }));
     insert.run('c', 't', 'agent', 'internal', 1000, 1100, 'ok', JSON.stringify({ 'intent.name': 'chat', 'intent.uncertain': true, 'answer.unresolved': true }));
     insert.run('d', 't', 'other', 'internal', 1000, 1100, 'ok', '{}');
     insert.run('e', 't', 'agent', 'internal', 10, 20, 'ok', JSON.stringify({ 'intent.name': 'chat' }));
     expect(realUserStats(db, { windowMs: 1000, now: 1500 })).toEqual({ windowMs: 1000, turns: 3, intents: [
-      { intent: 'chat', turns: 1, resolved: 0, toolFailures: 0, uncertain: 1, budgetFull: 0, p50Ms: 100, p95Ms: 100 },
-      { intent: 'weather', turns: 2, resolved: 1, toolFailures: 1, uncertain: 0, budgetFull: 1, p50Ms: 2000, p95Ms: 2000 }
+      { intent: 'chat', turns: 1, resolved: 0, toolFailures: 0, uncertain: 1, budgetFull: 0, p50Ms: 100, p95Ms: 100, firstTextMeasured: 0, firstTextP50Ms: null, firstTextP95Ms: null, modelCallsMeasured: 0, modelCallsTotal: 0, modelCallsP50: null },
+      { intent: 'weather', turns: 2, resolved: 1, toolFailures: 1, uncertain: 0, budgetFull: 1, p50Ms: 2000, p95Ms: 2000, firstTextMeasured: 1, firstTextP50Ms: 250, firstTextP95Ms: 250, modelCallsMeasured: 1, modelCallsTotal: 2, modelCallsP50: 2 }
     ] });
+  });
+
+  it('records first answer time and model calls only when they were measured', () => {
+    expect(turnCostAttributes(1400, 1000, { calls: 3 })).toEqual({ 'answer.first_text_ms': 400, 'model.calls': 3 });
+    expect(turnCostAttributes(null, 1000, null)).toEqual({});
+    expect(turnCostAttributes(900, 1000, { calls: -1 })).toEqual({});
   });
 });
