@@ -15,6 +15,25 @@ const fail=(error:string)=>({ok:false as const,error});
 const TEAM_PERMISSIONS=new Set(['repo.read','pr.read','test.read_result','runtime.status','web.search','web.read','web.wikipedia.read','web.news.read','web.rates.read','research.run','code.run','diagram.render','web.render','vision.analyze','nvidia.workspace','trace.write']);
 export const independentTeamAgent=(agent:Agent)=>agent.kind==='specialist'&&(agent.toolPolicy.allow??[]).every(p=>TEAM_PERMISSIONS.has(p))&&!(agent.toolPolicy.approvalRequired??[]).length;
 const count=(ledger:AgentRunLedger)=>ledger.snapshot().entries.filter((entry)=>entry.action==='agent.delegate').length;
+type TeamReceipt =
+  | {agentId:string;ok:true;models:readonly string[];content:string;truncated:boolean}
+  | {agentId:string;ok:false;error:string};
+type TeamNode={agentId:string;task:Record<string,unknown>;dependencies:string[]};
+
+/** Validate the entire graph before any expert is started. Each eligible agent
+ * can appear only once per batch, and all dependencies must be inside it. */
+function teamWaves(nodes:readonly TeamNode[]):TeamNode[][]|null{
+  const ids=new Set(nodes.map(n=>n.agentId));
+  if(ids.size!==nodes.length||nodes.some(n=>n.dependencies.some(id=>!ids.has(id)||id===n.agentId)))return null;
+  const remaining=new Set(ids),waves:TeamNode[][]=[];
+  while(remaining.size){
+    const ready=nodes.filter(n=>remaining.has(n.agentId)&&n.dependencies.every(id=>!remaining.has(id)));
+    if(!ready.length)return null;
+    waves.push(ready);
+    for(const node of ready)remaining.delete(node.agentId);
+  }
+  return waves;
+}
 
 export function createAgentDelegator(args:{
   readonly registry:Registry;readonly traceId:unknown;readonly parentAgent:Agent;readonly parentTaskId:string;readonly runLedger:AgentRunLedger;
@@ -82,32 +101,52 @@ export function createAgentDelegator(args:{
     if(parentAgent.kind!=='primary'||!authorizeAgentTool(parentAgent,'agent.delegate').allowed)return fail('TEAM_NOT_AUTHORIZED');
     const eligible=registry.agents.filter(independentTeamAgent);
     if(!Array.isArray(raw)||raw.length<1||raw.length>eligible.length)return fail('TEAM_BATCH_SIZE');
-    const inputs=raw.map(handoff);
-    if(inputs.some(i=>!i)||new Set(inputs.map(i=>i?.agentId)).size!==inputs.length)return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
-    for(const input of inputs){
-      const target=registry.agents.find(a=>a.id===input!.agentId);
+    const nodes:TeamNode[]=[];
+    for(const item of raw){
+      if(!item||typeof item!=='object'||Array.isArray(item))return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
+      const {dependsOn,...task}=item as Record<string,unknown>;
+      const input=handoff(task);
+      if(!input)return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
+      const target=registry.agents.find(a=>a.id===input.agentId);
       if(!target||!independentTeamAgent(target))return fail('TEAM_TARGET_NOT_INDEPENDENT');
+      const dependencies=dependsOn===undefined?[]:dependsOn;
+      if(!Array.isArray(dependencies)||dependencies.length>eligible.length||
+        dependencies.some(id=>typeof id!=='string'||!id||id.trim()!==id||id.length>120)||
+        new Set(dependencies).size!==dependencies.length)return fail('TEAM_INVALID_DEPENDENCIES');
+      nodes.push({agentId:input.agentId,task,dependencies:[...dependencies]});
     }
+    if(new Set(nodes.map(n=>n.agentId)).size!==nodes.length)return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
+    const waves=teamWaves(nodes);
+    if(!waves)return fail('TEAM_INVALID_DEPENDENCIES');
     if(Number.isFinite(maxFanOut)&&count(runLedger)+raw.length>maxFanOut)return fail('DELEGATION_FANOUT_EXCEEDED');
-    // Every independent requested role starts immediately. No arbitrary worker
-    // pool of three or batch-of-eight. Keep report context bounded separately
-    // from execution; never let one failed expert discard the other results.
+    // Existing independent batches still start concurrently. Dependency waves
+    // are a barrier, not a retry loop: failed prerequisites block descendants.
+    // Do not inject previous expert text into another agent's user instructions.
     const reportChars=Math.min(4500,Math.floor(60_000/raw.length));
-    const results=await Promise.all(raw.map(async(item,i)=>{
-      const agentId=inputs[i]!.agentId;
-      if(signal?.aborted||parentSignal?.aborted)return {agentId,ok:false,error:'DELEGATION_CANCELLED'};
-      try{
-        const result=await delegate(item,{depth:0,signal});
-        if(!result.ok)return {agentId,ok:false,error:result.error};
-        const value=result.value;
-        return {agentId,ok:true,models:value.models??[],content:value.content.slice(0,reportChars),truncated:value.content.length>reportChars};
-      }catch{return {agentId,ok:false,error:'DELEGATED_AGENT_FAILED'};}
-    }));
+    const receipts=new Map<string,TeamReceipt>();
+    for(const wave of waves){
+      const results=await Promise.all(wave.map(async(node):Promise<TeamReceipt>=>{
+        const agentId=node.agentId;
+        if(signal?.aborted||parentSignal?.aborted)return {agentId,ok:false,error:'DELEGATION_CANCELLED'};
+        if(node.dependencies.some(id=>receipts.get(id)?.ok!==true))return {agentId,ok:false,error:'TEAM_DEPENDENCY_FAILED'};
+        try{
+          const result=await delegate(node.task,{depth:0,signal});
+          if(!result.ok)return {agentId,ok:false,error:result.error};
+          const value=result.value;
+          return {agentId,ok:true,models:value.models??[],content:value.content.slice(0,reportChars),truncated:value.content.length>reportChars};
+        }catch{return {agentId,ok:false,error:'DELEGATED_AGENT_FAILED'};}
+      }));
+      for(const result of results)receipts.set(result.agentId,result);
+    }
+    // Return request order, not completion order; no phantom ledger entries
+    // are created for blocked nodes that did not execute.
+    const results=nodes.map(n=>receipts.get(n.agentId)!);
     const completed=results.filter(r=>r.ok===true).length;
     const cancelled=results.filter(r=>r.ok===false&&r.error==='DELEGATION_CANCELLED').length;
     const failed=results.length-completed-cancelled;
     const state=completed===results.length?'complete':completed>0?'partial':cancelled===results.length?'cancelled':'failed';
-    const value={requested:results.length,completed,failed,cancelled,state,results,deliveryVerified:false};
+    const blocked=results.filter(r=>r.ok===false&&r.error==='TEAM_DEPENDENCY_FAILED').length;
+    const value={requested:results.length,completed,failed,cancelled,blocked,state,results,deliveryVerified:false};
     // Retain every receipt for direct callers; the tool boundary will report
     // a failed tool when there is no usable expert report. Partial results
     // remain available for synthesis, without asserting overall completion.

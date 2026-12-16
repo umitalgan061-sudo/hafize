@@ -77,3 +77,64 @@ describe('offline cognitive acceptance: expert execution and evidence',()=>{
     expect(f.ledger.snapshot().entries.filter(e=>e.action==='agent.delegate'&&e.status==='failed')).toHaveLength(4);
   });
 });
+
+
+describe('offline cognitive acceptance: dependency-aware team graph',()=>{
+  it('runs independent prerequisites concurrently and dependent steps only after both settle',async()=>{
+    const f=await fixture('graph-order');
+    const [a,b,c,d]=f.experts.map(x=>x.id);
+    const done=new Set<string>();let active=0,peak=0;
+    const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async({agent})=>{
+      if(agent.id===c)expect([...done]).toEqual(expect.arrayContaining([a,b]));
+      if(agent.id===d)expect(done.has(c)).toBe(true);
+      active++;peak=Math.max(peak,active);await Promise.resolve();active--;done.add(agent.id);
+      return {ok:true,content:'Rapor'};
+    }});
+    const tasks=[{...f.tasks[3]!,dependsOn:[c]},{...f.tasks[2]!,dependsOn:[a,b]},f.tasks[0]!,f.tasks[1]!];
+    const result=await delegator.delegateBatch(tasks);
+    expect(result).toMatchObject({ok:true,value:{completed:4,blocked:0,state:'complete',results:tasks.map(t=>({agentId:t.agentId,ok:true})),deliveryVerified:false}});
+    expect(peak).toBe(2);
+  });
+
+  it('validates cycles, self references, missing and duplicate prerequisites before any tool starts',async()=>{
+    const f=await fixture('graph-invalid');const [a,b]=f.experts.map(x=>x.id);let calls=0;
+    const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async()=>{calls++;return {ok:true,content:'Rapor'};}});
+    for(const tasks of [
+      [{...f.tasks[0]!,dependsOn:[b]},{...f.tasks[1]!,dependsOn:[a]}],
+      [{...f.tasks[0]!,dependsOn:[a]}],
+      [{...f.tasks[0]!,dependsOn:['not-in-team']}],
+      [{...f.tasks[0]!,dependsOn:[b,b]},f.tasks[1]!],
+      [{...f.tasks[0]!,dependsOn:'bad'}]
+    ])expect(await delegator.delegateBatch(tasks)).toMatchObject({ok:false,error:'TEAM_INVALID_DEPENDENCIES'});
+    expect(calls).toBe(0);
+    expect(f.ledger.snapshot().entries.filter(e=>e.action==='agent.delegate')).toHaveLength(0);
+  });
+
+  it('preserves independent results and blocks downstream execution transitively after a failed prerequisite',async()=>{
+    const f=await fixture('graph-failure');const [a,b,c,d]=f.experts.map(x=>x.id);const called:string[]=[];
+    const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async({agent})=>{
+      called.push(agent.id);return agent.id===a?{ok:false,error:'PROVIDER_RATE_LIMITED'}:{ok:true,content:'Rapor'};
+    }});
+    const result=await delegator.delegateBatch([f.tasks[0]!,{...f.tasks[1]!,dependsOn:[a]},{...f.tasks[2]!,dependsOn:[b]},f.tasks[3]!]);
+    expect(result).toMatchObject({ok:true,value:{completed:1,failed:3,blocked:2,cancelled:0,state:'partial',results:[{agentId:a,ok:false},{agentId:b,error:'TEAM_DEPENDENCY_FAILED'},{agentId:c,error:'TEAM_DEPENDENCY_FAILED'},{agentId:d,ok:true}]}});
+    expect(called).toEqual([a,d]);
+    expect(f.ledger.snapshot().entries.filter(e=>e.action==='agent.delegate')).toHaveLength(2);
+  });
+
+  it('does not start later dependency waves after cancellation',async()=>{
+    const f=await fixture('graph-cancel');const a=f.experts[0]!.id;const abort=new AbortController();let calls=0;
+    const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async()=>{calls++;abort.abort();return {ok:true,content:'Geç gelen rapor'};}});
+    expect(await delegator.delegateBatch([f.tasks[0]!,{...f.tasks[1]!,dependsOn:[a]}],abort.signal)).toMatchObject({ok:false,error:'TEAM_CANCELLED',value:{completed:0,cancelled:2,blocked:0,state:'cancelled'}});
+    expect(calls).toBe(1);
+  });
+
+  it('executes dependency plans through the existing model tool boundary',async()=>{
+    const f=await fixture('graph-tool');const a=f.experts[0]!.id;const order:string[]=[];
+    const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async({agent})=>{order.push(agent.id);return {ok:true,content:'Rapor'};}});
+    const tasks=[{...f.tasks[1]!,dependsOn:[a]},f.tasks[0]!];
+    const result=await executeNvidiaToolCall(f.root,{id:'graph',type:'function',function:{name:'agent_delegate',arguments:JSON.stringify({tasks})}},
+      {traceId:f.traceId,agent:f.root,delegateAgent:(args,signal)=>delegator.delegate(args,{signal}),delegateTeam:(tasks,signal)=>delegator.delegateBatch(tasks,signal)});
+    expect(result).toMatchObject({ok:true,tool:'agent_delegate',value:{completed:2,state:'complete',blocked:0,deliveryVerified:false}});
+    expect(order).toEqual([a,f.experts[1]!.id]);
+  });
+});
