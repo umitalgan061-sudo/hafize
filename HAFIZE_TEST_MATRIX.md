@@ -23,7 +23,7 @@
 | Upstash kotasının dolması | `scripts/test-owner-login-quota-outage.mjs`, `lib/upstash-rest-guard.test.ts` | Simülasyon | Var, CI'da |
 | Upstash bağlantısının kesilmesi | `scripts/test-account-session-shell-outage.mjs` (hesap dizini erişilemez) | Simülasyon | Var, CI'da; ağ kesintisi ayrıca eklenecek |
 | Polling başına denetim yazımı | `lib/durable-audit-policy.test.ts` | Birim | #1410 |
-| Render yeniden başlatılması / SQLite kaybı | — | — | Eksik (bulgu 4, 6 ile eklenecek) |
+| Render yeniden başlatılması / SQLite kaybı | `scripts/test-render-restart-restore.mjs` (gerçek `server.ts`, simüle özel GitHub yedek deposu) | Uçtan uca simülasyon | Var, CI'da (16 Aralık). İlk açılışta kaydedilen not şifreli olarak yükleniyor (depoda düz metin yok), sunucu boş diskle yeniden açıldığında aynı ana anahtarla not geri geliyor ve `hafize.backup.restored` kaydı yazılıyor. Upstash'e bağlı oturum kurtarma (bulgu 4) ayrı |
 | NVIDIA ve Groq kesintileri, 429/5xx | `lib/model-router*.test.ts` ve ilgili | Simülasyon | Kısmen; 429'un anahtar geneli davranışı eksik |
 | Oturum süresinin dolması | `scripts/test-member-access.mjs` | Simülasyon | Kısmen |
 | Yetkisiz yönetim merkezi erişimi | `scripts/test-account-session-shell-outage.mjs`, `scripts/test-member-access.mjs` | Simülasyon | Var |
