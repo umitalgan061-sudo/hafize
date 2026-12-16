@@ -2,6 +2,8 @@
 
 ## 16 Aralık 2026
 
+- #1549 CI: [2343/2343, dört zorunlu kontrol](https://github.com/umitalgan061-sudo/hafize/actions/runs/49744646651). Takip paketi `agent-cognitive-benchmark.test.ts`: doğrudan rapor seçimi, boyut ve kaynak etiketi, geçersiz mod, güvenlik denetimi kırpmadan önce, gerçek uzman çalıştırıcısında araçsız sentez ve sentetik modelin beklenmeyen araç çağrısının engellenmesi. Yeni CI bekleniyor.
+
 - #1548 CI: [2.338/2.338, 325 dosya ve dört zorunlu kontrol](https://github.com/umitalgan061-sudo/hafize/actions/runs/49742585023). Takip grafiği kabul senaryoları: `agent-cognitive-benchmark.test.ts` içinde bağımlılık sırası, geçersiz grafik, zincirleme bloklama, iptal ve mevcut araç sınırı. Sentetik sağlayıcı, canlı model kalitesi ölçümü değil; yeni CI bekleniyor.
 
 - Takip paketi (CI bekliyor): `agent-call-budget.test.ts` eşzamanlı uzmanlar için kesin sınırı; `model-router.test.ts` fallback ve uyumluluk tekrarında aynı sınırı; `upstream-circuit-breaker.test.ts` nötr yarı açık kontrolün serbest bırakılmasını ve eski kontrolün yeni kilidi açmamasını sınar. Gerçek NVIDIA çağrısı yapılmadan çalışır.

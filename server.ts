@@ -1411,13 +1411,15 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       traceId: delegatedTraceId,
       parentTaskId: delegatedParentTaskId,
       depth: delegatedDepth,
-      signal
+      signal,
+      dependencyReports
     }) {
       // Experts use a separate bounded budget;
       // quota, output schema and the delegation audit are enforced around the run.
       return PLATFORM.wrapDelegation(traceId, ({ agent: expert, task: expertTask, repair }) => runDelegatedAgent({
         agent: expert,
         task: repair ? `${expertTask}\n\n${repair}` : expertTask,
+        dependencyReports,
         toolContext: { services: runContext.services, webTools: WEB_TOOLS, weatherLookup: WEATHER_LOOKUP, telemetry: PLATFORM.telemetry, githubInspect: GITHUB_INSPECT, nvidiaWorkspace, projectHealth:ownerId?PROJECT_DELIVERY_HEALTH:undefined },
         maxRounds: EXPERT_TOOL_ROUNDS,
         traceId: delegatedTraceId,

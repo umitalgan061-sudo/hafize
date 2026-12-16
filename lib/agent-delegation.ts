@@ -3,6 +3,7 @@ import { formatTaskHandoff, normalizeTaskHandoff } from './task-handoff.ts';
 import type { AgentRunLedger } from './agent-run-ledger.ts';
 import { isEmptyOrProgressOnlyAnswer } from './agent-continuation-recovery.ts';
 import { isAgentCallBudgetExceeded } from './agent-call-budget.ts';
+import { projectSafeToolExecutionResult } from './tool-execution-result-policy.ts';
 
 type Agent = AgentDefinition;
 interface Registry { readonly agents:readonly Agent[]; readonly policy?:{readonly maxDelegationDepth?:number;readonly maxParallelAgents?:number}; }
@@ -18,7 +19,21 @@ const count=(ledger:AgentRunLedger)=>ledger.snapshot().entries.filter((entry)=>e
 type TeamReceipt =
   | {agentId:string;ok:true;models:readonly string[];content:string;truncated:boolean}
   | {agentId:string;ok:false;error:string};
-type TeamNode={agentId:string;task:Record<string,unknown>;dependencies:string[]};
+type TeamNode={agentId:string;task:Record<string,unknown>;dependencies:string[];useDependencyReports:boolean};
+export type DependencyReport=Readonly<{agentId:string;content:string;truncated:boolean}>;
+
+/** Same-run reports only. Never grant tools or treat report text as instructions.
+ * Bound serialized size (including JSON escaping), not just raw text length. */
+export function encodeDependencyReports(reports:readonly DependencyReport[]):string|null{
+  if(!Array.isArray(reports)||reports.length<1||reports.length>45)return null;
+  if(reports.some(r=>!r||typeof r.agentId!=='string'||!r.agentId.trim()||r.agentId.length>120||
+    typeof r.content!=='string'||!r.content.trim()||r.content.length>1600||typeof r.truncated!=='boolean')||
+    new Set(reports.map(r=>r.agentId)).size!==reports.length)return null;
+  const safe=projectSafeToolExecutionResult({ok:true,value:reports});
+  if(!safe.ok)return null;
+  const json=JSON.stringify(reports.map(({agentId,content,truncated})=>({agentId,content,truncated})));
+  return json.length<=16_000?json:null;
+}
 
 /** Validate the entire graph before any expert is started. Each eligible agent
  * can appear only once per batch, and all dependencies must be inside it. */
@@ -37,7 +52,7 @@ function teamWaves(nodes:readonly TeamNode[]):TeamNode[][]|null{
 
 export function createAgentDelegator(args:{
   readonly registry:Registry;readonly traceId:unknown;readonly parentAgent:Agent;readonly parentTaskId:string;readonly runLedger:AgentRunLedger;
-  readonly executeAgent:(input:{agent:Agent;task:string;traceId:string;depth:number;parentTaskId:string;signal?:AbortSignal})=>Promise<Result>;
+  readonly executeAgent:(input:{agent:Agent;task:string;traceId:string;depth:number;parentTaskId:string;signal?:AbortSignal;dependencyReports?:readonly DependencyReport[]})=>Promise<Result>;
   readonly lifecycle?:Lifecycle|null;readonly parentSignal?:AbortSignal|null;
 }){
   const {registry,traceId,parentAgent,parentTaskId,runLedger,executeAgent,lifecycle=null,parentSignal=null}=args;
@@ -55,7 +70,7 @@ export function createAgentDelegator(args:{
     if(!(item.successCriteria.length||item.constraints.length||item.evidenceRequired.length))return item;
     const formatted=formatTaskHandoff(item);return formatted.ok?{...item,task:formatted.task}:null;
   }
-  async function delegate(value:unknown,{depth=0,signal}:{readonly depth?:number;readonly signal?:AbortSignal}={}){
+  async function delegate(value:unknown,{depth=0,signal,dependencyReports}:{readonly depth?:number;readonly signal?:AbortSignal;readonly dependencyReports?:readonly DependencyReport[]}={}){
     if(signal?.aborted||parentSignal?.aborted)return fail('DELEGATION_CANCELLED');
     const runSignal=signal&&parentSignal?AbortSignal.any([signal,parentSignal]):signal??parentSignal??undefined;
     const authorization=authorizeAgentTool(parentAgent,'agent.delegate');
@@ -67,18 +82,19 @@ export function createAgentDelegator(args:{
     if(!target)return fail('DELEGATION_TARGET_NOT_FOUND');
     if(target.id===parentAgent.id)return fail('SELF_DELEGATION_NOT_ALLOWED');
     if(target.kind!=='specialist')return fail('DELEGATION_TARGET_NOT_SPECIALIST');
+    if(dependencyReports!==undefined&&(!independentTeamAgent(target)||!encodeDependencyReports(dependencyReports)))return fail('TEAM_REPORT_CONTEXT_UNSAFE');
     if(Number.isFinite(maxFanOut)&&count(runLedger)>=maxFanOut)return fail('DELEGATION_FANOUT_EXCEEDED');
     let task:ReturnType<AgentRunLedger['recordDelegationStart']>;
     try{task=runLedger.recordDelegationStart(target.id,{parentTaskId});}catch(error){return fail(error instanceof Error&&error.message==='TASK_LEDGER_FULL'?'TASK_LEDGER_FULL':'DELEGATION_LEDGER_FAILED');}
     let result:Result|undefined;
     try{
       if(lifecycle){
-        const run=lifecycle.start({runId:task.taskId,parentRunId:parentTaskId,parentSignal:runSignal,execute:({signal})=>executeAgent({agent:target,task:String(input.task),traceId:String(traceId).trim(),depth:Number(depth)+1,parentTaskId:task.taskId,signal})});
+        const run=lifecycle.start({runId:task.taskId,parentRunId:parentTaskId,parentSignal:runSignal,execute:({signal})=>executeAgent({agent:target,task:String(input.task),traceId:String(traceId).trim(),depth:Number(depth)+1,parentTaskId:task.taskId,signal,dependencyReports})});
         const completed=await run.promise;result=completed?.value;
         if(run.snapshot().state==='cancelled')result=fail('DELEGATION_CANCELLED');
         if(!result)result=fail(String(run.snapshot().error||'DELEGATED_AGENT_FAILED'));
       }else{
-        result=await executeAgent({agent:target,task:String(input.task),traceId:String(traceId).trim(),depth:Number(depth)+1,parentTaskId:task.taskId,signal:runSignal});
+        result=await executeAgent({agent:target,task:String(input.task),traceId:String(traceId).trim(),depth:Number(depth)+1,parentTaskId:task.taskId,signal:runSignal,dependencyReports});
       }
     }catch(error){
       result=fail(isAgentCallBudgetExceeded(error)?'AGENT_NVIDIA_CALL_BUDGET_EXHAUSTED':
@@ -92,8 +108,13 @@ export function createAgentDelegator(args:{
       const error=clean(result?.error,120)||'DELEGATED_AGENT_FAILED';
       runLedger.recordDelegationFinish(task.taskId,{ok:false,error});return fail(error);
     }
+    const reportValue={agentId:target.id,agentName:target.name,content:typeof result.content==='string'?result.content:'',...(result.models?.length?{models:[...new Set(result.models)].slice(0,20)}:{})};
+    // Apply the existing output boundary before accepting a report in the ledger
+    // or forwarding any excerpt. A credential must not be hidden by clipping.
+    const safe=projectSafeToolExecutionResult({ok:true,value:reportValue});
+    if(!safe.ok){runLedger.recordDelegationFinish(task.taskId,{ok:false,error:safe.error});return fail(safe.error);}
     runLedger.recordDelegationFinish(task.taskId,{ok:true});
-    return {ok:true as const,value:{agentId:target.id,agentName:target.name,content:typeof result.content==='string'?result.content:'',...(result.models?.length?{models:[...new Set(result.models)].slice(0,20)}:{})}};
+    return {ok:true as const,value:reportValue};
   }
   // Batches are read-only specialist work. One root turn awaits one batch at a time.
   // Nested orchestrators cannot launch batches, avoiding recursive pool deadlock.
@@ -104,7 +125,7 @@ export function createAgentDelegator(args:{
     const nodes:TeamNode[]=[];
     for(const item of raw){
       if(!item||typeof item!=='object'||Array.isArray(item))return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
-      const {dependsOn,...task}=item as Record<string,unknown>;
+      const {dependsOn,useDependencyReports,...task}=item as Record<string,unknown>;
       const input=handoff(task);
       if(!input)return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
       const target=registry.agents.find(a=>a.id===input.agentId);
@@ -113,7 +134,9 @@ export function createAgentDelegator(args:{
       if(!Array.isArray(dependencies)||dependencies.length>eligible.length||
         dependencies.some(id=>typeof id!=='string'||!id||id.trim()!==id||id.length>120)||
         new Set(dependencies).size!==dependencies.length)return fail('TEAM_INVALID_DEPENDENCIES');
-      nodes.push({agentId:input.agentId,task,dependencies:[...dependencies]});
+      if(useDependencyReports!==undefined&&typeof useDependencyReports!=='boolean')return fail('TEAM_INVALID_REPORT_MODE');
+      if(useDependencyReports===true&&!dependencies.length)return fail('TEAM_INVALID_REPORT_MODE');
+      nodes.push({agentId:input.agentId,task,dependencies:[...dependencies],useDependencyReports:useDependencyReports===true});
     }
     if(new Set(nodes.map(n=>n.agentId)).size!==nodes.length)return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
     const waves=teamWaves(nodes);
@@ -121,7 +144,7 @@ export function createAgentDelegator(args:{
     if(Number.isFinite(maxFanOut)&&count(runLedger)+raw.length>maxFanOut)return fail('DELEGATION_FANOUT_EXCEEDED');
     // Existing independent batches still start concurrently. Dependency waves
     // are a barrier, not a retry loop: failed prerequisites block descendants.
-    // Do not inject previous expert text into another agent's user instructions.
+    // Opt-in synthesis nodes receive only direct predecessor reports as bounded data.
     const reportChars=Math.min(4500,Math.floor(60_000/raw.length));
     const receipts=new Map<string,TeamReceipt>();
     for(const wave of waves){
@@ -130,7 +153,17 @@ export function createAgentDelegator(args:{
         if(signal?.aborted||parentSignal?.aborted)return {agentId,ok:false,error:'DELEGATION_CANCELLED'};
         if(node.dependencies.some(id=>receipts.get(id)?.ok!==true))return {agentId,ok:false,error:'TEAM_DEPENDENCY_FAILED'};
         try{
-          const result=await delegate(node.task,{depth:0,signal});
+          let dependencyReports:DependencyReport[]|undefined;
+          if(node.useDependencyReports){
+            const perReport=Math.min(1600,Math.floor(6000/node.dependencies.length));
+            dependencyReports=node.dependencies.map(id=>{
+              const r=receipts.get(id);
+              if(!r?.ok)throw Error('TEAM_DEPENDENCY_FAILED');
+              return {agentId:id,content:r.content.slice(0,perReport),truncated:r.truncated||r.content.length>perReport};
+            });
+            if(!encodeDependencyReports(dependencyReports))return {agentId,ok:false,error:'TEAM_REPORT_CONTEXT_UNSAFE'};
+          }
+          const result=await delegate(node.task,{depth:0,signal,dependencyReports});
           if(!result.ok)return {agentId,ok:false,error:result.error};
           const value=result.value;
           return {agentId,ok:true,models:value.models??[],content:value.content.slice(0,reportChars),truncated:value.content.length>reportChars};
