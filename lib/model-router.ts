@@ -164,8 +164,10 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
    * honorRequested vouches for, such as a live catalog entry), unless an expert asked: experts keep
    * their measured order. Anything else starts at the top. A picked model that is cooling down or
    * fails falls through to the usual order, so a pick never costs the answer (audit finding 15).
-   * When everything is cooling down the full list runs anyway: a stale cooldown must never be the
-   * reason a question goes unanswered.
+   * When everything is cooling down the list still runs, soonest recovery first: a stale cooldown
+   * must never be the reason a question goes unanswered. In that state send() stops after two
+   * failed models, because the whole provider is most likely down and each further try only spends
+   * free quota (an outage used to cost one call per chain model for every message).
    */
   const safeHonor = (model: string) => { try { return model.length > 0 && model.length <= 200 && honorRequested(model) === true; } catch { return false; } };
   function attemptsFor(requested: string, payload: Record<string, unknown>, expertId?: string): string[] {
@@ -175,8 +177,11 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     const ordered = keepFirst.includes(requested) && (!expertId || !measured.length) ? [requested, ...chain.filter((model) => model !== requested)]
       : picked ? [...new Set([requested, ...measured, ...chain])] : [...new Set([...measured, ...chain])];
     const available = ordered.filter(ready);
-    return available.length ? available : ordered;
+    if (available.length) return available;
+    return ordered.map((model, index) => ({ model, index, until: state(model).cooldownUntil }))
+      .sort((a, b) => a.until - b.until || a.index - b.index).map(row => row.model);
   }
+  const OUTAGE_PROBES = 2;
 
   const shouldRoute = (payload: Record<string, unknown>) => typeof payload.model === 'string' && !SINGLE_PURPOSE.test(payload.model) && !carriesImages(payload) && chain.length > 0;
 
@@ -195,6 +200,10 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
   async function send(rawBody: string, deliver: Send, signal?: AbortSignal | null, expertId?: string, voiceFast=false): Promise<Response> {
     const payload = JSON.parse(rawBody) as Record<string, unknown>;
     const allAttempts = attemptsFor(String(payload.model), payload, expertId);
+    // Every candidate failed moments ago: probe a couple, not the whole chain.
+    const outage = allAttempts.length > 0 && allAttempts.every(model => !ready(model));
+    let outageFailures = 0;
+    const outageStop = () => outage && ++outageFailures >= OUTAGE_PROBES;
     const streaming = payload.stream === true;
     const voice = voiceFast && streaming;
     // Prefer configured quick candidates over the large general reasoning models, without inventing model IDs.
@@ -288,6 +297,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
         }
         penalize(model, reason, Number.isFinite(retryAfter) ? retryAfter : 0);
         if (isLast) return response;
+        if (outageStop()) { log(`hafize.model ${JSON.stringify({ model, status: response.status, action: 'chain_outage_stop' })}`); return response; }
         log(`hafize.model ${JSON.stringify({ skipped: model, reason, status: response.status })}`);
         await response.body?.cancel().catch(() => {});
       } catch (error) {
@@ -299,6 +309,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
         observe({model,outcome:timedOut?'slow':'provider_failure',latencyMs:Math.max(0,now()-started),...lane});
         penalize(model, reason);
         if (isLast) throw error;
+        if (outageStop()) { log(`hafize.model ${JSON.stringify({ model, reason, action: 'chain_outage_stop' })}`); throw error; }
         log(`hafize.model ${JSON.stringify({ skipped: model, reason })}`);
       }
     }

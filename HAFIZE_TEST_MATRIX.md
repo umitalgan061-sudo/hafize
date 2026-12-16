@@ -32,7 +32,7 @@
 | Yarım kalan ajan görevleri | ajan günlüğü testleri | Simülasyon | Kısmen |
 | Veri migrasyonu hatası | — | — | Eksik |
 | Başarısız dağıtım | `scripts/render-release-plan.test.mjs` | Birim | Var |
-| Birden fazla sağlayıcının aynı anda devre dışı kalması | — | — | Eksik |
+| Birden fazla sağlayıcının aynı anda devre dışı kalması | `scripts/test-provider-outage.mjs` (gerçek `server.ts`, NVIDIA 503 ve Groq 429 simüle), `lib/model-router.test.ts` | Uçtan uca simülasyon | Var, CI'da (16 Aralık). Sohbet ve ajan yolu dürüst 503 veriyor, uydurma yanıt yok; kesinti sürerken her mesaj NVIDIA'da en çok 2 model deniyor (önceden zincirdeki 6 modelin hepsi), Groq'un `retry-after` süresine uyuluyor; sağlayıcılar dönünce aynı sunucu gerçek yanıt veriyor |
 | Şifreli yedeğin geri okunup doğrulanması (1 Ocak sonrası) | `lib/backup-upstash.test.ts`, `public/typed/runtime-intelligence-display.test.ts` | Simülasyon | Var, CI'da (#1430); gerçek doğrulama Upstash kotası açılınca |
 | Tarayıcı işçisi imajının eksik dosyayla çökmesi | `lib/browser-worker-image.test.ts` | Birim | Var (#1427) |
 | Uyanışta arka plan yoklamaları | `lib/background-probe-gate.test.ts` | Birim | Var (#1429) |
