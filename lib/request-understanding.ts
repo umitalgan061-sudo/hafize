@@ -82,7 +82,14 @@ const REFERENCE = rx('bunu|onu|sunu|bunun|onun|ondan|buna|ona|orada|oradaki|oray
 // Wider reference cues: pronoun stems with any ending ("bunların", "orayı"), continuation words
 // ("yine", "sonraki", "aynısı"), a leading "bir de / o zaman", and "X'i de ekle" after earlier work.
 const REFERENCE_WIDE = rx('(?:bun|sun|on)lar\\p{L}*|ora(?:s|y|d)\\p{L}*|aynisi\\p{L}*|ayni|yine|gene|hala|sonraki|adim\\p{L}*|o zaman|\\p{L}+ (?:da|de) (?:ekle|yap|kur|bak|ac|yaz)\\p{L}*');
-const LEADING_REFERENCE = /^(?:peki|ya|bir de|bi de|o zaman|tamam|hadi|bide)(?![\p{L}\p{N}])/u;
+const LEADING_REFERENCE = /^(?:peki|ya|bir de|bi de|o zaman|tamam|hadi|bide|şimdi (?:de|da)|simdi (?:de|da))(?![\p{L}\p{N}])/u;
+// A short change to the earlier result or task: "arka planı beyaz olsun", "yazısı daha büyük olsun",
+// "iki saat ileri al", "bir saat sonrasına ertele". Only with a conversation to change.
+const EDIT_EARLIER = rx('(?:\\p{L}+ ){0,3}olsun|(?:\\p{L}+ ){0,3}(?:ileri|geri|sonraya|sonrasına|öne|one|sonrasina) al\\p{L}*|(?:\\p{L}+ ){0,3}ertele\\p{L}*');
+// "üçüncüsünü aç", "sonuncusuna gir": an ordinal standing for one of the earlier results.
+const ORDINAL_PICK = rx('(?:ilk|birinci|ikinci|ucuncu|dorduncu|besinci|altinci|son|sonuncu)(?:s[iu]n[iuae]|s[iu]ne|i|u|une|ine)? (?:ac|gir|git|bak|oku)\\p{L}*');
+// General-knowledge questions about weather itself ("yağmur nasıl oluşur") are not forecasts.
+const HOW_IT_WORKS = rx('nasil olusur|neden olusur|nasil olur da|nasil calisir|ne demek|nedir|neden yagar|nasil yagar');
 // Opening one of the results found earlier ("ilk sonucu aç", "ikinci bağlantıya git") is browsing.
 const OPEN_RESULT = rx('(?:ilk|ikinci|ucuncu|son|diger|obur)\\p{L}* (?:sonuc|baglanti|link|madde|sayfa|site)\\p{L}* (?:ac|git|gir|bak)\\p{L}*');
 // A bare pointer word with nothing earlier to point at: "şunu araştır", "kaydet şunu".
@@ -178,10 +185,14 @@ export function understandRequest(text: string, context: RequestContext = {}): R
   const guess = reading.guess;
   const found = reading.found;
   const folded = reading.text;
+  // "Yağmur nasıl oluşur" asks how weather works, not for a forecast: no place, no time, no tool.
+  const generalKnowledge = !history.length && HOW_IT_WORKS.test(folded) && !TIME.test(folded) && found.length === 1 && found[0] === 'weather';
+  if (generalKnowledge) { found.splice(0, 1); signals.push('knowledge'); }
   // In development work "analiz et" means looking at the code, not a web search (see intent-classifier).
   if (guess.intent === 'develop' && found.includes('research') && !WEB_RESEARCH.test(folded)) found.splice(found.indexOf('research'), 1);
 
-  const references = history.length > 0 && (REFERENCE.test(folded) || REFERENCE_WIDE.test(folded) || LEADING_REFERENCE.test(folded)
+  const edit = history.length > 0 && count <= 6 && (EDIT_EARLIER.test(folded) || ORDINAL_PICK.test(folded));
+  const references = history.length > 0 && (REFERENCE.test(folded) || REFERENCE_WIDE.test(folded) || LEADING_REFERENCE.test(folded) || edit
     || (count <= 3 && !found.length && !/[!.]$/.test(value)));
   const fromConversation = history.length ? conversationIntent(history) : null;
   if (references) signals.push('context');
@@ -191,7 +202,7 @@ export function understandRequest(text: string, context: RequestContext = {}): R
     if (!top || top.score < 2.5) found.unshift(fromConversation);
   }
   // Opening a result of the earlier search is browsing, whatever the verb "aç" alone suggests.
-  if (references && (fromConversation === 'research' || fromConversation === 'browse') && OPEN_RESULT.test(folded)) {
+  if (references && (fromConversation === 'research' || fromConversation === 'browse') && (OPEN_RESULT.test(folded) || ORDINAL_PICK.test(folded))) {
     const at = found.indexOf('browse'); if (at >= 0) found.splice(at, 1); found.unshift('browse');
     for (const other of ['device', 'research'] as const) { const index = found.indexOf(other); if (index >= 0) found.splice(index, 1); }
   }
@@ -203,7 +214,7 @@ export function understandRequest(text: string, context: RequestContext = {}): R
   // 3. Last resort, still free: similarity to known requests. Only for a request-like message of
   // three words or more; a greeting or a short chat line never reaches this.
   let fromSimilarity = false;
-  if (!found.length && !inherited && count >= 3 && guess.intent !== 'chat') {
+  if (!found.length && !inherited && !generalKnowledge && count >= 3 && guess.intent !== 'chat') {
     const similar = similarIntent(folded);
     if (similar && TOOL_INTENTS.has(similar.intent)) { found.push(similar.intent); fromSimilarity = true; signals.push('similarity'); }
   }
@@ -211,8 +222,9 @@ export function understandRequest(text: string, context: RequestContext = {}): R
   const preference = PREFERENCE.test(folded) && !/\?\s*$/.test(value);
   if (preference) { const at = found.indexOf('memory'); if (at >= 0) found.splice(at, 1); found.unshift('memory'); }
 
-  const primary: Intent = found[0] ?? guess.intent;
-  const intents: Intent[] = found.length ? found : [guess.intent];
+  const fallback: Intent = generalKnowledge ? 'question' : guess.intent;
+  const primary: Intent = found[0] ?? fallback;
+  const intents: Intent[] = found.length ? found : [fallback];
   const pointerWithoutReferent = !history.length && count <= 3 && BARE_POINTER.test(folded);
   const clarify = !preference && !inherited && (found.length
     ? needsDetail(primary, value, folded) || pointerWithoutReferent

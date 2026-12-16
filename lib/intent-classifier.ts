@@ -13,6 +13,13 @@ type Rule = readonly [RegExp, number];
 const B = '(?<![\\p{L}\\p{N}])';
 const E = '(?![\\p{L}\\p{N}])';
 const w = (body: string, weight: number): Rule => [new RegExp(B + '(?:' + body + ')', 'u'), weight];
+// Situation rules read what the person describes, not a command word: a weather condition asked
+// about, a deadline they fear missing, a fact handed over to keep, a software symptom, a purchase to
+// choose, a screen or wake-up discomfort. Each needs a frame (a question, a time, a symptom verb), so
+// a plain remark ("bugün hava çok güzeldi") stays chat.
+const ASKED = '(?:olacak|olur|olmaz|\\p{L}+(?:ır|ir|ur|ür|ar|er) m[ıiuü]|m[ıiuü](?:yım|yim|yum|yüm|yız|yiz|yuz|yüz)?' + E + '|\\?)';
+const TIMED = '(?=.*(?:\\d|yarın|bugün|bu akşam|bu gece|sabah|akşam|öğle|gece|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|haftaya|her gün|her sabah|her akşam|ayın|saat))';
+const situation = (body: string, weight: number): Rule => [new RegExp(body, 'u'), weight];
 
 const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule[]>> = {
   image: [
@@ -25,8 +32,11 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
   ],
   develop: [
     w('(?:github|gitlab|depo(?:ya|da|yu|nun)?|repo(?:ya|da|yu)?|pull request|pr(?:ı|i|u|ü|a|e|da|de|dan|den|lar|ler|ları|leri)?' + E + '|commit|merge|branch|dal(?:ı|a|da)' + E + '|push' + E + ')', 3),
-    w('(?:kod(?:u|unu|da|a|lar)?|fonksiyon|typescript|javascript|python|derle|hata ayıkla|bug(?:ı|u|lar|ları)?' + E + '|test(?:leri)? çalıştır|birim test|npm|deploy)', 2.5),
+    w('(?:(?<!(?:kapı|posta|indirim|alan|güvenlik|pin|davet|kupon|kapi|guvenlik) )kod(?:u|unu|da|a|lar)?|fonksiyon|typescript|javascript|python|derle|hata ayıkla|bug(?:ı|u|lar|ları)?' + E + '|test(?:leri)? çalıştır|birim test|npm|deploy)', 2.5),
     w('(?:localhost|sunucuyu başlat|terminal|komutu çalıştır)', 2.5),
+    // A software symptom: a system that fails ("sunucu 502 veriyor", "build kırıldı", "admin paneli yavaş açılıyor").
+    situation(B + '(?:sunucu|server|site|sitemiz|uygulama|app|api|backend|frontend|panel|admin paneli|build|ci|deploy|veritaban|giriş sayfa|login)\\p{L}*.{0,40}' + B + '(?:çök|donuyor|dondu|hata ver|hata alıyor|açılmıyor|yavaş|beyaz ekran|bozuk|kırıl|kırmızı|düzgün görünmüyor|görünmüyor|çalışmıyor|timeout|[45]\\d\\d|giremiyor|patlıyor)', 3.5),
+    w('[45]\\d\\d (?:veriyor|dönüyor|hatası|alıyor)\\p{L}*', 3.5),
     // Technical vocabulary: a request that names the stack is development work, even when it says "analiz et".
     w('(?:regex|docker|kotlin|react|cors|api' + E + '|vitest|jest|typescript|node\\.?js|sqlite|postgre(?:sql)?|migration|oauth|websocket|redis|rate limiter|heap|bileşen(?:i)?|endpoint|keepalive|bellek sızıntısı|index' + E + '|ci' + E + '|foreground service|token bucket|sorgu(?:su)?' + E + '|render(?:da|daki|a|ın|in)?' + E + '|açılış süresi|soğuk başlangıç|cold start|modül\\p{L}*|refactor\\p{L}*|kod taban\\p{L}*)', 3.5)
   ],
@@ -38,7 +48,10 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:hafıza|memory)\\p{L}*', 2.5),
     w('(?:hatırla' + E + '|hatırlıyor musun|aklında tut|unutma' + E + '|not al|kaydet|hafızan(?:a|da|dan)|hafızaya)', 3),
     w('(?:unut' + E + '|sil bunu hafızandan|hafızandan sil)', 3),
-    w('(?:bir yere yaz|not et|aklımda kalmaz|aklında olsun|aklımda olsun)', 3)
+    w('(?:bir yere yaz|not et|aklımda kalmaz|aklında olsun|aklımda olsun)', 3),
+    // A fact handed over for later: "bunu bilmen iyi olur", "ileride lazım olur", "bir köşede dursun".
+    w('bil(?:men|meni|mende|meniz|in)\\p{L}* (?:iyi olur|lazım|gerek|fayda|faydalı|önemli)', 3.5),
+    w('(?:ileride |sonra )?lazım olur(?! m[ıiuü])|işine yarar(?! m[ıiuü])|(?:bir )?köşe\\p{L}* (?:dursun|kalsın|yaz)', 3.5)
   ],
   schedule: [
     // Concept: a nudge before or at a time ("yarım saat önce uyar", "aklıma getir", "unutursam söyle").
@@ -48,7 +61,11 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:her (?:gün|sabah|akşam|gece|hafta|ay|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar)|haftada bir|günde bir)', 2.5),
     w('(?:zamanla|planla|takvim(?:e|ime) ekle|randevu)', 2),
     // Indirect asks for a nudge at a time: "bir dürt beni", "unutmayayım", "kaçırmamam lazım".
-    w('(?:dürt|unutmayayım|unutmamalıyım|kaçırmamam|kaçırmayayım|önce haber ver|haber ver)', 3)
+    w('(?:dürt|unutmayayım|unutmamalıyım|kaçırmamam|kaçırmayayım|önce haber ver|haber ver)', 3),
+    // Fear of missing something at a time: "son ödeme günü 20si, kaçırırsam", "işten çıkmayı unuturum".
+    situation('^' + TIMED + '.*' + B + '(?:kaçır(?:mak istemiyorum|ırsam|mayayım|mamam|abilirim)|unut(?:urum|abilirim|ursam|mayayım|uyorum)|atla(?:mayayım|rım|ıyorum|madan)|aksat(?:ıyorum|mayayım|madan)|aklımdan çık(?:masın|abilir|ar))' + E, 3),
+    situation('^' + TIMED + '.*' + B + '(?:geçen sefer|her seferinde|hep|yine) (?:\\p{L}+ )?unuttum' + E, 3),
+    w('(?:son (?:gün|ödeme)\\p{L}*|ödeme (?:günü|tarihi)|vade (?:günü|tarihi))', 1.5)
   ],
   device: [
     // Concept: waking up ("6'da kalkmam lazım", "uyuyakalırsam", "beni 7 gibi kaldır") and screen comfort.
@@ -56,7 +73,12 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('ekran\\p{L}* .{0,24}(?:göz|yak|parlak|kıs|karart|aydınlat|yorul)\\p{L}*', 3.5),
     w('(?:uyandır|kaldır beni|ekran(?:ı)? (?:çok )?parlak|telefon (?:et|aç)|alarm|zamanlayıcı|geri sayım|kronometre|el feneri|fener(?:i)?|bluetooth|wi-?fi|parlaklı[kğ]|ses(?:i|ini)? .{0,15}(?:aç|kıs|yükselt|azalt|artır))', 3.5),
     w('(?:ara' + E + '|arar mısın|telefon et|sms|mesaj (?:gönder|at|yolla))', 1.5),
-    w('(?:uygulama(?:yı|sını)? aç|whatsapp(?:ı)? aç|kamera(?:yı)? aç|spotify(?:ı)? aç)', 3)
+    w('(?:uygulama(?:yı|sını)? aç|whatsapp(?:ı)? aç|kamera(?:yı)? aç|spotify(?:ı)? aç)', 3),
+    // Discomfort the phone can fix and fear of oversleeping: "telefon gözümü alıyor", "uyanamazsam".
+    w('(?:uyanamaz|uyanamam|uyanmazsam|gözümü açama|kalkamaz|kalkamam)\\p{L}*', 3.5),
+    w('(?:ekran|telefon)\\p{L}* .{0,30}(?:parlak|karanlık|loş|göz\\p{L}* al|okuyamıyorum|seçemiyorum|göremiyorum)\\p{L}*|(?:okuyamıyorum|seçemiyorum|göremiyorum).{0,24}(?:karanlık|loş|parlak)', 3.5),
+    w('ses\\p{L}* (?:çok )?(?:yüksek|düşük|az geliyor)', 3),
+    w('(?:şarkı|müzik)\\p{L}* .{0,20}(?:aç|çal)\\p{L}*|spotify\\p{L}*', 3)
   ],
   browse: [
     w('(?:https?://|www\\.)', 4),
@@ -66,13 +88,22 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:(?:sayfasını|sitesini|adresini|linki|bağlantıyı) (?:aç|ziyaret et|görüntüle)|(?:sekme|sekmeyi|sekmede|sekmeleri|sekmelerde) (?:aç|göster|değiştir|kapat)|tarayıcıda aç)', 4)
   ],
   email: [
-    w('(?:gmail|e-?posta\\p{L}*|mail\\p{L}*|gelen kutu|postalar)', 3.5)
+    w('(?:gmail|e-?posta\\p{L}*|mail\\p{L}*|gelen kutu|postalar)', 3.5),
+    // A document someone was to send: "bankadan ekstre gelmiş olmalı", "takip numarasını yollayacaktı".
+    w('(?:ekstre|takip numara|teklif|sözleşme|dekont|belge)\\p{L}* .{0,40}(?:yolla|gönder|gel|at)\\p{L}*|(?:ekstre|dekont)\\p{L}*', 3)
   ],
   weather: [
     // Concept: how the weather will feel or allow ("üşür müyüm", "ayaz", "denize girilir mi", "piknik iptal mi").
     w('(?:üşü|terle|ayaz|zemheri|buzlan)\\p{L}*', 3.5),
     w('yağmur\\p{L}*', 3),
     w('denize gir\\p{L}*', 3),
+    // A weather state asked about, in either order: "soğuk olur mu", "olur mu karla", "donar mıyız".
+    situation(B + '(?:soğuk|sıcak|serin|ılık|bunaltıcı|fırtına|dalga|dalgalı|sis|sisli|bulutlu|güneşli|karla|karlı|don(?:ar|arız)|ıslan|serinle|ısın)\\p{L}*' + '(?=.{0,30}' + ASKED + ')', 3.5),
+    situation(B + '(?:olur mu|olacak mı)' + '.{0,20}' + B + '(?:karla|karlı|yağmurla|soğuk|sıcak|fırtına)', 3.5),
+    // An outdoor plan asked about: "dışarı assam kurur mu", "balkonda oturulur mu".
+    situation(B + '(?:dışarı|dışarıda|balkon|bahçe|açık ?hava)\\p{L}*.{0,30}' + B + '\\p{L}+(?:ur|ür|ır|ir|ar|er|ulur|ilir|ınır|inir) m[ıiuü]' + E, 3),
+    // What to wear for the weather: "ince mi kalın mı giydireyim".
+    w('(?:ince|kalın)\\p{L}* .{0,24}giy\\p{L}*', 3),
     w('(?:piknik|kamp|yürüyüş|gezi|mangal|bisiklet|koşu)\\p{L}* .{0,40}(?:iptal|ertele|olur mu|uygun mu|yapılır mı)', 3),
     w('(?:hava durumu|hava nasıl|havalar nasıl|yağmur (?:yağ|var mı|bekleniyor)|kar yağ|(?:bugün|yarın|bu akşam|bu gece) .{0,40}kar var mı|kaç derece|sıcaklık|nem oranı|rüzgar|yağış|şemsiye|buz tut|don olur|kar yağar)', 4),
     w('(?:mont|ceket|kaban|şemsiye|kazak)(?:ımı|ı|ını)? .{0,12}(?:al|giy)', 3)
@@ -81,6 +112,10 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     // Concept: prices, markets and which of two is better.
     w('(?:dolar|euro|avro|sterlin|altın|bitcoin|kripto|borsa|bist)\\p{L}*', 2.5),
     w('(?:fiyat|ücret)\\p{L}*|ne kadar tutuyor|ne tutar|kaç para', 2.5),
+    // Choosing something to buy or book, price changes and open places.
+    situation(B + '(?:almam|alacağım|almak istiyorum|bulmam|bakıyorum|arıyorum)\\p{L}*.{0,40}' + B + '(?:hangi|ne önerirsin|uygun|ucuz|marka|model|firma|şirket)|' + B + '(?:uygun|ucuz)\\p{L}* .{0,30}(?:bulmam|almam|bakıyorum|arıyorum)', 3),
+    w('(?:zam|indirim|kampanya)\\p{L}*.{0,24}' + ASKED, 3),
+    w('(?:açık|nöbetçi) (?:eczane|market|restoran|kafe|benzinlik)\\p{L}*|(?:eczane|market|restoran|kafe|benzinlik)\\p{L}* .{0,20}açık', 3),
     w('hangi(?:si)? .{0,24}daha (?:iyi|uygun|ucuz|mantıklı|hızlı)', 3),
     // Searching the web is research, not a phone call ("internette ara").
     w('(?:internet|web|google|net)\\p{L}* (?:\\p{L}+ )?ara\\p{L}*', 3.5),
@@ -106,7 +141,8 @@ const QUESTION_FOLDED = new RegExp(foldTurkish(QUESTION.source), QUESTION.flags)
 const SHORTHAND: ReadonlyArray<readonly [RegExp, string]> = [
   [/(?<![\p{L}\p{N}])slm(?![\p{L}\p{N}])/gu, 'selam'], [/(?<![\p{L}\p{N}])nbr(?![\p{L}\p{N}])/gu, 'naber'],
   [/(?<![\p{L}\p{N}])(?:tşk|tsk|tsk ederim|tşk ederim)(?![\p{L}\p{N}])/gu, 'teşekkür'], [/(?<![\p{L}\p{N}])bi(?![\p{L}\p{N}])/gu, 'bir'],
-  [/(?<![\p{L}\p{N}])(?:misn|msn)(?![\p{L}\p{N}])/gu, 'misin'], [/(?<![\p{L}\p{N}])olcak(?![\p{L}\p{N}])/gu, 'olacak']
+  [/(?<![\p{L}\p{N}])(?:misn|msn)(?![\p{L}\p{N}])/gu, 'misin'], [/(?<![\p{L}\p{N}])olcak(?![\p{L}\p{N}])/gu, 'olacak'],
+  [/(?<![\p{L}\p{N}])nsl(?![\p{L}\p{N}])/gu, 'nasıl'], [/(?<![\p{L}\p{N}])tmm(?![\p{L}\p{N}])/gu, 'tamam'], [/(?<![\p{L}\p{N}])mrb(?![\p{L}\p{N}])/gu, 'merhaba'], [/(?<![\p{L}\p{N}])nrde(?![\p{L}\p{N}])/gu, 'nerede']
 ];
 
 /** Every intent with its rule score, highest first. Deterministic and free. */
