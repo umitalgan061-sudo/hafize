@@ -7,6 +7,7 @@ Deterministiktir; model çağrısı yapmaz, kota tüketmez. CI'da `lib/request-u
 
 | Küme | Senaryo | Nasıl yazıldı |
 | --- | --- | --- |
+| `tr-holdout-2.json` | 44 (her alandan 4) | 16 Aralık'ta kurallar yazıldıktan sonra yazıldı; ilk ölçümden önce kurallara göre düzenlenmedi |
 | `tr-acceptance.json` | 116 (10 alan × 11 + 6 araç) | Kurallar değiştirilmeden önce yazıldı; kurallar bu küme görülerek geliştirildi, yani eğitim kümesidir |
 | `tr-holdout.json` | 44 (her alandan 4) | Kurallar geliştirildikten sonra, kurallara bakılmadan yazıldı |
 
@@ -15,22 +16,28 @@ Deterministiktir; model çağrısı yapmaz, kota tüketmez. CI'da `lib/request-u
 | Ölçüm | Sonuç |
 | --- | --- |
 | Eski sınıflandırıcı (`classifyIntent`), kabul kümesinde beklenen niyeti bulma | 46 / 101 |
-| Yeni çözümleyici, kabul kümesi | 114 / 116 |
+| Yeni çözümleyici, kabul kümesi | 116 / 116 (16 Aralık, iki bilinen hata giderildi) |
 | Yeni çözümleyici, ayrı küme, **ilk çalıştırma** (genelleme ölçüsü) | **37 / 44 (%84)** |
 | Yeni çözümleyici, ayrı küme, hatalardan sonra | 44 / 44 (artık eğitim kümesi sayılır) |
+| Yeni çözümleyici, **ikinci ayrı küme, ilk çalıştırma** | **34 / 44 (%77)** |
 
 İlk çalıştırmada en zayıf alan dolaylı anlatımdı (0/4): "kaldır beni", "buz tutar mı", "aklımda olsun",
 "kaç lira oldu". Kural tabanlı bir okuyucunun sınırı budur. Bir sonraki turda kurallara bakılmadan yeni bir
 ayrı küme yazılıp ilk çalıştırma sonucu bu tabloya eklenmelidir.
 
-Bilinen hatalar (kabul kümesi): "bunu rüzgarla karşılaştır" hava olarak okunuyor; "Render'da açılış süresi ...
-analiz et ve düzelt" geliştirme yerine araştırma olarak okunuyor.
+İkinci ayrı kümenin ilk çalıştırmasında kaçırılanlar (düzeltilmedi, küme ayrı kalsın diye):
+- Yazım hatası ağır mesajlar: "yarn istanbulda yamur yaicakmi", "son meyillerime bakarmısın", "sabah 6ya alarim kur".
+- Dolaylı anlatım: "ince ceketle çıksam üşür müyüm", "gece ayaz olur mu", "aklında dursun", "iftara ... yarım saat önce uyar".
+- Bağlam: "ilk sonucu aç" araştırmadan sonra cihaz işlemi sanılıyor; "bir sonraki adıma geç" ve "aynı hata yine çıktı" önceki işe gönderme olarak okunmuyor.
+
+Test bu kümede 34/44'ün altına düşmeyi engeller; kurallar bu kümeye göre ayarlanmadı. Bu hatalar düzeltildiğinde
+küme eğitim kümesi sayılacak ve yeni bir ayrı küme yazılacak.
 
 ## Ne değildir
 
 Bu ölçüm modelin cevabının doğruluğunu ölçmez; yalnızca Hafize'nin isteği nasıl okuduğunu ölçer. Sonuç şu an
-gözlemlenebilirlik özetine (`/api/observability/summary`, `requestUnderstanding`) yazılır; ajanın araç seçimini
-değiştirmez. Gerçek model çağrısıyla cevap ölçümü `scripts/eval.mjs` ile ayrıca yapılır.
+gözlemlenebilirlik özetine (`/api/observability/summary`, `requestUnderstanding`) yazılır. Ayrıca selamlaşmada araç
+listesinin gönderilip gönderilmeyeceğini (#1570) ve turun araç turu bütçesini (#1576) belirler; araç seçimini modele bırakır. Gerçek model çağrısıyla cevap ölçümü `scripts/eval.mjs` ile ayrıca yapılır.
 
 ## Çalışma biçiminin ilk gerçek kullanımı
 

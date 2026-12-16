@@ -39,6 +39,14 @@ describe('Turkish request understanding: acceptance scenarios',()=>{
     const {misses,accuracy}=score(load('tr-holdout'));
     expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(0.9);
   });
+  // Second holdout, written after the rules and measured once without tuning: first run 34/44.
+  // The floor only stops a regression; it is not a target the rules were fitted to.
+  it('keeps the first measurement on the second, untuned holdout set',()=>{
+    const cases=load('tr-holdout-2');
+    expect(cases.length).toBe(44);
+    const {misses,accuracy}=score(cases);
+    expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(34/44);
+  });
 });
 
 describe('request understanding details',()=>{
