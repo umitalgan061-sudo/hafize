@@ -163,12 +163,12 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   async function storeEmbedding(id: string, scope: string, cipher: OwnerCipher, content: string,signal?:AbortSignal): Promise<void> {
     if (!embed) return;
     try {
-      const before=db.prepare('SELECT rid, content_enc FROM memories WHERE id = ? AND owner_id = ?').get(id,scope) as {rid:number;content_enc:string}|undefined;
+      const before=db.prepare('SELECT rid, content_enc, embedding_enc, embedding_model FROM memories WHERE id = ? AND owner_id = ?').get(id,scope) as {rid:number;content_enc:string;embedding_enc:string|null;embedding_model:string}|undefined;
       if(!before||cipher.decrypt(before.content_enc)!==content)return;
       const result = await embed([content], { kind: 'passage',signal });
       signal?.throwIfAborted();
       if (!result?.vectors[0] || !result.vectors[0].length || !result.vectors[0].every(Number.isFinite)) return;
-      const saved=db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ? AND owner_id = ? AND rid = ? AND content_enc = ?').run(cipher.encryptVector(result.vectors[0]), result.model, id,scope,before.rid,before.content_enc);
+      const saved=db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ? AND owner_id = ? AND rid = ? AND content_enc = ? AND embedding_enc IS ? AND embedding_model IS ?').run(cipher.encryptVector(result.vectors[0]), result.model, id,scope,before.rid,before.content_enc,before.embedding_enc,before.embedding_model);
       if(Number(saved.changes)>0)vectorCache.delete(scope);
     } catch { /* retrieval falls back to BM25 for this record */ }
   }
