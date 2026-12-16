@@ -16,6 +16,26 @@
 | Yedek, bakım, zamanlama | Bellek içi SQLite, yalıtılmış sağlayıcılar | Seçili 19 dosyada 120 test. Kesintide birleştirme, silme izleri, zaman sınırı, eksik sağlık verisi ve kayıt karşılığının sınanması |
 | Çalışan hizmet | Render | 16 Aralık 04.00 uygulama olayı ve 45 uzman. [Deneme sınırları](docs/HAFIZE_DEVIR_2026-12-16.md) |
 
+### Genelleme ve yetenek tamamlama programı: gereksinim denetimi (16 Aralık 2026)
+
+16 Aralık 14.02 programının 11 bölümü. "Canlıda" = Render sürüm işi yayını ve gerçek işlev kontrolünü doğruladı. "Birleşti" = `main`'de, çalışma zamanını değiştirmediği için yayın gerekmedi.
+
+| Bölüm | İş | Kanıt | Durum |
+|---|---|---|---|
+| 1. Türkçe genelleme | #1577, #1578, #1586 | 497 senaryo: eğitim 160, geliştirme 257, mühürlü test 80 (`evals/intent/splits.json`). Mühürlü test kurallardan önce yazıldı: eski `main` 63/80, yeni 68/80 (%85). Önceki test kümesi `tr-holdout-4` 42/58 iken artık geliştirme kümesi ve 58/58 | Kısmen. %95 hedefine ulaşılmadı; kalan 12 hata README'de listeli |
+| 2. Hibrit niyet | #1578 | `scripts/test-light-turn.mjs`: selamlaşma ve tek sorguda ek model çağrısı yok; anlama önce kural, normalleştirme ve benzerlikle yerelde | Canlıda |
+| 3. Benchmark 2.0 | #1583, #1585 | 19 alan; başarı, süre, model çağrısı, hata türü. Model, deterministik, simülasyon ve gerçek kullanım katmanları ayrı. Yönetim merkezinde gerçek kullanım tablosu ilk yanıt p50/p95 ve model çağrısıyla | Canlıda |
+| 4. Dinamik araç bütçesi | #1576, #1579 | `scripts/test-adaptive-rounds.mjs`: hızlı mod 3, standart 8 tur; ilerleme sürdükçe bütçe büyür | Canlıda |
+| 5. NVIDIA gerçek model değerlendirmesi | #1585 | Gerçek kullanımda ilk yanıt süresi ve tur başına model çağrısı ölçülüyor. Modeller arası karşılaştırma için anahtar yalnız Render'da; sahibin Ayarlar'daki NVIDIA Model Laboratuvarı çalıştırması gerekiyor. Model sıralaması değiştirilmedi | Engel: sahibin laboratuvar çalıştırması (bilinen sorun 38) |
+| 6. Gerçek tarayıcı testleri | #1580 | `hafize-real-browser.yml`: gerçek Chromium, Linux 16/16, Windows 16/16; yerel test sunucusu, sahte testlerden ayrı iş akışı | Birleşti |
+| 7. Hey Hafize uyanma modeli | #1584 | `mobile/wake-model/`: izin, lisans ve konuşmacı ayrımı denetimi, eğitim, int8, altın dosya; Android `TrainedKeywordTest` 4/4. Sentetik model `"ready": false` | Engel: izinli ses verisi ve fiziksel cihaz yok (bilinen sorun 39). Prosedür `mobile/wake-model/README.md` |
+| 8. Görev takibi | #1573, #1574, #1581 | Duraklat, sürdür, talimat ekle, takip düzenle; ilerleme görünümü. Kayıt noktası SQLite'ta, yeniden başlatmada sürer | Canlıda |
+| 9. Kontrollü öğrenme | #1582 | Yalnız sahibin onayladığı örnek regresyona girer; kural dosyası ve güvenlik kuralları değişmez; değişiklik PR, CI ve sürümden geçer | Canlıda |
+| 10. Gereksinim denetimi | bu tablo | Önceki programların satırları yukarıdaki matriste | Tamam |
+| 11. Uygulama, test, yayın | #1576–#1586 | Her PR zorunlu kontrollerle birleşti; çalışma zamanı değişenler Render'da doğrulandı. Son yayın `f710baf` (#1585 ve #1586 birlikte): açılış 7,4 sn, bellek 136 MB, yedek geri okundu. Ek ücret, yeni servis, dal koruması değişikliği yok | Tamam |
+
+Açık kalan, başka geliştiricinin alanında: iç içe devretme simülasyonu (`scripts/test-nested-delegation.mjs`) başarısız (bilinen sorun 40).
+
 "Otomatik" = CI'da koşan test. "Simülasyon" = sahte sağlayıcıyla. "Gerçek" = canlı ortam veya fiziksel cihaz.
 
 | Senaryo (kullanıcı listesi) | Test | Tür | Durum |
