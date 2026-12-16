@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHeadlessBrowser, findBrowser } from './headless-browser.ts';
 import { createMediaTools } from './media-tools.ts';
-import { DOM_SNAPSHOT_EXPRESSION, NETWORK_ENTRIES_EXPRESSION, safeUrl, sanitizeDomSnapshot, summarizeNetwork } from './page-inspection.ts';
+import { DOM_SNAPSHOT_EXPRESSION, NETWORK_ENTRIES_EXPRESSION, mapServiceKind, safeRequestQuery, safeUrl, sanitizeDomSnapshot, summarizeNetwork } from './page-inspection.ts';
 
 describe('page inspection sanitizers', () => {
   it('drops query strings, fragments and non-web schemes from URLs', () => {
@@ -63,6 +63,39 @@ describe('page inspection sanitizers', () => {
     expect(summary).toMatchObject({ total: 3, failed: 1, blocked: 2, bytes: 6000 });
     expect(summary.hosts[0]).toEqual({ host: 'cdn.example.com', requests: 2, bytes: 5900 });
     expect(summary.requests[0]).toMatchObject({ url: 'https://api.example.com/v1/data', status: 401 });
+    expect(JSON.stringify(summary)).not.toContain('SECRET');
+  });
+});
+
+describe('map-service aware network view', () => {
+  it('keeps plain map parameters and hides every other value', () => {
+    expect(safeRequestQuery('https://geo.example.gov.tr/geoserver/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=ankara:yollar&BBOX=32.5,39.8,32.9,40.0&token=abc123&email=a@b.com&q=evim'))
+      .toBe('SERVICE=WMS&REQUEST=GetMap&LAYERS=ankara:yollar&BBOX=32.5,39.8,32.9,40.0&token=[gizlendi]&email=[gizlendi]&q=[gizlendi]');
+    // A long opaque value is hidden even under a map parameter name, and odd characters are never echoed.
+    expect(safeRequestQuery('https://x.example/wms?layers=' + 'A'.repeat(40) + '&styles=<script>')).toBe('layers=[gizlendi]&styles=[gizlendi]');
+    expect(safeRequestQuery('https://x.example/arcgis/rest/services/A/MapServer/0/query?where=1%3D1&outFields=*&f=json')).toBe('where=[gizlendi]&outFields=*&f=json');
+    expect(safeRequestQuery('not a url')).toBe('');
+  });
+
+  it('recognizes OGC, ArcGIS REST and tile requests', () => {
+    expect(mapServiceKind('https://a.example/ows?service=wfs&request=GetFeature')).toBe('WFS');
+    expect(mapServiceKind('https://a.example/arcgis/rest/services/Imar/MapServer/export?f=image')).toBe('ArcGIS REST');
+    expect(mapServiceKind('https://a.example/server/rest/services/Hosted/Parsel/FeatureServer/0/query')).toBe('ArcGIS REST');
+    expect(mapServiceKind('https://tiles.example/12/2400/1530.png')).toBe('Tile');
+    expect(mapServiceKind('https://a.example/geoserver/gwc/service/wmts/rest/x')).toBe('WMTS');
+    expect(mapServiceKind('https://a.example/app.js')).toBeNull();
+  });
+
+  it('counts map requests and failures, puts failed map requests first and leaks no secrets', () => {
+    const summary = summarizeNetwork([
+      { url: 'https://cdn.example.com/app.js?v=1&key=SECRET', type: 'script', status: 200, bytes: 50000, ms: 40 },
+      { url: 'https://geo.example/geoserver/wms?service=WMS&request=GetMap&layers=binalar&authkey=SECRET', type: 'img', status: 500, bytes: 10, ms: 900 },
+      { url: 'https://geo.example/geoserver/wms?service=WMS&request=GetMap&layers=yollar', type: 'img', status: 200, bytes: 9000, ms: 120 },
+      { url: 'https://portal.example/arcgis/rest/services/Imar/MapServer/export?f=image&token=SECRET', type: 'img', status: 498, bytes: 10, ms: 50 }
+    ]);
+    expect(summary.mapServices).toEqual([{ kind: 'WMS', requests: 2, failed: 1 }, { kind: 'ArcGIS REST', requests: 1, failed: 1 }]);
+    expect(summary.requests[0]?.map).not.toBeNull();
+    expect(summary.requests.find((r) => r.query.includes('binalar'))).toMatchObject({ status: 500, query: 'service=WMS&request=GetMap&layers=binalar&authkey=[gizlendi]' });
     expect(JSON.stringify(summary)).not.toContain('SECRET');
   });
 });
