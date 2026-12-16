@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {readFileSync} from 'node:fs';
 import {describe,expect,it} from 'vitest';
-import {needsTools,understandRequest,type Decision} from './request-understanding.ts';
+import {modeRoundBudget,needsTools,understandRequest,type Decision} from './request-understanding.ts';
 
 type Case={id:string;category:string;text:string;history?:string[];tools?:string[];decisions?:Decision[];expect:Record<string,any>};
 const load=(name:string):Case[]=>JSON.parse(readFileSync(new URL('../evals/intent/'+name+'.json',import.meta.url),'utf8')).cases;
@@ -90,5 +90,16 @@ describe('which turns need the tool list',()=>{
   it('keeps tools for every request, unsure reading, preference or follow-up',()=>{
     for(const text of ['Merhaba, yarın hava nasıl','Selam, bana kedi resmi çiz','şunu aç','','Bugün çok yoğun bir gündü, akşam biraz dinlenip yarın yeniden başlayacağım','Bundan sonra hep kısa yaz'])expect(needsTools(understandRequest(text)),text).toBe(true);
     expect(needsTools(understandRequest('Harika, bir daha dene',{history:['Hafize reposundaki testleri çalıştır']}))).toBe(true);
+  });
+});
+
+describe('modeRoundBudget', () => {
+  it('gives short chat and single lookups a small tool budget and keeps the ceiling for long work', () => {
+    expect(modeRoundBudget(understandRequest('Merhaba'), 200)).toBe(3);
+    expect(modeRoundBudget(understandRequest('Yarın Ankara için hava durumunu söyler misin'), 200)).toBe(8);
+    expect(modeRoundBudget(understandRequest('Türkiye yenilenebilir enerji piyasası hakkında kaynaklı, detaylı ve kapsamlı bir araştırma raporu hazırla'), 200)).toBe(200);
+    expect(modeRoundBudget(understandRequest('Hafize reposunda giriş sayfasındaki hatayı düzelt'), 200)).toBe(200);
+    expect(modeRoundBudget(understandRequest('Harika, bir daha dene', { history: ['Hafize reposundaki testleri çalıştır'] }), 200)).toBe(200);
+    expect(modeRoundBudget(understandRequest('Yarın Ankara için hava durumunu söyler misin'), 5)).toBe(5);
   });
 });
