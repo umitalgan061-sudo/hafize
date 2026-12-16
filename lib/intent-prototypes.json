@@ -1,0 +1,265 @@
+{
+ "description": "Eğitim kümelerinden üretilir (scripts/build-intent-prototypes.mjs). Elle düzenlenmez.",
+ "sources": [
+  "tr-acceptance",
+  "tr-holdout"
+ ],
+ "rows": [
+  [
+   "Yarın sabah erken kalkmam lazım, 6'da uyandır beni",
+   "device"
+  ],
+  [
+   "Dışarı çıkacağım, şemsiye alayım mı?",
+   "weather"
+  ],
+  [
+   "Elektrik faturasını ödemeyi yine unutacağım galiba, ayın 20'sinde bir dürt beni",
+   "schedule"
+  ],
+  [
+   "Anneme bir telefon açsak iyi olur",
+   "device"
+  ],
+  [
+   "Gelen kutum yine dolup taşmıştır herhalde",
+   "email"
+  ],
+  [
+   "Ekran çok parlak, gözüm yoruldu",
+   "device"
+  ],
+  [
+   "Toplantı notlarını bir yere yazmazsam aklımda kalmaz: müşteri teslimi 9 Ocak",
+   "memory"
+  ],
+  [
+   "Euro bugün ne alemde?",
+   "research"
+  ],
+  [
+   "Hafize sitesi açılıyor mu bir baksana hafize-free.onrender.com",
+   "browse"
+  ],
+  [
+   "yarin saat 8e alarm kur",
+   "device"
+  ],
+  [
+   "hava durumu nasil olcak bugun istanbulda",
+   "weather"
+  ],
+  [
+   "maillerimi kontrol eder misn",
+   "email"
+  ],
+  [
+   "bana bi logo ciz",
+   "image"
+  ],
+  [
+   "githubdaki son commiti goster",
+   "develop"
+  ],
+  [
+   "bunu hafizana kaydet: plaka 26 ABC 12",
+   "memory"
+  ],
+  [
+   "her sabah 9da hatirlat su icmeyi",
+   "schedule"
+  ],
+  [
+   "bitcoinin guncel fiyati ne",
+   "research"
+  ],
+  [
+   "yapay zeka hakinda arastirma yap kaynakli",
+   "research"
+  ],
+  [
+   "alarm kur",
+   "device"
+  ],
+  [
+   "hatırlat",
+   "schedule"
+  ],
+  [
+   "mail at",
+   "email"
+  ],
+  [
+   "resim çiz",
+   "image"
+  ],
+  [
+   "toplantıyı hatırlat",
+   "schedule"
+  ],
+  [
+   "kaydet",
+   "memory"
+  ],
+  [
+   "kodu düzelt",
+   "develop"
+  ],
+  [
+   "Selam! Bugün hava nasıl?",
+   "weather"
+  ],
+  [
+   "İzmir'e gideceğim, yanıma mont alayım mı",
+   "weather"
+  ],
+  [
+   "Saat 3'teki görüşmeyi kaçırmamam lazım",
+   "schedule"
+  ],
+  [
+   "Sesi biraz kıs",
+   "device"
+  ],
+  [
+   "Node.js uygulamamda bellek sızıntısı var, heap snapshot alıp nedenini bul",
+   "develop"
+  ],
+  [
+   "SQLite migration yarıda kalırsa veri kaybolmasın diye işlem bloğu ekle",
+   "develop"
+  ],
+  [
+   "Render'da açılış süresi 30 saniyeyi geçiyor, nedenini analiz et ve düzelt",
+   "develop"
+  ],
+  [
+   "React bileşeni gereksiz yere yeniden render oluyor, profilleyip düzelt",
+   "develop"
+  ],
+  [
+   "Docker imajını küçült ve CI süresini kısalt",
+   "develop"
+  ],
+  [
+   "Bu regex neden Türkçe karakterlerde çalışmıyor: /\\w+/",
+   "develop"
+  ],
+  [
+   "PostgreSQL sorgusu yavaş, EXPLAIN çıktısına göre index öner",
+   "develop"
+  ],
+  [
+   "OAuth geri dönüşünde state doğrulaması eksik mi, güvenlik açısından incele",
+   "develop"
+  ],
+  [
+   "Rate limiter'ı Redis yerine bellek içi token bucket ile yeniden yaz",
+   "develop"
+  ],
+  [
+   "Kotlin'de foreground service bildirim izni Android 14'te nasıl istenir",
+   "develop"
+  ],
+  [
+   "WebSocket bağlantısı 60 saniyede kopuyor, keepalive ekle",
+   "develop"
+  ],
+  [
+   "Son maillerimi oku",
+   "email"
+  ],
+  [
+   "Bitcoin fiyatını araştır",
+   "research"
+  ],
+  [
+   "Bitcoin fiyatını araştır",
+   "research"
+  ],
+  [
+   "Bir kedi resmi çiz",
+   "image"
+  ],
+  [
+   "Sabah toplantıya geç kalmayayım, 7 buçukta kaldır beni",
+   "device"
+  ],
+  [
+   "Yarın yollar buz tutar mı acaba, arabayla çıkacağım",
+   "weather"
+  ],
+  [
+   "Kardeşimin doğum günü 12 Nisan, aklımda olsun",
+   "memory"
+  ],
+  [
+   "Dolar bugün kaç lira oldu",
+   "research"
+  ],
+  [
+   "annemin dogum gununu hatirla 3 mart",
+   "memory"
+  ],
+  [
+   "son epostalarimi okur musun",
+   "email"
+  ],
+  [
+   "sabah 6ya alarm kurr",
+   "device"
+  ],
+  [
+   "testleri calistir",
+   "develop"
+  ],
+  [
+   "hatırlatma kur",
+   "schedule"
+  ],
+  [
+   "bir şey çiz",
+   "image"
+  ],
+  [
+   "Cumartesi akşamki konseri unutmayayım",
+   "schedule"
+  ],
+  [
+   "Ankara'ya gidiyorum, şemsiye lazım mı",
+   "weather"
+  ],
+  [
+   "API isteklerinde CORS hatası alıyorum, sunucu ayarını düzelt",
+   "develop"
+  ],
+  [
+   "Vitest testleri CI'da zaman aşımına uğruyor, nedenini incele",
+   "develop"
+  ],
+  [
+   "TypeScript derleyicisi tip hatası veriyor, generic tanımını düzelt",
+   "develop"
+  ],
+  [
+   "SQLite dosyası kilitleniyor, eşzamanlı yazmaları sıraya al",
+   "develop"
+  ],
+  [
+   "Yarın hava nasıl",
+   "weather"
+  ],
+  [
+   "Hafize reposundaki açık PR'ları listele",
+   "develop"
+  ],
+  [
+   "Bunu hafızana kaydet: kapı kodu 4512",
+   "memory"
+  ],
+  [
+   "wikipedia.org sayfasını aç",
+   "browse"
+  ]
+ ]
+}

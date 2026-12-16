@@ -5,6 +5,8 @@
 // Deterministic: no model call, no quota. evals/intent/tr-acceptance.json is its offline measurement.
 
 import { classifyIntent, foldTurkish, scoreIntents, type Intent } from './intent-classifier.ts';
+import { normalizeTurkishRequest } from './turkish-normalize.ts';
+import { similarIntent } from './intent-similarity.ts';
 
 export type WorkMode = 'fast' | 'standard' | 'deep' | 'research' | 'multi_step';
 export type Decision = { readonly id: string; readonly summary: string; readonly avoid: ReadonlyArray<ReadonlyArray<string>> };
@@ -33,6 +35,14 @@ export type RequestUnderstanding = {
   /** Intents whose tools are not available in this run. */
   readonly unavailable: readonly Intent[];
   readonly mode: WorkMode;
+  /**
+   * The reading is not sure: no rule matched with confidence and the intent came only from a fallback
+   * (typo correction or similarity to known requests), or nothing matched at all. An unsure turn keeps
+   * every tool and the full round budget, so the model decides; no extra model call is made.
+   */
+  readonly uncertain: boolean;
+  /** Which layers produced the reading: rules, normalized, typo, concept, context, similarity. For logs and tests. */
+  readonly signals: readonly string[];
 };
 
 const TOOL_INTENTS: ReadonlySet<Intent> = new Set(['image', 'develop', 'memory', 'schedule', 'device', 'browse', 'email', 'weather', 'research']);
@@ -69,6 +79,14 @@ const B = '(?<![\\p{L}\\p{N}])', E = '(?![\\p{L}\\p{N}])';
 const rx = (body: string) => new RegExp(B + '(?:' + body + ')' + E, 'u');
 // Matched on text without Turkish letters, so typing style does not matter.
 const REFERENCE = rx('bunu|onu|sunu|bunun|onun|ondan|buna|ona|orada|oradaki|oraya|aynisini|ayni sekilde|az once|demin|yukaridaki|onceki|ilkine|ilkini|ikincisine|sonuncusuna|bir daha|tekrar|devam et|devam edelim|kaldigimiz yerden|sira(?:daki)?|bir sonraki adim|dunku|su ana kadar|bulduklarini|peki|ya|yeni kaynaklari|(?:ilk|ikinci|ucuncu|son)(?:ini|une|ine)?|(?:ilk|ikinci|son) (?:baglanti|sonuc|link|madde)\\p{L}*');
+// Wider reference cues: pronoun stems with any ending ("bunların", "orayı"), continuation words
+// ("yine", "sonraki", "aynısı"), a leading "bir de / o zaman", and "X'i de ekle" after earlier work.
+const REFERENCE_WIDE = rx('(?:bun|sun|on)lar\\p{L}*|ora(?:s|y|d)\\p{L}*|aynisi\\p{L}*|ayni|yine|gene|hala|sonraki|adim\\p{L}*|o zaman|\\p{L}+ (?:da|de) (?:ekle|yap|kur|bak|ac|yaz)\\p{L}*');
+const LEADING_REFERENCE = /^(?:peki|ya|bir de|bi de|o zaman|tamam|hadi|bide)(?![\p{L}\p{N}])/u;
+// Opening one of the results found earlier ("ilk sonucu aç", "ikinci bağlantıya git") is browsing.
+const OPEN_RESULT = rx('(?:ilk|ikinci|ucuncu|son|diger|obur)\\p{L}* (?:sonuc|baglanti|link|madde|sayfa|site)\\p{L}* (?:ac|git|gir|bak)\\p{L}*');
+// A bare pointer word with nothing earlier to point at: "şunu araştır", "kaydet şunu".
+const BARE_POINTER = rx('bunu|sunu|onu|bunlari|sunlari|onlari');
 const PREFERENCE = rx('bundan sonra|her zaman|hep|asla|hicbir zaman|sevmem|sevmiyorum|hoslanmiyorum|hoslanmam|tercih ederim|diye hitap et|olarak (?:ver|goster|yaz)|kullan,? .{0,30}degil|dikkat et|bir daha onerme|onerme');
 const TIME = rx('\\d+[\\p{L}]*|sabah|aksam|ogle(?:n)?|gece|yarin|bugun|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|hafta(?:ya|lik)?|ay(?:in|a)?|saat|dakika|once|sonra|bucuk');
 const DEEP = rx('neden(?:ini)?|analiz|incele|profil\\p{L}*|sizinti\\p{L}*|guvenlik|yeniden yaz|optimiz\\p{L}*|kucult|kisalt|migration|acilis suresi|veri kayb\\p{L}*');
@@ -130,38 +148,74 @@ function needsDetail(intent: Intent, value: string, folded: string): boolean {
   }
 }
 
-export function understandRequest(text: string, context: RequestContext = {}): RequestUnderstanding {
-  const value = normal(text);
-  const folded = foldTurkish(value);
-  const history = (context.history ?? []).filter((item) => typeof item === 'string' && item.trim()).slice(-12);
-  const guess = classifyIntent(value);
-  const count = words(value).length;
-
-  // Several asks: classify each clause, keep the confident tool intents in message order.
+/** Tool intents of one reading: each clause scored on its own, confident ones kept in message order. */
+function readClauses(value: string, correctTypos: boolean): { found: Intent[]; guess: ReturnType<typeof classifyIntent>; text: string; changed: boolean } {
+  const whole = normalizeTurkishRequest(value, { correctTypos });
+  const guess = classifyIntent(whole.text);
   const found: Intent[] = [];
   for (const clause of value.split(SPLIT)) {
-    const hit = clause && scoreIntents(clause)[0];
+    const hit = clause && scoreIntents(normalizeTurkishRequest(clause, { correctTypos }).text)[0];
     if (hit && TOOL_INTENTS.has(hit.intent) && hit.score >= CLAUSE_MIN && !found.includes(hit.intent)) found.push(hit.intent);
   }
   if (TOOL_INTENTS.has(guess.intent) && !found.includes(guess.intent)) found.unshift(guess.intent);
+  return { found, guess, text: whole.text, changed: whole.changes.length > 0 };
+}
+
+export function understandRequest(text: string, context: RequestContext = {}): RequestUnderstanding {
+  const value = normal(text);
+  const history = (context.history ?? []).filter((item) => typeof item === 'string' && item.trim()).slice(-12);
+  const count = words(value).length;
+  const signals: string[] = [];
+
+  // 1. Rules on the normalized text (Turkish letters, spoken endings, English words, glued particles).
+  let reading = readClauses(value, false);
+  if (reading.found.length) signals.push(reading.changed ? 'normalized' : 'rules');
+  // 2. Only when that finds no tool request: the same with typo correction toward request words.
+  if (!reading.found.length) {
+    const corrected = readClauses(value, true);
+    if (corrected.found.length) { reading = corrected; signals.push('typo'); }
+  }
+  const guess = reading.guess;
+  const found = reading.found;
+  const folded = reading.text;
   // In development work "analiz et" means looking at the code, not a web search (see intent-classifier).
   if (guess.intent === 'develop' && found.includes('research') && !WEB_RESEARCH.test(folded)) found.splice(found.indexOf('research'), 1);
 
-  const references = history.length > 0 && (REFERENCE.test(folded) || (count <= 3 && !found.length && !/[!.]$/.test(value)));
+  const references = history.length > 0 && (REFERENCE.test(folded) || REFERENCE_WIDE.test(folded) || LEADING_REFERENCE.test(folded)
+    || (count <= 3 && !found.length && !/[!.]$/.test(value)));
   const fromConversation = history.length ? conversationIntent(history) : null;
+  if (references) signals.push('context');
+  // A follow-up whose own words point only weakly at another tool keeps the earlier work's tool.
+  if (references && fromConversation && found.length && !found.includes(fromConversation)) {
+    const top = scoreIntents(folded)[0];
+    if (!top || top.score < 2.5) found.unshift(fromConversation);
+  }
+  // Opening a result of the earlier search is browsing, whatever the verb "aç" alone suggests.
+  if (references && (fromConversation === 'research' || fromConversation === 'browse') && OPEN_RESULT.test(folded)) {
+    const at = found.indexOf('browse'); if (at >= 0) found.splice(at, 1); found.unshift('browse');
+    for (const other of ['device', 'research'] as const) { const index = found.indexOf(other); if (index >= 0) found.splice(index, 1); }
+  }
   // "bunu rüzgarla karşılaştır" after a research request compares within that research; the
   // compared word alone ("rüzgar") must not turn the follow-up into a different tool.
   if (references && fromConversation && COMPARE.test(folded) && !found.includes(fromConversation)) found.unshift(fromConversation);
   let inherited = false;
   if (!found.length && fromConversation && (references || count <= 8)) { found.push(fromConversation); inherited = true; }
+  // 3. Last resort, still free: similarity to known requests. Only for a request-like message of
+  // three words or more; a greeting or a short chat line never reaches this.
+  let fromSimilarity = false;
+  if (!found.length && !inherited && count >= 3 && guess.intent !== 'chat') {
+    const similar = similarIntent(folded);
+    if (similar && TOOL_INTENTS.has(similar.intent)) { found.push(similar.intent); fromSimilarity = true; signals.push('similarity'); }
+  }
 
   const preference = PREFERENCE.test(folded) && !/\?\s*$/.test(value);
   if (preference) { const at = found.indexOf('memory'); if (at >= 0) found.splice(at, 1); found.unshift('memory'); }
 
   const primary: Intent = found[0] ?? guess.intent;
   const intents: Intent[] = found.length ? found : [guess.intent];
+  const pointerWithoutReferent = !history.length && count <= 3 && BARE_POINTER.test(folded);
   const clarify = !preference && !inherited && (found.length
-    ? needsDetail(primary, value, folded)
+    ? needsDetail(primary, value, folded) || pointerWithoutReferent
     : !history.length && count <= 3 && guess.intent === 'chat' && guess.confidence < 0.8);
 
   const tools = context.availableTools;
@@ -175,9 +229,15 @@ export function understandRequest(text: string, context: RequestContext = {}): R
   else if (primary === 'research' && RESEARCH_DEPTH.test(folded) && (count >= 4 || /kaynak|rapor/u.test(folded))) mode = 'research';
   else if (primary === 'develop' && (DEEP.test(folded) || value.length > 140 || (references && history.length >= 2))) mode = 'deep';
 
+  const typo = signals.includes('typo');
+  const confidence = inherited ? 0.5 : fromSimilarity ? 0.4 : typo ? Math.min(guess.confidence, 0.6) : guess.confidence;
+  // A chat or question reading that is not a plain greeting may be an indirect ask the rules missed
+  // ("ekranı okuyamıyorum"); it keeps tools and the full budget so the model can still act on it.
+  const unsureChat = !found.length && count >= 3 && confidence < 0.8;
+  const uncertain = fromSimilarity || unsureChat || (typo && confidence < 0.5);
   return {
-    primary, intents, confidence: inherited ? 0.5 : guess.confidence, references, inherited, clarify, preference,
-    conflicts: context.decisions?.length ? conflicts(value, context.decisions) : [], unavailable, mode
+    primary, intents, confidence, references, inherited, clarify, preference,
+    conflicts: context.decisions?.length ? conflicts(value, context.decisions) : [], unavailable, mode, uncertain, signals
   };
 }
 
@@ -192,7 +252,7 @@ export const MODE_TOOL_ROUNDS: Readonly<Record<WorkMode, number | null>> = { fas
 
 export function modeRoundBudget(understood: RequestUnderstanding, ceiling: number): number {
   const cap = MODE_TOOL_ROUNDS[understood.mode];
-  if (cap === null || understood.intents.includes('develop') || understood.references || understood.inherited) return ceiling;
+  if (cap === null || understood.uncertain || understood.intents.includes('develop') || understood.references || understood.inherited) return ceiling;
   return Math.min(ceiling, cap);
 }
 
@@ -202,6 +262,6 @@ export function modeRoundBudget(understood: RequestUnderstanding, ceiling: numbe
  * Anything else, including every unsure reading, keeps the tools.
  */
 export function needsTools(understood: RequestUnderstanding): boolean {
-  return !(understood.mode === 'fast' && understood.primary === 'chat' && understood.intents.length === 1
+  return !(understood.mode === 'fast' && !understood.uncertain && understood.primary === 'chat' && understood.intents.length === 1
     && understood.confidence >= 0.8 && !understood.references && !understood.inherited && !understood.preference);
 }

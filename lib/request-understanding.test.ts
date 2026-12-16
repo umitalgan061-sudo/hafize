@@ -39,13 +39,33 @@ describe('Turkish request understanding: acceptance scenarios',()=>{
     const {misses,accuracy}=score(load('tr-holdout'));
     expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(0.9);
   });
-  // Second holdout, written after the rules and measured once without tuning: first run 34/44.
+  // Development sets: their misses were seen while writing the rules, so they guard against regressions.
+  // tr-holdout-2 first run 34/44, tr-holdout-3 first run 69/102 (written before the normalization work).
+  it('keeps the development sets at their measured level',()=>{
+    for(const [name,size,floor] of [['tr-holdout-2',44,44],['tr-holdout-3',102,101]] as const){
+      const cases=load(name);expect(cases.length).toBe(size);
+      const {misses,accuracy}=score(cases);
+      expect(accuracy,name+'\n'+misses.join('\n')).toBeGreaterThanOrEqual(floor/size);
+    }
+  });
+  // Test set, written after the rules and measured once without tuning: first run 42/58 (72 %).
   // The floor only stops a regression; it is not a target the rules were fitted to.
-  it('keeps the first measurement on the second, untuned holdout set',()=>{
-    const cases=load('tr-holdout-2');
-    expect(cases.length).toBe(44);
+  it('keeps the first measurement on the untuned test set',()=>{
+    const cases=load('tr-holdout-4');
+    expect(cases.length).toBe(58);
     const {misses,accuracy}=score(cases);
-    expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(34/44);
+    expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(42/58);
+  });
+  it('keeps the sets apart and holds at least 300 scenarios',()=>{
+    const splits=JSON.parse(readFileSync(new URL('../evals/intent/splits.json',import.meta.url),'utf8'));
+    const test=new Set<string>(splits.test);
+    for(const name of [...splits.train,...splits.dev])expect(test.has(name),name).toBe(false);
+    const key=(c:Case)=>c.text.toLocaleLowerCase('tr-TR')+'|'+(c.history??[]).join('|');
+    const seen=new Set<string>();let total=0;
+    for(const name of new Set<string>([...splits.train,...splits.dev]))for(const c of load(name)){total++;seen.add(key(c));}
+    // A test case must not also be a training or development case, or the test measures memory.
+    for(const name of splits.test)for(const c of load(name)){total++;expect(seen.has(key(c)),'test case also seen: '+c.text).toBe(false);}
+    expect(total).toBeGreaterThanOrEqual(300);
   });
 });
 
@@ -63,6 +83,21 @@ describe('request understanding details',()=>{
     const r=understandRequest('devam et');
     expect(r.references).toBe(false);expect(r.inherited).toBe(false);
   });
+  it('reads typos, glued question particles, spoken endings and English words without rewriting correct text',()=>{
+    expect(understandRequest('yarn istanbulda yamur yaicakmi').primary).toBe('weather');
+    expect(understandRequest('Son emailleri check eder misin').primary).toBe('email');
+    expect(understandRequest('şu maillere bi göz atsana').primary).toBe('email');
+    expect(understandRequest('bulduklarını bölümlere ayırıp rapor hazırla').signals).not.toContain('typo');
+  });
+  it('marks an unsure reading so the turn keeps every tool and the full round budget',()=>{
+    const unsure=understandRequest('Ekranı okuyamıyorum, çok karanlık');
+    if(unsure.primary==='chat'||unsure.primary==='question'){expect(unsure.uncertain).toBe(true);expect(needsTools(unsure)).toBe(true);expect(modeRoundBudget(unsure,14)).toBe(14);}
+    const sure=understandRequest('Merhaba');expect(sure.uncertain).toBe(false);expect(needsTools(sure)).toBe(false);
+  });
+  it('asks back when a pointer word has nothing earlier to point at',()=>{
+    expect(understandRequest('şunu araştır').clarify).toBe(true);
+    expect(understandRequest('şunu araştır',{history:['Ankara\'daki müzeler']}).clarify).toBe(false);
+  });
   it('keeps a greeting on the fast path and a long chat message off it',()=>{
     expect(understandRequest('Merhaba').mode).toBe('fast');
     expect(understandRequest('Bugün çok yoğun bir gündü, akşam biraz dinlenip yarın yeniden başlayacağım').mode).toBe('standard');
@@ -75,7 +110,7 @@ describe('request understanding in the observability summary',()=>{
     const telemetry=createTelemetry({db:openHafizeDb(':memory:')});
     const turn=(mode:string,count:number,references:boolean,clarify:boolean)=>telemetry.startSpan('agent.turn',{traceId:'t',attributes:{}}).end('ok',{'intent.name':'research','intent.confidence':0.7,'intent.agreement':'agree','intent.mode':mode,'intent.count':count,'intent.references':references,'intent.clarify':clarify});
     turn('multi_step',2,false,false);turn('fast',1,false,false);turn('multi_step',3,true,false);turn('standard',1,false,true);
-    expect(telemetry.summary().requestUnderstanding).toEqual({turns:4,multiIntent:2,references:1,clarify:1,missingTools:0,modes:[{mode:'multi_step',count:2},{mode:'fast',count:1},{mode:'standard',count:1}],missingByIntent:[]});
+    expect(telemetry.summary().requestUnderstanding).toEqual({turns:4,multiIntent:2,references:1,clarify:1,missingTools:0,uncertain:0,modes:[{mode:'multi_step',count:2},{mode:'fast',count:1},{mode:'standard',count:1}],missingByIntent:[]});
   });
   it('counts turns whose needed tool was missing, and verified apart from merely executed tool calls',async()=>{
     const {createTelemetry}=await import('./telemetry.ts');const {openHafizeDb}=await import('./hafize-db.ts');
