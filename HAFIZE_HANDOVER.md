@@ -62,3 +62,7 @@ Depoda başka otomasyonlar da PR açıyor (`hafize/auto-*` dalları, gece bakım
 gh api 'repos/umitalgan061-sudo/hafize/pulls?state=open&per_page=100' --jq '.[] | "\(.number) \(.head.ref) \(.updated_at)"'
 gh api repos/umitalgan061-sudo/hafize/commits/main --jq .sha
 ```
+
+### Kontrol noktası takip notu (16 Aralık 2026)
+
+Yerel ajan kontrol noktası belirsiz mutasyon sınırını kayıpsız uygular; eski yerel kayıtlar yeni görev açılırken silinmez. 2000 kayıt sınırında yeni görev reddedilir; kullanıcı verisini silme veya kota artırma yapılmaz. Kalıcı uzman grafiği ve otomatik yeniden planlama henüz açık. #1550 ayrı dalında CI sorunları gideriliyor, yeni canlı yayın doğrulanmadı.
