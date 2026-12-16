@@ -3,6 +3,7 @@ import type {RuntimeAttempt} from './model-runtime-evidence.ts';
 import {isInklingModel} from './model-lab-provider-profile.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 import {isLocallyDeferredNvidiaResponse} from './nvidia-request-governor.ts';
+import {isAgentCallBudgetExceeded} from './agent-call-budget.ts';
 // Which model answers. Requests start at the top of the chain and fall one step whenever a model is
 // out of quota, rate limited, unavailable, failing or too slow to start. A model that failed sits
 // out for a while and is then tried first again, so the top model is always used when it works.
@@ -292,7 +293,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
       } catch (error) {
         if (timer) clearTimeout(timer);
         // The user stopped it: nothing is wrong with the model.
-        if (signal?.aborted) throw error;
+        if (signal?.aborted || isAgentCallBudgetExceeded(error)) throw error;
         lastError = error;
         const reason: FailureReason = timedOut ? 'slow' : 'failing';
         observe({model,outcome:timedOut?'slow':'provider_failure',latencyMs:Math.max(0,now()-started),...lane});

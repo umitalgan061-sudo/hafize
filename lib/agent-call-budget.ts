@@ -5,10 +5,20 @@ export const AGENT_NVIDIA_CALL_BUDGET = 600;
 
 type RunBudget = { limit: number; calls: number };
 
+/** A local admission decision, not a provider outage or retryable model error. */
+export class AgentCallBudgetExceededError extends Error {
+  constructor() {
+    super('AGENT_NVIDIA_CALL_BUDGET_EXHAUSTED');
+    this.name = 'AgentCallBudgetExceededError';
+  }
+}
+export const isAgentCallBudgetExceeded = (error: unknown): error is AgentCallBudgetExceededError =>
+  error instanceof AgentCallBudgetExceededError;
+
 export type AgentCallBudget = {
   /** Runs `fn` with a fresh per-run counter; nested runs share the outer counter. */
   run<T>(fn: () => T, limit?: number): T;
-  /** Counts one upstream attempt for the current run. Outside a run it does nothing. */
+  /** Atomically admits one attempt, or throws before the transport is called. Outside a run it does nothing. */
   charge(): void;
   /** True once the current run has used its whole budget. Always false outside a run. */
   exhausted(): boolean;
@@ -27,7 +37,9 @@ export function createAgentCallBudget(defaultLimit = AGENT_NVIDIA_CALL_BUDGET): 
     },
     charge() {
       const store = storage.getStore();
-      if (store) store.calls += 1;
+      if (!store) return;
+      if (store.calls >= store.limit) throw new AgentCallBudgetExceededError();
+      store.calls += 1;
     },
     exhausted() {
       const store = storage.getStore();

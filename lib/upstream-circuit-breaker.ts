@@ -28,7 +28,7 @@ export function createUpstreamCircuitBreaker({
   openMs = 15_000,
   now = () => Date.now()
 }: UpstreamCircuitBreakerOptions = {}): Readonly<{
-  beforeRequest: () => void;
+  beforeRequest: () => (() => void);
   recordSuccess: () => void;
   recordFailure: () => void;
   snapshot: () => UpstreamCircuitBreakerSnapshot;
@@ -44,7 +44,7 @@ export function createUpstreamCircuitBreaker({
   let state: UpstreamCircuitBreakerSnapshot['state'] = 'closed';
   let failures = 0;
   let openedAt: number | null = null;
-  let halfOpenProbeInFlight = false;
+  let halfOpenProbe: symbol | null = null;
 
   const currentTime = (): number => {
     const value = Number(now());
@@ -57,7 +57,9 @@ export function createUpstreamCircuitBreaker({
     openedAt = at;
   }
 
-  function beforeRequest(): void {
+  // The returned lease releases only this caller's half-open probe if it exits
+  // without a provider verdict (local admission rejection, abort, or terminal 4xx).
+  function beforeRequest(): () => void {
     const time = currentTime();
     if (state === 'open') {
       const retryAfterMs = Math.max(0, openMs - (time - (openedAt ?? time)));
@@ -65,23 +67,26 @@ export function createUpstreamCircuitBreaker({
       state = 'half-open';
     }
     if (state === 'half-open') {
-      if (halfOpenProbeInFlight) throw new UpstreamCircuitOpenError(openMs);
-      halfOpenProbeInFlight = true;
+      if (halfOpenProbe) throw new UpstreamCircuitOpenError(openMs);
+      const lease = Symbol('half-open-probe');
+      halfOpenProbe = lease;
+      return () => { if (halfOpenProbe === lease) halfOpenProbe = null; };
     }
+    return () => {};
   }
 
   function recordSuccess(): void {
     failures = 0;
     state = 'closed';
     openedAt = null;
-    halfOpenProbeInFlight = false;
+    halfOpenProbe = null;
   }
 
   function recordFailure(): void {
     const time = currentTime();
     if (state === 'half-open' || failures + 1 >= failureThreshold) {
       failures = failureThreshold;
-      halfOpenProbeInFlight = false;
+      halfOpenProbe = null;
       open(time);
       return;
     }

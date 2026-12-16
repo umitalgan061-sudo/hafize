@@ -4,7 +4,7 @@ import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import {authReadiness} from './lib/auth-readiness.ts';
 import {markListening,processVitals} from './lib/process-vitals.ts';
 import {createCompressedCache,pickEncoding,streamStaticFile,STATIC_STREAM_MIN_BYTES} from './lib/static-delivery.ts';
-import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET} from './lib/agent-call-budget.ts';
+import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET,isAgentCallBudgetExceeded} from './lib/agent-call-budget.ts';
 import {publicHealthView} from './lib/public-health.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
@@ -33,7 +33,7 @@ import {createProjectAiGateway} from './lib/project-ai-gateway.ts';
 import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './lib/project-vision-judge.ts';
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
 import {rerankerUrl} from './lib/nvidia-rerank.ts';
-import {createNvidiaRequestGovernor,nvidiaRpmFromEnv,nvidiaBackgroundDailyFromEnv} from './lib/nvidia-request-governor.ts';
+import {createNvidiaRequestGovernor,nvidiaRpmFromEnv,nvidiaBackgroundDailyFromEnv,isLocallyDeferredNvidiaResponse} from './lib/nvidia-request-governor.ts';
 import {sharedUpstashRestGuard} from './lib/upstash-rest-guard.ts';
 import {WATCH_OFFER_INSTRUCTION} from './lib/proactive-watch.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
@@ -585,8 +585,9 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
     throw error;
   }
   const finishMetric = RUNTIME_METRICS.startNvidia();
+  let releaseProbe = () => {};
   try {
-    NVIDIA_CIRCUIT.beforeRequest();
+    releaseProbe = NVIDIA_CIRCUIT.beforeRequest();
     const deliver = (body, signal) => (AGENT_CALL_BUDGET.charge(), (gateway?fetch:NVIDIA_FOREGROUND)(`${NIM_BASE_URL}${pathname}`, {
       ...init,
       body,
@@ -609,19 +610,22 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
     }
     if (response.ok) {
       NVIDIA_CIRCUIT.recordSuccess();
-    } else if (response.status === 408 || response.status === 429 || response.status >= 500) {
+    } else if (!isLocallyDeferredNvidiaResponse(response) && (response.status === 408 || response.status === 429 || response.status >= 500)) {
       NVIDIA_CIRCUIT.recordFailure();
     } else if ((response.status === 404 || response.status === 410) && pathname === '/chat/completions') {
       rememberUnavailableModel(init.body);
     }
-    finishMetric(!response.ok);
+    finishMetric(!response.ok && !isLocallyDeferredNvidiaResponse(response));
     return response;
   } catch (error) {
-    if (!(error instanceof UpstreamCircuitOpenError) && error?.name !== 'AbortError') {
+    const localBudgetStop = isAgentCallBudgetExceeded(error);
+    if (!localBudgetStop && !(error instanceof UpstreamCircuitOpenError) && error?.name !== 'AbortError') {
       NVIDIA_CIRCUIT.recordFailure();
     }
-    finishMetric(true);
+    finishMetric(!localBudgetStop);
     throw error;
+  } finally {
+    releaseProbe();
   }
 }
 
@@ -1581,8 +1585,9 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
           // No GitHub mutation has been attempted by this call.
           const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(90_000)]);
           raw=await nvidiaJsonCompletion({...repairPayload,model:alternate},signal,undefined,true);
-        }catch{
+        }catch(error){
           requestAbort.signal.throwIfAborted();
+          if (isAgentCallBudgetExceeded(error)) throw error;
           stalledDeliveryModels.add(alternate);
           console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'fallback'}));
           raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
@@ -1650,6 +1655,11 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     }
   }
   const failRound = async (error) => {
+    if (isAgentCallBudgetExceeded(error)) {
+      console.info(JSON.stringify({event:'hafize.agent.call_budget',...AGENT_CALL_BUDGET.current(),rounds:roundsStarted}));
+      await finishWithAnswer(incompleteAgentRunAnswer(toolSummary, 'call_budget'), false, true);
+      return;
+    }
     interruptionDiagnostic=agentInterruptionDiagnostic(error,requestAbort.signal,'model_round');
     console.warn('hafize.agent.interrupted',traceId,interruptionDiagnostic);
     if ((durableId || (!res.destroyed && !res.writableEnded)) && (githubEvidenceMode || toolSummary.length || requestAbort.signal.aborted)) {
@@ -2663,6 +2673,11 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     await finishWithAnswer('', false, true);
     return;
   }
+  // The final narrative and its recovery must respect the same hard budget.
+  if (AGENT_CALL_BUDGET.exhausted()) {
+    await finishWithAnswer(incompleteAgentRunAnswer(toolSummary, 'call_budget'), false, true);
+    return;
+  }
   const finalInstruction = buildFinalToolInstruction(toolSummary);
   const finalMessages = [
     ...workingMessages,
@@ -2708,6 +2723,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     await finishWithAnswer(recovered, false, (incompleteReason === 'tool_budget' || incompleteReason === 'no_progress' || incompleteReason === 'call_budget'));
     return;
   }
+  if (AGENT_CALL_BUDGET.exhausted()) incompleteReason = 'call_budget';
   await finishWithAnswer(incompleteAgentRunAnswer(toolSummary, incompleteReason), false, true);
   } catch(error) {
     if(!durableId||turnFinished)throw error;
