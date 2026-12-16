@@ -72,6 +72,8 @@ const REFERENCE = rx('bunu|onu|sunu|bunun|onun|ondan|buna|ona|orada|oradaki|oray
 const PREFERENCE = rx('bundan sonra|her zaman|hep|asla|hicbir zaman|sevmem|sevmiyorum|hoslanmiyorum|hoslanmam|tercih ederim|diye hitap et|olarak (?:ver|goster|yaz)|kullan,? .{0,30}degil|dikkat et|bir daha onerme|onerme');
 const TIME = rx('\\d+[\\p{L}]*|sabah|aksam|ogle(?:n)?|gece|yarin|bugun|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|hafta(?:ya|lik)?|ay(?:in|a)?|saat|dakika|once|sonra|bucuk');
 const DEEP = rx('neden(?:ini)?|analiz|incele|profil\\p{L}*|sizinti\\p{L}*|guvenlik|yeniden yaz|optimiz\\p{L}*|kucult|kisalt|migration|acilis suresi|veri kayb\\p{L}*');
+const COMPARE = rx('karsilastir\\p{L}*|kiyasla\\p{L}*|farki(?:ni)?|farklari(?:ni)?');
+const WEB_RESEARCH = rx('arastir\\p{L}*|kaynak\\p{L}*|literatur\\p{L}*|internet\\p{L}*|web|guncel|haber\\p{L}*|dokumantasyon\\p{L}*');
 const RESEARCH_DEPTH = rx('arastir\\p{L}*|rapor\\p{L}*|kaynak\\p{L}*|karsilastir\\p{L}*|literatur\\p{L}*|derinlemesine');
 const ACTION = /(?<![\p{L}\p{N}])(?:düzelt|aç|merge et|birleştir|çalıştır|güncelle|yaz|ekle|sil|gönder|oluştur|kur|test et|yayınla|deploy et)(?![\p{L}\p{N}])/gu;
 // Clause boundaries for several asks in one message.
@@ -142,9 +144,14 @@ export function understandRequest(text: string, context: RequestContext = {}): R
     if (hit && TOOL_INTENTS.has(hit.intent) && hit.score >= CLAUSE_MIN && !found.includes(hit.intent)) found.push(hit.intent);
   }
   if (TOOL_INTENTS.has(guess.intent) && !found.includes(guess.intent)) found.unshift(guess.intent);
+  // In development work "analiz et" means looking at the code, not a web search (see intent-classifier).
+  if (guess.intent === 'develop' && found.includes('research') && !WEB_RESEARCH.test(folded)) found.splice(found.indexOf('research'), 1);
 
   const references = history.length > 0 && (REFERENCE.test(folded) || (count <= 3 && !found.length && !/[!.]$/.test(value)));
   const fromConversation = history.length ? conversationIntent(history) : null;
+  // "bunu rüzgarla karşılaştır" after a research request compares within that research; the
+  // compared word alone ("rüzgar") must not turn the follow-up into a different tool.
+  if (references && fromConversation && COMPARE.test(folded) && !found.includes(fromConversation)) found.unshift(fromConversation);
   let inherited = false;
   if (!found.length && fromConversation && (references || count <= 8)) { found.push(fromConversation); inherited = true; }
 

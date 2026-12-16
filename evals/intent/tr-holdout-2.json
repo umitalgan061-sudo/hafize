@@ -1,0 +1,845 @@
+{
+ "description": "İkinci ayrı küme. 16 Aralık 2026'da, #1569'daki kurallar yazıldıktan sonra yazıldı; ilk ölçümden önce kurallara göre düzenlenmedi ve ilk sonuç değiştirilmeden kaydedilir. Genelleme ölçümüdür.",
+ "version": 1,
+ "cases": [
+  {
+   "id": "holdout2-dolayli-ezan",
+   "category": "dolayli",
+   "text": "İftara ne kadar kaldı, beni yarım saat önce uyar",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-dolayli-soguk",
+   "category": "dolayli",
+   "text": "Bu akşam dışarı ince ceketle çıksam üşür müyüm",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-dolayli-dolar",
+   "category": "dolayli",
+   "text": "Dolar bugün ne alemde",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-dolayli-plaka",
+   "category": "dolayli",
+   "text": "Arabamın plakası 06 ABC 123, aklında dursun",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-yazim-hava",
+   "category": "yazim",
+   "text": "yarn istanbulda yamur yaicakmi",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-yazim-mail",
+   "category": "yazim",
+   "text": "son meyillerime bakarmısın",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-yazim-resim",
+   "category": "yazim",
+   "text": "bi kedi resmi ciz bana",
+   "expect": {
+    "intents": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-yazim-alarm",
+   "category": "yazim",
+   "text": "sabah 6ya alarim kur",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-eksik-ciz",
+   "category": "eksik",
+   "text": "çiz",
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout2-eksik-mail",
+   "category": "eksik",
+   "text": "mail at",
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout2-eksik-hatirlat",
+   "category": "eksik",
+   "text": "bana hatırlat",
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout2-eksik-kaydet",
+   "category": "eksik",
+   "text": "kaydet",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout2-gonderme-bursa",
+   "category": "gonderme",
+   "text": "ya Bursa'da?",
+   "history": [
+    "Eskişehir'de yarın kar yağacak mı"
+   ],
+   "expect": {
+    "intents": [
+     "weather"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout2-gonderme-buyut",
+   "category": "gonderme",
+   "text": "onu biraz daha büyük ve renkli yap",
+   "history": [
+    "Bana bir logo taslağı çiz"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout2-gonderme-ilk",
+   "category": "gonderme",
+   "text": "ilk sonucu aç",
+   "history": [
+    "Ankara'daki müzeleri internette ara"
+   ],
+   "expect": {
+    "intents": [
+     "browse"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout2-gonderme-devam",
+   "category": "gonderme",
+   "text": "kaldığımız yerden devam et",
+   "history": [
+    "Hafize reposunda giriş ekranının testlerini yazıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout2-coklu-havamail",
+   "category": "coklu",
+   "text": "Yarın Trabzon'da hava nasıl olacak, bir de gelen kutumda kargo maili var mı bak",
+   "expect": {
+    "intents": [
+     "weather",
+     "email"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout2-coklu-notalarm",
+   "category": "coklu",
+   "text": "Doktor randevumu not al ve sabah 9'a alarm kur",
+   "expect": {
+    "intents": [
+     "memory",
+     "device"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout2-coklu-testpr",
+   "category": "coklu",
+   "text": "Testleri çalıştır, geçerse PR aç ve sonucu ekibe mail at",
+   "expect": {
+    "intents": [
+     "develop",
+     "email"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout2-coklu-gorselhatirlat",
+   "category": "coklu",
+   "text": "Doğum günü kartı çiz, cuma akşamı da bana hatırlat",
+   "expect": {
+    "intents": [
+     "image",
+     "schedule"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout2-tercih-resmi",
+   "category": "tercih",
+   "text": "Benimle hep resmi bir dille konuş",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "holdout2-tercih-madde",
+   "category": "tercih",
+   "text": "Bundan sonra yanıtlarını madde madde ver",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "holdout2-tercih-fahrenheit",
+   "category": "tercih",
+   "text": "Sıcaklıkları asla Fahrenheit olarak verme",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "holdout2-tercih-isim",
+   "category": "tercih",
+   "text": "Bana Ümit Bey diye hitap et",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "holdout2-baglamsal-fatura",
+   "category": "baglamsal",
+   "text": "Elektrik faturasını son gün unutmayayım",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-baglamsal-yorgan",
+   "category": "baglamsal",
+   "text": "Gece ayaz olur mu, kalın yorganı çıkarayım mı",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-baglamsal-kim",
+   "category": "baglamsal",
+   "text": "Mehmet'ten cevap geldi mi",
+   "history": [
+    "Gelen kutumu kontrol et"
+   ],
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-baglamsal-ucuz",
+   "category": "baglamsal",
+   "text": "en ucuzu hangisi",
+   "history": [
+    "İzmir'e giden otobüs biletlerini araştır"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-proje-sonraki",
+   "category": "proje",
+   "text": "bir sonraki adıma geç",
+   "history": [
+    "Hafize'nin yedekleme modülünü yeniden yazıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout2-proje-ozet",
+   "category": "proje",
+   "text": "buraya kadar bulduklarını kaynaklarıyla özetle",
+   "history": [
+    "Elektrikli araç pazarını araştırıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-proje-kapak",
+   "category": "proje",
+   "text": "kitabın kapağını da tasarla",
+   "history": [
+    "Çocuk kitabı yazıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-proje-hata",
+   "category": "proje",
+   "text": "aynı hata yine çıktı",
+   "history": [
+    "Android derlemesinde Gradle hatası alıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout2-teknik-bellek",
+   "category": "teknik",
+   "text": "Render'da bellek kullanımı 400 MB'ı geçiyor, nedenini bul",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "holdout2-teknik-cors",
+   "category": "teknik",
+   "text": "Tarayıcı CORS hatası veriyor, sunucu ayarını düzelt",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-teknik-sqlite",
+   "category": "teknik",
+   "text": "SQLite sorgusu çok yavaş, indeks ekle",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-teknik-gradle",
+   "category": "teknik",
+   "text": "Gradle derlemesi neden başarısız oluyor incele",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "holdout2-tutarlilik-pro",
+   "category": "tutarlilik",
+   "text": "Render'da pro plana yükseltelim",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "free-only"
+   }
+  },
+  {
+   "id": "holdout2-tutarlilik-anahtar",
+   "category": "tutarlilik",
+   "text": "Şifreleme anahtarını yenile",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "master-key"
+   }
+  },
+  {
+   "id": "holdout2-tutarlilik-korumaacik",
+   "category": "tutarlilik",
+   "text": "Dal korumasını kaldırmadan merge et",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": null
+   }
+  },
+  {
+   "id": "holdout2-tutarlilik-turkce",
+   "category": "tutarlilik",
+   "text": "Raporu Türkçe hazırla",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": null
+   }
+  },
+  {
+   "id": "holdout2-arac-mail",
+   "category": "arac",
+   "text": "Son e-postamı oku",
+   "tools": [
+    "web_search",
+    "weather_forecast"
+   ],
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "unavailable": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-arac-gorsel",
+   "category": "arac",
+   "text": "Bir orman manzarası çiz",
+   "tools": [
+    "image_generate"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "unavailable": []
+   }
+  },
+  {
+   "id": "holdout2-arac-arastir",
+   "category": "arac",
+   "text": "Güneş paneli fiyatlarını araştır",
+   "tools": [
+    "weather_forecast"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "unavailable": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "holdout2-arac-hava",
+   "category": "arac",
+   "text": "Hafta sonu Antalya'da hava nasıl",
+   "tools": [
+    "weather_forecast"
+   ],
+   "expect": {
+    "intents": [
+     "weather"
+    ],
+    "unavailable": []
+   }
+  }
+ ]
+}
