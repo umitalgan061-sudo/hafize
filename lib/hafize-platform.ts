@@ -909,10 +909,17 @@ export function createHafizePlatform(deps: PlatformDeps) {
             return true;
           }
           if(method==='DELETE'&&segments.length===3){const removed=await watches.store.remove(ownerId,segments[2]!);sendJson(res,removed?200:404,{removed});return true;}
+          if(method==='PATCH'&&segments.length===3){
+            const watch=await watches.store.update(ownerId,segments[2]!,await readJson(req,8192));
+            if(!watch){sendJson(res,404,{error:'WATCH_NOT_FOUND'});return true;}
+            sendJson(res,200,{watch,backend:watches.backend});
+            if(watch.enabled)void watches.tick(true).catch(()=>console.warn('Hafize public watch tick unavailable'));
+            return true;
+          }
           sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;
         }catch(error){
           const code=error instanceof Error?error.message:'WATCH_STORAGE_UNAVAILABLE';
-          const status=code==='WATCH_LIMIT_REACHED'?429:/^INVALID_WATCH|^WEB_URL_|^WEB_ADDRESS_/.test(code)?400:503;
+          const status=code==='WATCH_LIMIT_REACHED'?429:code==='WATCH_NOT_ACTIVE'||code==='WATCH_DUPLICATE'?409:/^INVALID_WATCH|^WEB_URL_|^WEB_ADDRESS_/.test(code)?400:503;
           sendJson(res,status,{error:status===503?'WATCH_STORAGE_UNAVAILABLE':code});return true;
         }
       }

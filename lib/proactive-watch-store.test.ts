@@ -10,6 +10,32 @@ function fake(){
   return{make:()=>createWatchRepository(opts),time:()=>time,advance:(ms:number)=>{time+=ms;},body:()=>state.body};
 }
 describe('encrypted durable proactive watch',()=>{
+ it('pauses, resumes and edits an active watch without extending it or keeping stale checks',async()=>{
+   const f=fake(),a=f.make();const w=await a.create('a',spec);
+   const c=(await a.claimDue())!;
+   const paused=(await a.update('a',w.id,{paused:true}))!;
+   expect(paused).toMatchObject({enabled:false,status:'paused'});
+   // The check that was running when the user paused cannot publish a result any more.
+   expect(await a.finish(c.id,c.lease,sample)).toBe(false);
+   f.advance(WATCH_INTERVAL_MS+1);expect(await a.claimDue()).toBeNull();
+   expect(await a.update('a',w.id,{paused:false})).toMatchObject({enabled:true,status:'active'});
+   const again=(await a.claimDue())!;await a.finish(again.id,again.lease,null);
+   expect((await a.list('a'))[0]?.checks).toBe(1);
+   const edited=(await a.update('a',w.id,{condition:'Hizmet yeniden açıldığında resmi sayfa bunu duyurmalı.',urls:['https://example.com/news']}))!;
+   expect(edited).toMatchObject({id:w.id,condition:'Hizmet yeniden açıldığında resmi sayfa bunu duyurmalı.',urls:['https://example.com/news'],checks:0,lastCheckedAt:null,expiresAt:w.expiresAt,enabled:true});
+   expect(await a.update('b',w.id,{paused:true})).toBeNull();
+   await expect(a.update('a',w.id,{paused:'yes'})).rejects.toThrow('INVALID_WATCH');
+   await expect(a.update('a',w.id,{condition:'kısa',urls:['https://example.com/news']})).rejects.toThrow('INVALID_WATCH');
+   const other=await a.create('a',spec);
+   await expect(a.update('a',other.id,{condition:edited.condition,urls:edited.urls})).rejects.toThrow('WATCH_DUPLICATE');
+   // A finished watch is not edited back to life.
+   await a.update('a',w.id,{paused:true});
+   const done=(await a.claimDue())!;expect(done.id).toBe(other.id);await a.finish(done.id,done.lease,sample);
+   const matched=(await a.list('a')).find(item=>item.status==='matched')!;
+   await expect(a.update('a',matched.id,{paused:false})).rejects.toThrow('WATCH_NOT_ACTIVE');
+   // A reopened store reads the paused flag back.
+   expect((await f.make().list('a')).find(item=>item.id===w.id)?.status).toBe('paused');
+ });
  it('reopens confirmed watches and isolates owners; idempotent creation',async()=>{
    const f=fake(),a=f.make();const w=await a.create('owner-a',spec);
    expect((await a.create('owner-a',spec)).id).toBe(w.id);
