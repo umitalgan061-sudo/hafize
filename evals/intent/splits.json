@@ -1,0 +1,7 @@
+{
+ "description": "Türkçe niyet kümelerinin görevi. Eğitim ve geliştirme kümeleri kurallar yazılırken görülebilir; bağımsız test kümesi yalnızca ölçülür, kurallar ona göre düzenlenmez. Bir test kümesinin hataları düzeltildiğinde küme geliştirme kümesine geçer ve yeni bir test kümesi yazılır.",
+ "train": ["tr-acceptance", "tr-holdout"],
+ "dev": ["tr-holdout-2"],
+ "regression": ["tr-acceptance", "tr-holdout", "tr-holdout-2"],
+ "test": ["tr-holdout-3"]
+}
