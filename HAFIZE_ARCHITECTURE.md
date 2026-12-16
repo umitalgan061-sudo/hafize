@@ -28,6 +28,10 @@ Hafize'nin yerleşik bakımı İstanbul saatiyle 04.00 için çalışır ve uyan
 
 NVIDIA NIM (`lib/model-router.ts` varsayılan zinciri), Groq (gerçek bütçe: `lib/free-groq-budget.ts`), OpenRouter, isteğe bağlı Ollama ve AMD yolu. NVIDIA için anahtar başına dakikalık bütçe var (#1421). Kişinin seçtiği model, katalogda varsa zincirden önce denenir (#1428). Arka plan model yoklamaları ilk oturum açmış istekten sonra başlar ve 30 dk etkinlik yoksa durur (`lib/background-probe-gate.ts`, #1429). Paylaşılan model kimlikleri `lib/model-ids.ts` içindedir (#1439). NVIDIA yöneticisi dakikalık sınıra ek olarak arka plan işleri için UTC günü başına pay tutar (`HAFIZE_NVIDIA_BACKGROUND_DAILY`, varsayılan 2.000, #1440); `status().daily` ön plan, arka plan ve 429 sayılarını verir. Bu pay NVIDIA'nın gerçek kotası değildir, Hafize'nin kendi frenidir.
 
+## Uzman görev grafiği ve rapor sentezi
+
+`agent_delegate/tasks` grafiğinde `dependsOn` ön koşulları belirler. İsteğe bağlı `useDependencyReports:true` yalnız aynı çağrıdaki doğrudan başarılı ön koşul raporlarını aktarır. Rapor başına en çok 1600 karakter, toplam ham alıntı payı 6000, JSON sınırı 16000 karakter; kaynak kimliği ve kesilme işareti korunur. Raporun tam metni kırpılmadan önce mevcut güvenlik politikasından geçer. Sentez adımında hiçbir araç sunulmaz, modelden gelen beklenmedik araç çağrısı çalıştırılmaz. Raporlar doğrulanmış gerçek veya yetkilendirme değildir. Kalıcı grafik saklama, genel yürütme, bağımsız model kalite ölçümü açık; yeni CI ve yayın bekleniyor.
+
 ## Diğer bileşenler
 
 - `browser-worker/`: ayrı Render servisi; politika gereği yalnızca `kentrehberi.ankara.bel.tr`.
