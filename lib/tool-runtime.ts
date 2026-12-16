@@ -12,7 +12,7 @@ import { WEB_TOOL_DEFINITIONS } from './web-tools.ts';
 import { MEMORY_TOOL_DEFINITIONS } from './memory-tools.ts';
 import type { Telemetry } from './telemetry.ts';
 import { capabilitySnapshot, type RuntimeBudget, type ToolInventoryEntry } from './runtime-capabilities.ts';
-import { compactToolCatalog, describeTools, type ToolCapabilityDescriptor } from './tool-capability-catalog.ts';
+import { compactToolCatalog, describeTools, toolOutcomeStage, type ToolCapabilityDescriptor } from './tool-capability-catalog.ts';
 
 /** Runtime services behind the extended tools; each tool is offered only when its service is wired. */
 export type ToolService = (args: Record<string, unknown>, context: ToolRuntimeContext) => Promise<unknown>;
@@ -892,7 +892,7 @@ export async function executeNvidiaToolCall(
       span?.end('error', { 'error.code': safe.error });
       return { ok: false, tool: entry.definition.function.name, error: safe.error, durationMs: Date.now() - startedAt };
     }
-    span?.end('ok');
+    span?.end('ok', { 'tool.stage': toolOutcomeStage({ ok: true, value: safe.value }) });
     return { ok: true, tool: entry.definition.function.name, value: safe.value, durationMs: Date.now() - startedAt };
   } catch (error) {
     const abortError = abortedReason(signal);

@@ -67,7 +67,19 @@ describe('request understanding in the observability summary',()=>{
     const telemetry=createTelemetry({db:openHafizeDb(':memory:')});
     const turn=(mode:string,count:number,references:boolean,clarify:boolean)=>telemetry.startSpan('agent.turn',{traceId:'t',attributes:{}}).end('ok',{'intent.name':'research','intent.confidence':0.7,'intent.agreement':'agree','intent.mode':mode,'intent.count':count,'intent.references':references,'intent.clarify':clarify});
     turn('multi_step',2,false,false);turn('fast',1,false,false);turn('multi_step',3,true,false);turn('standard',1,false,true);
-    expect(telemetry.summary().requestUnderstanding).toEqual({turns:4,multiIntent:2,references:1,clarify:1,modes:[{mode:'multi_step',count:2},{mode:'fast',count:1},{mode:'standard',count:1}]});
+    expect(telemetry.summary().requestUnderstanding).toEqual({turns:4,multiIntent:2,references:1,clarify:1,missingTools:0,modes:[{mode:'multi_step',count:2},{mode:'fast',count:1},{mode:'standard',count:1}],missingByIntent:[]});
+  });
+  it('counts turns whose needed tool was missing, and verified apart from merely executed tool calls',async()=>{
+    const {createTelemetry}=await import('./telemetry.ts');const {openHafizeDb}=await import('./hafize-db.ts');
+    const telemetry=createTelemetry({db:openHafizeDb(':memory:')});
+    const turn=(missing:string)=>telemetry.startSpan('agent.turn',{traceId:'t',attributes:{}}).end('ok',{'intent.name':'email','intent.mode':'standard','intent.count':1,'intent.missing_tools':missing});
+    turn('email');turn('email,weather');turn('');
+    const tool=(status:'ok'|'error',stage?:string)=>telemetry.startSpan('tool.call',{traceId:'t',attributes:{'tool.name':'memory_save'}}).end(status,stage?{'tool.stage':stage}:{});
+    tool('ok','executed');tool('ok','verified');tool('error');
+    const summary=telemetry.summary();
+    expect(summary.requestUnderstanding.missingTools).toBe(2);
+    expect(summary.requestUnderstanding.missingByIntent).toEqual([{intent:'email',count:2},{intent:'weather',count:1}]);
+    expect(summary.tools.find(row=>row.name==='memory_save')).toMatchObject({ok:2,verified:1,error:1});
   });
 });
 

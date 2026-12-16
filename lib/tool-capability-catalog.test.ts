@@ -74,6 +74,13 @@ describe('tool capability catalog', () => {
     expect(ledger.recordToolFinish(missing.taskId, refused)).toMatchObject({ status: 'failed', detail: 'TOOL_UNAVAILABLE' });
   });
 
+  it('marks each real tool call span with its stage', async () => {
+    const { createTelemetry } = await import('./telemetry.ts'); const { openHafizeDb } = await import('./hafize-db.ts');
+    const telemetry = createTelemetry({ db: openHafizeDb(':memory:') });
+    await executeNvidiaToolCall(agent, { id: 'c3', type: 'function', function: { name: 'web_search', arguments: '{"query":"hava"}' } }, { ...context, telemetry } as never);
+    expect(telemetry.summary().tools.find(row => row.name === 'web_search')).toMatchObject({ ok: 1, verified: 0, error: 0 });
+  });
+
   it('names the missing ability when a request needs a tool this run lacks', () => {
     const understood = understandRequest('Yarın İstanbul\'da yağmur yağacak mı, bir de bunu e-postayla bana hatırlat');
     const missing = missingToolIntents(understood.intents, ['runtime_status', 'web_search']);
