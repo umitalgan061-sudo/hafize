@@ -442,3 +442,37 @@ describe('a model the person picked (audit finding 15)', () => {
     expect(r.calls).toEqual(['top']);
   });
 });
+
+
+it('stops the model fallback chain at the shared local budget without penalizing unattempted models',async()=>{
+  const {createAgentCallBudget,AgentCallBudgetExceededError}=await import('./agent-call-budget.ts');
+  const budget=createAgentCallBudget(1);
+  const events:import('./model-runtime-evidence.ts').RuntimeAttempt[]=[];
+  const router=createModelRouter({chain:['a','b','c'],observeAttempt:e=>events.push(e),log:()=>{}});
+  const calls:string[]=[];
+  await budget.run(async()=>{
+    await expect(router.send(request(),async body=>{
+      budget.charge();calls.push(JSON.parse(body).model);return answer(503);
+    })).rejects.toBeInstanceOf(AgentCallBudgetExceededError);
+    expect(budget.current()).toEqual({limit:1,calls:1});
+  });
+  expect(calls).toEqual(['a']);
+  expect(events.map(e=>[e.model,e.outcome])).toEqual([['a','provider_failure']]);
+  expect(router.status().chain.slice(1).every(m=>m.ready&&m.lastFailure===null)).toBe(true);
+});
+
+it('counts compatibility retries against the same hard model budget',async()=>{
+  const {createAgentCallBudget,AgentCallBudgetExceededError}=await import('./agent-call-budget.ts');
+  const budget=createAgentCallBudget(1);
+  const router=createModelRouter({chain:['a','b'],log:()=>{}});
+  let sent=0;
+  await budget.run(async()=>{
+    await expect(router.send(request({stream_options:{include_usage:true}}),async()=>{
+      budget.charge();sent++;
+      return new Response(JSON.stringify({error:{code:'unsupported_parameter',param:'stream_options'}}),{status:400});
+    })).rejects.toBeInstanceOf(AgentCallBudgetExceededError);
+    expect(budget.current()?.calls).toBe(1);
+  });
+  expect(sent).toBe(1);
+  expect(router.status().chain.every(m=>m.ready)).toBe(true);
+});

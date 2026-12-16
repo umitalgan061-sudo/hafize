@@ -2,6 +2,8 @@
 
 ## 16 Aralık 2026 · Claude Duet için başlangıç
 
+- ChatGPT takip: #1544–#1546 ana dala birleştirildi; son birleşme 489cb1f. Yeni Render yayını henüz doğrulanmadı. Model orkestrasyonunda kesin ortak çağrı bütçesi ve dürüst kota duruşu takip PR'ında; CI kanıtı olmadan tamamlandı sayma. Fiziksel Android ve canlı sağlayıcı karşılaştırması hâlâ açık.
+
 Önce [devir dökümünü](docs/HAFIZE_DEVIR_2026-12-16.md) ve [canlı kaydı](HAFIZE_RELEASE_STATUS.md) kontrol et. #1538–#1542 birleştirildi. 14 Aralık notlarında bekliyor denen Android temeli, kişisel uyandırma, TTS, yedek bağlantısı ve yerleşik bakım artık ana dalda. Ücretli kaynak, üretim imzası veya koruma istisnası eklenmedi.
 
 - Kullanıcının onayladığı kapsam, kendi başlattığı oturumun uygulama değişince sürmesi, bildirimdeki Durdur ile bitmesi ve kilitte kapanmasıdır. Dinleme kendiliğinden başlamaz. Kişisel eşleştirme cihazda kalır. Emülatör doğrulaması dil ve pil ölçümünü kapsamaz.
