@@ -1,6 +1,7 @@
 import {EMBED_35_1B,EMBED_35_8B,EMBED_3_1B,RIVA_TRANSLATE} from './model-ids.ts';
 import {isLocallyDeferredNvidiaResponse,isNvidiaLabDeferred,NVIDIA_LAB_DEFERRED} from './nvidia-request-governor.ts';
 import {configuredReranker,rerankPayload,validateReranking} from './nvidia-rerank.ts';
+import {DECIDER_MODEL,deciderProbePayload,validateDeciderProbe} from './nvidia-decider.ts';
 import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 import {PUBLIC_CATALOG_METADATA,publicModelInventory} from './nvidia-public-inventory.ts';
 import {modelLabChatPayload,modelLabRequestTimeout,textOnlyLabModel,isInklingModel} from './model-lab-provider-profile.ts';
@@ -22,6 +23,7 @@ export interface ProbeResult {
   readonly chatLatencyMs: number | null;
   readonly requests: number;
 }
+export type DeciderProbeResult={model:string;status:ProbeState;testedAt:string;latencyMs:number;positive:number|null;negative:number|null;mode:'synthetic_decision'};
 export type RerankProbeResult={model:string;status:ProbeState;testedAt:string;latencyMs:number;relevantFirst:boolean};
 export type TranslationProbeResult={model:string;status:ProbeState;translated:boolean;mode:'synthetic_translation';testedAt:string;latencyMs:number};
 export type SpecialistProbeResult = {model:string; capability:'embedding'; status:ProbeState; testedAt:string; latencyMs:number; dimension:number|null; similarHigher:boolean|null};
@@ -46,6 +48,7 @@ export interface ModelLabSnapshot {
   readonly specialistResults?: readonly SpecialistProbeResult[];
   readonly translationResult?:TranslationProbeResult|null;
   readonly rerankResult?:RerankProbeResult|null;
+  readonly deciderResult?:DeciderProbeResult|null;
   readonly timestamps: readonly number[];
   readonly blockedUntil: number;
   readonly catalog?:CatalogSnapshot|null;
@@ -71,7 +74,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
   specialistModels?: readonly string[];
   rerankConfigured?:boolean;
   rerankModel?:string;
-  request: (path: '/models' | '/chat/completions' | '/embeddings' | '/reranking', body: Record<string, unknown> | null, signal: AbortSignal) => Promise<Response>;
+  request: (path: '/models' | '/chat/completions' | '/embeddings' | '/reranking' | '/decisions', body: Record<string, unknown> | null, signal: AbortSignal) => Promise<Response>;
   now?: () => number;
   storage?: ModelLabStorage;
 }) {
@@ -81,6 +84,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
   const specialistResults = new Map<string, SpecialistProbeResult>();
   let translationResult:TranslationProbeResult|null=null;
   let rerankResult:RerankProbeResult|null=null;
+  let deciderResult:DeciderProbeResult|null=null;
   const results = new Map<string, ProbeResult>();
   const deepResults = new Map<string, DeepProbeResult>();
   const timestamps: number[] = [];
@@ -125,6 +129,12 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
         specialistResults.set(String(model),{model,capability,status,testedAt,latencyMs,dimension,similarHigher} as SpecialistProbeResult);
       }
       const translation=object(snapshot.translationResult);if(translation&&translation.model===RIVA_TRANSLATE&&translation.mode==='synthetic_translation'&&recent(translation.testedAt)&&number(translation.latencyMs)&&typeof translation.translated==='boolean'&&typeof translation.status==='string'&&states.includes(translation.status))translationResult={model:String(translation.model),mode:'synthetic_translation',status:translation.status as ProbeState,translated:translation.translated,testedAt:String(translation.testedAt),latencyMs:Number(translation.latencyMs)};
+      const decision=object(snapshot.deciderResult);
+      if(decision&&decision.model===DECIDER_MODEL&&decision.mode==='synthetic_decision'&&recent(decision.testedAt)&&number(decision.latencyMs)&&typeof decision.status==='string'&&states.includes(decision.status)){
+        const p=decision.positive,n=decision.negative;
+        const validScore=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1;
+        if((p===null&&n===null&&decision.status!=='passed')||(validScore(p)&&validScore(n)&&(decision.status==='passed'?p>=0.8&&n<=0.2:decision.status==='invalid_response'&&!(p>=0.8&&n<=0.2))))deciderResult={model:DECIDER_MODEL,mode:'synthetic_decision',status:decision.status as ProbeState,testedAt:String(decision.testedAt),latencyMs:Number(decision.latencyMs),positive:p as number|null,negative:n as number|null};
+      }
       const rerank=object(snapshot.rerankResult);if(rerankConfigured&&rerank&&rerank.model===activeReranker&&recent(rerank.testedAt)&&number(rerank.latencyMs)&&typeof rerank.relevantFirst==='boolean'&&typeof rerank.status==='string'&&states.includes(rerank.status))rerankResult={model:activeReranker,status:rerank.status as ProbeState,testedAt:String(rerank.testedAt),latencyMs:Number(rerank.latencyMs),relevantFirst:rerank.relevantFirst};
       if (Array.isArray(snapshot.timestamps)) timestamps.push(...snapshot.timestamps.slice(-MAX_REQUESTS).filter((v): v is number => number(v) && v<=time && v>time-WINDOW_MS).sort((a,b)=>a-b));
       if (number(snapshot.blockedUntil) && snapshot.blockedUntil>time) blockedUntil=Math.min(snapshot.blockedUntil,time+60*60_000);
@@ -132,7 +142,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
   }
   function persist() {
     if (!storage) return;
-    try { storage.save({version:1,results:[...results.values()],deepResults:[...deepResults.values()],specialistResults:[...specialistResults.values()],translationResult,rerankResult,timestamps:[...timestamps],blockedUntil,catalog,catalogDelta}); storageHealthy=true; }
+    try { storage.save({version:1,results:[...results.values()],deepResults:[...deepResults.values()],specialistResults:[...specialistResults.values()],translationResult,rerankResult,deciderResult,timestamps:[...timestamps],blockedUntil,catalog,catalogDelta}); storageHealthy=true; }
     catch { storageHealthy=false; }
   }
   restore();
@@ -140,8 +150,8 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
   function attachStorage(next:ModelLabStorage){if(storage||running||batchRunning||results.size||specialistResults.size||timestamps.length)throw Error('MODEL_LAB_STORAGE_ALREADY_INITIALIZED');storage=next;storageHealthy=true;restore();}
   function fresh(model: string) { const result = results.get(model); const ttl = result?.status === 'passed' && (result.toolProbeStatus === 'passed'||textOnlyLabModel(model)) ? EXPIRY_MS : result?.status === 'unavailable' ? 6 * 60 * 60_000 : WINDOW_MS; return result && now() - Date.parse(result.testedAt) < ttl ? result : null; }
   function availableRequests() { while (timestamps.length && timestamps[0]! <= now() - WINDOW_MS) timestamps.shift(); return MAX_REQUESTS - timestamps.length; }
-  const status = () => ({ eligible, catalog, catalogDelta, publicCatalog:PUBLIC_CATALOG_METADATA,translationResult,rerankConfigured,rerankResult,publicInventory:publicModelInventory(eligible,specialists,[...results.values()].filter(row=>fresh(row.model)!==null),[...specialistResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS),[...(rerankConfigured?[activeReranker]:[]),RIVA_TRANSLATE],[rerankResult,translationResult].filter((row):row is RerankProbeResult|TranslationProbeResult=>row!==null&&now()-Date.parse(row.testedAt)<EXPIRY_MS)), specialists, specialistResults:[...specialistResults.values()], deepPendingModels:eligible.filter(deepPending), inventory: catalogInventory(catalog?.ids ?? [], eligible, [...results.values()].filter(row=>fresh(row.model) !== null)), storage: !storage ? 'memory' : storageHealthy ? 'configured' : 'error', catalogOnlyCount: catalog ? catalog.ids.filter(id => !eligible.includes(id)).length : null, results: [...results.values()].filter(row=>fresh(row.model)!==null), deepResults: [...deepResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS), historicalResults: [...results.values()].filter(row=>fresh(row.model)===null).map(row=>({model:row.model,testedAt:row.testedAt,status:row.status})), taskLeaders: Object.fromEntries((['general','fast','reasoning','coding','agent','fast-agent','reasoning-agent'] as const).map(kind => [kind, preferred(kind, eligible)])), requestsRemaining: availableRequests(), windowMs: WINDOW_MS, running: running || batchRunning, blockedUntil: blockedUntil > now() ? new Date(blockedUntil).toISOString() : null, pendingModels: eligible.filter(model => !fresh(model)), verifiedAgentModels: preferred('agent', eligible), note: 'Results are synthetic smoke tests, not general accuracy rankings. Catalog presence does not mean free access. Only configured NVIDIA chat candidates may be probed. No partner endpoints or GPU downloads.' });
-  async function call(path: '/models' | '/chat/completions' | '/embeddings' | '/reranking', body: Record<string, unknown> | null, signal?: AbortSignal) {
+  const status = () => ({ eligible, catalog, catalogDelta, publicCatalog:PUBLIC_CATALOG_METADATA,translationResult,rerankConfigured,rerankResult,deciderResult:deciderResult&&now()-Date.parse(deciderResult.testedAt)<EXPIRY_MS?deciderResult:null,publicInventory:publicModelInventory(eligible,specialists,[...results.values()].filter(row=>fresh(row.model)!==null),[...specialistResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS),[...(rerankConfigured?[activeReranker]:[]),RIVA_TRANSLATE,DECIDER_MODEL],[rerankResult,translationResult,deciderResult].filter((row):row is RerankProbeResult|TranslationProbeResult|DeciderProbeResult=>row!==null&&now()-Date.parse(row.testedAt)<EXPIRY_MS)), specialists, specialistResults:[...specialistResults.values()], deepPendingModels:eligible.filter(deepPending), inventory: catalogInventory(catalog?.ids ?? [], eligible, [...results.values()].filter(row=>fresh(row.model) !== null)), storage: !storage ? 'memory' : storageHealthy ? 'configured' : 'error', catalogOnlyCount: catalog ? catalog.ids.filter(id => !eligible.includes(id)).length : null, results: [...results.values()].filter(row=>fresh(row.model)!==null), deepResults: [...deepResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS), historicalResults: [...results.values()].filter(row=>fresh(row.model)===null).map(row=>({model:row.model,testedAt:row.testedAt,status:row.status})), taskLeaders: Object.fromEntries((['general','fast','reasoning','coding','agent','fast-agent','reasoning-agent'] as const).map(kind => [kind, preferred(kind, eligible)])), requestsRemaining: availableRequests(), windowMs: WINDOW_MS, running: running || batchRunning, blockedUntil: blockedUntil > now() ? new Date(blockedUntil).toISOString() : null, pendingModels: eligible.filter(model => !fresh(model)), verifiedAgentModels: preferred('agent', eligible), note: 'Results are synthetic smoke tests, not general accuracy rankings. Catalog presence does not mean free access. Only configured NVIDIA chat candidates may be probed. No partner endpoints or GPU downloads.' });
+  async function call(path: '/models' | '/chat/completions' | '/embeddings' | '/reranking' | '/decisions', body: Record<string, unknown> | null, signal?: AbortSignal) {
     signal?.throwIfAborted();
     if (blockedUntil > now()) throw new Error('MODEL_LAB_PROVIDER_PAUSED');
     if (availableRequests() <= 0) throw new Error('MODEL_LAB_BUDGET');
@@ -436,6 +446,26 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     }catch(error){if(signal?.aborted||isNvidiaLabDeferred(error))throw error;state=error instanceof Error&&error.name==='TimeoutError'?'timeout':error instanceof Error&&error.message==='MODEL_LAB_INVALID_RERANK_RESPONSE'?'invalid_response':'failed';}finally{running=false;}
     rerankResult={model:activeReranker,status:state,testedAt:new Date(started).toISOString(),latencyMs:Math.max(0,now()-started),relevantFirst};persist();return rerankResult;
   }
+  /** Explicit synthetic diagnostic only; never an authorization or action gate. */
+  async function deciderProbe(signal?:AbortSignal):Promise<DeciderProbeResult>{
+    signal?.throwIfAborted();
+    if(running||batchRunning)throw Error('MODEL_LAB_BUSY');
+    if(deciderResult&&now()-Date.parse(deciderResult.testedAt)<(deciderResult.status==='passed'?EXPIRY_MS:WINDOW_MS))return deciderResult;
+    if(blockedUntil>now())throw Error('MODEL_LAB_PROVIDER_PAUSED');
+    if(availableRequests()<1)throw Error('MODEL_LAB_BUDGET');
+    const started=now();running=true;
+    let state:ProbeState='failed',positive:number|null=null,negative:number|null=null;
+    try{
+      const response=await call('/decisions',deciderProbePayload(),signal);
+      if(!response.ok)state=response.status===403?'auth_rejected':statusFor(response.status);
+      else{
+        try{const scores=validateDeciderProbe(await response.json());positive=scores.positive;negative=scores.negative;state=positive>=0.8&&negative<=0.2?'passed':'invalid_response';}
+        catch(error){if(signal?.aborted)throw error;state='invalid_response';}
+      }
+      signal?.throwIfAborted();
+    }catch(error){if(signal?.aborted||isNvidiaLabDeferred(error))throw error;state=error instanceof Error&&error.name==='TimeoutError'?'timeout':'failed';}finally{running=false;}
+    deciderResult={model:DECIDER_MODEL,status:state,testedAt:new Date(started).toISOString(),latencyMs:Math.max(0,now()-started),positive,negative,mode:'synthetic_decision'};persist();return deciderResult;
+  }
   async function comprehensive(signal?:AbortSignal,progress?:(model:string,result:ProbeResult)=>void){
     if(running||batchRunning)throw Error('MODEL_LAB_BUSY');
     if(blockedUntil>now())throw Error('MODEL_LAB_PROVIDER_PAUSED');
@@ -478,7 +508,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     const s=status();
     return {startedAt:new Date(started).toISOString(),finishedAt:new Date(now()).toISOString(),smoke,deep,embeddings,translation,reranking,pendingModels:s.pendingModels,deepPendingModels:s.deepPendingModels,requestsRemaining:s.requestsRemaining,blockedUntil:s.blockedUntil,allCatalogVerified:false};
   }
-  return Object.freeze({ status, discover, probe, batch, deepProbe, preferred, council, specialistProbe, attachStorage, comprehensive, auditWindow, translationProbe, translateText, semanticSearch,rerankProbe,rankText });
+  return Object.freeze({ status, discover, probe, batch, deepProbe, preferred, council, specialistProbe, attachStorage, comprehensive, auditWindow, translationProbe, translateText, semanticSearch,rerankProbe,rankText,deciderProbe });
 }
 
 export function modelTaskKind(payload: Record<string, unknown>): ModelTaskKind {

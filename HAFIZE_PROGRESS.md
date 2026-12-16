@@ -116,3 +116,7 @@ Mevcut özel hafıza için kullanıcı başlatmalı geçiş akışı eklendi. Ya
 ### 16 Aralık 2026 — Güvenli uyarlanabilir uzman sentezi
 
 Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için isteğe bağlı yedek uzman ve farklı gerçek model kimliği koşulu. Yedek görev grafiğinde başka yerde kullanılamaz, ek araç yetkisi taşıyamaz; yalnız eksik/geçersiz model yanıtında veya aynı model kimliği tespitinde bir defa denenir. Kota, iptal, yetki ve belirsiz araç hatasında tekrar yok. Her deneme mevcut ortak bütçe ve kayıt yolundan geçer, sonraki rapor gerçek uzman kökenini taşır. Farklı model kimliği olgusal doğruluk veya bağımsız kaynak kanıtı değildir. Çevrimdışı regresyonlar eklendi, gerçek sağlayıcı ölçümü ve korumalı yayın ayrı doğrulanmalı. Kalıcı uzman grafiği henüz açık.
+
+### 16 Aralık 2026 — NVIDIA Decider erişim ve karar sözleşmesi
+
+#1550–#1555 birleşmiş; Render son kaydı `2c77b5e`, 13.05.55 İstanbul. Ana dal kalite koşusu 49770325088: 2370/2370, 326 dosya, dört zorunlu denetim. Takip paketi: Perplexity Decider v1.3 için resmi `/v1/decisions` bağlantısı mevcut doğrudan NVIDIA laboratuvarına eklendi. Yalnız açıkça istenen, sabit sentetik iki zıt soru, tek ortak kota çağrısı. Cevap şeması, model kimliği, token sayıları ve olasılıklar doğrulanır; uygulama eşikleri 0.8/0.2, yetki veya gerçek doğruluk kanıtı değil. Sonuç önbelleği ve mevcut depo, 403 erişim reddi ve 429 bekleme. Kullanıcı metni gönderilmez; otomatik karar/yazma veya model terfisi yok. Canlı erişim, ücretsiz koşullar ve yeni CI doğrulanmadı.

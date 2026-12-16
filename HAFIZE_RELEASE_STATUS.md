@@ -22,3 +22,7 @@ Uygulama sürümünden sonraki belge değişiklikleri dağıtım gerektirmez. En
 ## Önceki kontrol noktaları
 
 14 Aralık'ta `930421b` (#1485) yayın işi 49368476701 ile doğrulandı. Önceki `5c9a75c`, `7c75325` ve `02a9a11` sürümlerinin koşuları sırasıyla 49366513536, 49364570711 ve 49361797616. 14 Aralık debug APK'sı `4564d21` üzerinde 49338503267 koşusunda üretilmişti.
+
+### Güncel kayıt — 16 Aralık 2026, 13.22 İstanbul
+
+Render dağıtım kayıtları: `2c77b5e166937d7b658274ea53142ae6315ad3c6` (#1555), `dep-dch64hss728c73c1lo2g`, 13.05.55, live. Ana dal [49770325088](https://github.com/umitalgan061-sudo/hafize/actions/runs/49770325088): dört zorunlu kontrol, 326 dosya, 2370/2370. Firebase koşusu 49770325121 başarısız. Son Render kaydı API tetikleyicisi bildiriyor; bu oturumda tetiklenmedi, korumalı iş akışı kanıtı ve doğrudan `/release.json`/`/api/health/live` yanıtı doğrulanamadı. Yeni Decider takip paketi CI/yayın bekliyor.

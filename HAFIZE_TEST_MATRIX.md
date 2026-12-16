@@ -79,3 +79,7 @@ Mevcut özel hafıza için kullanıcı başlatmalı geçiş akışı eklendi. Ya
 ### 16 Aralık 2026 — Güvenli uyarlanabilir uzman sentezi
 
 Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için isteğe bağlı yedek uzman ve farklı gerçek model kimliği koşulu. Yedek görev grafiğinde başka yerde kullanılamaz, ek araç yetkisi taşıyamaz; yalnız eksik/geçersiz model yanıtında veya aynı model kimliği tespitinde bir defa denenir. Kota, iptal, yetki ve belirsiz araç hatasında tekrar yok. Her deneme mevcut ortak bütçe ve kayıt yolundan geçer, sonraki rapor gerçek uzman kökenini taşır. Farklı model kimliği olgusal doğruluk veya bağımsız kaynak kanıtı değildir. Çevrimdışı regresyonlar eklendi, gerçek sağlayıcı ölçümü ve korumalı yayın ayrı doğrulanmalı. Kalıcı uzman grafiği henüz açık.
+
+### NVIDIA Decider sentetik kabul (16 Aralık)
+
+`model-lab-http.test.ts`: sabit API isteği, iki zıt soru, tek ortak bütçe, yeniden başlatmada ölçüm kaydı, geçersiz model/cevap/skor, 403/429, açık NVIDIA test niyeti ve özel metin/endpoint reddi. Sağlayıcı simülasyonu; gerçek Decider erişimi veya modelin genel muhakeme kalitesi değildir. CI bekleniyor.
