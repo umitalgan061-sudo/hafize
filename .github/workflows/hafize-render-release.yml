@@ -62,7 +62,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force || false }}
           EXPECTED_NIGHTLY_SHA: ${{ inputs.expected_sha || '' }}
+          RELEASE_METRICS_PATH: hafize-release-metrics.json
         run: node scripts/render-release.mjs
+      - name: Keep the before/after release measurement
+        if: ${{ always() && hashFiles('hafize-release-metrics.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hafize-release-metrics
+          path: hafize-release-metrics.json
+          retention-days: 90
+          if-no-files-found: ignore
 
   post-release-audit:
     needs: release

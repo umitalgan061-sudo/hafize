@@ -1,9 +1,9 @@
 // Gated Hafize Render release, run by .github/workflows/hafize-render-release.yml.
 // The deploy hook comes only from the HAFIZE_RENDER_DEPLOY_HOOK secret and is never printed.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { deploymentActivityVerdict, hookForCommit, planRelease, qualityVerdict, RENDER_ORIGIN, validateDeployHook } from './render-release-plan.mjs';
-import { latencyLine, liveStateLine, measureLiveLatency, runLiveFunctionCheck, settledLiveHealth } from './live-function-check.mjs';
+import { compareSnapshots, latencyLine, liveStateLine, measureLiveLatency, releaseSnapshot, runLiveFunctionCheck, settledLiveHealth, snapshotFrom } from './live-function-check.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY || 'umitalgan061-sudo/hafize';
 const token = process.env.GH_TOKEN || '';
@@ -22,7 +22,20 @@ async function checkLiveFunctions() {
   for (const line of verdict.failures) console.error('::error::Canlı işlev doğrulanamadı: ' + line + '.');
   if (!verdict.ok) process.exitCode = 1;
   // Speed is recorded for comparison only; a slow or failed measurement never fails the release.
-  try { summary(latencyLine(await measureLiveLatency(RENDER_ORIGIN))); } catch { summary('Ölçüm yapılamadı.'); }
+  let latency = null;
+  try { latency = await measureLiveLatency(RENDER_ORIGIN); summary(latencyLine(latency)); } catch { summary('Ölçüm yapılamadı.'); }
+  return { verdict, latency };
+}
+
+// Before/after table for this release. Reported only: a regression is a warning, never a failure.
+// The numbers are also kept as a small JSON artifact so releases can be compared later.
+function reportComparison(before, after) {
+  try {
+    const { table, regressions } = compareSnapshots(before, after);
+    summary('Önce/sonra ölçümü (yalnız anonim GET istekleri):\n\n' + table + '\n');
+    for (const line of regressions) summary('::warning::Önce/sonra: ' + line + '.');
+    if (process.env.RELEASE_METRICS_PATH) writeFileSync(process.env.RELEASE_METRICS_PATH, JSON.stringify({ measuredAt: new Date().toISOString(), before, after, regressions }, null, 2));
+  } catch { summary('Önce/sonra ölçümü yazılamadı.'); }
 }
 
 async function github(path) {
@@ -111,6 +124,8 @@ async function main() {
     summary('::notice::Render yayını ertelendi: ' + activity + '.');
     return;
   }
+  // The old release, measured the same way the new one will be, right before it is replaced.
+  const before = await releaseSnapshot(RENDER_ORIGIN, { health }).catch(() => null);
   const response = await fetch(hookForCommit(hook, head), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000) });
   if (response.status !== 200) {
     const why = response.status === 401 || response.status === 404 ? 'bağlantı anahtarı geçersiz ya da commit Render tarafından bulunamadı' : 'beklenmeyen yanıt';
@@ -124,7 +139,7 @@ async function main() {
     await sleep(30000);
     if ((await liveCommit(1)) === head) {
       const live = await fetch(RENDER_ORIGIN + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) }).catch(() => null);
-      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); summary(liveStateLine(await settledLiveHealth(RENDER_ORIGIN))); await checkLiveFunctions(); return; }
+      if (live?.ok && await live.json().then(body=>body?.status==='ok'&&body?.revision===head).catch(()=>false)) { summary(`Doğrulandı: Hafize Render ${head} yayında ve /api/health/live yanıt veriyor.`); verifiedOutput(head); const settled = await settledLiveHealth(RENDER_ORIGIN); summary(liveStateLine(settled)); const after = await checkLiveFunctions(); reportComparison(before, snapshotFrom({ functions: after.verdict, latency: after.latency, health: settled })); return; }
     }
   }
   console.error(`::error::Render 30 dk içinde ${head.slice(0, 7)} sürümünü yayınlamadı; Render panelindeki Deploys sayfasına bakın.`);

@@ -32,3 +32,7 @@ Aynı adres Render ortamında `HAFIZE_RENDER_DEPLOY_HOOK` olarak da tanımlanır
 ## Uygulama içi yayın ve görev kabulü
 
 Hafize'nin kendi Render yayın isteği, yalnız yayını isteyen ajan isteği açıkken yerel yayın rezervasyonu alır. Öz portre gibi dış bir yayıncı için hiç açık ajan isteği olmamalıdır. Kimlik doğrulama, Redis kabulü veya son kayıt yazımı süren istekler de sayılır. Rezervasyon varken yeni ajan istekleri (kalıcı olmayanlar dahil) `RENDER_DEPLOYMENT_PENDING` ile reddedilir; kapanan sunucu sağlık yanıtında dağıtım bekliyor olarak görünür. Bu koruma aynı süreçteki uygulama içi yayınlar içindir: Render panelinden veya doğrudan API'den yapılan dağıtımları durduramaz. Elle yayın için GitHub'daki kapılı Render yayın iş akışını kullanın. (Eski PR #1135'ten güncel main'e taşındı.)
+
+## Önce/sonra ölçümü
+
+Yayın iş akışı, Render'a yükleme isteğini göndermeden hemen önce canlıdaki eski sürümü, yeni sürüm doğrulandıktan sonra da yeni sürümü aynı biçimde ölçer: ana sayfa ve sağlık yanıt süresi (ortanca), açılış süresi, bellek, ölçüm isteklerinin başarı oranı ve üç işlev denetiminden kaçının geçtiği. Yalnız anonim GET istekleri kullanılır; oturum, yazma, model veya Upstash çağrısı yoktur. Sonuç iş akışı özetinde tablo olarak görünür ve `hafize-release-metrics` adlı küçük bir dosyada 90 gün saklanır. Belirgin gerileme (yanıt süresi %50'den ve 150 ms'den fazla artış, bellekte 60 MB artış veya 450 MB'a ulaşma, daha az geçen işlev denetimi, düşen başarı oranı) uyarı olarak yazılır ve yayını başarısız saymaz.
