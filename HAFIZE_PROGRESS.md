@@ -101,3 +101,8 @@ Eski PR'lardan taşınacak adaylar (öncelik: #1135, #1255, #914, #1271, #1286, 
 ### 16 Aralık 2026 — Kontrol noktası güvenilirliği takip paketi
 
 Mevcut SQLite ajan kontrol noktalarında 20'yi aşan belirsiz mutasyon listeleri yeni tur ve kurtarma kapsülünde sessizce kesiliyordu. Yeni kayıt kabulü ve mutasyon ön kaydı sınırda açıkça reddedilir; mevcut kayıt korunur. Eski yerel görev kayıtlarının otomatik 30 günlük silinmesi kaldırıldı; mevcut 2000 kayıt/sahip sınırı yeni yazımı durdurur. Aşırı eski/geçersiz kapsül sınırları korunur. Dört regresyon testi eklendi, CI bekleniyor. Bu değişiklik tüm uzman grafiğinin kalıcı saklanması veya Render disk kaybından kurtarma değildir. Redis saklama politikası değişmedi.
+
+
+### 16 Aralık 2026 — Bağımlılığa göre hazır uzman yürütme
+
+#1550 ve #1551 birleştirildi. Mevcut salt-okunur uzman grafiğinde topolojik dalgalar yalnız doğrulama için kullanılır; her düğüm sadece kendi ön koşullarının sonucunu bekler. İlgisiz yavaş uzman hazır sentezi engellemez. Her düğüm tek çağrı yolu, mevcut ortak bütçe, yetki, kayıt ve iptal sınırlarıyla çalışır. İki çevrimdışı kabul testi: yavaş bağımsız dal ve iptal sırasında bekleyen dal. Kalıcı grafik, otomatik alternatif uzman seçimi ve gerçek model kalitesi bu paketin kapsamı değil. CI ve canlı yayın ayrıca doğrulanmalıdır.

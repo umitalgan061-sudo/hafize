@@ -68,3 +68,8 @@ gh api repos/umitalgan061-sudo/hafize/commits/main --jq .sha
 ### Kontrol noktası takip notu (16 Aralık 2026)
 
 Yerel ajan kontrol noktası belirsiz mutasyon sınırını kayıpsız uygular; eski yerel kayıtlar yeni görev açılırken silinmez. 2000 kayıt sınırında yeni görev reddedilir; kullanıcı verisini silme veya kota artırma yapılmaz. Kalıcı uzman grafiği ve otomatik yeniden planlama henüz açık. #1550 ayrı dalında CI sorunları gideriliyor, yeni canlı yayın doğrulanmadı.
+
+
+### 16 Aralık 2026 — Bağımlılığa göre hazır uzman yürütme
+
+#1550 ve #1551 birleştirildi. Mevcut salt-okunur uzman grafiğinde topolojik dalgalar yalnız doğrulama için kullanılır; her düğüm sadece kendi ön koşullarının sonucunu bekler. İlgisiz yavaş uzman hazır sentezi engellemez. Her düğüm tek çağrı yolu, mevcut ortak bütçe, yetki, kayıt ve iptal sınırlarıyla çalışır. İki çevrimdışı kabul testi: yavaş bağımsız dal ve iptal sırasında bekleyen dal. Kalıcı grafik, otomatik alternatif uzman seçimi ve gerçek model kalitesi bu paketin kapsamı değil. CI ve canlı yayın ayrıca doğrulanmalıdır.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadAgentRegistry } from './agent-runtime.ts';
 import { createAgentDelegator, independentTeamAgent } from './agent-delegation.ts';
 import { createAgentRunLedger } from './agent-run-ledger.ts';
@@ -227,4 +227,26 @@ it('rejects a report synthesis plan targeting an expert with approval-required o
   const d=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async()=>{calls++;return {ok:true,content:'Rapor'};}});
   expect(await d.delegateBatch([f.tasks[0]!,{agentId:reviewer.id,task:'Sentez',dependsOn:[f.experts[0]!.id],useDependencyReports:true}])).toMatchObject({ok:false,error:'TEAM_TARGET_NOT_INDEPENDENT'});
   expect(calls).toBe(0);
+});
+
+
+describe('adaptive expert graph readiness',()=>{
+  it('starts a ready synthesis branch while an unrelated expert remains pending',async()=>{
+    const f=await fixture('graph-ready-branch');const [a,b,c,d]=f.experts.map(x=>x.id);let release!:()=>void;const slow=new Promise<void>(resolve=>{release=resolve;});const started:string[]=[];let completed=false;
+    const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async({agent,dependencyReports})=>{
+      started.push(agent.id);if(agent.id===b)await slow;
+      if(agent.id===c)expect(dependencyReports).toEqual([{agentId:a,content:'Rapor '+a,truncated:false}]);
+      return {ok:true,content:'Rapor '+agent.id};
+    }});
+    const running=delegator.delegateBatch([f.tasks[0]!,f.tasks[1]!,{...f.tasks[2]!,dependsOn:[a],useDependencyReports:true},{...f.tasks[3]!,dependsOn:[b]}]).then(r=>{completed=true;return r;});
+    try{await vi.waitFor(()=>expect(started).toContain(c));expect(started).not.toContain(d);expect(completed).toBe(false);}finally{release();await running;}
+    expect(await running).toMatchObject({ok:true,value:{completed:4,state:'complete',deliveryVerified:false}});expect(started.filter(id=>id===c)).toHaveLength(1);
+  });
+  it('does not launch an awaiting branch after cancellation, and preserves previously completed evidence',async()=>{
+    const f=await fixture('graph-ready-cancel');const [a,b,c,d]=f.experts.map(x=>x.id);const abort=new AbortController();let release!:()=>void;const slow=new Promise<void>(resolve=>{release=resolve;});const started:string[]=[];
+    const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async({agent})=>{started.push(agent.id);if(agent.id===b)await slow;return {ok:true,content:'Rapor '+agent.id};}});
+    const running=delegator.delegateBatch([f.tasks[0]!,f.tasks[1]!,{...f.tasks[2]!,dependsOn:[a]},{...f.tasks[3]!,dependsOn:[b]}],abort.signal);
+    try{await vi.waitFor(()=>expect(f.ledger.snapshot().entries.some(e=>e.agentId===c&&e.status==='completed')).toBe(true));abort.abort();}finally{release();await running;}
+    expect(started).not.toContain(d);expect(await running).toMatchObject({ok:true,value:{completed:2,cancelled:2,state:'partial',deliveryVerified:false}});
+  });
 });

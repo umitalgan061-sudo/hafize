@@ -64,3 +64,8 @@ Tam Vitest: 280 dosya geçti, 8 atlandı; 2011 test geçti, 10 atlandı. typeche
 ### Kontrol noktası regresyonları (16 Aralık 2026)
 
 `lib/agent-turn-checkpoints.test.ts`: 21 belirsiz mutasyonla giriş reddi, işlem ön kaydında taşma ve mevcut kayıt bütünlüğü, eski aşırı büyük kayıt için eksik kurtarma kapsülü vermeme, 30 günü aşan yerel görev kanıtlarının korunması. Bellek içi SQLite; canlı Redis/Render kurtarması değildir. CI sonucu bekleniyor.
+
+
+### 16 Aralık 2026 — Bağımlılığa göre hazır uzman yürütme
+
+#1550 ve #1551 birleştirildi. Mevcut salt-okunur uzman grafiğinde topolojik dalgalar yalnız doğrulama için kullanılır; her düğüm sadece kendi ön koşullarının sonucunu bekler. İlgisiz yavaş uzman hazır sentezi engellemez. Her düğüm tek çağrı yolu, mevcut ortak bütçe, yetki, kayıt ve iptal sınırlarıyla çalışır. İki çevrimdışı kabul testi: yavaş bağımsız dal ve iptal sırasında bekleyen dal. Kalıcı grafik, otomatik alternatif uzman seçimi ve gerçek model kalitesi bu paketin kapsamı değil. CI ve canlı yayın ayrıca doğrulanmalıdır.
