@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- ChatGPT: #1588 zorunlu dört kalite kontrolünden sonra `2f13aaa` ile, #1589 çok satırlı Türkçe niyet düzeltmesi dört zorunlu kontrolden sonra `52c8784` ile birleşti; canlı yayın ayrı doğrulanmalı. Bu pakette iç içe ajan simülasyonunda ortak sistem talimatındaki Orchestrator kelimesinin yanlış ajan kimliği seçmesine neden olan eski mock düzeltildi. Alt ajan bağlamında çağrı kimliği, onay ve delegasyon yönlendirmesi ortak servis yapılandırmasıyla ezilemez; gerçek nested runner simülasyonu Vitest kapısına eklendi. Bu PR'ın yeni CI sonucu henüz alınmadı, canlı model başarısı ölçülmedi.
+
 - ChatGPT devir paketi: sohbet eşitlemesinde HTTP 409 revizyon çatışması aynı yerel içerik/uzak revizyon için 15 saniye ertelenir; diğer sohbetler eşitlenmeye devam eder. Farklı revizyon veya kullanıcı değişikliği bekleme engelini kaldırır. Çatışma kopyaları ve silme izleri korunur, geçmiş kullanıcı verisi silinmez. Yeni sahte HTTP regresyonu eklendi; CI ve canlı yayın ayrıca doğrulanmalıdır. Kullanıcı müdahalesi bekleyen NVIDIA laboratuvarı ve Hey Hafize (bilinen sorun 38–39) bağımsız işlere engel değildir; gerçek ölçüm olmadan model sırası değişmez. Sıradaki bağımsız işler: çok ajanlı iç içe devretme (bulgu 40), Türkçe genelleme ve görev/artifact kabul denetimi.
 
 - Ümit'in 17 bölümlük "otonom zekâ ve üretim olgunluğu" programına (16 Aralık 14:39) başlandı. Diğer geliştiricinin aynı gün çalıştığı alanlara (uzman görev grafiği, NVIDIA tanı modelleri, araştırma puanlama, ses görünümü) dokunulmadı.
