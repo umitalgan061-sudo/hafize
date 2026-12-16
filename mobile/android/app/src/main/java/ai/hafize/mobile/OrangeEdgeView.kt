@@ -66,7 +66,14 @@ class OrangeEdgeView(context: Context) : View(context) {
         segment.reset()
         measure.getSegment(start, min(len,start+span), segment, true)
         if(start+span>len) measure.getSegment(0f,start+span-len,segment,true)
-        paint.alpha = 210
+        val tailStart = (start + len * 0.5f) % len
+        val tailEnd = tailStart + span * 0.62f
+        measure.getSegment(tailStart, min(len,tailEnd), segment, true)
+        if (tailEnd > len) measure.getSegment(0f,tailEnd-len,segment,true)
+        paint.alpha = 60
+        paint.strokeWidth = (10f + 4f * amplitude)*d
+        canvas.drawPath(segment, paint)
+        paint.alpha = 230
         paint.strokeWidth = max(3f*d, (4f+amplitude*3f)*d)
         canvas.drawPath(segment,paint)
         if(animated && (phase == Phase.READY || phase == Phase.LISTENING || phase == Phase.DISPATCHING)) postInvalidateOnAnimation()

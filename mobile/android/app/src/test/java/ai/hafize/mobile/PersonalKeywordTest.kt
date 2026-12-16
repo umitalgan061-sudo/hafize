@@ -135,6 +135,24 @@ class PersonalKeywordTest {
         assertNull(PersonalKeywordModel.decode(bad))
     }
 
+    @Test fun extractorCannotBeCreatedWithAnUnsupportedCoefficientCount() {
+        val incompatible = PersonalKeywordModel.empty(26).encode()
+        assertNull(PersonalKeywordModel.decode(incompatible))
+    }
+
+    @Test fun clearingAProfileAlsoRemovesAnyStagingFile() {
+        val dir = Files.createTempDirectory("hafize-wake").toFile()
+        try {
+            val store = PersonalModelFile(dir)
+            store.save(enrolled())
+            val partial = File(store.file.parentFile, store.file.name + ".tmp")
+            partial.writeBytes(byteArrayOf(1))
+            assertTrue(store.delete())
+            assertFalse(partial.exists())
+            assertSame(MissingKeywordModel, PersonalKeywordSpotter.load(dir))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun fileStoreFallsBackToMissingModel() {
         val dir: File = Files.createTempDirectory("hafize-wake").toFile()
         try {

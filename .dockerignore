@@ -31,3 +31,4 @@ Thumbs.db
 
 # Temporary Google GitHub Actions credential files never enter images or Git.
 gha-creds-*.json
+mobile/android/

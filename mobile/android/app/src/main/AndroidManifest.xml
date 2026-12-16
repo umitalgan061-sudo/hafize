@@ -29,7 +29,7 @@
             <meta-data android:name="android.voice_interaction" android:resource="@xml/voice_interaction"/>
         </service>
         <service android:name=".HafizeSessionService" android:permission="android.permission.BIND_VOICE_INTERACTION"
-            android:exported="true" android:process=":assistant"/>
+            android:exported="true"/>
         <service android:name=".HafizeListenService" android:exported="false"
             android:foregroundServiceType="microphone"/>
     </application>
