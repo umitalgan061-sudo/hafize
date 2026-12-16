@@ -99,3 +99,16 @@ describe('nightly health rows', () => {
     expect(nightlyCheckRows({ scheduledAt: 1 })).toEqual([]);
   });
 });
+
+it('separates failed, missing, late and invalid maintenance from verified integrity',()=>{
+ const row=(nativeNightly:unknown)=>runtimeIntelligenceRows({nativeNightly}).find(r=>r.label==='Hafize yerleşik gece bakımı')?.value;
+ const scheduledAt=Date.UTC(2020,0,1,1);
+ const base={scheduledAt,ranAt:scheduledAt+120000,experts:45,failedExperts:0};
+ expect(row(base)).toMatch(/eksik.*2 dk gecikme.*doğrulanamadı/);
+ expect(row({...base,checks:{integrity:'failed'}})).toContain('bütünlük sorunu');
+ expect(row({...base,checks:{integrity:'ok'}})).toContain('doğrulandı');
+ expect(row({...base,ranAt:scheduledAt-1})).toContain('Geçersiz');
+ const detail=nightlyCheckRows({checks:{integrity:'ok',backupAgeHours:-1,backupHeld:2}}).map(r=>r.value).join(' ');
+ expect(detail).toContain('karar bekleyen eski kayıt 2');
+ expect(detail).toContain('Durum bilinmiyor');
+});

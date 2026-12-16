@@ -74,19 +74,27 @@ export function ruleWakeRow(input:unknown):{label:string;value:string}[]{
 export function nativeNightlyLabel(input:unknown):string {
  const r=object(input);
  if(typeof r.ranAt!=='number'||typeof r.scheduledAt!=='number'||!Number.isFinite(new Date(r.ranAt).getTime())||!Number.isFinite(new Date(r.scheduledAt).getTime()))return 'Henüz doğrulanmış kayıt yok';
- return 'Plan '+when(new Date(r.scheduledAt).toISOString())+' · Gerçekleşen '+when(new Date(r.ranAt).toISOString())+' · '+number(r.experts)+' uzman denetlendi · '+number(r.failedExperts)+' başarısız · SQLite bakımı tamamlandı';
+ if (r.ranAt < r.scheduledAt || r.ranAt >= r.scheduledAt+86_400_000 || r.scheduledAt % 86_400_000 !== 3_600_000 ||
+     !Number.isSafeInteger(r.experts) || !Number.isSafeInteger(r.failedExperts) || Number(r.experts)<1 ||
+     Number(r.failedExperts)<0 || Number(r.failedExperts)>Number(r.experts)) return 'Geçersiz bakım kaydı';
+ const checks=object(r.checks);
+ const integrity=checks.integrity==='ok'?'SQLite bütünlüğü doğrulandı':checks.integrity==='failed'?'SQLite bütünlük sorunu':'Bütünlük doğrulanamadı';
+ const minutes=Math.floor((r.ranAt-r.scheduledAt)/60_000);
+ const overdue=Date.now()>=r.scheduledAt+86_400_000;
+ return (overdue?'Son 04.00 kaydı eksik · Önceki kayıt · ':'')+'Plan '+when(new Date(r.scheduledAt).toISOString())+' · Gerçekleşen '+when(new Date(r.ranAt).toISOString())+
+   (minutes?' · '+number(minutes)+' dk gecikme':'')+' · '+number(r.experts)+' uzman denetlendi · '+number(r.failedExperts)+' başarısız · '+integrity;
 }
 /** Rows for the nightly health counts; -1 means the value could not be read that night. */
 export function nightlyCheckRows(input:unknown):{label:string;value:string}[]{
  const c=object(object(input).checks);
  if(c.integrity!=='ok'&&c.integrity!=='failed')return [];
  const n=(v:unknown)=>typeof v==='number'&&v>=0?number(v):'okunamadı';
- const backup=c.backupAgeHours===-1?'yapılandırılmamış ya da henüz yüklenmedi':(typeof c.backupAgeHours==='number'&&c.backupAgeHours>24?'son başarılı kopya '+number(c.backupAgeHours)+' saat önce (24 saati geçti)':'son başarılı kopya '+n(c.backupAgeHours)+' saat önce')+(typeof c.backupHeld==='number'&&c.backupHeld>0?' · karar bekleyen eski kayıt '+number(c.backupHeld):'');
+ const backup=(c.backupAgeHours===-1?'Son başarılı kopyanın zamanı bilinmiyor':(typeof c.backupAgeHours==='number'&&c.backupAgeHours>24?'son başarılı kopya '+number(c.backupAgeHours)+' saat önce (24 saati geçti)':'son başarılı kopya '+n(c.backupAgeHours)+' saat önce'))+(typeof c.backupHeld==='number'&&c.backupHeld>0?' · karar bekleyen eski kayıt '+number(c.backupHeld):'');
  return [
   {label:'Gece denetimi: veritabanı bütünlüğü',value:c.integrity==='ok'?'Sorun bulunmadı':'Sorun bulundu; veri değiştirilmedi, inceleme gerekli'},
   {label:'Gece denetimi: hafıza',value:n(c.memoryNotes)+' not · aynı metinli '+n(c.memoryDuplicates)+' · çözülemeyen '+n(c.memoryUnreadable)+' · 180 gündür değişmeyen '+n(c.memoryUnchanged180d)+' (hiçbiri silinmedi)'},
   {label:'Gece denetimi: yedek',value:backup},
-  {label:'Gece denetimi: zamanlanmış görev deposu',value:c.schedulesDegraded===true?'Erişilemiyor (bulut kotası); yeni görev kaydedilmez':'Erişilebilir'},
+  {label:'Gece denetimi: zamanlanmış görev deposu',value:c.schedulesDegraded===true?'Erişilemiyor, yeni görev kaydedilmez':c.schedulesDegraded===false?'Erişilebilir':'Durum bilinmiyor'},
   {label:'Gece denetimi: okunmamış eski görev sonucu',value:n(c.unreadResults30d)+' (30 günden eski)'},
  ];
 }

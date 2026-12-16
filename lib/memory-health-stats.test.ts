@@ -20,5 +20,7 @@ it('counts repeated, unreadable and long-unchanged notes per owner without chang
   // Only u1's second coffee note repeats; u2's identical text is another owner.
   expect(backend.healthStats()).toEqual({ notes: 5, duplicates: 1, unreadable: 1, unchanged180d: 4 });
   expect((db.prepare('SELECT COUNT(*) AS n FROM memories').get() as { n: number }).n).toBe(before.n + 1);
+  expect(backend.healthStats(2)).toEqual({notes:5,duplicates:-1,unreadable:-1,unchanged180d:-1});
+  expect(backend.healthStats(5)).toEqual({notes:5,duplicates:1,unreadable:1,unchanged180d:4});
   db.close();
 });

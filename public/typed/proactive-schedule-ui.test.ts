@@ -68,3 +68,20 @@ it('keeps an ambiguous write uncertain and blocks unsafe edits before any POST',
    expect(await submitScheduleOffer(async()=>Response.json(data),input,now.getTime())).toMatchObject({ok:false,uncertain:true});
  }
 });
+
+it('refuses ambiguous or broken times instead of scheduling just the first number',()=>{
+ for(const request of ['Yarın 11:5 durumu kontrol et','Yarın 11 veya 12 durumu kontrol et','Yarın 11 ve yarın 16 durumu kontrol et',
+   'Yarın 15:30 ve 2 saat sonra durumu kontrol et','-15 dakika sonra haber ver','1234 dakika sonra haber ver','2,25 saat sonra haber ver'])
+   expect(proposeSchedule(request,now),request).toBeNull();
+});
+it('rejects unsafe edits and treats wrong agent, task or timestamp as unconfirmed',async()=>{
+ const input={agentId:'hafize',task:'Durumu kontrol et',runAt:new Date(now.getTime()+3_600_000).toISOString()};
+ for(const patch of [{agentId:'other'},{task:'Başkası'},{runAt:'bad'}]){
+   const api=async()=>Response.json({ok:true,schedule:{...input,...patch,scheduleId:'s1',status:'scheduled'}});
+   expect(await submitScheduleOffer(api,input,now.getTime())).toMatchObject({ok:false,uncertain:true});
+ }
+ let calls=0;
+ for(const task of ['Banka havale işlemini hazırla','Uygulamayı çalıştır','Dosyaları silip durumu kontrol et'])
+   await submitScheduleOffer(async()=>{calls++;return Response.json({});},{...input,task},now.getTime());
+ expect(calls).toBe(0);
+});

@@ -79,7 +79,7 @@ export function createNativeNightlyMaintenance(db: DatabaseSync, audit: () => re
     try {
       const rows = db.prepare('PRAGMA quick_check').all() as Array<Record<string, unknown>>;
       const integrity = rows.length === 1 && Object.values(rows[0]!)[0] === 'ok' ? 'ok' : 'failed';
-      const result = { integrity, ...checks() } as NightlyChecks;
+      const result = { ...checks(), integrity } as NightlyChecks;
       return validChecks(result) ? result : undefined;
     } catch { return undefined; }
   }
@@ -88,14 +88,15 @@ export function createNativeNightlyMaintenance(db: DatabaseSync, audit: () => re
     const scheduledAt = latestSlot(ranAt);
     // Read-only checks run before the write lock, and only when this slot is due.
     const due = (ledger.read()?.scheduledAt ?? -Infinity) < scheduledAt;
-    const health = due ? healthChecks() : undefined;
+    if (!due) return null;
+    const health = healthChecks();
     db.exec('BEGIN IMMEDIATE');
     try {
       let report: Report | null = null;
       if ((ledger.read()?.scheduledAt ?? -Infinity) < scheduledAt) {
         const experts = audit();
         if (!experts.length) throw Error('NIGHTLY_EMPTY_EXPERT_REGISTRY');
-        db.exec('PRAGMA optimize');
+        if (health?.integrity !== 'failed') db.exec('PRAGMA optimize');
         report = { scheduledAt, ranAt, experts: experts.length, failedExperts: experts.filter(expert => !expert.passed).length, ...(health ? { checks: health } : {}) };
         if (!ledger.adopt(report, ranAt)) throw Error('NIGHTLY_REPORT_WRITE_FAILED');
       }
@@ -104,14 +105,19 @@ export function createNativeNightlyMaintenance(db: DatabaseSync, audit: () => re
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }
   function wake() {
-    let delay = Date.parse(nextMaintenanceAt(now())) - now();
+    const target = Date.parse(nextMaintenanceAt(now()));
+    let failed = false;
     try {
       const report = runDue();
       if (report) console.info(JSON.stringify({ event: 'hafize.native_nightly', ...report }));
     } catch {
       console.warn('hafize.native_nightly failed');
-      delay = Math.min(delay, 5 * 60_000);
+      failed = true;
     }
+    // Count the time spent reading notes and checking SQLite against today's
+    // deadline. A long scan must not shift tomorrow's 04:00 timer.
+    const remaining = target - now();
+    const delay = failed ? Math.min(remaining, 5 * 60_000) : remaining;
     timer = setTimeout(wake, Math.max(1, delay));
     timer.unref();
   }
