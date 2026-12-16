@@ -39,4 +39,38 @@ describe('read timeout for panel fetches', () => {
     await timed('/api/admin/account-delete', init);
     expect(base).toHaveBeenCalledWith('/api/admin/account-delete', init);
   });
+
+  it('does not apply a read timeout to an inherited Request write method', async () => {
+    const base = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('{}'));
+    const timed = readTimeoutFetch(base, 30);
+    const request = new Request('https://example.test/api/action', { method: 'POST', body: '{}' });
+    const init: RequestInit = { headers: { 'Content-Type': 'application/json' } };
+    await timed(request, init);
+    expect(base).toHaveBeenCalledWith(request, init);
+    expect(base.mock.calls[0]?.[1]).toBe(init);
+  });
+
+  it('keeps the Request cancellation signal when other options are overridden', async () => {
+    const controller = new AbortController();
+    const base = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('{}'));
+    const timed = readTimeoutFetch(base, 30);
+    const request = new Request('https://example.test/api/read', { signal: controller.signal });
+    const init: RequestInit = { cache: 'no-store' };
+    await timed(request, init);
+    expect(base).toHaveBeenCalledWith(request, init);
+    controller.abort();
+    expect(request.signal.aborted).toBe(true);
+    expect(base.mock.calls[0]?.[1]?.signal).toBeUndefined();
+  });
+
+  it('preserves an explicit override signal and method on Request inputs', async () => {
+    const base = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('{}'));
+    const timed = readTimeoutFetch(base, 30);
+    const request = new Request('https://example.test/api/read');
+    const init: RequestInit = { method: 'DELETE', signal: new AbortController().signal };
+    await timed(request, init);
+    expect(base).toHaveBeenCalledWith(request, init);
+    await timed(request);
+    expect(base).toHaveBeenLastCalledWith(request);
+  });
 });
