@@ -2723,7 +2723,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     await finishWithAnswer(recovered, false, (incompleteReason === 'tool_budget' || incompleteReason === 'no_progress' || incompleteReason === 'call_budget'));
     return;
   }
-  await finishWithAnswer(incompleteAgentRunAnswer(toolSummary, AGENT_CALL_BUDGET.exhausted() ? 'call_budget' : incompleteReason), false, true);
+  if (AGENT_CALL_BUDGET.exhausted()) incompleteReason = 'call_budget';
+  await finishWithAnswer(incompleteAgentRunAnswer(toolSummary, incompleteReason), false, true);
   } catch(error) {
     if(!durableId||turnFinished)throw error;
     const diagnostic=agentInterruptionDiagnostic(error,requestAbort.signal,interruptionStage);

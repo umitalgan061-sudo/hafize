@@ -25,6 +25,18 @@ describe('agent completion server wiring', () => {
     expect(source).not.toContain('Soruyu biraz farklı ifade ederek tekrar sorabilir misin?');
   });
 
+  it('reports a local budget stop without another model round or a successful task claim', () => {
+    const beforeFinal = source.indexOf('const finalInstruction = buildFinalToolInstruction(toolSummary)');
+    const guard = source.lastIndexOf('if (AGENT_CALL_BUDGET.exhausted())', beforeFinal);
+    expect(guard).toBeGreaterThan(0);
+    expect(source.slice(guard, beforeFinal)).toContain("incompleteAgentRunAnswer(toolSummary, 'call_budget'), false, true");
+    expect(source.slice(guard, beforeFinal)).toContain('return;');
+    const failRound = source.slice(source.indexOf('const failRound = async'), source.indexOf('let broadPlan:BroadDevelopmentPlan'));
+    expect(failRound).toContain('isAgentCallBudgetExceeded(error)');
+    expect(failRound).toContain("incompleteAgentRunAnswer(toolSummary, 'call_budget'), false, true");
+    expect(source).toContain("if (AGENT_CALL_BUDGET.exhausted()) incompleteReason = 'call_budget';");
+  });
+
   it('marks unresolved tasks as failed rather than success', () => {
     expect(source).toContain('incomplete_agent_answer');
     expect(source).toContain('ok: !anyToolFailed && !unresolved');

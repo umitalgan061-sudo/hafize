@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- #1547 ilk CI: Node 24/26 ve Windows başarılı; tam regresyonda 2330/2331 geçti, bir mevcut sunucu bağlantı sözleşmesi testi başarısız oldu. Sonuç nedenini çağrıdan önce güncelleyen eşdeğer kodla sözleşme korundu; bütçe duruşunun yeni model çağrısı başlatmadığını denetleyen ek regresyon eklendi. Yeni CI bekleniyor.
+
 - #1546 (489cb1f): dört zorunlu PR kontrolü başarılı, ana dala alındı. Canlı Render sürümü son kontrolde 5d91638; yeni yayın doğrulanmadı.
 - Model orkestrasyonu takip paketi: ortak NVIDIA çağrı bütçesi artık taşıma katmanından önce kesin sınırdır; paralel uzmanlar, fallback ve uyumluluk tekrarları sınırı aşamaz. Yerel kota reddi model arızası veya sağlayıcı devre kesici hatası sayılmaz; son yanıt için ek model çağrısı yapılmaz, yerel tamamlanmamış durum raporu döner. Yarı açık sağlayıcı kontrolü, yerel reddedilme veya iptal sonrası yalnız kendi kilidini serbest bırakır. Altı regresyon senaryosu eklendi; PR/CI ve yayın ayrı doğrulanmalı.
 
