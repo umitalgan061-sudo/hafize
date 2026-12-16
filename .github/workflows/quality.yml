@@ -48,7 +48,7 @@ jobs:
         run: npm run check:modern
 
       - name: Account, provider, restart and concurrency regression
-        run: node scripts/test-account-session-shell-outage.mjs && node scripts/test-owner-login-quota-outage.mjs && node scripts/test-owner-login-upstash-network-cut.mjs && node scripts/test-member-access.mjs && node scripts/test-provider-outage.mjs && node scripts/test-render-restart-restore.mjs && node scripts/test-concurrent-requests.mjs && node scripts/test-light-turn.mjs
+        run: node scripts/test-account-session-shell-outage.mjs && node scripts/test-owner-login-quota-outage.mjs && node scripts/test-owner-login-upstash-network-cut.mjs && node scripts/test-member-access.mjs && node scripts/test-provider-outage.mjs && node scripts/test-render-restart-restore.mjs && node scripts/test-concurrent-requests.mjs && node scripts/test-light-turn.mjs && node scripts/test-context-compaction-server-wiring.mjs
 
       - name: Production build
         run: npm run build
