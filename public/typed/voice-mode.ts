@@ -747,7 +747,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
 
   // ---- open / close ----------------------------------------------------------------------------
   // A downloaded voice loads its model on first use; do that now, not while the first answer waits.
-  const open = (handoffText = '') => {
+  const open = () => {
     if (state !== 'closed') return;
     const active = documentRef.activeElement as HTMLElement | null;
     returnFocus = active && active !== documentRef.body ? active : mic;
@@ -771,8 +771,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     else { orb?.start(); if (pulseFrame == null) pulseFrame = root.requestAnimationFrame(pulse); }
     root.requestAnimationFrame(() => screen.classList.add('vm-visible'));
     orbButton.focus({ preventScroll: true });
-    if (handoffText.trim()) send(handoffText);
-    else listen();
+    listen();
   };
   const close = () => {
     if (state === 'closed') return;
@@ -805,14 +804,12 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   // microphone opens this screen instead of starting dictation.
   const onMicClick = (event: MouseEvent) => {
     const target = event.target as Element | null;
-    if (!target?.closest?.('#micBtn') || mic.disabled) return;
+    // The wake listener's synthetic click is for voice-input dictation. It must
+    // never submit the composer's draft or switch to live conversation.
+    if (!target?.closest?.('#micBtn') || mic.disabled || !event.isTrusted) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    // hands-free.ts clicks the button after the wake phrase and may already have put the request
-    // ("Hafize, yarın hava nasıl?") into the composer: send it straight away.
-    const handoff = !event.isTrusted ? input.value : '';
-    if (handoff) { input.value = ''; input.dispatchEvent(new root.Event('input', { bubbles: true })); }
-    open(handoff);
+    open();
   };
   const onOrb = () => {
     listeningBlocked=false;

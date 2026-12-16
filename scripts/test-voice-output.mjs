@@ -144,7 +144,7 @@ assert.match(unsupportedToggle.textContent, /desteklenmiyor/);
   r.speechSynthesis = { speak(u) { said.push(u); }, cancel() {}, getVoices() { return []; } };
   r.SpeechSynthesisUtterance = FakeUtterance;
   r.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init.detail; } };
-  r.localStorage = { getItem() { return 'true'; }, setItem() {} };
+  r.localStorage = { getItem(key) { return key === voiceOutput.STORAGE_KEY ? 'true' : null; }, setItem() {} };
   const c = voiceOutput.installVoiceOutput(doc, r);
   c.speak('Birinci yanıt.');
   const first = said.at(-1);
