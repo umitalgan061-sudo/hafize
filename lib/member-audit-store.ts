@@ -50,8 +50,12 @@ export function createMemberAuditStore(env:Record<string,string|undefined>,fetch
   const base='hafize:accounts:v1:',profiles=base+'profiles',users=base+'users',events=base+'events';
   async function cmd(args:(number|string)[]){
     // Routed through the shared Upstash circuit: quota pressure seen here pauses every store.
-    const response=await fetchImpl(url!,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)});
-    const {data}=await readUpstashReply(response);
+    // A network failure or timeout is the same outage as a 5xx: callers see ACCOUNT_STORE_UNAVAILABLE and keep failing closed.
+    let response:Response;
+    try{response=await fetchImpl(url!,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)});}
+    catch{throw Error('ACCOUNT_STORE_UNAVAILABLE');}
+    let data:any;
+    try{({data}=await readUpstashReply(response));}catch{throw Error('ACCOUNT_STORE_UNAVAILABLE');}
     if(!response.ok||!data||typeof data!=='object')throw Error('ACCOUNT_STORE_UNAVAILABLE');if(typeof data.error==='string'&&/\bACCOUNT_SUSPENDED\b/.test(data.error))throw Error('ACCOUNT_SUSPENDED');
     if(data.error||data.result==null)throw Error('ACCOUNT_STORE_UNAVAILABLE');
     return data.result;
