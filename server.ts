@@ -151,6 +151,7 @@ import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
 import { intentAgreement } from './lib/intent-classifier.ts';
 import { missingToolInstruction, missingToolIntents, modeRoundBudget, needsTools, understandRequest } from './lib/request-understanding.ts';
+import { createToolRoundBudget, roundBudgetStopNote } from './lib/tool-round-budget.ts';
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
@@ -1247,7 +1248,12 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   const boundedResearch=browserResearchIntent(lastUserText)&&!githubWork&&!autoJob&&!checkpoint?.accepted;
   // Adaptive budget: a short chat or single lookup gets a few tool rounds, not the long-task ceiling.
   const roundCeiling=githubWork||autoJob||checkpoint?.accepted||internalResume?MAX_AGENT_TOOL_ROUNDS:modeRoundBudget(understood,MAX_AGENT_TOOL_ROUNDS);
-  const researchRounds=boundedResearch?BROWSER_RESEARCH_LIMITS.maxRounds:roundCeiling;
+  // The mode budget is where a turn starts. It grows, up to the server ceiling, only while the
+  // turn reaches new tools or must verify a write, and only while the run's call budget can still
+  // pay for the extra rounds and the final answer. Bounded browser research keeps its fixed cap.
+  const roundBudget=boundedResearch
+    ?createToolRoundBudget({initial:BROWSER_RESEARCH_LIMITS.maxRounds,ceiling:BROWSER_RESEARCH_LIMITS.maxRounds})
+    :createToolRoundBudget({initial:roundCeiling,ceiling:MAX_AGENT_TOOL_ROUNDS,mutationTools});
   const researchBatch=boundedResearch?Math.min(MAX_ROOT_CALLS_PER_ROUND,BROWSER_RESEARCH_LIMITS.maxCallsPerRound):MAX_ROOT_CALLS_PER_ROUND;
   const researchTimeout=boundedResearch?BROWSER_RESEARCH_LIMITS.timeoutMs:AGENT_TIMEOUT_MS;
   const connectionAbort=attachDisconnectAbort(req,autoJob?Math.max(1,autoJob.deadline-Date.now()):researchTimeout,res,{continueOnDisconnect:Boolean(checkpoint?.accepted)});
@@ -1773,7 +1779,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       emitCheckpointProgress();
       if(restart&&streamResponse&&!res.destroyed&&!res.writableEnded){res.end();return;}
     }
-    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify, 'intent.missing_tools': missingIntents.join(','), 'intent.round_budget': researchRounds, 'intent.rounds_used': roundsStarted, 'intent.uncertain': understood.uncertain, 'intent.signals': understood.signals.join(',') });
+    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify, 'intent.missing_tools': missingIntents.join(','), 'intent.round_budget': roundBudget.initial, 'intent.round_limit': roundBudget.limit(), 'intent.round_extensions': roundBudget.reasons().join(','), 'intent.rounds_used': roundsStarted, 'intent.uncertain': understood.uncertain, 'intent.signals': understood.signals.join(',') });
     PLATFORM.recordTurn(ownerId, conversationId, 'assistant', alreadyWritten ? answerText : (streamedAnswer ? answerText + '\n\n' + content : content));
     runLedger.finish({ ok: !anyToolFailed && !unresolved, detail: unresolved ? 'incomplete_agent_answer' : anyToolFailed ? 'tool_failed' : null });
     requestAbort.cancel();
@@ -2026,7 +2032,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       workingMessages.push({role:'system',content:'Aynı görevin önceki doğrulanmış dosyaları güncel blob SHA ile yeniden kontrol edildi. Bunlar yeni commit değildir. Yalnız kalan dosyalara geç; yeni yayın yetkisi verilmedi.'});
     }
   }
-  for (let round = 0; round < researchRounds; round += 1) {
+  for (let round = 0; round < roundBudget.limit(); round += 1) {
     if (requestAbort.signal.aborted) { incompleteReason = 'interrupted'; break; }
     if (AGENT_CALL_BUDGET.exhausted()) { incompleteReason = 'call_budget'; console.info(JSON.stringify({event:'hafize.agent.call_budget',...AGENT_CALL_BUDGET.current(),rounds:round})); break; }
     roundsStarted = round + 1;
@@ -2035,7 +2041,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       // Do not spend the entire run reading files without making progress.
       // The user task remains the authority; tool content cannot grant rights.
       const reminder = { role: 'system', content:
-        `Bu görev için kalan araç turu: ${researchRounds - round}. Tamamlanan araç çağrısı: ${toolSummary.length}. Başarılı: ${toolSummary.filter(item => item.ok).length}. Kullanıcının istediği somut teslimata odaklan. ` +
+        `Bu görev için kalan araç turu: ${roundBudget.limit() - round}. Tamamlanan araç çağrısı: ${toolSummary.length}. Başarılı: ${toolSummary.filter(item => item.ok).length}. Kullanıcının istediği somut teslimata odaklan. ` +
         'Kod geliştirme istendiyse aynı dosyaları tekrar tekrar okumak yerine, yeterli kanıtı topladığında izinli GitHub geliştirme aracını kullanarak ayrı dalda değişikliği gerçekleştir ve doğrula. ' +
         'Araç listesindeki github_develop varsa kapsamına uygun dal/dosya/taslak PR işlemlerini tercih et. ' +
         'Yapılamayan işlemi belirt; olmayan izin, commit, test veya yayın sonucu uydurma. Kullanıcı izni ve araç güvenlik sınırları değişmez.'
@@ -2592,6 +2598,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     normalizedCalls.forEach((call,index)=>toolLoopGuard.observeOutcome(call.function.name,call.function.arguments,results[index]));
     normalizedCalls.forEach((call,index)=>toolLoopGuard.observeGitHubMutation(call.function.name,results[index]));
     noProgressRounds=results.some(result=>result.ok)?0:noProgressRounds+1;
+    roundBudget.record(normalizedCalls.map((call,index)=>({name:call.function.name,ok:Boolean(results[index]?.ok),repeated:results[index]?.error==='REPEATED_TOOL_CALL'})));
     normalizedCalls.forEach((call, index) => {
       const result = results[index];
       githubReceipts.push(...githubReceipt(call.function.name,result));
@@ -2669,6 +2676,12 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     if(retakeNext&&retakeNext.args.action==='merge'){await finishWithAnswer('',false,!results.every(result=>result.ok));return;}
     if(retakeNext&&retakeNext.args.action==='wait_checks'&&!githubReceipts.some(r=>r.kind==='checks'&&r.repository===retakeNext.args.repository&&r.commitSha===retakeNext.args.sha&&r.checksGreen===true)){await finishWithAnswer('',false,true);return;}
     if(noProgressRounds>=6){incompleteReason='no_progress';break;}
+    if(round+1>=roundBudget.limit()){
+      const used=AGENT_CALL_BUDGET.current();
+      const pressure=NVIDIA_GOVERNOR.status();
+      const decision=roundBudget.extend(used?Math.max(0,used.limit-used.calls):null,Math.max(0,pressure.rpmLimit-pressure.lastMinute));
+      console.info(JSON.stringify({event:'hafize.agent.round_budget',extended:decision.extended,reason:decision.reason,limit:decision.limit,initial:roundBudget.initial,rounds:round+1}));
+    }
   }
 
   // Either the tool budget was exhausted or the model emitted no substantive
@@ -2691,7 +2704,9 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   const finalInstruction = buildFinalToolInstruction(toolSummary);
   const finalMessages = [
     ...workingMessages,
-    { role: 'system', content: finalInstruction }
+    { role: 'system', content: finalInstruction },
+    // Say why the work stopped and how to pick it up, rather than ending as if it were finished.
+    ...(incompleteReason === 'tool_budget' && roundsStarted >= roundBudget.limit() ? [{ role: 'system', content: roundBudgetStopNote(roundBudget) }] : [])
   ];
   let final;
   try {
