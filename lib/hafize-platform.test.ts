@@ -51,6 +51,14 @@ const call = (path: string, init: RequestInit & { owner?: string } = {}) => fetc
 });
 
 describe('platform HTTP API', () => {
+  it('accepts a later instruction only for the owner\'s own run and in the expected shape', async () => {
+    const missing = await call('/api/orchestrator/runs/not-a-run/instructions', { method: 'POST', body: JSON.stringify({ instruction: 'Raporu kısa tut' }) });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: 'RUN_NOT_FOUND' });
+    const extra = await call('/api/orchestrator/runs/not-a-run/instructions', { method: 'POST', body: JSON.stringify({ instruction: 'x', approve: true }) });
+    expect(extra.status).toBe(400);
+  });
+
   it('engages and releases the emergency stop, and resumes what the server registered', async () => {
     const calls: string[] = [];
     platform.emergency.register('testLoop', () => { calls.push('pause'); return 1; }, () => calls.push('resume'));

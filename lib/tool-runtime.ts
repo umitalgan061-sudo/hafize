@@ -468,7 +468,7 @@ const CATALOG = new Map<string, ToolEntry>([
     kind: 'orchestrator',
     timeoutMs: 10_800_000,
     activity: {"running":"Görev kaldığı yerden sürdürülüyor","success":"Görev sürdürüldü","failure":"Görev sürdürülemedi"},
-    definition: strictDefinition('orchestrator_resume', "Kesilen veya bütçesi biten çok adımlı görevi kayıt noktasından sürdürür. Tamamlanan adımları tekrarlamaz. Belirsiz yazma sonucunda önce dış servis kayıtlarını kontrol et; gerekli kullanıcı onayı araç tarafından alınır.", {"runId":{"type":"string"},"extraSteps":{"type":"integer","minimum":1,"maximum":200}}, ["runId"]),
+    definition: strictDefinition('orchestrator_resume', "Kesilen veya bütçesi biten çok adımlı görevi kayıt noktasından sürdürür; isteğe bağlı instruction ile kullanıcının yeni talimatını göreve ekler. Tamamlanan adımları tekrarlamaz. Belirsiz yazma sonucunda önce dış servis kayıtlarını kontrol et; gerekli kullanıcı onayı araç tarafından alınır.", {"runId":{"type":"string"},"extraSteps":{"type":"integer","minimum":1,"maximum":200},"instruction":{"type":"string","maxLength":300,"description":"Kullanıcının bu göreve sonradan eklediği talimat. Görev zaten çalışıyorsa sıradaki turda dikkate alınır ve görev yeniden başlatılmaz."}}, ["runId"]),
     available: (context) => typeof context.services?.orchestrateResume === 'function',
     execute: async (args, context) => context.services!.orchestrateResume!(args, context)
   }],

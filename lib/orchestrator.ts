@@ -59,12 +59,17 @@ function canReplay(tool: string, risk: ToolOption['risk'] | undefined): boolean 
 export const DETACHED_READ_TOOLS=new Set(['web_search','web_page_read','wikipedia_lookup','news_search','exchange_rates']);
 const detachedTools=(tools:readonly ToolOption[])=>tools.filter(tool=>tool.risk==='low'&&DETACHED_READ_TOOLS.has(tool.name));
 export const ORCHESTRATOR_MAX_STEPS=200;
+/** Starting constraints are capped at 10; instructions added later may take a run up to this. */
+export const MAX_RUN_INSTRUCTIONS=20;
 export const ORCHESTRATOR_MAX_WALL_MS=180*60*1000;
 export const ORCHESTRATOR_MAX_TOOL_CALLS=1600;
 export const ORCHESTRATOR_DEFAULTS = Object.freeze({ maxSteps: 100, maxWallMs: ORCHESTRATOR_MAX_WALL_MS, maxTokens: 2_000_000, maxToolCalls: ORCHESTRATOR_MAX_TOOL_CALLS, maxRevisions: 20, stepTimeoutMs: DEFAULT_STEP_TIMEOUT_MS });
 export function createOrchestrator({ db, models, now = () => Date.now() }: { readonly db: DatabaseSync; readonly models: Pick<ModelServices, 'chatJson' | 'chatText'>; readonly now?: () => number }) {
   const insertEvent = db.prepare('INSERT INTO orchestrator_events (run_id, ts, type, payload) VALUES (?, ?, ?, ?)');
   const live = new Map<string, AbortController>();
+  // Instructions the user adds while a run is executing. The loop folds them into
+  // the run's constraints at its next round, so the critic and planner see them.
+  const queued = new Map<string, string[]>();
 
   function save(state: RunState): void {
     db.prepare(`INSERT INTO orchestrator_runs (id, owner_id, trace_id, goal, status, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -255,6 +260,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       save(state);
       for (;;) {
         if (signal.aborted) { state.status = 'aborted'; state.abortReason = abortReason(); break; }
+        for (const instruction of takeQueued(state)) publish('run.instruction_added', { instruction });
         const exceeded = checkBudget();
         if (exceeded) {
           // Consuming exactly the allowed step/call count is not a failure when
@@ -285,6 +291,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
         // Do not spend another model call or allow a critic revision after the
         // run has exhausted its budget. The next loop settles the checkpoint.
         if (checkBudget()) continue;
+        for (const instruction of takeQueued(state)) publish('run.instruction_added', { instruction });
         const verdict = await critic(state, signal);
         if(signal.aborted){state.status='aborted';state.abortReason=abortReason();break;}
         state.criticNotes.push(`${verdict.decision}: ${verdict.reason}`.slice(0, 300));
@@ -343,11 +350,14 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
         if(signal.aborted){state.status='aborted';state.abortReason=abortReason();}
         else state.status = results && !failures.length ? 'succeeded' : 'failed';
       }
+      for (const instruction of takeQueued(state)) publish('run.instruction_added', { instruction });
       publish(`run.${state.status}`, { abortReason: state.abortReason || '', usage: state.usage });
       save(state);
       return state;
     } finally {
       live.delete(state.runId);
+      // An instruction that arrived during the last moments is kept for a later resume, never dropped.
+      if (queued.has(state.runId)) { try { const stored = load(state.runId, state.ownerId); for (const instruction of takeQueued(stored)) insertEvent.run(state.runId, now(), 'run.instruction_added', JSON.stringify({ instruction })); save(stored); } catch { queued.delete(state.runId); } }
     }
   }
 
@@ -433,6 +443,42 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     return execute({ state, tools: input.tools, executeTool: input.executeTool, requestApproval: input.requestApproval, emit: input.emit, signal: input.signal });
   }
 
+  function takeQueued(state: RunState): string[] {
+    const waiting = queued.get(state.runId);
+    queued.delete(state.runId);
+    const added: string[] = [];
+    for (const instruction of waiting ?? []) {
+      if (state.constraints.includes(instruction) || state.constraints.length >= MAX_RUN_INSTRUCTIONS) continue;
+      state.constraints.push(instruction); added.push(instruction);
+    }
+    return added;
+  }
+
+  /**
+   * Adds a user instruction to an existing run without starting it over. A running
+   * run takes it at its next round; a paused or stopped run keeps it for resume.
+   * A finished run refuses it: new work there is a new task. Repeats are ignored.
+   */
+  function instruct(runId: string, ownerId: string, text: unknown): { readonly status: 'queued' | 'saved' | 'duplicate'; readonly constraints: number } {
+    const instruction = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    if (!instruction) throw new OrchestratorError('INSTRUCTION_EMPTY');
+    const state = load(runId, ownerId);
+    if (state.status === 'succeeded' || state.status === 'failed') throw new OrchestratorError('RUN_FINISHED', 409);
+    if (state.restoredHistoryOnly) throw new OrchestratorError('RESTORED_MUTATION_HISTORY_ONLY', 409);
+    const waiting = queued.get(runId) ?? [];
+    if (state.constraints.includes(instruction) || waiting.includes(instruction)) return { status: 'duplicate', constraints: state.constraints.length + waiting.length };
+    if (state.constraints.length + waiting.length >= MAX_RUN_INSTRUCTIONS) throw new OrchestratorError('INSTRUCTIONS_FULL', 409);
+    if (live.has(runId)) {
+      queued.set(runId, [...waiting, instruction]);
+      insertEvent.run(runId, now(), 'run.instruction_queued', JSON.stringify({ instruction }));
+      return { status: 'queued', constraints: state.constraints.length + waiting.length + 1 };
+    }
+    state.constraints.push(instruction);
+    save(state);
+    insertEvent.run(runId, now(), 'run.instruction_added', JSON.stringify({ instruction }));
+    return { status: 'saved', constraints: state.constraints.length };
+  }
+
   /** Emergency stop: aborts every run executing in this process. Answers how many were running. */
   function cancelAll(): number {
     let count = 0;
@@ -462,6 +508,6 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       .map((row) => ({ id: Number(row.id), ts: Number(row.ts), type: String(row.type), payload: JSON.parse(String(row.payload)) }));
   }
 
-  return Object.freeze({ run, resume, cancel, cancelAll, get, list, events, plan,startDetached,stopDetached });
+  return Object.freeze({ run, resume, instruct, cancel, cancelAll, get, list, events, plan,startDetached,stopDetached });
 }
 export type Orchestrator = ReturnType<typeof createOrchestrator>;
