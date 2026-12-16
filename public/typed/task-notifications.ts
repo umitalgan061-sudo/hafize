@@ -8,11 +8,15 @@ export interface TaskResult { readonly id: string; readonly task: string; readon
 /** What stands behind a finished result, in plain Turkish; empty for failures and older results. */
 export function checkLabel(result: TaskResult): string {
   if (!result.ok || !result.check) return '';
-  const ok = Number(result.check.toolsOk), failed = Number(result.check.toolsFailed);
-  const tools = Number.isInteger(ok) && ok > 0 ? `${ok} araç başarılı${Number.isInteger(failed) && failed > 0 ? `, ${failed} araç başarısız` : ''}` : '';
+  const ok = result.check.toolsOk, failed = result.check.toolsFailed;
+  const validCount = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 10_000;
+  if (!validCount(ok) || !validCount(failed)) return '';
+  const tools = `${ok} araç başarılı${failed > 0 ? `, ${failed} araç başarısız` : ''}`;
   switch (result.check.state) {
-    case 'tool_backed': return `Araç sonucuyla desteklendi (${tools}). Yanıtın doğruluğu ayrıca denetlenmedi.`;
-    case 'answer_only': return 'Yalnız model yanıtı: araç kullanılmadı, bilgi doğrulanmadı.';
+    case 'tool_backed': return ok > 0 ? `Araç sonucuyla desteklendi (${tools}). Yanıtın doğruluğu ayrıca denetlenmedi.` : '';
+    case 'answer_only': return ok !== 0 ? '' : failed > 0
+      ? `Yalnız model yanıtı: ${failed} araç denemesi başarısız, bilgi doğrulanmadı.`
+      : 'Yalnız model yanıtı: araç kullanılmadı, bilgi doğrulanmadı.';
     case 'unbacked_claim': return 'Dikkat: yanıtta araç sonucuyla desteklenmeyen bir iddia var; alttaki doğrulama notunu oku.';
     default: return '';
   }
