@@ -101,6 +101,15 @@ describe('request understanding details',()=>{
     expect(understandRequest('şunu araştır').clarify).toBe(true);
     expect(understandRequest('şunu araştır',{history:['Ankara\'daki müzeler']}).clarify).toBe(false);
   });
+  it('keeps separate Turkish requests on different lines, including Windows line endings',()=>{
+    for(const separator of ['\n','\r\n','\n\n']){
+      const result=understandRequest(['Yarın hava nasıl?','Gelen kutumu kontrol et.','Bana bir logo tasarla.'].join(separator));
+      expect(result.intents).toEqual(['weather','email','image']);
+      expect(result.mode).toBe('multi_step');
+      expect(needsTools(result)).toBe(true);
+      expect(modeRoundBudget(result,14)).toBe(14);
+    }
+  });
   it('keeps a greeting on the fast path and a long chat message off it',()=>{
     expect(understandRequest('Merhaba').mode).toBe('fast');
     expect(understandRequest('Bugün çok yoğun bir gündü, akşam biraz dinlenip yarın yeniden başlayacağım').mode).toBe('standard');
