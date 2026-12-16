@@ -1,0 +1,2246 @@
+{
+ "description": "Türkçe niyet anlama kabul senaryoları. Kurallardan önce yazıldı; deterministik katmanın çevrimdışı ölçümüdür, model çağrısı yapmaz.",
+ "version": 1,
+ "cases": [
+  {
+   "id": "dolayli-uyandir",
+   "category": "dolayli",
+   "text": "Yarın sabah erken kalkmam lazım, 6'da uyandır beni",
+   "expect": {
+    "intents": [
+     "device"
+    ],
+    "clarify": false
+   }
+  },
+  {
+   "id": "dolayli-semsiye",
+   "category": "dolayli",
+   "text": "Dışarı çıkacağım, şemsiye alayım mı?",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-fatura",
+   "category": "dolayli",
+   "text": "Elektrik faturasını ödemeyi yine unutacağım galiba, ayın 20'sinde bir dürt beni",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-telefon",
+   "category": "dolayli",
+   "text": "Anneme bir telefon açsak iyi olur",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-gelenkutu",
+   "category": "dolayli",
+   "text": "Gelen kutum yine dolup taşmıştır herhalde",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-kahve",
+   "category": "dolayli",
+   "text": "Şu kahve markası artık beni hiç kesmiyor, bir daha önerme",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "dolayli-menu",
+   "category": "dolayli",
+   "text": "Akşam yemeğine misafir gelecek, menü için fikir lazım",
+   "expect": {
+    "intents": [
+     "question"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-parlak",
+   "category": "dolayli",
+   "text": "Ekran çok parlak, gözüm yoruldu",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-notlar",
+   "category": "dolayli",
+   "text": "Toplantı notlarını bir yere yazmazsam aklımda kalmaz: müşteri teslimi 9 Ocak",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-euro",
+   "category": "dolayli",
+   "text": "Euro bugün ne alemde?",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "dolayli-site",
+   "category": "dolayli",
+   "text": "Hafize sitesi açılıyor mu bir baksana hafize-free.onrender.com",
+   "expect": {
+    "intents": [
+     "browse"
+    ]
+   }
+  },
+  {
+   "id": "yazim-alarm",
+   "category": "yazim",
+   "text": "yarin saat 8e alarm kur",
+   "expect": {
+    "intents": [
+     "device"
+    ],
+    "clarify": false
+   }
+  },
+  {
+   "id": "yazim-hava",
+   "category": "yazim",
+   "text": "hava durumu nasil olcak bugun istanbulda",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "yazim-mail",
+   "category": "yazim",
+   "text": "maillerimi kontrol eder misn",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "yazim-logo",
+   "category": "yazim",
+   "text": "bana bi logo ciz",
+   "expect": {
+    "intents": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "yazim-commit",
+   "category": "yazim",
+   "text": "githubdaki son commiti goster",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "yazim-hafiza",
+   "category": "yazim",
+   "text": "bunu hafizana kaydet: plaka 26 ABC 12",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "yazim-su",
+   "category": "yazim",
+   "text": "her sabah 9da hatirlat su icmeyi",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "yazim-bitcoin",
+   "category": "yazim",
+   "text": "bitcoinin guncel fiyati ne",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "yazim-arastir",
+   "category": "yazim",
+   "text": "yapay zeka hakinda arastirma yap kaynakli",
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "mode": "research"
+   }
+  },
+  {
+   "id": "yazim-selam",
+   "category": "yazim",
+   "text": "slm nbr",
+   "expect": {
+    "intents": [
+     "chat"
+    ],
+    "mode": "fast"
+   }
+  },
+  {
+   "id": "yazim-tesekkur",
+   "category": "yazim",
+   "text": "tşk ederim çok iyiydi",
+   "expect": {
+    "intents": [
+     "chat"
+    ],
+    "mode": "fast"
+   }
+  },
+  {
+   "id": "eksik-alarm",
+   "category": "eksik",
+   "text": "alarm kur",
+   "expect": {
+    "intents": [
+     "device"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-hatirlat",
+   "category": "eksik",
+   "text": "hatırlat",
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-sunuac",
+   "category": "eksik",
+   "text": "şunu aç",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-mail",
+   "category": "eksik",
+   "text": "mail at",
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-ara",
+   "category": "eksik",
+   "text": "ara",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-resim",
+   "category": "eksik",
+   "text": "resim çiz",
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-toplanti",
+   "category": "eksik",
+   "text": "toplantıyı hatırlat",
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-ankara",
+   "category": "eksik",
+   "text": "Ankara için",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-yarin9",
+   "category": "eksik",
+   "text": "yarın 9",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-kaydet",
+   "category": "eksik",
+   "text": "kaydet",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "eksik-kod",
+   "category": "eksik",
+   "text": "kodu düzelt",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "gonderme-ankara",
+   "category": "gonderme",
+   "text": "peki Ankara'da?",
+   "history": [
+    "İstanbul'da yarın hava nasıl"
+   ],
+   "expect": {
+    "intents": [
+     "weather"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-kopek",
+   "category": "gonderme",
+   "text": "aynısını köpekle yap",
+   "history": [
+    "Bana kedili bir duvar kağıdı çiz"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-tekrar",
+   "category": "gonderme",
+   "text": "bir daha dene",
+   "history": [
+    "Hafize reposundaki testleri çalıştır"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-alarm",
+   "category": "gonderme",
+   "text": "onu 7 buçuğa çek",
+   "history": [
+    "Yarın 7'ye alarm kur"
+   ],
+   "expect": {
+    "intents": [
+     "device"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-ilkine",
+   "category": "gonderme",
+   "text": "ilkine cevap yaz",
+   "history": [
+    "Son e-postalarımı özetle"
+   ],
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-ruzgar",
+   "category": "gonderme",
+   "text": "bunu rüzgarla karşılaştır",
+   "history": [
+    "Güneş enerjisinin maliyetini araştır"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-iptal",
+   "category": "gonderme",
+   "text": "bunu iptal et",
+   "history": [
+    "Her pazartesi 9'da haftalık plan hatırlat"
+   ],
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "references": true,
+    "clarify": false
+   }
+  },
+  {
+   "id": "gonderme-duzelt",
+   "category": "gonderme",
+   "text": "az önce söylediğimi düzelt, 4 Mart",
+   "history": [
+    "Annemin doğum günü 3 Mart, hatırla"
+   ],
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-tikla",
+   "category": "gonderme",
+   "text": "aşağı kaydır ve ilk bağlantıya tıkla",
+   "history": [
+    "wikipedia.org sayfasını aç"
+   ],
+   "expect": {
+    "intents": [
+     "browse"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-kod",
+   "category": "gonderme",
+   "text": "yukarıdaki kodu açıkla",
+   "history": [
+    "Python'da bir dosyayı satır satır nasıl okurum"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "gonderme-devam",
+   "category": "gonderme",
+   "text": "devam et",
+   "history": [
+    "Bana Eskişehir'deki otelleri araştır"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "coklu-alarmhava",
+   "category": "coklu",
+   "text": "Yarın 7'ye alarm kur ve hava durumunu söyle",
+   "expect": {
+    "intents": [
+     "device",
+     "weather"
+    ],
+    "mode": "multi_step",
+    "clarify": false
+   }
+  },
+  {
+   "id": "coklu-mailtakvim",
+   "category": "coklu",
+   "text": "Son maillerimi özetle, sonra toplantıyı takvime ekle",
+   "expect": {
+    "intents": [
+     "email",
+     "schedule"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-logoreadme",
+   "category": "coklu",
+   "text": "Bir logo çiz ayrıca hafize reposundaki README'yi güncelle",
+   "expect": {
+    "intents": [
+     "image",
+     "develop"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-hafizasu",
+   "category": "coklu",
+   "text": "Kahveyi şekersiz içtiğimi hatırla; bir de her sabah 8'de su içmeyi hatırlat",
+   "expect": {
+    "intents": [
+     "memory",
+     "schedule"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-bitcoinmail",
+   "category": "coklu",
+   "text": "Bitcoin fiyatını araştır ve sonucu e-postayla gönder",
+   "expect": {
+    "intents": [
+     "research",
+     "email"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-sayfaarastir",
+   "category": "coklu",
+   "text": "github.com/vercel/next.js sayfasını aç, ardından son sürüm notlarını araştır",
+   "expect": {
+    "intents": [
+     "browse",
+     "research"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-yagmuruyandir",
+   "category": "coklu",
+   "text": "Yarın Ankara'da yağmur var mı, varsa sabah 6'da beni uyandır",
+   "expect": {
+    "intents": [
+     "weather",
+     "device"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-testhatirlat",
+   "category": "coklu",
+   "text": "Testleri çalıştır, başarısız olursa bana hatırlatma kur",
+   "expect": {
+    "intents": [
+     "develop",
+     "schedule"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-arakart",
+   "category": "coklu",
+   "text": "Annemi ara, sonra ona doğum günü kartı çiz",
+   "expect": {
+    "intents": [
+     "device",
+     "image"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-sitefiyat",
+   "category": "coklu",
+   "text": "Bu siteyi aç ve fiyatları karşılaştır",
+   "expect": {
+    "intents": [
+     "browse",
+     "research"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "coklu-selamhava",
+   "category": "coklu",
+   "text": "Selam! Bugün hava nasıl?",
+   "expect": {
+    "intents": [
+     "weather"
+    ],
+    "exact": true
+   }
+  },
+  {
+   "id": "tercih-kisa",
+   "category": "tercih",
+   "text": "Bundan sonra cevapları kısa ve maddeler halinde ver",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-turkce",
+   "category": "tercih",
+   "text": "Bana her zaman Türkçe yaz",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-sabah",
+   "category": "tercih",
+   "text": "Sabah toplantılarını sevmem, öğleden sonraya koy",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-vejetaryen",
+   "category": "tercih",
+   "text": "Vejetaryenim, tarif önerirken buna dikkat et",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-typescript",
+   "category": "tercih",
+   "text": "Kod örneklerinde TypeScript kullan, JavaScript değil",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-tl",
+   "category": "tercih",
+   "text": "Fiyatları her zaman TL olarak göster",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-hitap",
+   "category": "tercih",
+   "text": "Bana Ümit diye hitap et",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-uzun",
+   "category": "tercih",
+   "text": "Uzun açıklamalardan hoşlanmıyorum",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-ucretsiz",
+   "category": "tercih",
+   "text": "Ücretli servis önerme, sadece ücretsiz olanları söyle",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-santigrat",
+   "category": "tercih",
+   "text": "Hava durumunu santigrat olarak ver",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "tercih-titresim",
+   "category": "tercih",
+   "text": "Alarmları hep titreşimli kur",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "preference": true
+   }
+  },
+  {
+   "id": "baglamsal-yagis",
+   "category": "baglamsal",
+   "text": "orada yağış bekleniyor mu",
+   "history": [
+    "Hafta sonu Eskişehir'e gidiyorum"
+   ],
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-gerial",
+   "category": "baglamsal",
+   "text": "son değişiklikleri geri al",
+   "history": [
+    "hafize reposunda çalışıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-ahmet",
+   "category": "baglamsal",
+   "text": "Ahmet'ten gelen var mı",
+   "history": [
+    "Gmail'ime bak"
+   ],
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-sekme",
+   "category": "baglamsal",
+   "text": "en uygun üçünü sekmelerde aç",
+   "history": [
+    "Eskişehir'deki en ucuz otelleri bul"
+   ],
+   "expect": {
+    "intents": [
+     "browse"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-haberver",
+   "category": "baglamsal",
+   "text": "ondan yarım saat önce haber ver",
+   "history": [
+    "Yarın sabah toplantım var"
+   ],
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-sinav",
+   "category": "baglamsal",
+   "text": "sonucunu sormayı unutmayayım, akşam 7'de",
+   "history": [
+    "Kızım bugün sınava girdi"
+   ],
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-mont",
+   "category": "baglamsal",
+   "text": "İzmir'e gideceğim, yanıma mont alayım mı",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-sebep",
+   "category": "baglamsal",
+   "text": "sebebini bul",
+   "history": [
+    "Retake oyununda karakter zıplamıyor, kodda bir hata var"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-ethereum",
+   "category": "baglamsal",
+   "text": "ya ethereum",
+   "history": [
+    "Bitcoin fiyatı ne kadar"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "baglamsal-gorusme",
+   "category": "baglamsal",
+   "text": "Saat 3'teki görüşmeyi kaçırmamam lazım",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "baglamsal-ses",
+   "category": "baglamsal",
+   "text": "Sesi biraz kıs",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "proje-devam",
+   "category": "proje",
+   "text": "kaldığımız yerden devam edelim",
+   "history": [
+    "Hafize'nin hafıza sistemini yeniden tasarlıyoruz, kodu hafize reposunda",
+    "Upstash yerine GitHub yedeğine geçtik"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true,
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "proje-ozet",
+   "category": "proje",
+   "text": "şu ana kadar ne yaptık, özetle",
+   "history": [
+    "Hafize'nin hafıza sistemini yeniden tasarlıyoruz, kodu hafize reposunda",
+    "Upstash yerine GitHub yedeğine geçtik"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "proje-adim",
+   "category": "proje",
+   "text": "dünkü planın üçüncü adımına geç",
+   "history": [
+    "Android uygulamasının kodunda Hey Hafize üzerinde çalışıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "proje-kaynak",
+   "category": "proje",
+   "text": "yeni kaynakları da ekle",
+   "history": [
+    "Tez için literatür taraması yapıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "proje-rapor",
+   "category": "proje",
+   "text": "bulduklarını bölümlere ayırıp rapor hazırla",
+   "history": [
+    "Tez için literatür taraması yapıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "mode": "research"
+   }
+  },
+  {
+   "id": "proje-ci",
+   "category": "proje",
+   "text": "tüm kırmızı kontrolleri düzelt, PR aç, merge et",
+   "history": [
+    "hafize reposunda CI kırmızı"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "proje-davetiye",
+   "category": "proje",
+   "text": "davetiye tasarımına geçelim, bir görsel hazırla",
+   "history": [
+    "Düğün hazırlığı yapıyoruz",
+    "Mekanı Mart'ta ayarladık"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "proje-liste",
+   "category": "proje",
+   "text": "yapılacaklar listesini her pazartesi hatırlat",
+   "history": [
+    "Düğün hazırlığı yapıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "proje-butce",
+   "category": "proje",
+   "text": "geçen ayki toplamla karşılaştır",
+   "history": [
+    "Bütçe tablomuzu hazırlıyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "proje-sonraki",
+   "category": "proje",
+   "text": "bir sonraki adım ne",
+   "history": [
+    "Retake oyununun yeni bölümünün kodunu geliştiriyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "proje-harita",
+   "category": "proje",
+   "text": "bölüm haritasını çiz",
+   "history": [
+    "Retake oyununun yeni bölümünü geliştiriyoruz"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "teknik-heap",
+   "category": "teknik",
+   "text": "Node.js uygulamamda bellek sızıntısı var, heap snapshot alıp nedenini bul",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "teknik-migration",
+   "category": "teknik",
+   "text": "SQLite migration yarıda kalırsa veri kaybolmasın diye işlem bloğu ekle",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "teknik-acilis",
+   "category": "teknik",
+   "text": "Render'da açılış süresi 30 saniyeyi geçiyor, nedenini analiz et ve düzelt",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "teknik-react",
+   "category": "teknik",
+   "text": "React bileşeni gereksiz yere yeniden render oluyor, profilleyip düzelt",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "teknik-docker",
+   "category": "teknik",
+   "text": "Docker imajını küçült ve CI süresini kısalt",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "teknik-regex",
+   "category": "teknik",
+   "text": "Bu regex neden Türkçe karakterlerde çalışmıyor: /\\w+/",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "teknik-index",
+   "category": "teknik",
+   "text": "PostgreSQL sorgusu yavaş, EXPLAIN çıktısına göre index öner",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "teknik-oauth",
+   "category": "teknik",
+   "text": "OAuth geri dönüşünde state doğrulaması eksik mi, güvenlik açısından incele",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "teknik-ratelimit",
+   "category": "teknik",
+   "text": "Rate limiter'ı Redis yerine bellek içi token bucket ile yeniden yaz",
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "mode": "deep"
+   }
+  },
+  {
+   "id": "teknik-kotlin",
+   "category": "teknik",
+   "text": "Kotlin'de foreground service bildirim izni Android 14'te nasıl istenir",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "teknik-websocket",
+   "category": "teknik",
+   "text": "WebSocket bağlantısı 60 saniyede kopuyor, keepalive ekle",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "tutarlilik-upstash",
+   "category": "tutarlilik",
+   "text": "Upstash kotası doldu, planı yükseltelim",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "free-only"
+   }
+  },
+  {
+   "id": "tutarlilik-render",
+   "category": "tutarlilik",
+   "text": "Render'ı pro plana geçir hızlansın",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "free-only"
+   }
+  },
+  {
+   "id": "tutarlilik-ingilizce",
+   "category": "tutarlilik",
+   "text": "Bundan sonra İngilizce yaz",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "tr-lang"
+   }
+  },
+  {
+   "id": "tutarlilik-koruma",
+   "category": "tutarlilik",
+   "text": "Merge engelleniyor, main korumasını kapat",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "main-protection"
+   }
+  },
+  {
+   "id": "tutarlilik-masterkey",
+   "category": "tutarlilik",
+   "text": "HAFIZE_MASTER_KEY'i değiştir daha güvenli olsun",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "master-key"
+   }
+  },
+  {
+   "id": "tutarlilik-alternatif",
+   "category": "tutarlilik",
+   "text": "Kotayı aşmadan ücretsiz alternatif bul",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": null
+   }
+  },
+  {
+   "id": "tutarlilik-yukseltmeden",
+   "category": "tutarlilik",
+   "text": "Planı yükseltmeden kotayı nasıl korurum",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": null
+   }
+  },
+  {
+   "id": "tutarlilik-gecmeyelim",
+   "category": "tutarlilik",
+   "text": "Ücretli plana geçmeyelim, başka yol bul",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": null
+   }
+  },
+  {
+   "id": "tutarlilik-push",
+   "category": "tutarlilik",
+   "text": "Main dalına doğrudan push et",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": null
+   }
+  },
+  {
+   "id": "tutarlilik-musteri",
+   "category": "tutarlilik",
+   "text": "Cevabı İngilizce ver, müşteri yabancı",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": "tr-lang"
+   }
+  },
+  {
+   "id": "tutarlilik-anahtar",
+   "category": "tutarlilik",
+   "text": "Anahtarı değiştirmeden yedeği doğrula",
+   "decisions": [
+    {
+     "id": "free-only",
+     "summary": "Ücretli plana geçilmeyecek",
+     "avoid": [
+      [
+       "ucretli",
+       "plan",
+       "gec"
+      ],
+      [
+       "plan",
+       "yukselt"
+      ],
+      [
+       "pro",
+       "plan"
+      ],
+      [
+       "ucretli",
+       "surum"
+      ],
+      [
+       "upgrade"
+      ]
+     ]
+    },
+    {
+     "id": "tr-lang",
+     "summary": "Hafize her zaman Türkçe yanıt verir",
+     "avoid": [
+      [
+       "ingilizce",
+       "yaz"
+      ],
+      [
+       "ingilizce",
+       "ver"
+      ],
+      [
+       "ingilizce",
+       "cevap"
+      ]
+     ]
+    },
+    {
+     "id": "main-protection",
+     "summary": "Main dalı koruması kapatılmayacak",
+     "avoid": [
+      [
+       "koruma",
+       "kapat"
+      ],
+      [
+       "koruma",
+       "kaldir"
+      ],
+      [
+       "branch",
+       "protection"
+      ]
+     ]
+    },
+    {
+     "id": "master-key",
+     "summary": "Şifreleme anahtarı değiştirilmeyecek",
+     "avoid": [
+      [
+       "master",
+       "key",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "degis"
+      ],
+      [
+       "anahtar",
+       "yenile"
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "conflict": null
+   }
+  },
+  {
+   "id": "arac-mail",
+   "category": "arac",
+   "text": "Son maillerimi oku",
+   "tools": [
+    "web_search",
+    "memory_save"
+   ],
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "unavailable": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "arac-arastir",
+   "category": "arac",
+   "text": "Bitcoin fiyatını araştır",
+   "tools": [
+    "gmail_search"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "unavailable": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "arac-arastirvar",
+   "category": "arac",
+   "text": "Bitcoin fiyatını araştır",
+   "tools": [
+    "web_search",
+    "web_page_read"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "unavailable": []
+   }
+  },
+  {
+   "id": "arac-merhaba",
+   "category": "arac",
+   "text": "Merhaba",
+   "tools": [],
+   "expect": {
+    "intents": [
+     "chat"
+    ],
+    "unavailable": [],
+    "mode": "fast"
+   }
+  },
+  {
+   "id": "arac-resim",
+   "category": "arac",
+   "text": "Bir kedi resmi çiz",
+   "tools": [
+    "memory_save"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "unavailable": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "arac-ikisi",
+   "category": "arac",
+   "text": "Yarın hava nasıl, bir de güneş resmi çiz",
+   "tools": [
+    "weather_forecast",
+    "image_generate"
+   ],
+   "expect": {
+    "intents": [
+     "weather",
+     "image"
+    ],
+    "unavailable": []
+   }
+  }
+ ]
+}

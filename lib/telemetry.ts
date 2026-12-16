@@ -189,6 +189,9 @@ export function createTelemetry(options: TelemetryOptions) {
     const tools = new Map<string, { ok: number; error: number }>();
     // How often the rule-based intent guess matches the tools the agent turn really used.
     const intents = new Map<string, { count: number; agree: number; otherTools: number; noTools: number }>();
+    // Work mode the request reader chose, and how often it found several asks, a reference or a missing detail.
+    const modes = new Map<string, number>();
+    const understanding = { turns: 0, multiIntent: 0, references: 0, clarify: 0 };
     for (const span of spans) {
       if (span.attributes.includes('"intent.name"')) {
         let attrs: Record<string, unknown> = {};
@@ -201,6 +204,13 @@ export function createTelemetry(options: TelemetryOptions) {
           else if (attrs['intent.agreement'] === 'other_tools') entry.otherTools += 1;
           else if (attrs['intent.agreement'] === 'no_tools') entry.noTools += 1;
           intents.set(name, entry);
+        }
+        if (typeof attrs['intent.mode'] === 'string') {
+          modes.set(attrs['intent.mode'], (modes.get(attrs['intent.mode']) ?? 0) + 1);
+          understanding.turns += 1;
+          if (Number(attrs['intent.count']) > 1) understanding.multiIntent += 1;
+          if (attrs['intent.references'] === true) understanding.references += 1;
+          if (attrs['intent.clarify'] === true) understanding.clarify += 1;
         }
       }
       const group = groups.get(span.name) ?? { durations: [], errors: 0 };
@@ -242,7 +252,8 @@ export function createTelemetry(options: TelemetryOptions) {
       intents: [...intents.entries()].map(([intent, value]) => {
         const judged = value.agree + value.otherTools + value.noTools;
         return { intent, ...value, agreementRate: judged ? Math.round((value.agree / judged) * 1000) / 1000 : null };
-      }).sort((a, b) => b.count - a.count)
+      }).sort((a, b) => b.count - a.count),
+      requestUnderstanding: { ...understanding, modes: [...modes.entries()].map(([mode, count]) => ({ mode, count })).sort((a, b) => b.count - a.count) }
     };
   }
 

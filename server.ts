@@ -149,7 +149,8 @@ import { freeLlmGateway } from './lib/freellm-gateway.ts';
 import { markCompletionOrigin, completionOrigin } from './lib/model-response-origin.ts';
 import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
-import { classifyIntent, intentAgreement } from './lib/intent-classifier.ts';
+import { intentAgreement } from './lib/intent-classifier.ts';
+import { understandRequest } from './lib/request-understanding.ts';
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
@@ -1764,8 +1765,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       emitCheckpointProgress();
       if(restart&&streamResponse&&!res.destroyed&&!res.writableEnded){res.end();return;}
     }
-    const intentGuess = classifyIntent(lastUserText);
-    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': intentGuess.intent, 'intent.confidence': intentGuess.confidence, 'intent.agreement': intentAgreement(intentGuess.intent, toolSummary.map(tool => String(tool?.name || ''))) });
+    const understood = understandRequest(lastUserText, { history: messages.slice(0, Math.max(0, lastUserIndex)).filter(message => message.role === 'user' && typeof message.content === 'string').map(message => message.content as string) });
+    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify });
     PLATFORM.recordTurn(ownerId, conversationId, 'assistant', alreadyWritten ? answerText : (streamedAnswer ? answerText + '\n\n' + content : content));
     runLedger.finish({ ok: !anyToolFailed && !unresolved, detail: unresolved ? 'incomplete_agent_answer' : anyToolFailed ? 'tool_failed' : null });
     requestAbort.cancel();
