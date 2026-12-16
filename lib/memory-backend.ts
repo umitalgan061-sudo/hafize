@@ -2,7 +2,7 @@
 // Content and vectors are encrypted at rest with the owner's data key (shared and public
 // namespaces use their own keys). Retrieval is hybrid: dense (embedding cosine) + sparse (BM25 over
 // keyed token hashes) fused with reciprocal-rank fusion, plus metadata filters and a recency boost.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './hafize-db.ts';
 import type { EnvelopeCrypto, OwnerCipher } from './envelope-crypto.ts';
@@ -530,20 +530,30 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
    * Nothing is changed or deleted, and no text leaves this function.
    */
   function healthStats(limit = 20_000): { notes: number; duplicates: number; unreadable: number; unchanged180d: number } {
-    const rows = db.prepare('SELECT owner_id, namespace, content_enc, updated_at FROM memories WHERE (expires_at IS NULL OR expires_at > ?) ORDER BY rid LIMIT ?').all(now(), limit) as Array<Record<string, unknown>>;
+    const cap = Number.isSafeInteger(limit) ? Math.max(0, Math.min(limit, 20_000)) : 20_000;
+    const at = now();
+    const rows = db.prepare('SELECT owner_id, namespace, content_enc, updated_at FROM memories WHERE (expires_at IS NULL OR expires_at > ?) ORDER BY rid LIMIT ?').iterate(at, cap + 1);
     const seen = new Set<string>();
-    const old = now() - 180 * 86_400_000;
-    let duplicates = 0, unreadable = 0, unchanged180d = 0;
+    const old = at - 180 * 86_400_000;
+    let notes = 0, duplicates = 0, unreadable = 0, unchanged180d = 0;
     for (const row of rows) {
+      if (notes === cap) {
+        // Report a real total but never present a partial scan as a clean bill of health.
+        const count = db.prepare('SELECT COUNT(*) AS n FROM memories WHERE expires_at IS NULL OR expires_at > ?').get(at);
+        return { notes: Number(count?.n ?? -1), duplicates: -1, unreadable: -1, unchanged180d: -1 };
+      }
+      notes++;
       if (Number(row.updated_at) < old) unchanged180d++;
       const namespace = row.namespace as MemoryNamespace;
       try {
         const text = crypto.forOwner(namespace === 'private' ? String(row.owner_id) : KEY_OWNER[namespace]('')).decrypt(String(row.content_enc));
         const key = String(row.owner_id) + '\u0000' + namespace + '\u0000' + text.normalize('NFC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-        if (seen.has(key)) duplicates++; else seen.add(key);
+        // Keep a fixed-size digest per note instead of retaining the plaintext of every note.
+        const digest = createHash('sha256').update(key).digest('base64');
+        if (seen.has(digest)) duplicates++; else seen.add(digest);
       } catch { unreadable++; }
     }
-    return { notes: rows.length, duplicates, unreadable, unchanged180d };
+    return { notes, duplicates, unreadable, unchanged180d };
   }
   return Object.freeze({ coverage, healthStats, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, markTombstonesIfAbsent, markDeletedIfAbsent, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
 }

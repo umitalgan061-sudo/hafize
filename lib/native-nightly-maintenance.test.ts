@@ -85,3 +85,26 @@ it('adds the checks column to a ledger written by an older version', () => {
   expect(job.runDue()?.scheduledAt).toBe(slot);
   db.close();
 });
+
+it('does not acquire a write lock for an already completed slot',()=>{
+ const db=new DatabaseSync(':memory:');
+ try {
+   const run=createNativeNightlyMaintenance(db,()=>[{passed:true}],()=>slot);
+   run.runDue();
+   db.exec('BEGIN IMMEDIATE');
+   expect(run.runDue()).toBeNull();
+   db.exec('ROLLBACK');
+ } finally { db.close(); }
+});
+it('catches the 04:00 boundary even when the previous cold-start check spans it',()=>{
+ vi.useFakeTimers();
+ const db=new DatabaseSync(':memory:');
+ try {
+   let now=slot-16000;
+   const job=createNativeNightlyMaintenance(db,()=>{now=slot+300;return [{passed:true}];},()=>now);
+   job.start();
+   vi.advanceTimersByTime(15001);
+   expect(job.latest()?.scheduledAt).toBe(slot);
+   job.stop();
+ } finally { vi.useRealTimers();db.close(); }
+});
