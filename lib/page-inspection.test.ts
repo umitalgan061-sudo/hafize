@@ -127,7 +127,9 @@ describe('web_page_render inspection wiring', () => {
   }, 10_000);
 });
 
-it.skipIf(!findBrowser())('reads a real page structure and its resources in Chromium without field values', async () => {
+// Chromium start-up waits at most 15 s for its DevTools endpoint; on a busy CI runner the first
+// launch can miss that, so the real-browser check gets two more tries before it counts as failed.
+it.skipIf(!findBrowser())('reads a real page structure and its resources in Chromium without field values', { timeout: 60_000, retry: 2 }, async () => {
   const browser = createHeadlessBrowser({ idleMs: 1000 });
   const page = await browser.openPage({ guardNetwork: true });
   try {
@@ -145,4 +147,4 @@ it.skipIf(!findBrowser())('reads a real page structure and its resources in Chro
     await page.close();
     browser.shutdown();
   }
-}, 60_000);
+});

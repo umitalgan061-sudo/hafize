@@ -1,4 +1,5 @@
-import {tokenize} from './memory-backend.ts';
+import {searchTokens as tokenize} from './memory-backend.ts';
+// searchTokens adds rough Turkish roots, so "ağacın" in a question finds "ağaç" in the document.
 /** Local bounded selection; never sends an attachment to an additional provider.
  * Offsets are UTF-16 character positions, not PDF pages. The full source stays stored.
  * Scan in fixed chunks instead of materializing a second copy of a large document. */

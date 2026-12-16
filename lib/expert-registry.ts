@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AgentDefinition, AgentRegistry } from './agent-runtime.ts';
 import { percentile } from './telemetry.ts';
-import { tokenize } from './memory-backend.ts';
+import { searchTokens } from './memory-backend.ts';
 import { parseModelJson } from './model-services.ts';
 
 type Json = Record<string, unknown>;
@@ -95,21 +95,28 @@ export function createExpertRegistry({ registry, db, now = () => Date.now(), isT
     return specialists().map(cardFor);
   }
 
-  /** Ranks specialists for a capability query: capability/description term overlap, trust and health. */
+  /** Ranks specialists for a capability query: capability/description term overlap, trust and health.
+   * Terms carry rough Turkish roots ("faizlerin" finds "faiz") and are weighted by how few cards
+   * use them (IDF), so a generic word such as "incele" or "öner" cannot outrank the one card whose
+   * capability matches. Measured in expert-routing-turkish.test.ts. */
   function resolve(query: string, { limit = 3 }: { readonly limit?: number } = {}) {
-    const terms = new Set(tokenize(query));
-    if (!terms.size) return [];
+    const terms = [...new Set(searchTokens(query))];
+    if (!terms.length) return [];
     const trustBonus = { core: 0.15, verified: 0.1, community: 0 } as const;
-    return cards().map((card) => {
-      const capabilityTokens = [...new Set(tokenize(card.capabilities.join(' ')))];
-      const descriptionTokens = [...new Set(tokenize(`${card.name} ${card.description}`))];
-      const capabilityHits = capabilityTokens.filter((token) => terms.has(token)).length;
-      const descriptionHits = descriptionTokens.filter((token) => terms.has(token)).length;
+    const indexed = cards().map((card) => ({ card, capability: new Set(searchTokens(card.capabilities.join(' '))), description: new Set(searchTokens(`${card.name} ${card.description}`)) }));
+    const cardFrequency = new Map<string, number>();
+    for (const entry of indexed) for (const token of new Set([...entry.capability, ...entry.description])) cardFrequency.set(token, (cardFrequency.get(token) ?? 0) + 1);
+    const weight = (token: string) => Math.log(1 + indexed.length / (cardFrequency.get(token) || 1));
+    const total = terms.reduce((sum, token) => sum + weight(token), 0);
+    return indexed.map(({ card, capability, description }) => {
+      let hits = 0;
+      for (const token of terms) { if (capability.has(token)) hits += weight(token); else if (description.has(token)) hits += weight(token) * 0.4; }
+      const relevance = total ? hits / total : 0;
+      if (relevance < 0.12) return null;
       const health = healthCheck(card.agentId);
-      const relevance = (capabilityHits + descriptionHits * 0.4) / terms.size;
+      if (!health.healthy) return null;
       const performance = health.sampleCount >= 5 && health.successRate !== null ? (health.successRate - 0.5) * 0.2 : 0;
-      const score = relevance + trustBonus[card.trustLevel] + performance - (health.healthy ? 0 : 0.5);
-      if (!relevance || !health.healthy) return null;
+      const score = relevance + trustBonus[card.trustLevel] + performance;
       return { agentId: card.agentId, name: card.name, description: card.description, capabilities: card.capabilities, trustLevel: card.trustLevel, version: card.version, healthy: health.healthy, score: Math.round(score * 1000) / 1000 };
     }).filter((item): item is NonNullable<typeof item> => item !== null && item.score > 0.15).sort((a, b) => b.score - a.score || a.agentId.localeCompare(b.agentId)).slice(0, Math.min(Math.max(limit, 1), registry.agents.length));
   }
