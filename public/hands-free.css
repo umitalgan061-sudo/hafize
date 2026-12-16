@@ -27,3 +27,32 @@
     font-size: 0.72rem;
   }
 }
+
+/* The centre stays transparent and the ring never intercepts taps. */
+html[data-hafize-edge]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+  border: 3px solid #ff821c;
+  border-radius: clamp(10px, 3vmin, 32px);
+  box-shadow: inset 0 0 14px #ff831d85;
+}
+@supports (mask-composite: exclude) and (background: conic-gradient(red,blue)) {
+  html[data-hafize-edge]::after {
+    border: 0;
+    padding: 4px;
+    background: conic-gradient(from var(--hafize-angle,0deg), #ff72152a, #ff7811 14%, #ffe1ab 18%, #ff7514 20%, #ff72152a 40%, #ff72152a 50%, #ffa834 65%, #ff72152a 84%);
+    mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+    mask-composite: exclude;
+    animation: hafize-voice-edge 2.2s linear infinite;
+  }
+  html[data-hafize-edge="speaking"]::after { animation-direction: reverse; animation-duration: 3s; }
+  html[data-hafize-edge="wake"]::after { animation-duration: 1.2s; }
+}
+@property --hafize-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes hafize-voice-edge { to { --hafize-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-hafize-edge]::after { animation: none; }
+}
