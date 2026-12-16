@@ -57,6 +57,31 @@ export function tokenize(text: string): string[] {
   return [...new Set(tokens.map((token) => (/^\d+$/.test(token) ? token : token.slice(0, 6))))].slice(0, 400);
 }
 
+// Common Turkish inflection endings, on folded text (ı→i, ş→s, ğ→g, ü→u, ö→o, ç→c), longest first.
+const TR_SUFFIXES = ['lerinden','larindan','lerinde','larinda','lerini','larini','imizin','umuzun','inizin','unuzun','leri','lari','imiz','umuz','iniz','unuz','ndan','nden','daki','deki','taki','teki','dan','den','tan','ten','nin','nun','nda','nde','yla','yle','ler','lar','sin','sun','ini','unu','yi','yu','ye','ya','si','su','in','un','im','um','da','de','ta','te','na','ne','ni','nu','ki','la','le','i','u','e','a','m','n']
+  .sort((a, b) => b.length - a.length);
+const SOFTENED: Readonly<Record<string, string>> = { b: 'p', d: 't', g: 'k' };
+
+/** A rough root for a folded Turkish word: up to three endings removed, root kept at 3+ letters, final b/d/g hardened (kitab → kitap). */
+export function turkishStem(folded: string): string {
+  let word = folded;
+  for (let round = 0; round < 3; round += 1) {
+    const suffix = TR_SUFFIXES.find((ending) => word.endsWith(ending) && word.length - ending.length >= 3);
+    if (!suffix) break;
+    word = word.slice(0, -suffix.length);
+  }
+  const last = word.at(-1) ?? '';
+  return SOFTENED[last] ? word.slice(0, -1) + SOFTENED[last] : word;
+}
+
+/** Index and query tokens for memory search: the usual tokens plus a rough Turkish root of each word,
+ * so "arabamın" and "arabanın" meet. Old index rows keep matching through the usual tokens. */
+export function searchTokens(text: string): string[] {
+  const words = foldTurkish(String(text)).split(/[^a-z0-9]+/).filter((token) => token.length >= 2 && !STOPWORDS.has(token) && !/^\d+$/.test(token));
+  const roots = words.map((word) => 'r:' + turkishStem(word).slice(0, 6)).filter((root) => root.length >= 5);
+  return [...new Set([...tokenize(text), ...roots])].slice(0, 600);
+}
+
 export function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
   if (a.length !== b.length || !a.length) return 0;
   let dot = 0; let na = 0; let nb = 0;
@@ -131,7 +156,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
 
   function indexTokens(rid: number, cipher: OwnerCipher, content: string, tags: readonly string[]): void {
     db.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(rid);
-    const tokens = tokenize(`${content} ${tags.join(' ')}`).map((token) => cipher.tokenHash(token));
+    const tokens = searchTokens(`${content} ${tags.join(' ')}`).map((token) => cipher.tokenHash(token));
     if (tokens.length) db.prepare('INSERT INTO memory_fts (rowid, tokens) VALUES (?, ?)').run(rid, tokens.join(' '));
   }
 
@@ -405,7 +430,7 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
       const records = new Map(listRows(scope, { namespace, limit: 5_000 }).filter(accept).map((record) => [record.id, record]));
       if (!records.size) continue;
       if (queryText) {
-        const hashed = tokenize(queryText).map((token) => `"${cipher.tokenHash(token)}"`);
+        const hashed = searchTokens(queryText).map((token) => `"${cipher.tokenHash(token)}"`);
         if (hashed.length) {
           const rows = db.prepare(`SELECT m.id AS id, bm25(memory_fts) AS rank FROM memory_fts JOIN memories m ON m.rid = memory_fts.rowid WHERE memory_fts MATCH ? AND m.owner_id = ? ORDER BY rank LIMIT 200`).all(hashed.join(' OR '), scope) as Array<{ id: string; rank: number }>;
           rows.forEach((row, index) => {
