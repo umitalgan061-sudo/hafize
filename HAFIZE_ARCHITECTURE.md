@@ -20,13 +20,9 @@ Ayrıntılı alt sistem belgeleri `docs/` altında. Bu dosya yalnızca devralan 
 
 ## Ücretsiz kalıcı depolama
 
-Uygulanan: Upstash'te şifreli anlık görüntü (#1417), açılışta önce birleştirme, sonra 5 dakikada bir yalnız değişiklik varsa yükleme; ilk yükleme ve sonra günde bir kez geri okunup doğrulanır (#1430, `lib/backup.ts`). Upstash kotası 1 Ocak'a kadar dolu.
+16 Aralık kontrolünde GitHub birincil şifreli anlık görüntünün okuma kanıtını sağladı. İkinci kopya için Upstash kullanılır. Açılışta birleştirme, eski kayıtların inceleme için tutulması, silme izleri ve kapanışta değişikliklerin kaydı `lib/backup.ts` ve [yedek belgesinde](docs/HAFIZE_BACKUP_GITHUB.md) izlenir. Oturumların kullanılabilirliği ayrı bir denetimdir. Render Free üzerinde kalıcı disk eklenmedi.
 
-Değerlendirilen diğer seçenekler:
-
-- Upstash'te tek şifreli anlık görüntü anahtarı (debounce ile, ör. 10 dakikada en fazla bir yazım) ve açılışta otomatik geri yükleme. Ek servis gerektirmez, kota etkisi küçük.
-- Özel bir GitHub deposuna şifreli anlık görüntü (GitHub App zaten var). Komut kotası yok; gecikme ve API limiti var.
-- Render Free kalıcı disk sunmaz; ücretli disk kullanılmayacak.
+Hafize'nin yerleşik bakımı İstanbul saatiyle 04.00 için çalışır ve uyanışta son kaçırılan zamanı denetler. SQLite defterinde tek kayıt tutulur. Hafıza denetimi notları sırayla işler. Yinelenen içerikler için geçici özetler kullanılır. 20.000 satır aşılırsa kısmi tarama tam sayım olarak gösterilmez.
 
 ## Modeller
 
@@ -35,7 +31,7 @@ NVIDIA NIM (`lib/model-router.ts` varsayılan zinciri), Groq (gerçek bütçe: `
 ## Diğer bileşenler
 
 - `browser-worker/`: ayrı Render servisi; politika gereği yalnızca `kentrehberi.ankara.bel.tr`.
-- `mobile/android/`: PR #1393'te (açık, Hafize otomasyonunun dalı). `.github/workflows/hafize-android.yml` (#1431, #1442) her değişiklikte ücretsiz GitHub Actions'ta birim testi, lint ve Android debug anahtarıyla imzalı APK üretir, apksigner ile doğrular; #1393 güncel `main` ile bu yoldan derlendi. İmzalanmadı, cihazda test edilmedi. Hedef mimari (30 alt sistem) `HAFIZE_MASTER_PLAN.md` içinde.
+- `mobile/android/` içinde #1393, #1461, #1496, #1517 ve #1540 birleşti. Uyandırma hizmeti ve asistan oturumu aynı süreçte tek kullanımlık bilet paylaşır. Ses tanıma ayrı ve süreli çalışır. İmzalı debug APK, lint ve sınırlı emülatör doğrulaması var. Üretim imzası ve fiziksel cihaz kabulü bekliyor.
 - `browser-worker/Dockerfile` sabit bir `lib/` dosya listesi kopyalar; `lib/browser-worker-image.test.ts` kopyalanan her dosyanın içe aktardıklarının da kopyalandığını denetler.
 - Ajan çağrı bütçesi (`lib/agent-call-budget.ts`, #1433): her ajan çalıştırması AsyncLocalStorage ile kendi NVIDIA çağrı sayacını taşır; uzman alt ajanlar ve yönlendirici yeniden denemeleri aynı sayaçtan düşer. Dolunca döngü `call_budget` nedeniyle durur ve devam edilebilir olarak işaretlenir.
 - Sağlık ucu (`lib/public-health.ts`, #1434): `production-guard` isteğe sahip/herkese açık kapsamı işler; herkese açık kapsamda yalnız genel durum ve bileşen durumları döner.

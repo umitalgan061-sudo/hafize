@@ -1,5 +1,14 @@
 # Hafize ana geliştirme planı
 
+## 16 Aralık 2026 · Güncel sıra
+
+[Commit, PR ve test dökümü](docs/HAFIZE_DEVIR_2026-12-16.md) ile [yayın durumunu](HAFIZE_RELEASE_STATUS.md) birlikte oku. Aşağıdaki 14 Aralık satırları ilk planı ve o günün durumunu koruyor.
+
+1. #1496, #1517 ve #1540 birleştirildi. Fiziksel Android doğrulaması bekliyor. İlk kabul deneyi sistem asistanı seçiliyken kilitsiz cihazda kişisel uyandırma, yerel komut, turuncu kenar ve kullanıcı onayı zinciridir. Canlı sohbet için mevcut web oturumu kullanılıyor.
+2. Şifreli GitHub yedeği canlıda okundu. Aynı kurulumu tekrarlama. İkinci kopyayla geri yükleme ve oturum sınırları ayrı test hesabında denenecek.
+3. 04.00 yerleşik denetim günlüğü doğrulandı. Ücretsiz sunucu uyuyabilir. Geciken telafiyi ve güncel kaydı yönetim ekranında izle.
+4. #1541 ile gerçek tarayıcı adımları ve model bütçesi için ek denetimler geldi. Sırada canlı model karşılaştırması, gerçek Windows yardımcı oturumu ve ölçülmüş ses performansı var. Yeni izin, yeni ücret ve kullanıcı verisi silme kapsam dışı.
+
 Kaynak: Ümit ALGAN'ın 14 Aralık 2026 tarihli altı paketlik geliştirme talebi ve aynı gün hazırlanan 35 bulguluk teknik denetim raporu ("Hafize teknik denetim ve öncelikli geliştirme raporu", Claude Docs). Bu dosya planın kendisidir; ilerleme `HAFIZE_PROGRESS.md`, canlı durum `HAFIZE_RELEASE_STATUS.md` içindedir.
 
 ## Değişmez kurallar (kullanıcının sözleri)

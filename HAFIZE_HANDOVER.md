@@ -1,5 +1,14 @@
 # Hafize devir notu
 
+## 16 Aralık 2026 · Claude Duet için başlangıç
+
+Önce [devir dökümünü](docs/HAFIZE_DEVIR_2026-12-16.md) ve [canlı kaydı](HAFIZE_RELEASE_STATUS.md) kontrol et. #1538–#1542 birleştirildi. 14 Aralık notlarında bekliyor denen Android temeli, kişisel uyandırma, TTS, yedek bağlantısı ve yerleşik bakım artık ana dalda. Ücretli kaynak, üretim imzası veya koruma istisnası eklenmedi.
+
+- Kullanıcının onayladığı kapsam, kendi başlattığı oturumun uygulama değişince sürmesi, bildirimdeki Durdur ile bitmesi ve kilitte kapanmasıdır. Dinleme kendiliğinden başlamaz. Kişisel eşleştirme cihazda kalır. Emülatör doğrulaması dil ve pil ölçümünü kapsamaz.
+- Gece denetimi Hafize sunucusunda çalışır. GitHub kalite ve yayın iş akışları ayrı izlenir. Hafize Main Protection yürürlükte kalır.
+- Firebase'in eski yönlendirme sitesi 429 depolama kotası verdi. Adres Render'a 302 yönlendiriyor. Eski sürümleri veya yedekleri otomatik silme.
+- Yalnız belge içeren sonraki birleşme ana dalın SHA'sını ilerletebilir. Canlı sürümle farklıysa önce çalışan dosyaların farkını kontrol et.
+
 Yeni bir oturum (insan ya da yapay zekâ) işe buradan başlar: önce bu dosyayı, sonra `HAFIZE_PROGRESS.md` ve `HAFIZE_RELEASE_STATUS.md` dosyalarını oku.
 
 ## 14 Aralık 2026 akşam durumu (Claude)

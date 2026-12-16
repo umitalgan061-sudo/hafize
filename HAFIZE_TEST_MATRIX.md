@@ -1,5 +1,15 @@
 # Hafize test matrisi
 
+## 16 Aralık 2026
+
+| Alan | Ortam | Kanıt |
+|---|---|---|
+| Tam regresyon | GitHub Actions, `5d91638` | [2.316/2.316, Node 24, Node 26 ve Windows Chromium](https://github.com/umitalgan061-sudo/hafize/actions/runs/49732861526) |
+| Android | Yerel ve CI | 33 yerel birim testi, lint, debug APK. API 30 emülatöründe uygulamadan çıkış, bildirimden durdurma ve ekran kapanışı. Ses eşleştirme için fiziksel kabul açık |
+| Sesli web | Chromium | Derleme ardından `node scripts/test-voice-wake-browser.mjs`. Yapay mikrofon olayı, gerçek DOM. Otomatik gönderim yok |
+| Yedek, bakım, zamanlama | Bellek içi SQLite, yalıtılmış sağlayıcılar | Seçili 19 dosyada 120 test. Kesintide birleştirme, silme izleri, zaman sınırı, eksik sağlık verisi ve kayıt karşılığının sınanması |
+| Çalışan hizmet | Render | 16 Aralık 04.00 uygulama olayı ve 45 uzman. [Deneme sınırları](docs/HAFIZE_DEVIR_2026-12-16.md) |
+
 "Otomatik" = CI'da koşan test. "Simülasyon" = sahte sağlayıcıyla. "Gerçek" = canlı ortam veya fiziksel cihaz.
 
 | Senaryo (kullanıcı listesi) | Test | Tür | Durum |
