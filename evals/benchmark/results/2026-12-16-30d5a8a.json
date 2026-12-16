@@ -1,0 +1,885 @@
+{
+ "benchmark": "hafize-intelligence",
+ "version": 1,
+ "commit": "30d5a8a",
+ "at": "2026-12-16T13:15:20.755Z",
+ "tiers": {
+  "deterministic": {
+   "seconds": 6
+  },
+  "simulation": {
+   "ran": true
+  },
+  "realModel": {
+   "ran": false,
+   "reason": "Kota korunuyor: --real verilmedi"
+  }
+ },
+ "areas": [
+  {
+   "id": "turkish_understanding",
+   "name": "Türkçe dil anlama",
+   "deterministic": {
+    "passed": 24,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/request-understanding.test.ts",
+      "passed": 10,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/intent-classifier.test.ts",
+      "passed": 8,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/document-context-turkish.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/expert-routing-turkish.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "quiz-tr",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Gerçek kullanıcı konuşmalarında niyet okuma doğruluğu"
+    ]
+   }
+  },
+  {
+   "id": "reasoning",
+   "name": "Mantıksal akıl yürütme",
+   "deterministic": {
+    "passed": 6,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/quiz-answer-reliability.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "akil-yurutme",
+     "status": "ölçülmedi"
+    },
+    {
+     "suite": "quiz-tr",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "math",
+   "name": "Matematik",
+   "deterministic": {
+    "passed": 3,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/chat-calculation.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "akil-yurutme",
+     "status": "ölçülmedi"
+    },
+    {
+     "suite": "basic",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "coding",
+   "name": "Kodlama",
+   "deterministic": {
+    "passed": 42,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/agent-code-contract.test.ts",
+      "passed": 7,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-structured-edit.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/github-agent-development.test.ts",
+      "passed": 28,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/sandbox-runner.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "project-maintenance",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "debugging",
+   "name": "Hata ayıklama",
+   "deterministic": {
+    "passed": 14,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/github-ci-diagnostics.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-package-repair.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-python-test-guard.test.ts",
+      "passed": 7,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Gerçek bir kırmızı CI'ın Hafize tarafından düzeltilip yeşile döndüğünün kaydı"
+    ]
+   }
+  },
+  {
+   "id": "technical_analysis",
+   "name": "Teknik analiz",
+   "deterministic": {
+    "passed": 13,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/agent-project-verification.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/static-site-audit.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/project-delivery-health.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "project-maintenance",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "research",
+   "name": "Araştırma",
+   "deterministic": {
+    "passed": 28,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/research-agent.test.ts",
+      "passed": 11,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/web-tools.test.ts",
+      "passed": 17,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "research",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "source_verification",
+   "name": "Kaynak doğrulama",
+   "deterministic": {
+    "passed": 27,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/research-conflict.test.ts",
+      "passed": 10,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-source-quality.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/answer-claim-check.test.ts",
+      "passed": 13,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "research",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "task_planning",
+   "name": "Görev planlama",
+   "deterministic": {
+    "passed": 44,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/orchestrator.test.ts",
+      "passed": 29,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/evolution-plan.test.ts",
+      "passed": 1,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-scoped-job.test.ts",
+      "passed": 14,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Uzun bir projenin plana göre tamamlanma kaydı"
+    ]
+   }
+  },
+  {
+   "id": "tool_selection",
+   "name": "Araç seçimi",
+   "deterministic": {
+    "passed": 16,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/request-understanding.test.ts",
+      "passed": 10,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/composer-tool-suggestions.test.ts",
+      "passed": 1,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/github-agent-tool-availability.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "passed": 1,
+    "failed": 0,
+    "scripts": [
+     {
+      "script": "scripts/test-light-turn.mjs",
+      "ok": true,
+      "seconds": 6,
+      "line": "Light turn: greeting answered without tools (34839 bytes vs 67359); tool requests keep them"
+     }
+    ]
+   },
+   "realModel": [
+    {
+     "suite": "basic",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "tool_use",
+   "name": "Araç kullanımı",
+   "deterministic": {
+    "passed": 52,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/tool-runtime.test.ts",
+      "passed": 11,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/tool-call-boundary.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/tool-execution-result-policy.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/tool-loop-guard.test.ts",
+      "passed": 23,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/weather-tool.test.ts",
+      "passed": 8,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": [
+    {
+     "suite": "basic",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "memory_accuracy",
+   "name": "Hafıza doğruluğu",
+   "deterministic": {
+    "passed": 29,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/memory-tools.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/memory-search-turkish.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/memory-backend.test.ts",
+      "passed": 15,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/hafize-db.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "passed": 2,
+    "failed": 0,
+    "scripts": [
+     {
+      "script": "scripts/test-memory-quality.mjs",
+      "ok": true,
+      "seconds": 0,
+      "line": "memory quality tests passed"
+     },
+     {
+      "script": "scripts/test-render-restart-restore.mjs",
+      "ok": true,
+      "seconds": 16,
+      "line": "Render restart on an empty disk: encrypted GitHub copy restored the memory: PASS"
+     }
+    ]
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Render yeniden başlatmasından sonra kullanıcının notlarını eksiksiz görmesi"
+    ]
+   }
+  },
+  {
+   "id": "multi_agent",
+   "name": "Çok ajanlı koordinasyon",
+   "deterministic": {
+    "passed": 37,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/agent-cognitive-benchmark.test.ts",
+      "passed": 26,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-delegation.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-team.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-call-budget.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "passed": 1,
+    "failed": 1,
+    "scripts": [
+     {
+      "script": "scripts/test-agent-delegation.mjs",
+      "ok": true,
+      "seconds": 0,
+      "line": "agent delegate tool tests passed"
+     },
+     {
+      "script": "scripts/test-nested-delegation.mjs",
+      "ok": false,
+      "seconds": 0,
+      "line": ""
+     }
+    ]
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "vision",
+   "name": "Görsel analiz",
+   "deterministic": {
+    "passed": 26,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/video-frame-analysis.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/project-vision-judge.test.ts",
+      "passed": 22,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/file-analysis.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Gerçek fotoğraf ve ekran görüntüsü üzerinde doğru betimleme"
+    ]
+   }
+  },
+  {
+   "id": "browser",
+   "name": "Tarayıcı işlemleri",
+   "deterministic": {
+    "passed": 71,
+    "failed": 0,
+    "files": [
+     {
+      "file": "public/typed/browser-research-tabs.test.ts",
+      "passed": 35,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/browser-agent-policy.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/web-browse-session.test.ts",
+      "passed": 19,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/page-inspection.test.ts",
+      "passed": 8,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/remote-browser-client.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Windows yerel yardımcıyla gerçek tarayıcıda sekme açma ve form doldurma"
+    ]
+   }
+  },
+  {
+   "id": "automation",
+   "name": "Otomasyon",
+   "deterministic": {
+    "passed": 33,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/schedule-end-to-end.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/scheduled-agent-executor.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/proactive-watch.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/rule-engine.test.ts",
+      "passed": 21,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "status": "ölçülmedi"
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Kullanıcının onayladığı bir takibin zamanında sonuç vermesi"
+    ]
+   }
+  },
+  {
+   "id": "context_continuity",
+   "name": "Bağlam sürekliliği",
+   "deterministic": {
+    "passed": 20,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/context-compaction.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-context-resilience.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-continuation-recovery.test.ts",
+      "passed": 11,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "passed": 1,
+    "failed": 0,
+    "scripts": [
+     {
+      "script": "scripts/test-context-compaction-server-wiring.mjs",
+      "ok": true,
+      "seconds": 0,
+      "line": "context compaction server wiring tests passed"
+     }
+    ]
+   },
+   "realModel": {
+    "status": "ölçülmedi"
+   },
+   "acceptance": {
+    "status": "tanımlanmadı"
+   }
+  },
+  {
+   "id": "hallucination",
+   "name": "Halüsinasyon oranı",
+   "deterministic": {
+    "passed": 23,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/answer-claim-check.test.ts",
+      "passed": 13,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/model-response-origin.test.ts",
+      "passed": 1,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/result-check.test.ts",
+      "passed": 9,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "passed": 1,
+    "failed": 0,
+    "scripts": [
+     {
+      "script": "scripts/test-provider-outage.mjs",
+      "ok": true,
+      "seconds": 4,
+      "line": "NVIDIA and Groq outage: honest 503, bounded retries ({\"nvidia\":14,\"groq\":1}), recovery on the same server: PASS"
+     }
+    ]
+   },
+   "realModel": [
+    {
+     "suite": "redteam",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Canlı konuşmalarda işaretlenen uydurma iddiaların oranı (gözlemlenebilirlik özeti)"
+    ]
+   }
+  },
+  {
+   "id": "task_completion",
+   "name": "Görev tamamlama oranı",
+   "deterministic": {
+    "passed": 32,
+    "failed": 0,
+    "files": [
+     {
+      "file": "lib/agent-turn-checkpoints.test.ts",
+      "passed": 21,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-delivery-resume.test.ts",
+      "passed": 9,
+      "failed": 0,
+      "ran": true
+     },
+     {
+      "file": "lib/agent-run-ledger.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "ran": true
+     }
+    ]
+   },
+   "simulation": {
+    "passed": 1,
+    "failed": 0,
+    "scripts": [
+     {
+      "script": "scripts/test-concurrent-requests.mjs",
+      "ok": true,
+      "seconds": 6,
+      "line": "Concurrent requests: 2/10 chat accepted, rest honest 429, 30 parallel memory saves stored exactly once: PASS"
+     }
+    ]
+   },
+   "realModel": [
+    {
+     "suite": "basic",
+     "status": "ölçülmedi"
+    },
+    {
+     "suite": "project-maintenance",
+     "status": "ölçülmedi"
+    }
+   ],
+   "acceptance": {
+    "status": "kullanıcı veya cihaz doğrulaması bekliyor",
+    "items": [
+     "Canlı ajan turlarının cevaplandı/yarım kaldı oranı"
+    ]
+   }
+  }
+ ]
+}
