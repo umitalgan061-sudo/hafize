@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- #1547 düzeltme CI dört zorunlu kontrolü geçti, 9aa533b ile merge edildi. Takip paketi: uzman raporlarının boş/başlangıç vaadi olması, tüm ekip başarısızlığı, kısmi sonuç, iptal ve yerel bütçe kesintisi ayrı sınıflandırılır. Sentetik sağlayıcıyla araç sınırı ve gerçek görev defterine karşı kalıcı kabul matrisi eklendi. Yeni CI ve yayın bekleniyor.
+
 - #1547 ilk CI: Node 24/26 ve Windows başarılı; tam regresyonda 2330/2331 geçti, bir mevcut sunucu bağlantı sözleşmesi testi başarısız oldu. Sonuç nedenini çağrıdan önce güncelleyen eşdeğer kodla sözleşme korundu; bütçe duruşunun yeni model çağrısı başlatmadığını denetleyen ek regresyon eklendi. Yeni CI bekleniyor.
 
 - #1546 (489cb1f): dört zorunlu PR kontrolü başarılı, ana dala alındı. Canlı Render sürümü son kontrolde 5d91638; yeni yayın doğrulanmadı.

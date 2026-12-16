@@ -273,7 +273,7 @@ const CATALOG = new Map<string, ToolEntry>([
     kind: 'delegation',
     timeoutMs: 10_800_000,
     activity: { running: 'Uzman ajan çalıştırılıyor', success: 'Uzman ajan çalıştırıldı', failure: 'Uzman ajan çalıştırılamadı' },
-    definition: definition('agent_delegate', 'Dar kapsamlı bir görevi uzman Hafize ajanına delege eder. Ana ajan uygun bağımsız uzmanların tamamını tasks dizisiyle aynı anda çalıştırabilir; sabit üç uzman ve sekiz görev sınırı yoktur. Bağımlı veya yazma aracı olan uzmanları ayrı görevle çalıştır. Tek görevde agentId/task kullan. Başarılı uzman raporu teslim/yayın kanıtı değildir.', {
+    definition: definition('agent_delegate', 'Dar kapsamlı bir görevi uzman Hafize ajanına delege eder. Ana ajan uygun bağımsız uzmanların tamamını tasks dizisiyle aynı anda çalıştırabilir; sabit üç uzman ve sekiz görev sınırı yoktur. Bağımlı veya yazma aracı olan uzmanları ayrı görevle çalıştır. Tek görevde agentId/task kullan. Ekip sonucundaki state (complete/partial), completed, failed ve cancelled alanlarını kontrol et; partial tüm görevin tamamlandığı anlamına gelmez. TEAM_NO_SUCCESS veya TEAM_CANCELLED başarılı rapor olmadığı anlamına gelir. Başarılı uzman raporu teslim/yayın kanıtı değildir.', {
       agentId: { type: 'string' },
       task: { type: 'string' },
       successCriteria: HANDOFF_LIST,
