@@ -108,13 +108,13 @@ export function createAgentDelegator(args:{
       const error=clean(result?.error,120)||'DELEGATED_AGENT_FAILED';
       runLedger.recordDelegationFinish(task.taskId,{ok:false,error});return fail(error);
     }
-    const value={agentId:target.id,agentName:target.name,content:typeof result.content==='string'?result.content:'',...(result.models?.length?{models:[...new Set(result.models)].slice(0,20)}:{})};
+    const reportValue={agentId:target.id,agentName:target.name,content:typeof result.content==='string'?result.content:'',...(result.models?.length?{models:[...new Set(result.models)].slice(0,20)}:{})};
     // Apply the existing output boundary before accepting a report in the ledger
     // or forwarding any excerpt. A credential must not be hidden by clipping.
-    const safe=projectSafeToolExecutionResult({ok:true,value});
+    const safe=projectSafeToolExecutionResult({ok:true,value:reportValue});
     if(!safe.ok){runLedger.recordDelegationFinish(task.taskId,{ok:false,error:safe.error});return fail(safe.error);}
     runLedger.recordDelegationFinish(task.taskId,{ok:true});
-    return {ok:true as const,value};
+    return {ok:true as const,value:reportValue};
   }
   // Batches are read-only specialist work. One root turn awaits one batch at a time.
   // Nested orchestrators cannot launch batches, avoiding recursive pool deadlock.
