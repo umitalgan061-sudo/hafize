@@ -142,13 +142,14 @@ export function createAgentDelegator(args:{
     const waves=teamWaves(nodes);
     if(!waves)return fail('TEAM_INVALID_DEPENDENCIES');
     if(Number.isFinite(maxFanOut)&&count(runLedger)+raw.length>maxFanOut)return fail('DELEGATION_FANOUT_EXCEEDED');
-    // Existing independent batches still start concurrently. Dependency waves
-    // are a barrier, not a retry loop: failed prerequisites block descendants.
-    // Opt-in synthesis nodes receive only direct predecessor reports as bounded data.
+    // Topological waves validate the entire graph, but are not execution barriers.
+    // A ready specialist waits only for its own prerequisites; unrelated slow work
+    // cannot delay a downstream branch. Each node has exactly one promise.
+    // All calls still go through the existing authorization, ledger and run budget.
     const reportChars=Math.min(4500,Math.floor(60_000/raw.length));
     const receipts=new Map<string,TeamReceipt>();
-    for(const wave of waves){
-      const results=await Promise.all(wave.map(async(node):Promise<TeamReceipt>=>{
+    const jobs=new Map<string,Promise<TeamReceipt>>();
+    const runNode=async(node:TeamNode):Promise<TeamReceipt>=>{
         const agentId=node.agentId;
         if(signal?.aborted||parentSignal?.aborted)return {agentId,ok:false,error:'DELEGATION_CANCELLED'};
         if(node.dependencies.some(id=>receipts.get(id)?.ok!==true))return {agentId,ok:false,error:'TEAM_DEPENDENCY_FAILED'};
@@ -168,9 +169,13 @@ export function createAgentDelegator(args:{
           const value=result.value;
           return {agentId,ok:true,models:value.models??[],content:value.content.slice(0,reportChars),truncated:value.content.length>reportChars};
         }catch{return {agentId,ok:false,error:'DELEGATED_AGENT_FAILED'};}
-      }));
-      for(const result of results)receipts.set(result.agentId,result);
+    };
+    for(const wave of waves)for(const node of wave){
+      const prerequisites=node.dependencies.map(id=>jobs.get(id)!);
+      const run=prerequisites.length?Promise.all(prerequisites).then(()=>runNode(node)):runNode(node);
+      jobs.set(node.agentId,run.then(result=>{receipts.set(node.agentId,result);return result;}));
     }
+    await Promise.all(jobs.values());
     // Return request order, not completion order; no phantom ledger entries
     // are created for blocked nodes that did not execute.
     const results=nodes.map(n=>receipts.get(n.agentId)!);
