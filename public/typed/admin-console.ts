@@ -1,3 +1,4 @@
+import {directoryOutageMessage} from './admin-directory-state.ts';
 import {runtimeIntelligenceRows,modelAccessRows,modelAccessError} from './runtime-intelligence-display.ts';
 import {startOwnerDevicePanel,refreshOwnerDevice,currentOwnerDeviceRef,openOwnerDevicePanel} from './owner-device-panel.ts';
 import {isFreshSharedPoint,isDisplayableSharedPoint} from './admin-map-selection.ts';
@@ -384,7 +385,8 @@ async function load(){
         el('status').textContent=recover?'Oturum geri yüklenemedi. Ana sayfadan Google ile yeniden giriş yap.':'Hesap kayıtlarına geçici olarak ulaşılamıyor. Tekrar dene.';
         // DIRECTORY_UNAVAILABLE is emitted only after the server verifies owner access.
         // Never reveal the console on session/policy failures, 401, 403 or unknown errors.
-        if(failure?.error==='DIRECTORY_UNAVAILABLE'){
+        const outageMessage=directoryOutageMessage(response.status,failure);
+        if(outageMessage){
           el('admin-directory').hidden=true;
           el('geo-selection').replaceChildren();
           el('device-page-summary').textContent='';
@@ -395,7 +397,7 @@ async function load(){
           el('trend').replaceChildren();el('event-types').textContent='Veri alınamadı.';
           el('analytics-status').textContent='Hesap deposu erişilemiyor.';el('sample-info').textContent='Örneklem alınamadı.';
           el('storage').textContent='Hesap deposu erişilemiyor; kayıtların silindiği veya kurtarıldığı doğrulanmadı.';
-          el('status').textContent='Hesaplar ve cihazlar geçici olarak erişilemiyor. Diğer yönetim bölümleri kullanılabilir; kayıtlar için tekrar dene.';
+          el('status').textContent=outageMessage;
           el('panel').hidden=false;
           // Do not make more directory requests while the store is unavailable.
           void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void intelligenceStats(ticket);void nightlyStats(ticket);
