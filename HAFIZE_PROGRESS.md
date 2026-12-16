@@ -2,6 +2,14 @@
 
 ## 2026-12-16
 
+- Ümit'in 17 bölümlük "otonom zekâ ve üretim olgunluğu" programına (16 Aralık 14:39) başlandı. Diğer geliştiricinin aynı gün çalıştığı alanlara (uzman görev grafiği, NVIDIA tanı modelleri, araştırma puanlama, ses görünümü) dokunulmadı.
+- #1560 (a81745e, canlıda): "tarayıcımda aç", "yan yana aç" ve "tarayıcıda sekmelerde göster" ifadeleri, okunup kaynak gösterilen araştırma sonuçlarını sekmelerde açıyor. Ümit'in "Eskişehir'deki en ucuz otelleri ... yan yana sekmelerde aç" cümlesi testte. "Yan yana göster" tek başına sohbette karşılaştırma olarak kalıyor.
+- #1561 (ebf8e5d): GitHub sunucusundaki üçüncü taraf apt listesi (packages.microsoft.com 403) artık kalite işini ilk adımda düşürmüyor; pyflakes gerçekten eksikse adım yine başarısız.
+- #1562 (5934adb, canlıda, açılış 6,6 sn, 132 MB): NVIDIA zincirindeki bütün modeller az önce başarısız olduysa her yeni mesaj 6 yerine en çok 2 model deniyor; toparlanan model ilk denemede yanıt veriyor. `scripts/test-provider-outage.mjs` gerçek `server.ts` ile NVIDIA 503 ve Groq 429'u aynı anda simüle ediyor: sohbet ve ajan yolu dürüst hata veriyor, uydurma yanıt yok, Groq'un bekleme süresine uyuluyor, sağlayıcılar dönünce aynı sunucu gerçek yanıt veriyor.
+- #1563 (b23093b, yalnız test): `scripts/test-render-restart-restore.mjs` sunucuyu iki kez açıyor; ilk açılışta kaydedilen not şifreli olarak simüle özel GitHub yedek deposuna gidiyor (depoda düz metin yok), ikinci açılış boş diskle aynı ana anahtarla notu geri getiriyor.
+- #1564 (9192cae, yalnız test): `scripts/test-concurrent-requests.mjs` aynı istemciden aynı anda 10 sohbet mesajı ve 30 paralel not kaydı gönderiyor: sınır kadarı gerçek yanıt, gerisi açık 429; her not tam bir kez saklanıyor.
+- Hata senaryosu matrisinde kalan eksikler: bellek yetersizliği ve veri migrasyonu hatası. Fiziksel cihaz, sahip oturumu ve gerçek NVIDIA anahtarı gerektiren maddeler doğrulanmış sayılmadı (kabul listesi `docs/HAFIZE_DEVIR_2026-12-16.md`).
+
 - #1549: dört zorunlu kontrol, 2343/2343 regresyon ve squash merge 3c15e07. Takip paketi: bağımlı uzman, açık useDependencyReports seçeneğiyle yalnız doğrudan ön koşul raporlarını kaynak kimliği ve kesilme bilgisiyle alır. Raporlar mevcut çıktı güvenlik denetiminden tam metin olarak geçirilir; sentez adımı araçsızdır, beklenmeyen araç çağrısı reddedilir. Bağımsız başarılı raporlar korunur. Bu aktarım oturum içidir; kalıcı grafik ve otomatik kurtarma değildir. CI ve yayın doğrulanmayı bekliyor.
 
 - #1548, dört zorunlu kontrol ve 2338/2338 regresyon testi sonrası 08df9f8 ile merge edildi. Takip paketi: mevcut salt-okunur uzman ekip aracında dependsOn ile ön koşul sıralaması, bütün grafiğin çalıştırmadan önce doğrulanması, başarısız ön koşulun ardıllarını çalıştırmama, bağımsız raporları koruma ve iptal. Yeni bir araç veya yetki eklenmedi. Grafikte içerik aktarımı, kalıcı checkpoint ve otomatik alternatif plan bu paketin kapsamı değil. Beş sentetik kabul testi eklendi; CI ve yayın bekleniyor.
