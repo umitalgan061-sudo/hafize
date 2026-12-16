@@ -105,7 +105,7 @@ function buildPanel(): HTMLElement {
     const action=button('Onayla ve en çok 2 kaydı işle',async()=>{
       if(!target)return;
       if(!window.confirm('Seçili embedding modeli ('+target+') en çok 2 özel hafıza notunun metnini işleyecek. Uzak modelse metin mevcut sağlayıcıya gönderilir. Devam edilsin mi?'))return;
-      try{const result=await hafizeApi.platform<Json>(path,'POST',{confirm:true,targetModel:target});report.textContent=`Durum: ${result.state==='complete'?'Tamamlandı':result.state==='unavailable'?'Model erişilemiyor; eski vektörler korundu':result.state==='cancelled'?'Kesildi':'Kısmi'} · Güncellenen: ${result.migrated} · Kalan: ${result.remaining}. Sonraki grup için 30 saniye sonra Yenile.`;if(result.remaining===0)action.hidden=true;}
+      try{const result=await hafizeApi.platform<Json>(path,'POST',{confirm:true,targetModel:target});report.textContent=`Durum: ${result.state==='complete'?'Tamamlandı':result.state==='unavailable'?'Model erişilemiyor; eski vektörler korundu':result.state==='cancelled'?'Kesildi':'Kısmi'} · Güncellenen: ${result.migrated} · Kalan: ${result.remaining}. Sonraki grup için 30 saniye sonra Yenile.`;action.hidden=true;}
       catch{report.textContent='Geçiş başlatılamadı veya sonucu doğrulanamadı. Bir süre sonra Yenile ile durumu kontrol edin.';}
     });
     const status=await hafizeApi.platform<Json>(path);
