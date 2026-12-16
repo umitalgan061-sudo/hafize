@@ -47,6 +47,24 @@ const NEEDS: Readonly<Partial<Record<Intent, RegExp>>> = {
   research: /^(?:research_run|web_search|web_page_read|web_page_render)$/
 };
 
+/** Asks whose tool family is absent from this run's tool list. */
+export function missingToolIntents(intents: readonly Intent[], toolNames: readonly string[]): Intent[] {
+  return intents.filter((intent) => { const need = NEEDS[intent]; return need ? !toolNames.some((name) => need.test(name)) : false; });
+}
+
+const MISSING_LABELS: Readonly<Partial<Record<Intent, string>>> = {
+  image: 'görsel üretme', develop: 'kod ve depo işlemleri', memory: 'kalıcı hafıza', browse: 'web sayfası açma',
+  email: 'e-posta okuma', weather: 'hava durumu servisi', research: 'web araştırması'
+};
+
+/** Told to the model when the request needs a tool this run does not have, so it never acts as if it used one. */
+export function missingToolInstruction(intents: readonly Intent[]): string {
+  const labels = intents.map((intent) => MISSING_LABELS[intent]).filter((label): label is string => Boolean(label));
+  if (!labels.length) return '';
+  return 'Bu istek için gereken şu yetenekler bu oturumda kullanılamıyor: ' + labels.join(', ') +
+    '. Bunları kullanmış, okumuş veya yapmış gibi davranma ve sonuç uydurma. Kullanıcıya hangi kısmın şu an yapılamadığını açıkça söyle; elindeki araçlarla yapılabilen kısmı yap.';
+}
+
 const B = '(?<![\\p{L}\\p{N}])', E = '(?![\\p{L}\\p{N}])';
 const rx = (body: string) => new RegExp(B + '(?:' + body + ')' + E, 'u');
 // Matched on text without Turkish letters, so typing style does not matter.
@@ -140,7 +158,7 @@ export function understandRequest(text: string, context: RequestContext = {}): R
     : !history.length && count <= 3 && guess.intent === 'chat' && guess.confidence < 0.8);
 
   const tools = context.availableTools;
-  const unavailable = tools ? intents.filter((intent) => { const need = NEEDS[intent]; return need ? !tools.some((name) => need.test(name)) : false; }) : [];
+  const unavailable = tools ? missingToolIntents(intents, tools) : [];
 
   const toolIntents = intents.filter((intent) => TOOL_INTENTS.has(intent));
   const actions = value.match(ACTION)?.length ?? 0;

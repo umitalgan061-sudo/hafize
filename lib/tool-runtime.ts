@@ -12,6 +12,7 @@ import { WEB_TOOL_DEFINITIONS } from './web-tools.ts';
 import { MEMORY_TOOL_DEFINITIONS } from './memory-tools.ts';
 import type { Telemetry } from './telemetry.ts';
 import { capabilitySnapshot, type RuntimeBudget, type ToolInventoryEntry } from './runtime-capabilities.ts';
+import { compactToolCatalog, describeTools, type ToolCapabilityDescriptor } from './tool-capability-catalog.ts';
 
 /** Runtime services behind the extended tools; each tool is offered only when its service is wired. */
 export type ToolService = (args: Record<string, unknown>, context: ToolRuntimeContext) => Promise<unknown>;
@@ -120,7 +121,7 @@ export type ToolDefinition = Readonly<{
   }>;
 }>;
 
-type ToolKind = 'diagnostic' | 'delegation' | 'connector' | 'repository' | 'skill' | 'web' | 'memory' | 'research' | 'sandbox' | 'orchestrator' | 'media' | 'local' | 'action';
+export type ToolKind = 'diagnostic' | 'delegation' | 'connector' | 'repository' | 'skill' | 'web' | 'memory' | 'research' | 'sandbox' | 'orchestrator' | 'media' | 'local' | 'action';
 type ToolActivity = Readonly<{ running: string; success: string; failure: string }>;
 
 export interface ToolEntry {
@@ -265,7 +266,8 @@ const CATALOG = new Map<string, ToolEntry>([
       nvidiaConfigured: Boolean(context.nvidiaConfigured),
       githubReadConfigured: Boolean(context.githubReadConfigured),
       availableAgents: (context.registry?.agents || []).map((agent) => ({ id: agent.id, name: agent.name })),
-      capabilities: getRuntimeCapabilities(context.agent, context)
+      capabilities: getRuntimeCapabilities(context.agent, context),
+      toolCatalog: compactToolCatalog(getToolCapabilityCatalog(context.agent, context))
     })
   }],
   ['agent_delegate', {
@@ -812,6 +814,18 @@ export function getRuntimeCapabilities(agent: ToolAgent, context: ToolRuntimeCon
     return { name, state };
   });
   return capabilitySnapshot(inventory, context.runtimeBudget?.() ?? null, context.registry?.agents?.length ?? 1, context.githubConnection ?? null, context.writeGate ?? null,context.featureEvidence??null);
+}
+/** Every catalog tool with its real state in this run and its profile (cost, check, alternatives). */
+export function getToolCapabilityCatalog(agent: ToolAgent, context: ToolRuntimeContext): readonly ToolCapabilityDescriptor[] {
+  const states = new Map(getRuntimeCapabilities(agent, context).unavailableTools.map(item => [item.name, item.state]));
+  return describeTools(catalogEntries().map(entry => ({
+    name: entry.definition.function.name,
+    kind: entry.kind,
+    permission: entry.permission,
+    timeoutMs: entry.timeoutMs,
+    parameters: entry.definition.function.parameters,
+    state: states.get(entry.definition.function.name) ?? 'available'
+  })));
 }
 export function getPublicToolRunningActivity(name: unknown): Readonly<{ label: string; state: 'running'; tool: string; timeoutMs: number } | null> {
   const entry = typeof name === 'string' ? CATALOG.get(name) : undefined;
