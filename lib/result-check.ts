@@ -14,14 +14,19 @@ export function validResultCheck(raw: unknown): ResultCheck | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const v = raw as Record<string, unknown>;
   if (Object.keys(v).length !== 3 || !STATES.includes(v.state as ResultCheckState) || !count(v.toolsOk) || !count(v.toolsFailed)) return null;
-  return Object.freeze({ state: v.state as ResultCheckState, toolsOk: v.toolsOk as number, toolsFailed: v.toolsFailed as number });
+  const toolsOk = v.toolsOk as number, toolsFailed = v.toolsFailed as number;
+  // A successful receipt count and its classification must agree, including
+  // after importing older backups. Never promote a malformed check.
+  if ((v.state === 'tool_backed' && toolsOk === 0) ||
+      (v.state === 'answer_only' && toolsOk !== 0)) return null;
+  return Object.freeze({ state: v.state as ResultCheckState, toolsOk, toolsFailed });
 }
 
 /** Tool outcomes from a run ledger: finished `tool:<name>` entries only. */
 export function toolOutcomesFromLedger(entries: readonly { readonly action?: unknown; readonly status?: unknown; readonly detail?: unknown }[]): ToolOutcome[] {
   return entries.flatMap((entry) => {
     const action = typeof entry.action === 'string' ? entry.action : '';
-    if (!action.startsWith('tool:') || (entry.status !== 'completed' && entry.status !== 'failed')) return [];
+    if (!/^tool:[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(action) || (entry.status !== 'completed' && entry.status !== 'failed')) return [];
     return [{ name: action.slice(5), ok: entry.status === 'completed', error: entry.status === 'failed' ? String(entry.detail ?? '') : null }];
   });
 }
