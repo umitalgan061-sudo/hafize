@@ -1,0 +1,5 @@
+# GLiNER2 — kontrollü sentetik tanılama
+
+NVIDIA: https://build.nvidia.com/fastino/gliner2-pii/apireference ; https://build.nvidia.com/fastino/gliner2-pii/modelcard . Fastino: https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi ; https://github.com/fastino-ai/GLiNER2/blob/main/tutorial/2-ner.md .
+
+Ücretsiz katalog etiketi erişim veya sınırsız kullanım kanıtı değildir. API yalnız açık sahip testiyle sabit sentetik örneği mevcut resmi laboratuvar uç noktasına gönderir. İç yanıt şekli GLiNER2 belgelenen entity/span biçimi üzerinden doğrulanır; gerçek NVIDIA yanıtı henüz ölçülmedi. Bir istek, ortak 12/10 dk bütçesi, mevcut governor, başarılı kayıt 24 saat, diğer kayıt 10 dakika önbelleği. Şema veya kalite uyuşmazlığı geçmez. Model çıktısı PII tespitini garanti etmez ve hiçbir güvenlik/izin kararına dönüşmez. Türkçe sağlayıcının belgelenen yedi eğitim dilinden biri değil. Yerel model ayrı donanım testi gerektirir; özel veri uzak GLiNER'a gönderilmez. Kullanıcı tarafından 'NVIDIA GLiNER2 test et' isteği veya sahip Model Lab API action gliner2_probe ile çalışır. Çıktıda yalnız sayılar saklanır.

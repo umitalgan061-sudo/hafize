@@ -83,3 +83,8 @@ Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için i
 ### NVIDIA Decider sentetik kabul (16 Aralık)
 
 `model-lab-http.test.ts`: sabit API isteği, iki zıt soru, tek ortak bütçe, yeniden başlatmada ölçüm kaydı, geçersiz model/cevap/skor, 403/429, açık NVIDIA test niyeti ve özel metin/endpoint reddi. Sağlayıcı simülasyonu; gerçek Decider erişimi veya modelin genel muhakeme kalitesi değildir. CI bekleniyor.
+
+
+### 16 Aralık 2026 — GLiNER2 sentetik erişim ve sözleşme denetimi
+
+#1556 Decider korunarak mevcut NVIDIA laboratuvarına gliner2_probe eklendi. Resmi ücretsiz uç nokta ve Fastino span sözleşmesi incelendi; yalnız sabit yapay İngilizce e-posta ve telefon örneği gönderilir, özel metin kabul edilmez. Doğru model, etiket, metin, konum ve güven skoru denetlenir; iki tam eşleşme ve sıfır ek tespit gerekir. Sadece sonuç sayıları ve zaman kaydedilir. Mevcut ortak bütçe, devre kesici ve açık kullanıcı test yetkisi geçerli. Genel sohbet adaylarından çıkarıldı. Gerçek sağlayıcı çağrısı, Türkçe doğruluk ve gerçek özel veri anonimleştirmesi doğrulanmadı; mevcut yerel credential politikası değiştirilmedi. 1B rerank ücretsiz endpoint belgede mevcut değil, yeni ücretli çağrı yapılmadı. CI ve canlı yayın ayrıca doğrulanmalı.

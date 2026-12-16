@@ -120,3 +120,8 @@ Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için i
 ### 16 Aralık 2026 — NVIDIA Decider erişim ve karar sözleşmesi
 
 #1550–#1555 birleşmiş; Render son kaydı `2c77b5e`, 13.05.55 İstanbul. Ana dal kalite koşusu 49770325088: 2370/2370, 326 dosya, dört zorunlu denetim. Takip paketi: Perplexity Decider v1.3 için resmi `/v1/decisions` bağlantısı mevcut doğrudan NVIDIA laboratuvarına eklendi. Yalnız açıkça istenen, sabit sentetik iki zıt soru, tek ortak kota çağrısı. Cevap şeması, model kimliği, token sayıları ve olasılıklar doğrulanır; uygulama eşikleri 0.8/0.2, yetki veya gerçek doğruluk kanıtı değil. Sonuç önbelleği ve mevcut depo, 403 erişim reddi ve 429 bekleme. Kullanıcı metni gönderilmez; otomatik karar/yazma veya model terfisi yok. Canlı erişim, ücretsiz koşullar ve yeni CI doğrulanmadı.
+
+
+### 16 Aralık 2026 — GLiNER2 sentetik erişim ve sözleşme denetimi
+
+#1556 Decider korunarak mevcut NVIDIA laboratuvarına gliner2_probe eklendi. Resmi ücretsiz uç nokta ve Fastino span sözleşmesi incelendi; yalnız sabit yapay İngilizce e-posta ve telefon örneği gönderilir, özel metin kabul edilmez. Doğru model, etiket, metin, konum ve güven skoru denetlenir; iki tam eşleşme ve sıfır ek tespit gerekir. Sadece sonuç sayıları ve zaman kaydedilir. Mevcut ortak bütçe, devre kesici ve açık kullanıcı test yetkisi geçerli. Genel sohbet adaylarından çıkarıldı. Gerçek sağlayıcı çağrısı, Türkçe doğruluk ve gerçek özel veri anonimleştirmesi doğrulanmadı; mevcut yerel credential politikası değiştirilmedi. 1B rerank ücretsiz endpoint belgede mevcut değil, yeni ücretli çağrı yapılmadı. CI ve canlı yayın ayrıca doğrulanmalı.
