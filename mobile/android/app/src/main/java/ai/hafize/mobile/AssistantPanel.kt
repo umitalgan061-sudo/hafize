@@ -170,6 +170,7 @@ class AssistantPanel(
         val local=runCatching { speech.localAvailable() }.getOrDefault(false)
         val keyword = when {
             HafizeListenService.active -> "dinliyor"
+            WakeModels.trained(context.assets) is TrainedModelResult.Loaded -> "eğitilmiş model, ölçümleri kapıları geçti"
             PersonalKeywordSpotter.load(context.filesDir).available -> "kişisel örnekler var, doğruluk ölçülmedi"
             else -> "geçerli kişisel örnekler gerekiyor"
         }
