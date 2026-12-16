@@ -83,3 +83,7 @@ Mevcut özel hafıza için kullanıcı başlatmalı geçiş akışı eklendi. Ya
 ### 16 Aralık 2026 — Güvenli uyarlanabilir uzman sentezi
 
 Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için isteğe bağlı yedek uzman ve farklı gerçek model kimliği koşulu. Yedek görev grafiğinde başka yerde kullanılamaz, ek araç yetkisi taşıyamaz; yalnız eksik/geçersiz model yanıtında veya aynı model kimliği tespitinde bir defa denenir. Kota, iptal, yetki ve belirsiz araç hatasında tekrar yok. Her deneme mevcut ortak bütçe ve kayıt yolundan geçer, sonraki rapor gerçek uzman kökenini taşır. Farklı model kimliği olgusal doğruluk veya bağımsız kaynak kanıtı değildir. Çevrimdışı regresyonlar eklendi, gerçek sağlayıcı ölçümü ve korumalı yayın ayrı doğrulanmalı. Kalıcı uzman grafiği henüz açık.
+
+### 16 Aralık 13.22 sonrası devir
+
+#1550–#1555 birleşmiş; son ana dal 2c77b5e, dört zorunlu kontrol ve 2370/2370 test. Render son dağıtımı aynı SHA (`dep-dch64hss728c73c1lo2g`); doğrudan canlı HTTP testi bu oturumda yapılamadı. Decider takip paketi yalnız açık sentetik model laboratuvarı denemesi, gerçek karar yetkisi değil. Yeni sağlayıcı erişimi/ücret doğrulanana dek canlı çağrı yapılmadı. Fiziksel Android, kalıcı genel uzman grafiği ve bağımsız model kalite ölçümü açık.

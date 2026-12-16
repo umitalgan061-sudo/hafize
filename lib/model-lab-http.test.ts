@@ -39,3 +39,50 @@ it('uses the hosted rerank contract, shares lab request budget and validates eve
  expect(JSON.stringify(snapshot)).not.toContain('Ankara başkent');expect(lab.status().requestsRemaining).toBe(10);
  invalid=true;await expect(modelLabAction(lab,input)).rejects.toThrow('MODEL_LAB_INVALID_RERANK_RESPONSE');
 });
+
+
+describe('Perplexity Decider synthetic diagnostic',()=>{
+  const output=(positive:unknown,negative:unknown,model='pplx-decider-v1.3')=>({model,answers:{positive:{type:'noul',noul:positive},negative:{type:'noul',noul:negative}},usage:{input_tokens:30,output_tokens:2}});
+  it('uses one fixed request, validates both opposite answers, and reuses fresh evidence',async()=>{
+    let snapshot:unknown;
+    const request=vi.fn(async(path,body)=>{expect(path).toBe('/decisions');expect(body.model).toBe('perplexity-ai/pplx-decider-v1.3');expect(Object.keys(body.questions)).toEqual(['positive','negative']);return Response.json(output(.98,.02));});
+    const lab=createModelLab({allowed:[],request,storage:{load:()=>null,save:v=>{snapshot=v;}}});
+    for(const raw of [{action:'decider_probe',state:'private input'},{action:'decider_probe',questions:{}},{action:'decider_probe',model:'other/model'},{action:'decider_probe',url:'https://example.com'}])await expect(modelLabAction(lab,raw)).rejects.toThrow('MODEL_LAB_INVALID_ACTION');
+    expect(request).not.toHaveBeenCalled();
+    expect(await modelLabAction(lab,{action:'decider_probe'})).toMatchObject({decision:{status:'passed',mode:'synthetic_decision',positive:.98,negative:.02}});
+    expect(lab.status().requestsRemaining).toBe(11);
+    expect(await lab.deciderProbe()).toMatchObject({status:'passed'});
+    expect(request).toHaveBeenCalledTimes(1);
+    const restored=createModelLab({allowed:[],request,storage:{load:()=>snapshot,save:()=>{}}});
+    expect(await restored.deciderProbe()).toMatchObject({status:'passed',positive:.98,negative:.02});
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it.each([output(.5,.5),output(.98,.98),output('0.98',.02),output(1.5,.02),output(.98,.02,'different-model'),{answers:{positive:{type:'noul',noul:1}}}])('does not mark weak or malformed evidence passed',async data=>{
+    const lab=createModelLab({allowed:[],request:async()=>Response.json(data)});
+    expect(await lab.deciderProbe()).toMatchObject({status:'invalid_response'});
+  });
+  it('distinguishes access rejection from quota and respects the common provider pause',async()=>{
+    const denied=createModelLab({allowed:[],request:async()=>new Response('',{status:403})});
+    expect(await denied.deciderProbe()).toMatchObject({status:'auth_rejected',positive:null,negative:null});
+    const request=vi.fn(async()=>new Response('',{status:429}));
+    const limited=createModelLab({allowed:[],request});
+    expect(await limited.deciderProbe()).toMatchObject({status:'rate_limited'});
+    await expect(limited.discover()).rejects.toThrow('MODEL_LAB_PROVIDER_PAUSED');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it('requires current explicit NVIDIA test intent at the existing agent boundary',async()=>{
+    const {createNvidiaAgentWorkspace}=await import('./nvidia-agent-workspace.ts');
+    const request=vi.fn(async()=>Response.json(output(.98,.02)));
+    const lab=createModelLab({allowed:[],request});
+    for(const ownerRequest of ['Merhaba','NVIDIA test etme','NVIDIA hakkında bilgi ver']){
+      const workspace=createNvidiaAgentWorkspace({lab,ownerRequest,nimStatus:()=>null});
+      await expect(workspace.execute({action:'decider_probe'})).rejects.toThrow('NVIDIA_WORKSPACE_TEST_NOT_AUTHORIZED');
+    }
+    expect(request).not.toHaveBeenCalled();
+    const workspace=createNvidiaAgentWorkspace({lab,ownerRequest:'NVIDIA Decider test et',nimStatus:()=>null});
+    await expect(workspace.execute({action:'decider_probe',state:'private text'})).rejects.toThrow('NVIDIA_WORKSPACE_INVALID_INPUT');
+    expect(request).not.toHaveBeenCalled();
+    expect(await workspace.execute({action:'decider_probe'})).toMatchObject({status:'passed'});
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
