@@ -72,6 +72,13 @@ try{
   assert.match(events,/"extended":false,"reason":"repeated","limit":12/,events);
   assert.ok(deep.toolRounds>8,'deep research keeps the long budget, got '+deep.toolRounds);
   for(const result of [lookup,deep]){assert.ok(result.final>=1,'the user still gets a final answer written without tools');assert.match(result.text,/Son yanit hazir/);}
+  // Real-use telemetry: each streamed turn records when its first answer text was sent and how many
+  // model calls it used, and the admin benchmark shows them per intent.
+  const bench=await (await fetch(base+'/api/benchmark')).json();
+  const intents=bench.realUser?.intents||[];
+  assert.ok(intents.some(row=>row.firstTextMeasured>0&&row.firstTextP50Ms>=0),'first answer time is recorded: '+JSON.stringify(intents));
+  assert.ok(intents.reduce((sum,row)=>sum+row.modelCallsTotal,0)>=lookup.toolRounds+deep.toolRounds+chain.toolRounds,'model calls per turn are counted: '+JSON.stringify(intents));
+  console.log('Real use:',intents.map(row=>row.intent+' first text p50 '+row.firstTextP50Ms+' ms, model calls '+row.modelCallsTotal).join('; '));
   console.log('Adaptive rounds: lookup '+lookup.toolRounds+' tool rounds, chain of new tools '+chain.toolRounds+', deep research '+deep.toolRounds);
 }finally{
   if(child&&child.exitCode===null){child.kill('SIGTERM');await Promise.race([closed,new Promise(r=>setTimeout(r,5000))]);}

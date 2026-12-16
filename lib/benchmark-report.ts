@@ -61,28 +61,52 @@ export function latestBenchmark(resultsDir: string) {
   };
 }
 
+/**
+ * What one agent turn cost the owner and the free quota: when the first answer text reached the client
+ * (from the start of the run) and how many model calls the turn used. Left out when not measured,
+ * for example a buffered reply or a run without a call budget, so it is never reported as zero.
+ */
+export function turnCostAttributes(firstTextAt: number | null, startedAt: number, budget: { readonly calls: number } | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (firstTextAt !== null && Number.isFinite(firstTextAt) && firstTextAt >= startedAt) out['answer.first_text_ms'] = firstTextAt - startedAt;
+  if (budget && Number.isInteger(budget.calls) && budget.calls >= 0) out['model.calls'] = budget.calls;
+  return out;
+}
+
 const percentile = (sorted: readonly number[], p: number) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]! : null;
 
 /** Real use: this server's own agent turns per detected intent, from telemetry. No text, no owner. */
 export function realUserStats(db: DatabaseSync, { windowMs = 7 * 24 * 60 * 60 * 1000, now = Date.now() }: { readonly windowMs?: number; readonly now?: number } = {}) {
   const rows = db.prepare("SELECT status, end_ms - start_ms AS duration, attributes FROM spans WHERE start_ms >= ? AND attributes LIKE '%\"intent.name\"%'").all(now - windowMs) as Array<{ status: string; duration: number; attributes: string }>;
-  const groups = new Map<string, { turns: number; resolved: number; toolFailures: number; uncertain: number; budgetFull: number; durations: number[] }>();
+  const groups = new Map<string, { turns: number; resolved: number; toolFailures: number; uncertain: number; budgetFull: number; durations: number[]; firstText: number[]; modelCalls: number[] }>();
   for (const row of rows) {
     let attrs: Json = {};
     try { attrs = JSON.parse(row.attributes) as Json; } catch { continue; }
     const intent = typeof attrs['intent.name'] === 'string' ? attrs['intent.name'] : 'unknown';
-    const group = groups.get(intent) ?? { turns: 0, resolved: 0, toolFailures: 0, uncertain: 0, budgetFull: 0, durations: [] };
+    const group = groups.get(intent) ?? { turns: 0, resolved: 0, toolFailures: 0, uncertain: 0, budgetFull: 0, durations: [], firstText: [], modelCalls: [] };
     group.turns++;
     if (row.status !== 'error' && attrs['answer.unresolved'] !== true) group.resolved++;
     if (attrs['tools.failed'] === true) group.toolFailures++;
     if (attrs['intent.uncertain'] === true) group.uncertain++;
     if (Number(attrs['intent.round_limit']) > 0 && Number(attrs['intent.rounds_used']) >= Number(attrs['intent.round_limit'])) group.budgetFull++;
     group.durations.push(Math.max(0, Number(row.duration) || 0));
+    const firstText = attrs['answer.first_text_ms'];
+    if (typeof firstText === 'number' && Number.isFinite(firstText) && firstText >= 0) group.firstText.push(firstText);
+    const calls = attrs['model.calls'];
+    if (typeof calls === 'number' && Number.isInteger(calls) && calls >= 0) group.modelCalls.push(calls);
     groups.set(intent, group);
   }
   const intents = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([intent, group]) => {
     const sorted = [...group.durations].sort((a, b) => a - b);
-    return { intent, turns: group.turns, resolved: group.resolved, toolFailures: group.toolFailures, uncertain: group.uncertain, budgetFull: group.budgetFull, p50Ms: percentile(sorted, 0.5), p95Ms: percentile(sorted, 0.95) };
+    const firstText = [...group.firstText].sort((a, b) => a - b);
+    const calls = [...group.modelCalls].sort((a, b) => a - b);
+    return {
+      intent, turns: group.turns, resolved: group.resolved, toolFailures: group.toolFailures, uncertain: group.uncertain, budgetFull: group.budgetFull,
+      p50Ms: percentile(sorted, 0.5), p95Ms: percentile(sorted, 0.95),
+      // Only turns that measured it: older turns and buffered replies have no first-text time.
+      firstTextMeasured: firstText.length, firstTextP50Ms: percentile(firstText, 0.5), firstTextP95Ms: percentile(firstText, 0.95),
+      modelCallsMeasured: calls.length, modelCallsTotal: calls.reduce((sum, n) => sum + n, 0), modelCallsP50: percentile(calls, 0.5)
+    };
   });
   return { windowMs, turns: rows.length, intents };
 }

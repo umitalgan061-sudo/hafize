@@ -206,7 +206,9 @@ function buildPanel(): HTMLElement {
     const real = data.realUser || {};
     body.append(el('p', 'platform-hint', `Gerçek kullanım (bu sunucunun son 7 gündeki ${real.turns || 0} turu, telemetriden; metin kullanılmaz):`));
     if (!(real.intents || []).length) body.append(el('p', 'platform-empty', 'Bu dönemde kayıtlı tur yok.'));
-    else body.append(table(['Niyet', 'Tur', 'Çözüldü', 'Araç hatası', 'Belirsiz', 'Bütçe doldu', 'Süre (p50 / p95)'], (real.intents || []).map((row: Json) => [String(row.intent), Number(row.turns), Number(row.resolved), Number(row.toolFailures), Number(row.uncertain), Number(row.budgetFull), `${row.p50Ms != null ? (Number(row.p50Ms) / 1000).toFixed(1) : '—'} / ${row.p95Ms != null ? (Number(row.p95Ms) / 1000).toFixed(1) : '—'} sn`])));
+    else body.append(table(['Niyet', 'Tur', 'Çözüldü', 'Araç hatası', 'Belirsiz', 'Bütçe doldu', 'Süre (p50 / p95)', 'İlk yanıt (p50 / p95)', 'Model çağrısı'], (real.intents || []).map((row: Json) => [String(row.intent), Number(row.turns), Number(row.resolved), Number(row.toolFailures), Number(row.uncertain), Number(row.budgetFull), `${row.p50Ms != null ? (Number(row.p50Ms) / 1000).toFixed(1) : '—'} / ${row.p95Ms != null ? (Number(row.p95Ms) / 1000).toFixed(1) : '—'} sn`,
+      Number(row.firstTextMeasured) ? `${(Number(row.firstTextP50Ms) / 1000).toFixed(1)} / ${(Number(row.firstTextP95Ms) / 1000).toFixed(1)} sn (${row.firstTextMeasured} tur)` : 'ölçülmedi',
+      Number(row.modelCallsMeasured) ? `toplam ${row.modelCallsTotal}, tur başına ${row.modelCallsP50}` : 'ölçülmedi'])));
   }));
 
   panel.append(section('Kontrollü öğrenme', 'Hafize’nin zorlandığı tur türleri ve izinle verdiğiniz örnekler. Hafize kendi kurallarını, izinlerini veya güvenlik ayarlarını buradan değiştirmez.', async (body) => {

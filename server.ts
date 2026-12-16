@@ -5,6 +5,7 @@ import {authReadiness} from './lib/auth-readiness.ts';
 import {markListening,processVitals} from './lib/process-vitals.ts';
 import {createCompressedCache,pickEncoding,streamStaticFile,STATIC_STREAM_MIN_BYTES} from './lib/static-delivery.ts';
 import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET,isAgentCallBudgetExceeded} from './lib/agent-call-budget.ts';
+import { turnCostAttributes } from './lib/benchmark-report.ts';
 import {publicHealthView} from './lib/public-health.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
@@ -1570,10 +1571,13 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   // Text-written tool calls (`<tool_call>...`) are never shown; they are executed instead.
   let streamedAnswer = false;
   let answerText = '';
+  // When the first answer text reached the client: the time the owner actually waits (real use).
+  let firstAnswerTextAt: number | null = null;
   const writeAnswerDelta = (delta) => {
     if(res.destroyed||res.writableEnded||!res.writable)return;
     answerText += delta;
     res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: delta } }] })}\n\n`);
+    if (firstAnswerTextAt === null && delta) firstAnswerTextAt = Date.now();
   };
   // Request-local list of actual model identities that returned no tool
   // during a verified delivery repair. Never override tool authorization.
@@ -1779,7 +1783,9 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       emitCheckpointProgress();
       if(restart&&streamResponse&&!res.destroyed&&!res.writableEnded){res.end();return;}
     }
-    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify, 'intent.missing_tools': missingIntents.join(','), 'intent.round_budget': roundBudget.initial, 'intent.round_limit': roundBudget.limit(), 'intent.round_extensions': roundBudget.reasons().join(','), 'intent.rounds_used': roundsStarted, 'intent.uncertain': understood.uncertain, 'intent.signals': understood.signals.join(',') });
+    // An answer not streamed during the run is sent right after this line, so its first text leaves now.
+    const willSend = !res.destroyed && !res.writableEnded && res.writable && Boolean(alreadyWritten ? answerText : content);
+    agentSpan.end(unresolved ? 'error' : 'ok', { ...turnCostAttributes(firstAnswerTextAt ?? (willSend ? Date.now() : null), runStartedAt, AGENT_CALL_BUDGET.current()), 'answer.streamed_live': firstAnswerTextAt !== null, 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify, 'intent.missing_tools': missingIntents.join(','), 'intent.round_budget': roundBudget.initial, 'intent.round_limit': roundBudget.limit(), 'intent.round_extensions': roundBudget.reasons().join(','), 'intent.rounds_used': roundsStarted, 'intent.uncertain': understood.uncertain, 'intent.signals': understood.signals.join(',') });
     PLATFORM.recordTurn(ownerId, conversationId, 'assistant', alreadyWritten ? answerText : (streamedAnswer ? answerText + '\n\n' + content : content));
     runLedger.finish({ ok: !anyToolFailed && !unresolved, detail: unresolved ? 'incomplete_agent_answer' : anyToolFailed ? 'tool_failed' : null });
     requestAbort.cancel();
