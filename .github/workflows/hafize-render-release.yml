@@ -92,7 +92,14 @@ jobs:
       - name: Install dependencies without deployment credentials
         run: npm install --no-audit --no-fund
       - name: Install Python checker
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
+        # A rollback can check out a commit from before scripts/install-pyflakes.sh existed.
+        run: |
+          if [ -f scripts/install-pyflakes.sh ]; then
+            bash scripts/install-pyflakes.sh
+          else
+            sudo apt-get update || echo "::warning::apt-get update reported an error"
+            sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
+          fi
       - name: Repeat exact released source scan
         run: node scripts/nightly-source-audit.mjs
       - name: Repeat released type and regression checks
