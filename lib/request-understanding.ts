@@ -175,6 +175,21 @@ export function understandRequest(text: string, context: RequestContext = {}): R
 }
 
 /**
+ * Most tool rounds a turn of this mode may start. A short chat or a single lookup never needs a long
+ * tool loop, so it gets a small budget; deep, research and multi-step work keep the server ceiling.
+ * Development, continued work and follow-ups that lean on earlier turns also keep the ceiling, since a
+ * short message there can stand for long work. When the budget runs out the server still writes one
+ * final answer without tools, so the user never gets a blank reply.
+ */
+export const MODE_TOOL_ROUNDS: Readonly<Record<WorkMode, number | null>> = { fast: 3, standard: 8, deep: null, research: null, multi_step: null };
+
+export function modeRoundBudget(understood: RequestUnderstanding, ceiling: number): number {
+  const cap = MODE_TOOL_ROUNDS[understood.mode];
+  if (cap === null || understood.intents.includes('develop') || understood.references || understood.inherited) return ceiling;
+  return Math.min(ceiling, cap);
+}
+
+/**
  * Whether the model needs the tool list for this turn. Only a confident greeting or thank-you that
  * leans on nothing earlier goes without it: the request is far smaller and no tool round can start.
  * Anything else, including every unsure reading, keeps the tools.

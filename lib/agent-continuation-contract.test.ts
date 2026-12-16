@@ -13,7 +13,7 @@ describe('agent completion server wiring', () => {
     expect(source).toContain('round % 4 === 0');
     expect(source).toContain('workingMessages[budgetReminderIndex] = reminder');
     expect(source).toContain('10_800_000, 60_000, 10_800_000');
-    expect(source).toContain('MAX_AGENT_TOOL_ROUNDS - round');
+    expect(source).toContain('${researchRounds - round}');
     expect(source).toContain('github_develop');
     expect(source).toContain('Kullanıcı izni ve araç güvenlik sınırları değişmez');
   });

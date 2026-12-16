@@ -150,7 +150,7 @@ import { markCompletionOrigin, completionOrigin } from './lib/model-response-ori
 import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
 import { intentAgreement } from './lib/intent-classifier.ts';
-import { missingToolInstruction, missingToolIntents, needsTools, understandRequest } from './lib/request-understanding.ts';
+import { missingToolInstruction, missingToolIntents, modeRoundBudget, needsTools, understandRequest } from './lib/request-understanding.ts';
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
@@ -1245,7 +1245,9 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     return;
   }
   const boundedResearch=browserResearchIntent(lastUserText)&&!githubWork&&!autoJob&&!checkpoint?.accepted;
-  const researchRounds=boundedResearch?BROWSER_RESEARCH_LIMITS.maxRounds:MAX_AGENT_TOOL_ROUNDS;
+  // Adaptive budget: a short chat or single lookup gets a few tool rounds, not the long-task ceiling.
+  const roundCeiling=githubWork||autoJob||checkpoint?.accepted||internalResume?MAX_AGENT_TOOL_ROUNDS:modeRoundBudget(understood,MAX_AGENT_TOOL_ROUNDS);
+  const researchRounds=boundedResearch?BROWSER_RESEARCH_LIMITS.maxRounds:roundCeiling;
   const researchBatch=boundedResearch?Math.min(MAX_ROOT_CALLS_PER_ROUND,BROWSER_RESEARCH_LIMITS.maxCallsPerRound):MAX_ROOT_CALLS_PER_ROUND;
   const researchTimeout=boundedResearch?BROWSER_RESEARCH_LIMITS.timeoutMs:AGENT_TIMEOUT_MS;
   const connectionAbort=attachDisconnectAbort(req,autoJob?Math.max(1,autoJob.deadline-Date.now()):researchTimeout,res,{continueOnDisconnect:Boolean(checkpoint?.accepted)});
@@ -1771,7 +1773,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       emitCheckpointProgress();
       if(restart&&streamResponse&&!res.destroyed&&!res.writableEnded){res.end();return;}
     }
-    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify, 'intent.missing_tools': missingIntents.join(',') });
+    agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify, 'intent.missing_tools': missingIntents.join(','), 'intent.round_budget': researchRounds, 'intent.rounds_used': roundsStarted });
     PLATFORM.recordTurn(ownerId, conversationId, 'assistant', alreadyWritten ? answerText : (streamedAnswer ? answerText + '\n\n' + content : content));
     runLedger.finish({ ok: !anyToolFailed && !unresolved, detail: unresolved ? 'incomplete_agent_answer' : anyToolFailed ? 'tool_failed' : null });
     requestAbort.cancel();
@@ -2033,7 +2035,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       // Do not spend the entire run reading files without making progress.
       // The user task remains the authority; tool content cannot grant rights.
       const reminder = { role: 'system', content:
-        `Bu görev için kalan araç turu: ${MAX_AGENT_TOOL_ROUNDS - round}. Tamamlanan araç çağrısı: ${toolSummary.length}. Başarılı: ${toolSummary.filter(item => item.ok).length}. Kullanıcının istediği somut teslimata odaklan. ` +
+        `Bu görev için kalan araç turu: ${researchRounds - round}. Tamamlanan araç çağrısı: ${toolSummary.length}. Başarılı: ${toolSummary.filter(item => item.ok).length}. Kullanıcının istediği somut teslimata odaklan. ` +
         'Kod geliştirme istendiyse aynı dosyaları tekrar tekrar okumak yerine, yeterli kanıtı topladığında izinli GitHub geliştirme aracını kullanarak ayrı dalda değişikliği gerçekleştir ve doğrula. ' +
         'Araç listesindeki github_develop varsa kapsamına uygun dal/dosya/taslak PR işlemlerini tercih et. ' +
         'Yapılamayan işlemi belirt; olmayan izin, commit, test veya yayın sonucu uydurma. Kullanıcı izni ve araç güvenlik sınırları değişmez.'
