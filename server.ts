@@ -150,7 +150,7 @@ import { markCompletionOrigin, completionOrigin } from './lib/model-response-ori
 import { createRuntimeEvidence } from './lib/model-runtime-evidence.ts';
 import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
 import { intentAgreement } from './lib/intent-classifier.ts';
-import { understandRequest } from './lib/request-understanding.ts';
+import { needsTools, understandRequest } from './lib/request-understanding.ts';
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 
@@ -1145,6 +1145,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   const conversationId = typeof body.conversationId === 'string' && CONVERSATION_ID_PATTERN.test(body.conversationId) ? body.conversationId : '';
   const lastUserIndex = messages.map(message=>message.role).lastIndexOf('user');
   const lastUserText = lastUserIndex>=0 ? messages[lastUserIndex].content : '';
+  // Read once: the work mode decides whether this turn needs tools, and the reading is recorded at the end.
+  const understood = understandRequest(typeof lastUserText === 'string' ? lastUserText : '', { history: messages.slice(0, Math.max(0, lastUserIndex)).filter(message => message.role === 'user' && typeof message.content === 'string').map(message => message.content as string) });
   const requestedTurnId = body.agentTurnId;
   const providerTestOwner = !internalResume && !ownerId.startsWith('connector:') && allowSafeGitHubAutonomy({
     optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal,
@@ -1517,7 +1519,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     ...runContext.contextExtras,
     runtimeBudget: () => ({ maxToolRounds: MAX_AGENT_TOOL_ROUNDS, nvidiaCalls: AGENT_CALL_BUDGET.current(), roundsStarted, toolCallsCompleted: completedCalls, timeoutMs: AGENT_TIMEOUT_MS, elapsedMs: Date.now() - runStartedAt, expertMaxRounds: EXPERT_TOOL_ROUNDS, maxCallsPerRound: MAX_ROOT_CALLS_PER_ROUND })
   };
-  const tools = getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!boundedResearch||researchReadTool(tool.function.name))&&(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
+  const lightTurn = !internalResume && !autoJob && !needsTools(understood);
+  const tools = lightTurn ? [] : getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!boundedResearch||researchReadTool(tool.function.name))&&(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
   const toolContext = { ...toolContextBase, advertisedToolNames: tools.map(tool => tool.function.name) };
   if(durableId&&requestedRepository&&requestedBranch){
     console.info(JSON.stringify({event:'hafize.github.file_plan',recognized: Boolean(initialRequestedFileTarget(developmentRequest,new Set())),fileCount:requestedFileList(developmentRequest).length,writerAdvertised:toolContext.advertisedToolNames.includes('github_develop'),readOnly:recoveryReadOnly,pending:inheritedPending.length,automaticJob:Boolean(autoJob)}));
@@ -1765,7 +1768,6 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       emitCheckpointProgress();
       if(restart&&streamResponse&&!res.destroyed&&!res.writableEnded){res.end();return;}
     }
-    const understood = understandRequest(lastUserText, { history: messages.slice(0, Math.max(0, lastUserIndex)).filter(message => message.role === 'user' && typeof message.content === 'string').map(message => message.content as string) });
     agentSpan.end(unresolved ? 'error' : 'ok', { 'tools.count': toolSummary.length, 'tools.failed': anyToolFailed, 'answer.unresolved': unresolved, 'intent.name': understood.primary, 'intent.confidence': understood.confidence, 'intent.agreement': intentAgreement(understood.primary, toolSummary.map(tool => String(tool?.name || ''))), 'intent.mode': understood.mode, 'intent.count': understood.intents.length, 'intent.references': understood.references, 'intent.clarify': understood.clarify });
     PLATFORM.recordTurn(ownerId, conversationId, 'assistant', alreadyWritten ? answerText : (streamedAnswer ? answerText + '\n\n' + content : content));
     runLedger.finish({ ok: !anyToolFailed && !unresolved, detail: unresolved ? 'incomplete_agent_answer' : anyToolFailed ? 'tool_failed' : null });

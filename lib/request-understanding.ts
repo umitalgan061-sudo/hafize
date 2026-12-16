@@ -155,3 +155,13 @@ export function understandRequest(text: string, context: RequestContext = {}): R
     conflicts: context.decisions?.length ? conflicts(value, context.decisions) : [], unavailable, mode
   };
 }
+
+/**
+ * Whether the model needs the tool list for this turn. Only a confident greeting or thank-you that
+ * leans on nothing earlier goes without it: the request is far smaller and no tool round can start.
+ * Anything else, including every unsure reading, keeps the tools.
+ */
+export function needsTools(understood: RequestUnderstanding): boolean {
+  return !(understood.mode === 'fast' && understood.primary === 'chat' && understood.intents.length === 1
+    && understood.confidence >= 0.8 && !understood.references && !understood.inherited && !understood.preference);
+}
