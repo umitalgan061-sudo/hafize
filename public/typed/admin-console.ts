@@ -369,8 +369,6 @@ async function load(){
   // Keep the old expiration timer armed while the network request is pending.
   const params=new URLSearchParams({view,offset:String(offset),q:el('query').value,user,days:el('days').value,event:el('event').value,status:el('http-status').value});
   try{
-    void registerCurrentDevice().catch(()=>false);
-
     const response=await fetch('/api/admin/directory?'+params,{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(ticket!==sequence)return;
     if(!response.ok){
@@ -384,6 +382,25 @@ async function load(){
         const recover=failure?.error==='ACCOUNT_SESSION_UNAVAILABLE';
         el('login').hidden=!recover;
         el('status').textContent=recover?'Oturum geri yüklenemedi. Ana sayfadan Google ile yeniden giriş yap.':'Hesap kayıtlarına geçici olarak ulaşılamıyor. Tekrar dene.';
+        // DIRECTORY_UNAVAILABLE is emitted only after the server verifies owner access.
+        // Never reveal the console on session/policy failures, 401, 403 or unknown errors.
+        if(failure?.error==='DIRECTORY_UNAVAILABLE'){
+          el('admin-directory').hidden=true;
+          el('geo-selection').replaceChildren();
+          el('device-page-summary').textContent='';
+          setOwnStreetPoint(null);
+          for(const dialog of el('admin-directory').querySelectorAll('dialog[open]'))dialog.close();
+          for(const key of ['users','active24h','active7d','events24h','events30d'])el('metric-'+key).textContent='—';
+          for(const key of ['success','clientErrors','serverErrors','medianMs','p95Ms'])el('sample-'+key).textContent='—';
+          el('trend').replaceChildren();el('event-types').textContent='Veri alınamadı.';
+          el('analytics-status').textContent='Hesap deposu erişilemiyor.';el('sample-info').textContent='Örneklem alınamadı.';
+          el('storage').textContent='Hesap deposu erişilemiyor; kayıtların silindiği veya kurtarıldığı doğrulanmadı.';
+          el('status').textContent='Hesaplar ve cihazlar geçici olarak erişilemiyor. Diğer yönetim bölümleri kullanılabilir; kayıtlar için tekrar dene.';
+          el('panel').hidden=false;
+          // Do not make more directory requests while the store is unavailable.
+          void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void intelligenceStats(ticket);void nightlyStats(ticket);
+          el('last-refresh').textContent='Son kontrol: '+date(Date.now());
+        }
       }else if(response.status===401){
         const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());
         if(ticket!==sequence)return;
@@ -394,7 +411,7 @@ async function load(){
     }
     const data=await response.json();if(ticket!==sequence)return;
     scheduleDisplayExpiry(view==='map'||view==='users'?(Array.isArray(data.rows)?data.rows:[]):[]);
-    el('login').hidden=true;el('panel').hidden=false;void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void intelligenceStats(ticket);void nightlyStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
+    el('login').hidden=true;el('admin-directory').hidden=false;el('panel').hidden=false;void registerCurrentDevice().catch(()=>false);void overview(ticket);void analytics(ticket);void health(ticket);void runtimeStats(ticket);void modelStats(ticket);void intelligenceStats(ticket);void nightlyStats(ticket);el('last-refresh').textContent='Son yenileme: '+date(Date.now());
     const isMap=view==='map';el('device-page-summary').hidden=view!=='users';if(!isMap){disposeStreetMap();}
     el('geo-panel').hidden=!isMap;el('table-scroll').hidden=isMap;el('filters').hidden=isMap;el('prev').parentElement.hidden=isMap;
     el('users').setAttribute('aria-pressed',String(view==='users'));el('events').setAttribute('aria-pressed',String(view==='events'));el('locations').setAttribute('aria-pressed',String(isMap));
@@ -484,7 +501,7 @@ el('geo-self-share').onclick=()=>void ownLocationAction(false);
 el('geo-self-clear').onclick=()=>void ownLocationAction(true);
 el('signout').onclick=()=>{disposeStreetMap();setOwnStreetPoint(null);void signout();};
 el('reset').onclick=()=>{resetFilters();pages=[];offset=0;load();};
-let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('refresh').disabled&&!document.querySelector('.owner-device-dialog[open]')&&!el('filters').contains(document.activeElement)&&!el('rows').contains(document.activeElement)&&!selfLocationBusy)load();},60000);};
+let timer=null;el('auto-refresh').onchange=()=>{if(timer!==null){clearInterval(timer);timer=null;}if(el('auto-refresh').checked)timer=setInterval(()=>{if(!document.hidden&&!el('panel').hidden&&!el('admin-directory').hidden&&offset===0&&!el('control-dialog').open&&!el('labels-dialog').open&&!el('quota-dialog').open&&!el('delete-dialog').open&&!el('refresh').disabled&&!document.querySelector('.owner-device-dialog[open]')&&!el('filters').contains(document.activeElement)&&!el('rows').contains(document.activeElement)&&!selfLocationBusy)load();},60000);};
 el('users').onclick=()=>change('users');el('events').onclick=()=>change('events');el('login-events').onclick=()=>{view='events';user='';selected='';offset=0;pages=[];resetFilters();el('event').value='login';load();};el('locations').onclick=()=>{focusSubject='';focusMapPending=false;fitMapPending=true;change('map');};
 el('device-filter').onchange=filterCurrentDevicePage;
 el('filters').onsubmit=e=>{e.preventDefault();pages=[];offset=0;load();};el('refresh').onclick=load;
