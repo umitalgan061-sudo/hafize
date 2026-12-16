@@ -60,3 +60,7 @@
 ## Son yerel koşu (14 Ara, `hafize/claude-admin-readiness`)
 
 Tam Vitest: 280 dosya geçti, 8 atlandı; 2011 test geçti, 10 atlandı. typecheck, check:modern, hesap kesintisi testleri, üye erişimi, build, boot smoke ve backend doğrulama testleri geçti. Yerel Node 22.23 (CI Node 24.21 ve 26.10).
+
+### Kontrol noktası regresyonları (16 Aralık 2026)
+
+`lib/agent-turn-checkpoints.test.ts`: 21 belirsiz mutasyonla giriş reddi, işlem ön kaydında taşma ve mevcut kayıt bütünlüğü, eski aşırı büyük kayıt için eksik kurtarma kapsülü vermeme, 30 günü aşan yerel görev kanıtlarının korunması. Bellek içi SQLite; canlı Redis/Render kurtarması değildir. CI sonucu bekleniyor.

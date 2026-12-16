@@ -97,3 +97,7 @@ Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 ## Sıradaki adım
 
 Eski PR'lardan taşınacak adaylar (öncelik: #1135, #1255, #914, #1271, #1286, #1283, #1015), Android 30 alt sistem incelemesi, Zekâ motoru, tarayıcı eylemleri, proaktif görev önerileri ve altı paketin tam eksik analizi. Ümit'ten beklenenler: yedek deposu ve anahtarı, cron-job.org uyandırması.
+
+### 16 Aralık 2026 — Kontrol noktası güvenilirliği takip paketi
+
+Mevcut SQLite ajan kontrol noktalarında 20'yi aşan belirsiz mutasyon listeleri yeni tur ve kurtarma kapsülünde sessizce kesiliyordu. Yeni kayıt kabulü ve mutasyon ön kaydı sınırda açıkça reddedilir; mevcut kayıt korunur. Eski yerel görev kayıtlarının otomatik 30 günlük silinmesi kaldırıldı; mevcut 2000 kayıt/sahip sınırı yeni yazımı durdurur. Aşırı eski/geçersiz kapsül sınırları korunur. Dört regresyon testi eklendi, CI bekleniyor. Bu değişiklik tüm uzman grafiğinin kalıcı saklanması veya Render disk kaybından kurtarma değildir. Redis saklama politikası değişmedi.
