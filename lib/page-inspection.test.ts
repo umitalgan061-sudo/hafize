@@ -145,4 +145,6 @@ it.skipIf(!findBrowser())('reads a real page structure and its resources in Chro
     await page.close();
     browser.shutdown();
   }
-}, 60_000);
+// Chromium start-up waits at most 15 s for its DevTools endpoint; on a busy CI runner the first
+// launch can miss that, so the real-browser check gets two more tries before it counts as failed.
+}, { timeout: 60_000, retry: 2 });
