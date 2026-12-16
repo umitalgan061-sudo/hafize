@@ -202,6 +202,19 @@ const MIGRATIONS: readonly string[] = [
     at INTEGER NOT NULL,
     report TEXT NOT NULL
   );
+  `,
+  // Examples a person gave with consent, kept encrypted under their key, for owner-reviewed export
+  // into the regression set. Nothing here changes Hafize's behaviour by itself.
+  `CREATE TABLE learning_candidates (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    error_class TEXT NOT NULL,
+    payload_enc TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX learning_candidates_owner ON learning_candidates(owner_id, created_at);
   `
 ];
 

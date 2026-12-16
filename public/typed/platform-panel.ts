@@ -189,6 +189,34 @@ function buildPanel(): HTMLElement {
     ])));
   }));
 
+  panel.append(section('Kontrollü öğrenme', 'Hafize’nin zorlandığı tur türleri ve izinle verdiğiniz örnekler. Hafize kendi kurallarını, izinlerini veya güvenlik ayarlarını buradan değiştirmez.', async (body) => {
+    const classLabels: Record<string, string> = { user_rejected: 'Beğenilmeyen yanıt', unresolved_answer: 'Çözülemeyen yanıt', tool_failure: 'Araç hatası', missing_tool: 'Eksik araç', intent_uncertain: 'Belirsiz niyet', intent_disagreement: 'Niyet ile kullanılan araç uyuşmadı', round_budget_exhausted: 'Araç turu bütçesi doldu' };
+    const routeLabels: Record<string, string> = { regression_scenario: 'Regresyon senaryosu', routing: 'Yönlendirme', model: 'Model', tooling: 'Araç', budget: 'Bütçe' };
+    const report = await hafizeApi.platform<Json>('/api/learning/report');
+    body.append(el('p', 'platform-hint', `Son 7 günde ${report.turns || 0} tur; ${report.turnsWithIssue || 0} turda en az bir sorun işareti var. Beğenilmeyen yanıt yalnız sizin geri bildiriminizden sayılır.`));
+    body.append(table(['Sorun türü', 'Sayı', 'Önerilen iyileştirme'], Object.entries(report.counts || {}).map(([name, count]) => [classLabels[name] || name, Number(count), routeLabels[String(report.routes?.[name])] || '—'])));
+    const text = el('textarea', 'platform-input'); text.rows = 2; text.maxLength = 500; text.placeholder = 'Hafize’nin yanlış anladığı isteği yazın'; text.setAttribute('aria-label', 'Örnek istek');
+    const intent = el('select', 'platform-input') as HTMLSelectElement; intent.setAttribute('aria-label', 'Beklenen niyet');
+    for (const [value, label] of [['weather', 'Hava durumu'], ['email', 'E-posta'], ['schedule', 'Takvim ve hatırlatma'], ['memory', 'Hafıza'], ['research', 'Araştırma'], ['browse', 'Web sayfası'], ['image', 'Görsel'], ['develop', 'Kod ve geliştirme'], ['device', 'Cihaz'], ['question', 'Soru'], ['chat', 'Sohbet']]) { const option = el('option', '', label) as HTMLOptionElement; option.value = value; intent.append(option); }
+    const consentLabel = el('label', 'platform-hint'); const consent = el('input') as HTMLInputElement; consent.type = 'checkbox'; consentLabel.append(consent, document.createTextNode(' Bu metnin, Hafize’yi iyileştirmek için regresyon örneği olarak saklanmasına izin veriyorum. Kişisel bilgi yazmayın.'));
+    body.append(text, intent, consentLabel, button('Örneği öner', async () => {
+      if (!text.value.trim()) { toast('Önce örneği yazın.'); return; }
+      if (!consent.checked) { toast('Saklamak için izin kutusunu işaretleyin.'); return; }
+      try { const result = await hafizeApi.platform<Json>('/api/learning/candidates', 'POST', { text: text.value.trim(), expectedIntents: [intent.value], consent: true }); toast(result.duplicate ? 'Bu örnek zaten kayıtlı.' : 'Örnek inceleme için kaydedildi.'); text.value = ''; consent.checked = false; } catch { toast('Örnek kaydedilemedi.'); }
+    }));
+    const data = await hafizeApi.platform<Json>('/api/learning/candidates');
+    const statusLabels: Record<string, string> = { proposed: 'İnceleme bekliyor', approved: 'Onaylandı', dismissed: 'Yok sayıldı' };
+    if (!(data.candidates || []).length) { body.append(el('p', 'platform-empty', 'Henüz örnek yok.')); return; }
+    const decide = (id: string, status: string) => async () => { try { await hafizeApi.platform<Json>(`/api/learning/candidates/${encodeURIComponent(id)}`, 'PATCH', { status }); toast(status === 'approved' ? 'Onaylandı; dışa aktarımda yer alacak.' : 'Yok sayıldı.'); } catch { toast('Karar kaydedilemedi.'); } };
+    body.append(table(['Örnek', 'Beklenen', 'Durum', ''], (data.candidates || []).map((item: Json) => [
+      String(item.text).slice(0, 120), (item.expectedIntents || []).join(', '), statusLabels[item.status] || item.status,
+      (() => { const actions = el('div'); if (item.status !== 'approved') actions.append(button('Onayla', decide(item.id, 'approved'))); if (item.status !== 'dismissed') actions.append(button('Yok say', decide(item.id, 'dismissed'))); actions.append(button('Sil', async () => { try { await hafizeApi.platform<Json>(`/api/learning/candidates/${encodeURIComponent(item.id)}`, 'DELETE'); toast('Örnek silindi.'); } catch { toast('Örnek silinemedi.'); } })); return actions; })()
+    ])));
+    body.append(el('p', 'platform-hint', 'Onaylanan örnekler kendiliğinden uygulanmaz. Dışa aktarılan dosya değerlendirme kümesine PR ile eklenir; CI geçmeden canlıya çıkmaz.'), button('Onaylananları dışa aktar', async () => {
+      try { const exported = await hafizeApi.platform<Json>('/api/learning/export'); const blob = new Blob([JSON.stringify(exported, null, 1)], { type: 'application/json' }); const link = el('a') as HTMLAnchorElement; link.href = URL.createObjectURL(blob); link.download = 'hafize-ogrenme-ornekleri.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 5000); } catch { toast('Dışa aktarılamadı.'); }
+    }));
+  }));
+
   panel.append(section('Geri alınabilir işlemler', 'Hafize’nin yaptığı değişiklikler (hafıza, dosya, görsel); istersen geri alabilirsin.', async (body) => {
     const data = await hafizeApi.listActions();
     if (!(data.actions || []).length) { body.append(el('p', 'platform-empty', 'Kayıtlı işlem yok.')); return; }
