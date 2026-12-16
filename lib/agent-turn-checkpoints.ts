@@ -16,6 +16,7 @@ const REPO=/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
 const PATH=/^[a-zA-Z0-9_.\/-]{1,400}$/;
 const SHA=/^[a-f0-9]{40}$/i;
 const MAX_RECEIPTS=100;
+const MAX_PENDING=20;
 const DAY=24*60*60*1000;
 const safe=(v:unknown,p:RegExp)=>typeof v==='string'&&p.test(v)?v:'';
 export const isAgentTurnId=(v:unknown):v is string=>typeof v==='string'&&ID.test(v);
@@ -86,8 +87,8 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
  /** Authenticated browser backup, not a replay/authorization token. */
  function exportRecovery(owner:string,id:string):string{
   if(!capsuleKey)return '';
-  const saved=get(owner,id);if(!saved)return '';
-  const payload={id:saved.id,conversationId:saved.conversationId,status:saved.status,receipts:saved.receipts.slice(-24).map(r=>({...r,line:r.line.slice(0,900)})),pending:saved.pending.slice(0,20),answer:'',updatedAt:saved.updatedAt,issuedAt:now()};
+  const saved=get(owner,id);if(!saved||saved.pending.length>MAX_PENDING)return ''; // Never issue a partial mutation fence.
+  const payload={id:saved.id,conversationId:saved.conversationId,status:saved.status,receipts:saved.receipts.slice(-24).map(r=>({...r,line:r.line.slice(0,900)})),pending:saved.pending,answer:'',updatedAt:saved.updatedAt,issuedAt:now()};
   const raw=Buffer.from(JSON.stringify(payload));
   if(raw.length>45000)return '';
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',capsuleKey,iv);
@@ -103,7 +104,7 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
    if(iv.length!==12||tag.length!==16)return null;
    const decipher=createDecipheriv('aes-256-gcm',capsuleKey,iv);decipher.setAAD(Buffer.from(JSON.stringify(['hafize-agent-recovery-v1',owner,conversation])));decipher.setAuthTag(tag);
    const payload=JSON.parse(Buffer.concat([decipher.update(Buffer.from(parts[3]!,'base64url')),decipher.final()]).toString('utf8'));
-   if(!isAgentTurnId(payload.id)||payload.conversationId!==conversation||!['running','answered','incomplete','interrupted','cancelled'].includes(payload.status)||!Number.isSafeInteger(payload.issuedAt)||payload.issuedAt>now()||now()-payload.issuedAt>30*DAY||!Array.isArray(payload.receipts)||!Array.isArray(payload.pending)||payload.receipts.length>24||payload.pending.length>20)return null;
+   if(!isAgentTurnId(payload.id)||payload.conversationId!==conversation||!['running','answered','incomplete','interrupted','cancelled'].includes(payload.status)||!Number.isSafeInteger(payload.issuedAt)||payload.issuedAt>now()||now()-payload.issuedAt>30*DAY||!Array.isArray(payload.receipts)||!Array.isArray(payload.pending)||payload.receipts.length>24||payload.pending.length>MAX_PENDING)return null;
    return {id:payload.id as string,conversationId:conversation,status:payload.status as State,receipts:payload.receipts as GitHubReceipt[],pending:payload.pending as Pending[],answer:'',updatedAt:String(payload.updatedAt)};
   }catch{return null;}
  }
@@ -119,17 +120,17 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
  }
  function begin(owner:string,conversation:string,id:string,inheritedPending:Pending[]=[],delivery?:{taskDigest:string;resumeFiles:ResumeFile[];autoJob?:ScopedJob;resumeSameTurn?:boolean}){
   if(!owner||!isAgentTurnId(conversation)||!isAgentTurnId(id))return {accepted:false as const,reason:'INVALID_AGENT_TURN'};
+  if(!Array.isArray(inheritedPending)||inheritedPending.length>MAX_PENDING)return {accepted:false as const,reason:'AGENT_TURN_PENDING_LIMIT'};
   const existing=row(owner,id);
   const resuming=Boolean(delivery?.resumeSameTurn&&validScopedJob(delivery.autoJob,delivery.taskDigest)&&!inheritedPending.length);
   if(existing&&(!resuming||existing.conversation_id!==conversation||active.has(key(owner,id))||read(existing).pending.length||!['running','interrupted'].includes(existing.status)))return {accepted:false as const,reason:'AGENT_TURN_ALREADY_RECORDED'};
   if(deploymentPending())return {accepted:false as const,reason:'RENDER_DEPLOYMENT_PENDING'};
   if(previous(owner,conversation)?.status==='running')return {accepted:false as const,reason:'AGENT_TURN_ALREADY_RUNNING'};
-  // Never delete an in-flight record. Old terminal history is bounded; uncertain
-  // writes stay visible for at least the same retention interval.
-  db.prepare("DELETE FROM agent_turn_checkpoints WHERE owner_id=? AND status!='running' AND updated_at<?").run(owner,now()-30*DAY);
+  // Never silently delete checkpoints, including old uncertain writes. The
+  // existing per-owner capacity fence below rejects new work instead.
   const count=db.prepare('SELECT COUNT(*) AS n FROM agent_turn_checkpoints WHERE owner_id=?').get(owner) as {n:number};
   if(!existing&&Number(count.n)>=2000)return {accepted:false as const,reason:'AGENT_TURN_STORAGE_FULL'};
-  const body:Body={receipts:[],pending:inheritedPending.slice(0,20),answer:'',...(delivery&&/^[a-f0-9]{64}$/.test(delivery.taskDigest)?{taskDigest:delivery.taskDigest,resumeFiles:delivery.resumeFiles.slice(0,32),...(validScopedJob(delivery.autoJob,delivery.taskDigest)?{autoJob:delivery.autoJob}:{})}:{})};
+  const body:Body={receipts:[],pending:[...inheritedPending],answer:'',...(delivery&&/^[a-f0-9]{64}$/.test(delivery.taskDigest)?{taskDigest:delivery.taskDigest,resumeFiles:delivery.resumeFiles.slice(0,32),...(validScopedJob(delivery.autoJob,delivery.taskDigest)?{autoJob:delivery.autoJob}:{})}:{})};
   if(existing)update(existing,'running',body);
   else db.prepare('INSERT INTO agent_turn_checkpoints(owner_id,id,conversation_id,status,body_enc,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run(owner,id,conversation,'running',cipherFor(owner).encrypt(JSON.stringify(body)),now(),now());
   const controller=new AbortController();
@@ -154,7 +155,9 @@ export function createAgentTurnCheckpoints({db,cipherFor,now=Date.now,recoveryKe
  }
  function before(owner:string,id:string,intents:Pending[]){
   const r=row(owner,id);if(!r||r.status!=='running')throw Error('AGENT_TURN_NOT_RUNNING');
-  const body=read(r);body.pending.push(...intents);update(r,'running',body);
+  const body=read(r);
+  if(!Array.isArray(intents)||body.pending.length+intents.length>MAX_PENDING)throw Error('AGENT_TURN_PENDING_LIMIT');
+  body.pending.push(...intents);update(r,'running',body);
  }
  // Record only the approved, normalized result hash before the file PUT.
  // No source, approval ticket, credential or tool arguments in the journal.

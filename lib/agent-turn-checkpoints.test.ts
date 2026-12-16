@@ -88,3 +88,52 @@ it('retains only validated task progress in the live owner checkpoint, never rev
  turns.finish('owner','turn','incomplete');expect(turns.get('owner','turn')?.progress).toBeUndefined();
  expect(turns.setProgress('owner','turn',{stage:'reading',at:20})).toBe(false);db.close();
 });
+
+describe('lossless pending mutation admission and recovery',()=>{
+  const pending=(n:number)=>Array.from({length:n},(_,i)=>({...intent,path:'file-'+i+'.ts'}));
+  it('rejects oversized inherited mutation fences before creating a turn',()=>{
+    const db=new DatabaseSync(':memory:');const t=createAgentTurnCheckpoints({db,cipherFor});
+    try{
+      expect(t.begin('owner','chat','overflow',pending(21))).toEqual({accepted:false,reason:'AGENT_TURN_PENDING_LIMIT'});
+      expect(t.get('owner','overflow')).toBeNull();expect(t.hasActive()).toBe(false);
+      expect(t.begin('owner','chat','valid',pending(20)).accepted).toBe(true);
+      expect(t.get('owner','valid')?.pending).toEqual(pending(20));
+    }finally{db.close();}
+  });
+  it('rejects an overflowing write before changing the existing fence',()=>{
+    const db=new DatabaseSync(':memory:');const t=createAgentTurnCheckpoints({db,cipherFor});
+    try{
+      t.begin('owner','chat','turn',pending(19));
+      const added=pending(2).map((p,i)=>({...p,path:'extra-'+i+'.ts'}));
+      expect(()=>t.before('owner','turn',added)).toThrow('AGENT_TURN_PENDING_LIMIT');
+      expect(t.get('owner','turn')?.pending).toEqual(pending(19));
+      t.before('owner','turn',[added[0]!]);
+      expect(t.get('owner','turn')?.pending).toEqual([...pending(19),added[0]]);
+      t.checkpoint('owner','turn',[],[added[0]!]);
+      t.before('owner','turn',[added[1]!]);
+      expect(t.get('owner','turn')?.pending).toEqual([...pending(19),added[1]]);
+    }finally{db.close();}
+  });
+  it('does not export a misleading partial recovery capsule for an oversized legacy fence',()=>{
+    const db=new DatabaseSync(':memory:');const t=createAgentTurnCheckpoints({db,cipherFor,recoveryKey:Buffer.alloc(32,7)});
+    try{
+      t.begin('owner','chat','turn');
+      db.prepare('UPDATE agent_turn_checkpoints SET body_enc=? WHERE owner_id=? AND id=?').run(cipherFor('owner').encrypt(JSON.stringify({receipts:[],pending:pending(21),answer:''})),'owner','turn');
+      expect(t.get('owner','turn')?.pending).toHaveLength(21);
+      expect(t.exportRecovery('owner','turn')).toBe('');
+      expect(t.get('owner','turn')?.pending).toEqual(pending(21));
+    }finally{db.close();}
+  });
+  it('preserves old terminal checkpoints and unresolved writes when admitting new work',()=>{
+    let time=1000;const db=new DatabaseSync(':memory:');const t=createAgentTurnCheckpoints({db,cipherFor,now:()=>time});
+    try{
+      t.begin('owner','old-chat','old');t.before('owner','old',[intent]);t.finish('owner','old','interrupted');
+      t.begin('owner','done-chat','done');t.finish('owner','done','answered','preserved report');
+      time+=31*86400000;
+      expect(t.begin('owner','new-chat','next').accepted).toBe(true);
+      expect(t.get('owner','old')).toMatchObject({status:'interrupted',pending:[intent]});
+      expect(t.get('owner','done')).toMatchObject({status:'answered',answer:'preserved report'});
+      expect(t.get('other','old')).toBeNull();
+    }finally{db.close();}
+  });
+});
