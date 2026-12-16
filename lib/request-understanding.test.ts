@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {readFileSync} from 'node:fs';
 import {describe,expect,it} from 'vitest';
-import {understandRequest,type Decision} from './request-understanding.ts';
+import {needsTools,understandRequest,type Decision} from './request-understanding.ts';
 
 type Case={id:string;category:string;text:string;history?:string[];tools?:string[];decisions?:Decision[];expect:Record<string,any>};
 const load=(name:string):Case[]=>JSON.parse(readFileSync(new URL('../evals/intent/'+name+'.json',import.meta.url),'utf8')).cases;
@@ -68,5 +68,15 @@ describe('request understanding in the observability summary',()=>{
     const turn=(mode:string,count:number,references:boolean,clarify:boolean)=>telemetry.startSpan('agent.turn',{traceId:'t',attributes:{}}).end('ok',{'intent.name':'research','intent.confidence':0.7,'intent.agreement':'agree','intent.mode':mode,'intent.count':count,'intent.references':references,'intent.clarify':clarify});
     turn('multi_step',2,false,false);turn('fast',1,false,false);turn('multi_step',3,true,false);turn('standard',1,false,true);
     expect(telemetry.summary().requestUnderstanding).toEqual({turns:4,multiIntent:2,references:1,clarify:1,modes:[{mode:'multi_step',count:2},{mode:'fast',count:1},{mode:'standard',count:1}]});
+  });
+});
+
+describe('which turns need the tool list',()=>{
+  it('leaves tools out only for a confident greeting or thanks with nothing earlier to lean on',()=>{
+    for(const text of ['Merhaba','Merhaba, nasılsın?','Teşekkürler','slm nbr','İyi geceler'])expect(needsTools(understandRequest(text)),text).toBe(false);
+  });
+  it('keeps tools for every request, unsure reading, preference or follow-up',()=>{
+    for(const text of ['Merhaba, yarın hava nasıl','Selam, bana kedi resmi çiz','şunu aç','','Bugün çok yoğun bir gündü, akşam biraz dinlenip yarın yeniden başlayacağım','Bundan sonra hep kısa yaz'])expect(needsTools(understandRequest(text)),text).toBe(true);
+    expect(needsTools(understandRequest('Harika, bir daha dene',{history:['Hafize reposundaki testleri çalıştır']}))).toBe(true);
   });
 });
