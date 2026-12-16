@@ -1,6 +1,7 @@
 // End-to-end: a plain greeting is answered without offering the agent's tool list to the model,
 // so the request is smaller and the model cannot start a tool round it does not need. A request
-// that needs a tool, and a short reply that leans on an earlier turn, still get the tools.
+// that needs a tool, and a short reply that leans on an earlier turn, still get the tools. A request
+// whose tool is missing in this run carries a note so the answer never claims it ran.
 // The model provider is simulated in-process and records each request: no real key or quota is used.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -20,7 +21,7 @@ globalThis.fetch=async(input,init={})=>{
   if(/\\/models$/.test(url))return Response.json({data:[]});
   let body={};try{body=JSON.parse(typeof init.body==='string'?init.body:'{}');}catch{}
   const last=[...(body.messages||[])].reverse().find(m=>m.role==='user');
-  appendFileSync(${JSON.stringify(log)},JSON.stringify({user:typeof last?.content==='string'?last.content:'',tools:Array.isArray(body.tools)?body.tools.length:0,bytes:String(init.body||'').length})+'\\n');
+  appendFileSync(${JSON.stringify(log)},JSON.stringify({user:typeof last?.content==='string'?last.content:'',tools:Array.isArray(body.tools)?body.tools.length:0,toolNames:Array.isArray(body.tools)?body.tools.map(t=>t.function?.name):[],missingNote:(body.messages||[]).some(m=>m.role==='system'&&typeof m.content==='string'&&m.content.includes('bu oturumda kullanılamıyor')),bytes:String(init.body||'').length})+'\\n');
   const text='NVIDIA canli yanit';
   if(body.stream)return new Response('data: '+JSON.stringify({choices:[{index:0,delta:{content:text}}]})+'\\n\\ndata: [DONE]\\n\\n',{status:200,headers:{'content-type':'text/event-stream'}});
   return Response.json({choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}]});
@@ -45,10 +46,16 @@ try{
   const greeting=await run([{role:'user',content:'Merhaba, nasılsın?'}]);
   const weather=await run([{role:'user',content:'Yarın Ankara için hava durumunu söyler misin'}]);
   const followUp=await run([{role:'user',content:'Hafize reposundaki testleri çalıştır'},{role:'assistant',content:'Testler çalıştı.'},{role:'user',content:'Harika, bir daha dene'}]);
-  console.log('greeting',greeting,'weather',weather,'follow-up',followUp);
+  const mail=await run([{role:'user',content:"Gmail'deki son e-postamı okur musun"}]);
+  console.log('greeting',greeting.map(({toolNames,...row})=>row),'weather',weather.map(({toolNames,...row})=>row),'follow-up',followUp.map(({toolNames,...row})=>row),'mail',mail.map(({toolNames,...row})=>row));
   assert.ok(greeting.length>=1&&greeting.every(row=>row.tools===0),'greeting must reach the model without tools');
   assert.ok(weather.length>=1&&weather[0].tools>0,'a tool request keeps its tools');
   assert.ok(followUp.length>=1&&followUp[0].tools>0,'a reply that leans on an earlier turn keeps its tools');
+  // Phase 5: a request whose tool is missing in this run is told so, so the answer cannot pretend it ran.
+  assert.ok(mail.length>=1&&!mail[0].toolNames.includes('gmail_read'),'the test server has no mail connector');
+  assert.ok(mail[0].missingNote,'a request needing a missing tool carries the missing-tool note');
+  assert.ok(weather[0].toolNames.includes('weather_forecast')&&!weather[0].missingNote,'an available tool gets no missing note');
+  assert.ok(greeting.every(row=>!row.missingNote),'a greeting gets no missing note');
   console.log('Light turn: greeting answered without tools ('+greeting[0].bytes+' bytes vs '+weather[0].bytes+'); tool requests keep them');
 }finally{
   if(child&&child.exitCode===null){child.kill('SIGTERM');await Promise.race([closed,new Promise(r=>setTimeout(r,5000))]);}

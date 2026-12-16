@@ -1,4 +1,5 @@
 import { createTaskLedger } from './task-ledger.ts';
+import { toolOutcomeStage } from './tool-capability-catalog.ts';
 import { createTraceContext, normalizeTaskRelation, assertTraceContinuity } from './trace-consistency.ts';
 import type { TaskLedgerEntry, TaskLedgerSnapshot } from './task-ledger.ts';
 
@@ -32,7 +33,9 @@ export function createAgentRunLedger({traceId,agentId,action='agent.run',now,max
     assertTraceContinuity(context.traceId,entry.traceId);
     const value=result&&typeof result==='object'?result as Record<string,unknown>:{};
     const ok=value.ok===true;
-    return ledger.update(entry.taskId,{status:ok?'completed':'failed',detail:ok?'ok':String(value.error||'TASK_EXECUTION_FAILED').slice(0,120)});
+    // A tool that ran is "executed"; only a result that carries its own evidence is "verified".
+    const done=kind==='tool'?toolOutcomeStage(result):'ok';
+    return ledger.update(entry.taskId,{status:ok?'completed':'failed',detail:ok?done:String(value.error||'TASK_EXECUTION_FAILED').slice(0,120)});
   }
   function recordDelegationStart(targetAgentId: unknown, opts: { readonly parentTaskId?: string } = {}): TaskLedgerEntry {
     if (opts === null || typeof opts !== 'object') throw new Error('INVALID_DELEGATION_OPTIONS');
