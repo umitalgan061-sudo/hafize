@@ -52,16 +52,36 @@ export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[]): 
   const text = assertedText(answer.slice(0, 40_000));
   const out: UnbackedClaim[] = [];
   for (const category of CATEGORIES) {
-    const match = [...text.matchAll(new RegExp(category.claim, 'gu'))].find(m => {
+    const matches = [...text.matchAll(new RegExp(category.claim, 'gu'))].filter(m => {
       const tail = text.slice(m.index + m[0].length, m.index + m[0].length + 22);
       return !/^\s*m[iıuü](?!\p{L})/u.test(tail);
     });
-    if (!match) continue;
+    if (!matches.length) continue;
     const matching = tools.filter((t) => category.tools(t.name));
     const last = matching.at(-1);
-    if (last?.ok && (category.id !== 'browser_action' ||
-      last.browserActions?.includes(match[0].includes('tıkladım') ? 'click' : 'type'))) continue;
-    out.push({ category: category.id, action: category.action, phrase: match[0], failed: matching.length > 0 });
+    if (category.id === 'browser_action') {
+      // A click is not proof of typing, nor is typing proof of a click.
+      // Keep distinct action kinds since the last ambiguous or failed browse.
+      // An unsuccessful later attempt must not inherit an older success.
+      const proven = new Set<string>();
+      for (const outcome of matching) {
+        if (!outcome.ok || !outcome.browserActions?.length) {
+          proven.clear();
+          continue;
+        }
+        for (const action of outcome.browserActions) proven.add(action);
+      }
+      const reported = new Set<string>();
+      for (const match of matches) {
+        const kind = match[0].includes('tıkladım') ? 'click' : 'type';
+        if (reported.has(kind)) continue;
+        reported.add(kind);
+        if (!proven.has(kind)) out.push({ category: category.id, action: category.action, phrase: match[0], failed: matching.length > 0 });
+      }
+      continue;
+    }
+    if (last?.ok) continue;
+    out.push({ category: category.id, action: category.action, phrase: matches[0]![0], failed: matching.length > 0 });
   }
   const verify = VERIFY_CLAIM.exec(text);
   if (verify && !tools.some((t) => t.ok)) out.push({ category: 'verify', action: 'doğrulama', phrase: verify[0], failed: tools.length > 0 });
