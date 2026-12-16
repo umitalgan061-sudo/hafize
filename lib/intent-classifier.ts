@@ -42,14 +42,15 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
   browse: [
     w('(?:https?://|www\\.)', 4),
     w('(?:[a-z0-9-]+\\.(?:com|com\\.tr|org|net|gov\\.tr|edu\\.tr|io)' + E + ')', 2.5),
-    w('(?:siteye|sitesine|sayfaya|sayfasına|web sitesi|siteyi|sayfayı) ?(?:gir|git|aç|bak)?', 2),
-    w('(?:tıkla|formu doldur|butona bas|giriş yap)', 1.5)
+    w('(?:siteye|sitesine|sayfaya|sayfasına|web sitesi|siteyi|sayfayı|sitesini|sayfasını) ?(?:gir|git|aç|bak)?', 2),
+    w('(?:tıkla|formu doldur|butona bas|giriş yap)', 1.5),
+    w('(?:(?:sayfasını|sitesini|adresini|linki|bağlantıyı) (?:aç|ziyaret et|görüntüle)|(?:sekme|sekmeyi|sekmede|sekmeleri|sekmelerde) (?:aç|göster|değiştir|kapat)|tarayıcıda aç)', 4)
   ],
   email: [
     w('(?:gmail|e-?posta|mail(?:i|e|de|den|im|imi|ler|leri|lerim|lerimi)?' + E + '|gelen kutu|maile|postalar)', 3.5)
   ],
   weather: [
-    w('(?:hava durumu|hava nasıl|havalar nasıl|yağmur yağ|kar yağ|kaç derece|sıcaklık|nem oranı|rüzgar)', 4)
+    w('(?:hava durumu|hava nasıl|havalar nasıl|yağmur (?:yağ|var mı|bekleniyor)|kar yağ|(?:bugün|yarın|bu akşam|bu gece) .{0,40}kar var mı|kaç derece|sıcaklık|nem oranı|rüzgar)', 4)
   ],
   research: [
     w('(?:araştır|araştırma|derinlemesine|kaynak(?:larıyla|lı|ları|lar)|rapor hazırla|karşılaştır|literatür|analiz et)', 3),

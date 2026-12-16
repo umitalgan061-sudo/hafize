@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- ChatGPT takip geliştirmesi: Türkçe niyet sınıflandırıcısı açık sayfa/sekme açma isteklerini ve yağış sorgularını tanır; GitHub geliştirme komutları ile tarayıcı komutlarını ayırır. Bu değişiklik yalnız niyet gözlemini etkiler; ajan araç yetkisi veya yönlendirme politikası değişmez. Mevcut 94 örnek ve tarihsel 32 örnek, bağımsız kural denetiminde sırasıyla 94/94 ve 32/32 (önce 29/32); ikinci küme artık bağımsız genelleme ölçümü değildir. Ek regresyon testleri eklendi. Zorunlu CI ve canlı yayın kanıtı ayrı doğrulanmalıdır.
+
 - Claude'un 23 ana dal değişikliği ve 18 dağıtımı [tek tek karşılaştırıldı](docs/HAFIZE_DEVIR_2026-12-16.md). 04.00 bakım günlüğü, yedek okuma kanıtı ve canlı sürüm kimliği kontrol edildi.
 - #1538 ve #1539 yönetim isteklerinin iptalini ve sesli uyandırmada mevcut taslağı koruyor. #1540 Android yerel asistan geçişi, bildirim, kilit ve turuncu kenarı güçlendirdi.
 - #1541 ajan kanıtını, tarayıcı beklentisini, araştırma kaynaklarını ve NVIDIA bekleme sınırını düzeltti. #1542 gece denetimini, bellek kullanımını, görev onayını ve yönetim görünümünü güncelledi.

@@ -101,9 +101,9 @@ const LABELLED:ReadonlyArray<readonly [string,Intent]>=[
   ['Sağ ol','chat']
 ];
 
-// Written after the rules were tuned and never used to tune them: the honest measurement.
-// First run: 29 of 32 (91 %); misses were a github.com address read as development, a site named
-// without its address, and "yağmur var mı" read as a general question.
+// Historical holdout from the first classifier release (29/32 on the first run).
+// Three known misses were subsequently addressed; this set is now a regression set,
+// not independent evidence of generalization for the revised rules.
 const HELD_OUT:ReadonlyArray<readonly [string,Intent]>=[
 ['Bir orman manzarası resmi yapar mısın','image'],['Instagram için kapak görseli lazım','image'],['Proje mimarisi için bir şema çiz','image'],
 ['Hafize reposundaki son PR neden kırmızı','develop'],['Bu JavaScript kodunu sadeleştir','develop'],['Birim testleri ekle ve çalıştır','develop'],
@@ -127,9 +127,28 @@ describe('intent classifier',()=>{
     for(const [intent,row] of perIntent)expect(row.ok/row.n,intent+' '+misses.join(' | ')).toBeGreaterThanOrEqual(0.75);
     expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(0.92);
   });
-  it('stays above 85 % on examples it was not tuned on',()=>{
+  it('stays above 85 % on the historical holdout regression set',()=>{
     const ok=HELD_OUT.filter(([text,want])=>classifyIntent(text).intent===want).length;
     expect(ok/HELD_OUT.length).toBeGreaterThanOrEqual(0.85);
+  });
+  it('distinguishes explicit browser navigation from repository development',()=>{
+    const examples:ReadonlyArray<readonly [string,Intent]>=[
+      ['github.com/umitalgan061-sudo sayfasını aç','browse'],
+      ['Ekşi Sözlük sayfasını aç','browse'],
+      ['Eskişehirde en ucuz otelleri bulup yan yana sekmelerde aç','browse'],
+      ['Yeni sekme aç','browse'],
+      ['Bağlantıyı tarayıcıda aç','browse'],
+      ['GitHub’da açık pull request’leri listele','develop'],
+      ['Hafize reposundaki son PR neden kırmızı','develop'],
+      ['Kamerayı aç','device']
+    ];
+    for(const [text,want] of examples)expect(classifyIntent(text).intent,text).toBe(want);
+  });
+  it('recognizes precipitation questions without treating business profit as weather',()=>{
+    expect(classifyIntent('Bursa’da bugün yağmur var mı').intent).toBe('weather');
+    expect(classifyIntent('Yarın kar var mı').intent).toBe('weather');
+    expect(classifyIntent('Yağmur bekleniyor mu').intent).toBe('weather');
+    expect(classifyIntent('Bu işte kar var mı').intent).not.toBe('weather');
   });
   it('keeps hatırla (remember) and hatırlat (remind) apart',()=>{
     expect(classifyIntent('Bunu hatırla').intent).toBe('memory');
