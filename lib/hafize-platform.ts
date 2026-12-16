@@ -1145,6 +1145,15 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if (!segments[2] && method === 'GET') { sendJson(res, 200, { runs: orchestrator.list(ownerId) }); return true; }
         if (segments[2] && !segments[3] && method === 'GET') { sendJson(res, 200, orchestrator.get(segments[2], ownerId) as unknown as Json); return true; }
         if (segments[2] && segments[3] === 'events' && method === 'GET') { sendJson(res, 200, { events: orchestrator.events(segments[2], ownerId, boundedInt(Number(url.searchParams.get('after')), 0, 0, Number.MAX_SAFE_INTEGER)) }); return true; }
+        if (segments[2] && segments[3] === 'pause' && method === 'POST') { sendJson(res, 200, { paused: orchestrator.pause(segments[2], ownerId) }); return true; }
+        if (segments[2] && segments[3] === 'resume' && method === 'POST') {
+          if (ownerId.startsWith('connector:')) throw new HttpRuntimeError('AUTH_REQUIRED', 403);
+          if (emergency.active) { sendJson(res, 503, { error: 'EMERGENCY_STOP_ACTIVE' }); return true; }
+          const context = { ...systemContext(ownerId), webTools: deps.webTools };
+          const hooks = orchestratorHooks(context);
+          sendJson(res, 202, await orchestrator.resumeDetached({ ownerId, runId: segments[2], tools: hooks.tools, executeTool: hooks.executeTool }));
+          return true;
+        }
         if (segments[2] && segments[3] === 'cancel' && method === 'POST') { sendJson(res, 200, { cancelled: orchestrator.cancel(segments[2], ownerId) }); return true; }
         if (segments[2] && segments[3] === 'instructions' && method === 'POST') {
           const body = await readJson(req, 4096);
