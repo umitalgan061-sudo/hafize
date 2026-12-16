@@ -204,9 +204,11 @@ export function createModelServices(config: ModelServicesConfig) {
   }
 
   /** One request must never mix different embedding spaces, even during provider failover. */
-  async function embed(texts: readonly string[], { kind = 'passage', signal }: { readonly kind?: 'query' | 'passage'; readonly signal?: AbortSignal | undefined } = {}): Promise<{ vectors: number[][]; model: string } | null> {
+  async function embed(texts: readonly string[], { kind = 'passage', signal, requiredModel }: { readonly kind?: 'query' | 'passage'; readonly signal?: AbortSignal | undefined; readonly requiredModel?:string } = {}): Promise<{ vectors: number[][]; model: string } | null> {
     signal?.throwIfAborted();
-    if (!texts.length) return { vectors: [], model: embedModel };
+    // Explicit migration may target only a configured embedding space, never an arbitrary endpoint or fallback.
+    if(requiredModel!==undefined&&!(config.apiKey&&requiredModel===embedModel)&&!(local?.embedModel&&requiredModel==='local:'+local.embedModel))return null;
+    if (!texts.length) return { vectors: [], model: requiredModel??embedModel };
     const input=texts.map(text=>text.slice(0,8_000));
     async function collect(model:string, loader:(batch:readonly string[])=>Promise<number[][]>) {
       const keys=input.map(text=>createHash('sha256').update(JSON.stringify([model,kind,text])).digest('hex'));
@@ -238,15 +240,15 @@ export function createModelServices(config: ModelServicesConfig) {
       for(const row of staged)cacheVector(row.key,row.vector);
       return {vectors:found.map(vector=>vector!.slice()),model};
     }
-    if(config.apiKey&&Date.now()>=embeddingRetryAt){
+    if(config.apiKey&&Date.now()>=embeddingRetryAt&&(requiredModel===undefined||requiredModel===embedModel)){
       try{const result=await collect(embedModel,batch=>nvidiaEmbed(batch,kind,signal));observedEmbedding('success',result.model);return result;}
       catch(error){if(signal?.aborted)throw error;if((error as ModelServiceError)?.code==='EMBED_MODEL_UNAVAILABLE')embeddingRetryAt=Date.now()+600000;}
     }
-    if(local?.embedModel){
+    if(local?.embedModel&&(requiredModel===undefined||requiredModel==='local:'+local.embedModel)){
       try{const result=await collect('local:'+local.embedModel,batch=>localEmbed(batch,signal));observedEmbedding('success',result.model);return result;}
       catch(error){if(signal?.aborted)throw error;}
     }
-    observedEmbedding('unavailable',null);return null;
+    if(requiredModel===undefined)observedEmbedding('unavailable',null);return null;
   }
 
   /** Opt-in hosted reranking; relevance scores are not probabilities or factual verification. */
@@ -371,6 +373,7 @@ export function createModelServices(config: ModelServicesConfig) {
   return Object.freeze({
     complete, chatText, chatJson, embed, rerank, vision, generateImage, safetyCheck,
     get lastProvider() { return lastProvider; },
+    get embeddingMigrationTarget(){return config.apiKey?embedModel:local?.embedModel?'local:'+local.embedModel:null;},
     get embeddingsAvailable() { return Boolean(config.apiKey&&Date.now()>=embeddingRetryAt||local?.embedModel); },
     get embeddingStatus(){return {...embeddingEvidence,configured:Boolean(config.apiKey||local?.embedModel),candidateAvailable:Boolean(config.apiKey&&Date.now()>=embeddingRetryAt||local?.embedModel),liveProbe:false as const};},
     models: Object.freeze({ fastModel, embedModel, visionModels, imageModel, safetyModel })

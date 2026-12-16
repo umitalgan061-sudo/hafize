@@ -141,6 +141,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     local: localEnabled ? { enabled: true, baseUrl: env.HAFIZE_LOCAL_MODEL_BASE_URL || 'http://127.0.0.1:11434', chatModel: env.HAFIZE_LOCAL_CHAT_MODEL || '', embedModel: env.HAFIZE_LOCAL_EMBED_MODEL || '' } : null
   });
   const memory = createMemoryBackend({ db, crypto, embed: (texts, options) => models.embed(texts, options) });
+  let migrationBusy=false,migrationNextAt=0;
   const consolidator = createMemoryConsolidator({ backend: memory, models });
   const approvals = createApprovalGate({ timeoutMs: boundedInt(env.HAFIZE_APPROVAL_TIMEOUT_MS, 180_000, 15_000, 900_000) });
   const journal = createActionJournal({ db });
@@ -973,6 +974,24 @@ export function createHafizePlatform(deps: PlatformDeps) {
       }
 
       if (segments[0] === 'memory') {
+        if(segments[1]==='embedding-migration'&&['GET','POST'].includes(method)){
+          res.setHeader('Cache-Control','no-store');
+          if(segments.length!==2){sendJson(res,404,{error:'NOT_FOUND'});return true;}
+          if(ownerId.startsWith('connector:')){sendJson(res,403,{error:'OWNER_ONLY'});return true;}
+          const targetModel=models.embeddingMigrationTarget;
+          if(method==='GET'){sendJson(res,200,{targetModel,configured:Boolean(targetModel),busy:migrationBusy,retryInMs:Math.max(0,migrationNextAt-Date.now()),...(targetModel?memory.migrationCoverage(ownerId,targetModel):{})});return true;}
+          const body=await readJson(req,4096);
+          if(body.confirm!==true){sendJson(res,400,{error:'CONFIRM_REQUIRED'});return true;}
+          if(!targetModel){sendJson(res,503,{error:'EMBED_MIGRATION_NOT_CONFIGURED'});return true;}
+          if(body.targetModel!==targetModel){sendJson(res,409,{error:'EMBED_MIGRATION_TARGET_CHANGED'});return true;}
+          if(emergency.active){sendJson(res,503,{error:'EMERGENCY_STOP_ACTIVE'});return true;}
+          if(migrationBusy||Date.now()<migrationNextAt){sendJson(res,429,{error:'EMBED_MIGRATION_BUSY'});return true;}
+          migrationBusy=true;migrationNextAt=Date.now()+30000;
+          const abort=new AbortController();const disconnect=()=>{if(!res.writableEnded)abort.abort();};res.once('close',disconnect);
+          try{const result=await memory.migrateEmbeddings(ownerId,targetModel,2,AbortSignal.any([abort.signal,AbortSignal.timeout(18000)]));sendJson(res,200,{targetModel,...result});}
+          finally{migrationBusy=false;res.removeListener('close',disconnect);}
+          return true;
+        }
         if (segments[1] === 'export' && method === 'GET') {
           setSecurityHeaders(res);
           res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Content-Disposition': `attachment; filename="hafize-hafiza-${new Date().toISOString().slice(0, 10)}.jsonl"` });
