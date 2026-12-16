@@ -97,3 +97,66 @@ export async function settledLiveHealth(origin, { fetchImpl = fetch, waitMs = 60
     await sleep(everyMs);
   }
 }
+
+/** One comparable picture of the live service: response times, start-up time, memory and how many
+ * anonymous function checks passed. Taken right before a deploy (the old release) and right after
+ * (the new one), so each release log carries a before/after table. Anonymous GETs only. */
+export async function releaseSnapshot(origin, { fetchImpl = globalThis.fetch, health = null, rounds = 4 } = {}) {
+  const functions = await runLiveFunctionCheck(origin, fetchImpl);
+  const latency = await measureLiveLatency(origin, { fetchImpl, rounds });
+  const view = health ?? await fetchImpl(origin + '/api/health/live', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return snapshotFrom({ functions, latency, health: view });
+}
+
+/** Pure: keeps only plain, plausible numbers, so nothing private can reach the log or artifact. */
+export function snapshotFrom({ functions, latency, health }) {
+  const revision = typeof health?.revision === 'string' && /^[0-9a-f]{40}$/i.test(health.revision) ? health.revision.slice(0, 7).toLowerCase() : null;
+  const num = (n, max) => (plausible(n, max) ? n : null);
+  const failedRequests = ['home', 'health'].reduce((sum, key) => sum + (Number.isInteger(latency?.[key]?.failed) ? latency[key].failed : 0), 0);
+  const totalRequests = ['home', 'health'].reduce((sum, key) => sum + (Number.isInteger(latency?.[key]?.samples) ? latency[key].samples : 0), 0) + failedRequests;
+  return {
+    revision,
+    homeMedianMs: num(latency?.home?.median, 600000),
+    healthMedianMs: num(latency?.health?.median, 600000),
+    startupMs: num(health?.startupMs, 600000),
+    memoryMb: num(health?.memoryMb, 65536),
+    checksPassed: Array.isArray(functions?.passed) ? functions.passed.length : 0,
+    checksTotal: (functions?.passed?.length ?? 0) + (functions?.warnings?.length ?? 0) + (functions?.failures?.length ?? 0),
+    requestSuccessRate: totalRequests ? Math.round(((totalRequests - failedRequests) / totalRequests) * 1000) / 1000 : null
+  };
+}
+
+const ROWS = [
+  ['homeMedianMs', 'Ana sayfa ortanca yanıt', (v) => v + ' ms', 'lower'],
+  ['healthMedianMs', 'Sağlık ortanca yanıt', (v) => v + ' ms', 'lower'],
+  ['startupMs', 'Açılış süresi', (v) => (v / 1000).toFixed(1).replace('.', ',') + ' sn', 'lower'],
+  ['memoryMb', 'Bellek', (v) => v + ' MB', 'lower'],
+  ['requestSuccessRate', 'İstek başarı oranı', (v) => '%' + Math.round(v * 100), 'higher'],
+];
+
+/** Pure: a markdown before/after table plus warnings for clear regressions. A regression is only
+ * reported (never fails the release): latency +50% and +150 ms, memory +60 MB or ≥450 MB, fewer
+ * checks passing, or a lower request success rate. */
+export function compareSnapshots(before, after) {
+  const lines = ['| Ölçüm | Önce (' + (before?.revision ?? '?') + ') | Sonra (' + (after?.revision ?? '?') + ') | Fark |', '|---|---|---|---|'];
+  const regressions = [];
+  for (const [key, label, fmt] of ROWS) {
+    const a = before?.[key], b = after?.[key];
+    const show = (v) => (typeof v === 'number' ? fmt(v) : 'ölçülemedi');
+    let delta = '–';
+    if (typeof a === 'number' && typeof b === 'number') {
+      const d = b - a;
+      if (key === 'requestSuccessRate') delta = (d >= 0 ? '+' : '') + Math.round(d * 100) + ' puan';
+      else if (key === 'startupMs') delta = (d >= 0 ? '+' : '−') + (Math.abs(d) / 1000).toFixed(1).replace('.', ',') + ' sn';
+      else delta = (d >= 0 ? '+' : '−') + Math.abs(d) + (key === 'memoryMb' ? ' MB' : ' ms');
+      if ((key === 'homeMedianMs' || key === 'healthMedianMs') && d > 150 && b > a * 1.5) regressions.push(label + ' belirgin yavaşladı');
+      if (key === 'memoryMb' && (d >= 60 || b >= 450)) regressions.push('bellek kullanımı belirgin arttı');
+      if (key === 'requestSuccessRate' && d < 0) regressions.push('bazı ölçüm istekleri başarısız oldu');
+    }
+    lines.push('| ' + label + ' | ' + show(a) + ' | ' + show(b) + ' | ' + delta + ' |');
+  }
+  const checks = (s) => (s?.checksTotal ? s.checksPassed + '/' + s.checksTotal : 'ölçülemedi');
+  lines.push('| İşlev denetimi | ' + checks(before) + ' | ' + checks(after) + ' | – |');
+  if (before?.checksTotal && after?.checksTotal && after.checksPassed < before.checksPassed) regressions.push('geçen işlev denetimi sayısı azaldı');
+  return { table: lines.join('\n'), regressions };
+}
