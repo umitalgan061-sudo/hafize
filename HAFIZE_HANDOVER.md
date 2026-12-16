@@ -2,6 +2,8 @@
 
 ## 16 Aralık 2026 · Claude Duet için başlangıç
 
+- #1547: düzeltilen dört zorunlu kontrol yeşil, `9aa533b` ile merge edildi. Son Render kaydı 5d91638; yeni yayın doğrulanmadı. Yeni uzman ekip kanıt paketi ve çevrimdışı kabul matrisi CI bekliyor. Bu kapsam, gerçek model kalitesi veya fiziksel Android kabulü değildir.
+
 - ChatGPT takip: #1544–#1546 ana dala birleştirildi; son birleşme 489cb1f. Yeni Render yayını henüz doğrulanmadı. Model orkestrasyonunda kesin ortak çağrı bütçesi ve dürüst kota duruşu takip PR'ında; CI kanıtı olmadan tamamlandı sayma. Fiziksel Android ve canlı sağlayıcı karşılaştırması hâlâ açık.
 
 Önce [devir dökümünü](docs/HAFIZE_DEVIR_2026-12-16.md) ve [canlı kaydı](HAFIZE_RELEASE_STATUS.md) kontrol et. #1538–#1542 birleştirildi. 14 Aralık notlarında bekliyor denen Android temeli, kişisel uyandırma, TTS, yedek bağlantısı ve yerleşik bakım artık ana dalda. Ücretli kaynak, üretim imzası veya koruma istisnası eklenmedi.

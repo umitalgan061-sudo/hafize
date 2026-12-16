@@ -1,6 +1,8 @@
 import { authorizeAgentTool, type AgentDefinition } from './agent-runtime.ts';
 import { formatTaskHandoff, normalizeTaskHandoff } from './task-handoff.ts';
 import type { AgentRunLedger } from './agent-run-ledger.ts';
+import { isEmptyOrProgressOnlyAnswer } from './agent-continuation-recovery.ts';
+import { isAgentCallBudgetExceeded } from './agent-call-budget.ts';
 
 type Agent = AgentDefinition;
 interface Registry { readonly agents:readonly Agent[]; readonly policy?:{readonly maxDelegationDepth?:number;readonly maxParallelAgents?:number}; }
@@ -59,9 +61,15 @@ export function createAgentDelegator(args:{
       }else{
         result=await executeAgent({agent:target,task:String(input.task),traceId:String(traceId).trim(),depth:Number(depth)+1,parentTaskId:task.taskId,signal:runSignal});
       }
-    }catch(error){result=fail(String((error as {message?:unknown})?.message)==='AGENT_CONCURRENCY_EXCEEDED'?'DELEGATION_CONCURRENCY_EXCEEDED':'DELEGATED_AGENT_FAILED');}
+    }catch(error){
+      result=fail(isAgentCallBudgetExceeded(error)?'AGENT_NVIDIA_CALL_BUDGET_EXHAUSTED':
+        String((error as {message?:unknown})?.message)==='AGENT_CONCURRENCY_EXCEEDED'?'DELEGATION_CONCURRENCY_EXCEEDED':'DELEGATED_AGENT_FAILED');
+    }
     if(runSignal?.aborted)result=fail('DELEGATION_CANCELLED');
-    if(!result?.ok){
+    // Transport success is not a specialist report. A blank or mere promise
+    // must not earn a completed ledger entry or be synthesized as evidence.
+    if(result?.ok===true&&isEmptyOrProgressOnlyAnswer(result.content))result=fail('INCOMPLETE_DELEGATED_ANSWER');
+    if(result?.ok!==true){
       const error=clean(result?.error,120)||'DELEGATED_AGENT_FAILED';
       runLedger.recordDelegationFinish(task.taskId,{ok:false,error});return fail(error);
     }
@@ -95,7 +103,15 @@ export function createAgentDelegator(args:{
         return {agentId,ok:true,models:value.models??[],content:value.content.slice(0,reportChars),truncated:value.content.length>reportChars};
       }catch{return {agentId,ok:false,error:'DELEGATED_AGENT_FAILED'};}
     }));
-    return {ok:true as const,value:{requested:raw.length,completed:results.filter(r=>r.ok).length,results,deliveryVerified:false}};
+    const completed=results.filter(r=>r.ok===true).length;
+    const cancelled=results.filter(r=>r.ok===false&&r.error==='DELEGATION_CANCELLED').length;
+    const failed=results.length-completed-cancelled;
+    const state=completed===results.length?'complete':completed>0?'partial':cancelled===results.length?'cancelled':'failed';
+    const value={requested:results.length,completed,failed,cancelled,state,results,deliveryVerified:false};
+    // Retain every receipt for direct callers; the tool boundary will report
+    // a failed tool when there is no usable expert report. Partial results
+    // remain available for synthesis, without asserting overall completion.
+    return completed>0?{ok:true as const,value}:{...fail(state==='cancelled'?'TEAM_CANCELLED':'TEAM_NO_SUCCESS'),value};
   }
   return Object.freeze({delegate,delegateBatch});
 }

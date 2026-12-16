@@ -23,7 +23,7 @@ describe('45-specialist team',()=>{
    active++;peak=Math.max(peak,active);await Promise.resolve();active--;return {ok:true,content:task,models:['actual/'+agent.id]};
   }});
   const batch=eligible.map(a=>({agentId:a.id,task:'Read and review'}));
-  const r=await d.delegateBatch(batch);expect(r).toMatchObject({ok:true,value:{requested:batch.length,completed:batch.length,deliveryVerified:false}});
+  const r=await d.delegateBatch(batch);expect(r).toMatchObject({ok:true,value:{requested:batch.length,completed:batch.length,failed:0,cancelled:0,state:'complete',deliveryVerified:false}});
   for(const a of registry.agents.filter(a=>a.kind==='specialist'&&!independentTeamAgent(a)))expect(await d.delegate({agentId:a.id,task:'Plan'})).toMatchObject({ok:true});
   expect(peak).toBe(eligible.length);expect(peak).toBeGreaterThan(40);
   expect(ledger.snapshot().entries.filter(e=>e.action==='agent.delegate')).toHaveLength(45);
@@ -40,5 +40,5 @@ it('preserves successful independent results even when a provider rejects one ro
  const ledger=createAgentRunLedger({traceId:'partial-team',agentId:root.id,maxEntries:8192});
  const d=createAgentDelegator({registry,traceId:'partial-team',parentAgent:root,parentTaskId:ledger.rootTaskId,runLedger:ledger,executeAgent:async({agent})=>agent.id===eligible[0]!.id?{ok:false,error:'PROVIDER_RATE_LIMITED'}:{ok:true,content:'x'.repeat(4500)}});
  const r=await d.delegateBatch(eligible.map(a=>({agentId:a.id,task:'Review'})));
- expect(r).toMatchObject({ok:true,value:{requested:eligible.length,completed:eligible.length-1,results:[{agentId:eligible[0]!.id,ok:false,error:'PROVIDER_RATE_LIMITED'},...eligible.slice(1).map(a=>({agentId:a.id,ok:true,truncated:true}))]}});
+ expect(r).toMatchObject({ok:true,value:{requested:eligible.length,completed:eligible.length-1,failed:1,cancelled:0,state:'partial',results:[{agentId:eligible[0]!.id,ok:false,error:'PROVIDER_RATE_LIMITED'},...eligible.slice(1).map(a=>({agentId:a.id,ok:true,truncated:true}))]}});
 });
