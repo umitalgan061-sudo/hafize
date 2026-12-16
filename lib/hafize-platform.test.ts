@@ -59,6 +59,14 @@ describe('platform HTTP API', () => {
     expect(extra.status).toBe(400);
   });
 
+  it('shows the stored release benchmark and real use apart, to the owner only', async () => {
+    expect((await call('/api/benchmark', { owner: 'connector:x' })).status).toBe(403);
+    const body = await (await call('/api/benchmark')).json() as { release: { available: boolean; areas?: unknown[] }; realUser: { turns: number } };
+    expect(body.release.available).toBe(true);
+    expect((body.release.areas ?? []).length).toBeGreaterThanOrEqual(18);
+    expect(typeof body.realUser.turns).toBe('number');
+  });
+
   it('keeps learning examples owner-only, consented and export-only', async () => {
     expect((await call('/api/learning/report', { owner: 'connector:x' })).status).toBe(403);
     expect((await call('/api/learning/candidates', { method: 'POST', body: JSON.stringify({ text: 'mail var mı', expectedIntents: ['email'] }) })).status).toBe(400);
