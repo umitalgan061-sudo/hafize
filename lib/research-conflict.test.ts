@@ -54,3 +54,20 @@ describe('conflicting source comparison',()=>{
     expect(groups.map(g=>g.citations)).toEqual([[2,7],[8],[9]]);
   });
 });
+
+it('keeps close values, currencies and reporting years separate when pooling citations',()=>{
+ const claims=['2025 fiyatı 100 TL','2026 fiyatı 100 TL','2025 fiyatı 101 TL','2025 fiyatı 100 USD','2025 fiyatı ₺100'];
+ expect(groupOpposingClaims(claims.map((text,i)=>({text,sources:[i+1]}))).map(g=>g.citations)).toEqual([[1,5],[2],[3],[4]]);
+});
+it('rejects cross-currency citations without any implicit conversion',async()=>{
+ const {numbersSupported}=await import('./research-agent.ts');
+ expect(numbersSupported('Ücret 50 dolar', 'Ücret 50 TL')).toBe(false);
+ expect(numbersSupported('Ücret 50 USD', 'Price $50')).toBe(true);
+ expect(numbersSupported('Ücret 50 EUR', 'Price 50')).toBe(false);
+ expect(numbersSupported('Ücret 50 avro', 'Price €50')).toBe(true);
+});
+it('does not assign a vote to an unidentified source or overweight one repeated domain',()=>{
+ expect(compareConflictSides([1],[999],meta).favours).toBe('undecided');
+ const sources=new Map([0.95,0.95,0.95,0.35,0.65].map((credibility,i)=>[i,{credibility,published:'',domain:['www.a.com','A.com','a.com.','b.com','c.com'][i]!}]));
+ expect(compareConflictSides([0,0,1,2,3],[4],sources).favours).toBe('undecided');
+});

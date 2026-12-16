@@ -277,6 +277,16 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
     const finalState=await read();
     if(!permitted(finalState)){stopped='BROWSER_TARGET_CHANGED';state=emptyState();}else state=finalState;
   }
+  // A client-rendered result may appear after document.readyState becomes complete.
+  // Poll only the page state. A click or submission must never be replayed here.
+  if (expected && !stopped && reports.length && reports.every(step => step.status === 'done')) {
+    for (let attempt = 0; attempt < 4 && !verifyExpectation(state.text, expected)?.found; attempt++) {
+      await sleep(300);
+      const next = await read();
+      if (!permitted(next)) { stopped = 'BROWSER_TARGET_CHANGED'; state = emptyState(); break; }
+      state = next;
+    }
+  }
   const text = redactPlaintextCredentials(state.text.replace(/\n{3,}/g, '\n\n').trim());
   return {
     url: strip(state.url),
@@ -286,7 +296,7 @@ export async function runBrowseSteps(page: PageSession, steps: readonly BrowseSt
     steps: reports,
     completed: reports.filter((step) => step.status === 'done').length,
     // Checked against the page actually shown at the end (empty when the session left the allowed host).
-    ...(expected ? { verification: verifyExpectation(state.text, expected) } : {}),
+    ...(expected ? { verification: verifyExpectation(stopped || reports.some(step => step.status !== 'done') ? '' : state.text, expected) } : {}),
     ...(stopped ? { stoppedBecause: stopped } : {})
   };
 }

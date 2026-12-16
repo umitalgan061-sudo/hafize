@@ -36,15 +36,24 @@ const fmt=(n:number)=>n.toFixed(2).replace('.',',');
  */
 export function compareConflictSides(finding: readonly number[], conflict: readonly number[], meta: ReadonlyMap<number, SideMeta>): ConflictComparison {
   const side = (citations: readonly number[]) => {
-    const known = citations.map(n => meta.get(n)).filter((m): m is SideMeta => !!m);
+    const known = [...new Set(citations)].map(n => meta.get(n)).filter((m): m is SideMeta =>
+      !!m && Number.isFinite(m.credibility) && m.credibility >= 0 && m.credibility <= 1 && !!m.domain.trim());
+    const sites = new Map<string, number[]>();
+    for (const item of known) {
+      const site = item.domain.trim().toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+      if (!sites.has(site)) sites.set(site, []);
+      sites.get(site)!.push(item.credibility);
+    }
+    const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
     const dates = known.map(m => Date.parse(m.published)).filter(Number.isFinite);
     return {
-      credibility: known.length ? known.reduce((sum, m) => sum + m.credibility, 0) / known.length : 0.5,
-      domains: new Set(known.map(m => m.domain)).size,
+      credibility: average([...sites.values()].map(average)),
+      domains: sites.size,
       newest: dates.length ? Math.max(...dates) : NaN
     };
   };
   const a = side(finding), b = side(conflict);
+  if (!a.domains || !b.domains) return { favours: 'undecided', reason: 'İki taraf için karşılaştırılabilir kaynak kaydı bulunmadı.' };
   const votes: Array<{ to: 'finding' | 'conflict'; text: string }> = [];
   if (Math.abs(a.credibility - b.credibility) >= 0.15) votes.push(a.credibility > b.credibility
     ? { to: 'finding', text: `bulguyu destekleyen kaynaklar daha güvenilir (${fmt(a.credibility)} / ${fmt(b.credibility)})` }
@@ -115,7 +124,15 @@ export function selectPassages(text: string, question: string, count = 3): strin
     .map((item) => item.chunk);
 }
 
-type Quantity = { value: number; percent: boolean };
+type Quantity = { value: number; percent: boolean; currency: string };
+function currencyCode(token: string): string {
+  const unit = token.toLowerCase();
+  if (/^(?:tl|₺|try|lira)/.test(unit)) return 'TRY';
+  if (/^(?:usd|\$|dolar)/.test(unit)) return 'USD';
+  if (/^(?:eur|€|avro)/.test(unit)) return 'EUR';
+  if (/^(?:gbp|£|sterlin)/.test(unit)) return 'GBP';
+  return '';
+}
 
 // Match the magnitude where it is written. Dividing a claim by all possible scales would
 // make a source reporting 85 people appear to support a claim about 85 million people.
@@ -143,13 +160,17 @@ function quantitiesIn(text: string): Quantity[] {
     if (!Number.isFinite(value)) continue;
     // Calendar years are outside this quantity comparison.
     if (!unit && !percent && /^\d{4}$/.test(raw) && value >= 1900 && value <= 2100) continue;
-    quantities.push({ value, percent });
+    const before = text.slice(Math.max(0, match.index - 6), match.index);
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 18);
+    const token = before.match(/(?:[₺$€£]|\b(?:TRY|TL|USD|EUR|GBP))\s*$/iu)?.[0]?.trim()
+      || after.match(/^\s*([₺$€£]|(?:TRY|TL|USD|EUR|GBP|euro)(?!\p{L})|lira|dolar|avro|sterlin)/iu)?.[1] || '';
+    quantities.push({ value, percent, currency: percent ? '' : currencyCode(token) });
   }
   return quantities;
 }
 
 function closeQuantity(a: Quantity, b: Quantity, tolerance: number): boolean {
-  return a.percent === b.percent && Math.abs(a.value - b.value) <= tolerance * Math.max(Math.abs(a.value), Math.abs(b.value), 1e-9);
+  return a.currency === b.currency && a.percent === b.percent && Math.abs(a.value - b.value) <= tolerance * Math.max(Math.abs(a.value), Math.abs(b.value), 1e-9);
 }
 
 /** Compare matching numeric positions in two clustered, similarly worded claims. */
@@ -167,12 +188,13 @@ export function numericConflict(a: string, b: string, tolerance = 0.05): boolean
  */
 export function groupOpposingClaims(claims: readonly { readonly text: string; readonly sources: readonly number[] }[]): { text: string; citations: number[] }[] {
   const norm = (text: string) => text.normalize('NFKC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
+  const years = (s: string) => s.match(/(?<!\d)(?:19\d\d|20\d\d|2100)(?!\d)/g)?.join(',') || '';
   const groups: { members: number[] }[] = [];
   claims.forEach((claim, index) => {
     const numbered = quantitiesIn(claim.text).length > 0;
     const home = groups.find(({ members }) => {
       const other = claims[members[0]!]!;
-      if (numbered) return quantitiesIn(other.text).length === quantitiesIn(claim.text).length && !numericConflict(other.text, claim.text);
+      if (numbered) return quantitiesIn(other.text).length === quantitiesIn(claim.text).length && years(other.text) === years(claim.text) && !numericConflict(other.text, claim.text, 1e-9);
       return !quantitiesIn(other.text).length && norm(other.text) === norm(claim.text);
     });
     if (home) home.members.push(index); else groups.push({ members: [index] });

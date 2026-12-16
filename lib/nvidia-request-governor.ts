@@ -52,9 +52,13 @@ export function createNvidiaRequestGovernor({fetchImpl=globalThis.fetch,now=Date
   if(lane==='background'&&(s.foreground>0||s.background>0||pauseUntil>now()||recent()>=Math.floor(rpm/2)))return defer(Math.max(60000,pauseUntil-now()));
   if(lane==='background'&&today().background>=backgroundDaily){day.capped++;return defer(Math.max(60000,msToNextUtcDay(now())));}
   if(lane==='foreground'){
+   const deadline=now()+NVIDIA_FOREGROUND_MAX_WAIT_MS;
    let waitMs=slotInMs();
    if(waitMs>NVIDIA_FOREGROUND_MAX_WAIT_MS)return defer(waitMs);
-   while(waitMs>0){paced++;await wait(waitMs,signal);signal?.throwIfAborted();waitMs=slotInMs();if(waitMs>NVIDIA_FOREGROUND_MAX_WAIT_MS)return defer(waitMs);}
+   while(waitMs>0){paced++;await wait(waitMs,signal);signal?.throwIfAborted();waitMs=slotInMs();
+    // Concurrent agents may take the available slot before this waiter resumes.
+    if(now()+waitMs>deadline)return defer(Math.max(1,waitMs));
+   }
   }
   sent.push(now());
   if(lane==='foreground'){foreground++;today().foreground++;}else{background++;today().background++;}attempts++;

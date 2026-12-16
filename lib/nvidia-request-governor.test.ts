@@ -61,3 +61,23 @@ it('reads the daily background allowance from the environment within safe bounds
  expect(nvidiaBackgroundDailyFromEnv('50')).toBe(DEFAULT_NVIDIA_BACKGROUND_DAILY);
  expect(nvidiaBackgroundDailyFromEnv('1e9')).toBe(DEFAULT_NVIDIA_BACKGROUND_DAILY);
 });
+
+it('shares one total pacing deadline across concurrent agents competing for the next slot',async()=>{
+ let now=0;
+ const fetchImpl=vi.fn(async()=>new Response(null,{status:200}));
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ const governor=createNvidiaRequestGovernor({rpm:5,now:()=>now,fetchImpl,wait:async()=>gate});
+ const call=governor.transport('foreground');
+ for(const time of [0,5000,10000,15000,20000]){now=time;await call(url);}
+ now=54000;
+ const first=call(url), second=call(url);
+ now=60000;
+ release();
+ expect((await first).status).toBe(200);
+ const limited=await second;
+ expect(limited.status).toBe(429);
+ expect(limited.headers.get('retry-after')).toBe('5');
+ expect(governor.status()).toMatchObject({attempts:6,deferred:1,throttles:0});
+ expect(fetchImpl).toHaveBeenCalledTimes(6);
+});

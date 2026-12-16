@@ -231,3 +231,17 @@ describe('result verification and new-tab links', () => {
     expect(expression).toContain("setAttribute('target', '_self')");
   });
 });
+
+it('waits for a late result without repeating the action',async()=>{
+ let clicks=0,polls=0;
+ const {page,state}=fakePage({url:'https://kentrehberi.ankara.bel.tr/',text:'Ara',elements:[{text:'Ara',tag:'button',inputType:'button',onClick:()=>{clicks++;}}]});
+ const report=await runBrowseSteps(page,[{kind:'click',text:'Ara'}],{...opts,expect:'3 sonuç',sleep:async ms=>{if(ms===300&&++polls===2)state.text='3 sonuç';}});
+ expect(report.verification?.found).toBe(true);
+ expect(clicks).toBe(1);
+ expect(polls).toBe(2);
+});
+it('never verifies a missing click from text already on the page',async()=>{
+ const {page}=fakePage({url:'https://kentrehberi.ankara.bel.tr/',text:'Tamamlandı',elements:[]});
+ const report=await runBrowseSteps(page,[{kind:'click',text:'Devam'}],{...opts,expect:'Tamamlandı'});
+ expect(report.verification?.found).toBe(false);
+});
