@@ -81,10 +81,41 @@ describe('model router', () => {
     expect(calls).toEqual(['middle']);
   });
 
-  it('still tries everything when the whole chain is cooling down', async () => {
-    const { router, deliver, calls } = setup({ top: () => answer(503), middle: () => answer(503), bottom: () => answer(503) });
+  it('still answers when the whole chain is cooling down but a model has recovered', async () => {
+    let down = true;
+    const failing = () => answer(down ? 503 : 200);
+    const { router, deliver, calls } = setup({ top: failing, middle: failing, bottom: failing });
+    expect((await router.send(request(), deliver)).status).toBe(503);
+    down = false;
+    calls.length = 0;
+    expect((await router.send(request(), deliver)).status).toBe(200);
+    expect(calls).toEqual(['top']);
+  });
+
+  it('probes only two models while the whole chain is down, soonest recovery first', async () => {
+    const { router, deliver, calls, logs, clock } = setup({ top: () => answer(503), middle: () => answer(503), bottom: () => answer(503) });
+    expect((await router.send(request(), deliver)).status).toBe(503);
+    expect(calls).toEqual(['top', 'middle', 'bottom']);
+    calls.length = 0;
+    clock.now += 1_000;
+    expect((await router.send(request(), deliver)).status).toBe(503);
+    expect(calls).toEqual(['top', 'middle']);
+    expect(logs.some(line => line.includes('chain_outage_stop'))).toBe(true);
+    // The two probed models now cool down longest, so the next message probes the third first.
+    calls.length = 0;
+    clock.now += 1_000;
+    await router.send(request(), deliver);
+    expect(calls).toEqual(['bottom', 'top']);
+  });
+
+  it('stops an outage probe on network errors too, and runs the full chain once cooldowns end', async () => {
+    const { router, deliver, calls, clock } = setup({ top: () => { throw new TypeError('fetch failed'); }, middle: () => { throw new TypeError('fetch failed'); }, bottom: () => answer(503) });
     expect((await router.send(request(), deliver)).status).toBe(503);
     calls.length = 0;
+    await expect(router.send(request(), deliver)).rejects.toThrow('fetch failed');
+    expect(calls).toEqual(['top', 'middle']);
+    calls.length = 0;
+    clock.now += 10 * 60_000;
     await router.send(request(), deliver);
     expect(calls).toEqual(['top', 'middle', 'bottom']);
   });
