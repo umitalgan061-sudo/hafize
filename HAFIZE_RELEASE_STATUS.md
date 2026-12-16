@@ -1,19 +1,24 @@
 # Hafize yayın durumu
 
-| Alan | Değer | Kaynak | Zaman (UTC) |
-|---|---|---|---|
-| Canlı (Render) commit | `930421b` (#1485; #1483 ve #1484 dahil) | Render sürüm koşusu 49368476701: "Doğrulandı: Hafize Render 930421b… yayında"; üç "İşlev doğrulandı" satırı | 2026-12-14 |
-| Önceki canlı | `5c9a75c` (#1484) | Koşu 49366513536; ondan önce `7c75325` (koşu 49364570711) ve `02a9a11` (koşu 49361797616) | 2026-12-14 |
-| `main` | `930421b` | GitHub | 2026-12-14 |
-| `main` kalite | `930421b` push koşusu 49368078589 başarılı | Hafize quality push koşusu | 2026-12-14 |
-| `main` koruması | "Hafize Main Protection" etkin, istisnasız | GitHub kural API'si | 2026-12-14 12:27 |
-| Canlıda olmayan merge'ler | Yok (belge ve iş akışı değişiklikleri dağıtım tetiklemez) | | |
-| Android APK | `hafize-mobile-debug-apk`, `main` `4564d21` üzerinde koşu 49338503267 (30 gün saklanır). Debug anahtarıyla imzalı, test amaçlı. APK SHA-256 `b73b745454ab4eb6617a78a671dfe86c0c7bdf14c2c339fad2bed7762c171d05`. Sesli yanıt dahil. Sürüm imzası yok, gerçek cihazda test edilmedi | `hafize-android.yml` | 2026-12-14 |
+## 16 Aralık 2026 · İstanbul saati
 
-## Nasıl doğrulanır
+| Bileşen | Doğrulanan durum |
+|---|---|
+| Render | [Hafize](https://hafize-free.onrender.com/) · [`5d91638`](https://github.com/umitalgan061-sudo/hafize/commit/5d916385f245b8e361cd8c80d9fab25eddc65f1e) · 09.15.17 · `dep-dch2ocss728c73bnbqgg` |
+| Önceki sürüm | `79f615d` · `dep-dcguehk0916s739attm0` |
+| Kalite | [Ana dal koşusu](https://github.com/umitalgan061-sudo/hafize/actions/runs/49732861526) · 324 dosyada 2.316 test geçti. Node 24 ve 26, Windows Chromium, tam regresyon başarılı |
+| Yayın yolu | [Hafize Render korumalı yayın işi](https://github.com/umitalgan061-sudo/hafize/actions/runs/49690273053/job/153202923832) · Güncel ana dal seçildi, test ve etkin görev kontrolleri uygulandı. Otomatik Render dağıtımı açılmadı |
+| Doğrudan kontrol | [release.json](https://hafize-free.onrender.com/release.json) ve [canlı sağlık](https://hafize-free.onrender.com/api/health/live) SHA eşit. Ana sayfa ve yönetim sayfası HTTP 200. Herkese açık sağlık yanıtı sınırlı. Oturumsuz yönetim dizini ve zamanlama API'si HTTP 401 |
+| Arayüz | `voice-mode.js`, `hands-free.js`, `hands-free.css`, `sw.js`, `app-shell.js`, `admin-console.js` yerel derlemeyle bayt düzeyinde aynı. PWA önbelleği v285 |
+| Yedek | `backup=ok`, `backupProof=verified`. Canlıda son şifreli kopya geri okundu. Geri yükleme canlı veride denenmedi |
+| Performans | GitHub üzerinden dört ölçümde ortanca ana sayfa 121 ms, sağlık 119 ms. Açılış 6,2 sn → 6,7 sn. Yayın anı bellek 110 MB → 145 MB (512 MB sınır). Önceki süreç saatlerdir açıktı. Sonraki ölçümde benzer çalışma sürelerini karşılaştır |
+| Android | [`7575335` için debug APK](https://github.com/umitalgan061-sudo/hafize/actions/runs/49732122486/artifacts/16968791757), 15 Ocak 2027'ye kadar saklanır. İmza ve sağlama toplamı pakette. Mağaza yayını yok |
+| Firebase | [Eski yönlendirme sitesinin yüklemesi](https://github.com/umitalgan061-sudo/hafize/actions/runs/49732861432) Hosting depolama kotası nedeniyle 429 aldı. Mevcut adres `https://hafize-ua.web.app/` Render'a 302 ile yönlendiriyor. Ücretli plan açılmadı, sürümler silinmedi |
 
-- Sürüm işi (`hafize-render-release.yml`) dağıtımdan sonra `/release.json` içindeki SHA'yı `main` ile karşılaştırır ve günlüğe "canlı X, main Y, karar Z" yazar.
-- Dağıtım yalnızca `Hafize quality` push koşusu yeşil olan commit için yapılır.
+Uygulama sürümünden sonraki belge değişiklikleri dağıtım gerektirmez. En son canlı SHA ile ana dal arasındaki farkı incelerken çalışan dosyaları ayrıca kontrol et. Ana dal doğrudan güncellenmez. Yeniden yayın ve geri dönüşte mevcut korumalı iş akışı kullanılır.
 
+[16 Aralık PR, test ve yayın geçmişi](docs/HAFIZE_DEVIR_2026-12-16.md)
 
-Not: Render adresine bu çalışma ortamından doğrudan erişilemiyor (vekil sunucu 403); canlı SHA sürüm işinin günlüğünden okunur. Upstash ücretsiz kotası 10 Aralık'ta doldu ve 1 Ocak'ta yenilenecek; o tarihe kadar Upstash'e bağlı özellikler (oturum geri yükleme, zamanlamalar, şifreli yedek) bozulmuş modda çalışır.
+## Önceki kontrol noktaları
+
+14 Aralık'ta `930421b` (#1485) yayın işi 49368476701 ile doğrulandı. Önceki `5c9a75c`, `7c75325` ve `02a9a11` sürümlerinin koşuları sırasıyla 49366513536, 49364570711 ve 49361797616. 14 Aralık debug APK'sı `4564d21` üzerinde 49338503267 koşusunda üretilmişti.

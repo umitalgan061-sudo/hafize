@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 2026-12-16
+
+- Claude'un 23 ana dal değişikliği ve 18 dağıtımı [tek tek karşılaştırıldı](docs/HAFIZE_DEVIR_2026-12-16.md). 04.00 bakım günlüğü, yedek okuma kanıtı ve canlı sürüm kimliği kontrol edildi.
+- #1538 ve #1539 yönetim isteklerinin iptalini ve sesli uyandırmada mevcut taslağı koruyor. #1540 Android yerel asistan geçişi, bildirim, kilit ve turuncu kenarı güçlendirdi.
+- #1541 ajan kanıtını, tarayıcı beklentisini, araştırma kaynaklarını ve NVIDIA bekleme sınırını düzeltti. #1542 gece denetimini, bellek kullanımını, görev onayını ve yönetim görünümünü güncelledi.
+- Son uygulama sürümü `5d91638` için [ana dal kalitesi](https://github.com/umitalgan061-sudo/hafize/actions/runs/49732861526) başarılı. 324 dosyada 2.316 test geçti.
+
 Her önemli adımdan sonra güncellenir. En yeni kayıt en üstte.
 
 ## 2026-12-14

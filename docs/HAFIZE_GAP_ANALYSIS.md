@@ -1,4 +1,4 @@
-# Hafize altı paket: eksik analizi (son gözden geçirme 15 Aralık 2026)
+# Hafize altı paket: eksik analizi (son gözden geçirme 16 Aralık 2026)
 
 Ümit'in 16:32 talimatının 8. maddesi. Her gereksinim yedi durumdan birine konur. Kaynak kodun var olması tamamlandı sayılmaz.
 
@@ -25,7 +25,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Yönetim merkezinin açılması, ajan ve model listeleri | TEST | Önbellek, zaman aşımı, kesintide son liste (bulgu 5, 14). Canlıda sahip oturumuyla tıklama testi yapılmadı |
 | Oturum geri yükleme Upstash'e bağımlı olmasın (bulgu 4) | KISMİ | `HAFIZE_KNOWN_ISSUES.md` bulgu 4 açık |
 | Upstash kotası dolunca API çökmesin | TEST | Tek devre kesici, kota bütçesi (#1410 ve sonrası). Upstash 1 Ocak'a kadar kotada; gerçek kesintide sunucu açık kaldı (canlı sürüm çalışıyor) |
-| /tmp SQLite kaybı | KISMİ | Şifreli yedek ve açılışta geri yükleme (#1462). GitHub yedeği 15 Aralık'ta kuruldu ve canlıda bağlanıyor (#1502, #1503); kapanmadan önce son yedek alınıyor (#1505). İlk gerçek yedek sunucuda bir kayıt oluşunca yüklenecek |
+| /tmp SQLite kaybı | KISMİ | GitHub birincil şifreli kopyanın yüklenip geri okunduğu canlıda kontrol edildi. #1514 ve #1515 silme izlerini ve bekleyen eski kayıtları koruyor. #1542 içerikleri bellekte biriktirmeden denetliyor. Boş disk kurtarma testi yalıtılmış ortamda yapıldı |
 | Redis denetim yazımı tüketimi | TEST | İstek başına yazım kaldırıldı (#1410) |
 | Yarım görev kurtarma | TEST | Görev kapsülü, ajan günlüğü; #1465 yayın sırasında yeni görev kabulünü engeller |
 | Merkezi kota bütçesi ve yönetim merkezinde gösterge | TEST | Bulgu 19-21 |
@@ -82,9 +82,9 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Kotlin uygulama, sistem asistanı servisi | TEST | #1393: `HafizeVoiceService`, `BIND_VOICE_INTERACTION`; CI'da derleme, birim testi, lint |
 | Varsayılan asistan olarak seçilebilme | KULLANICI | Gerçek telefonda denenmedi |
 | Jetpack Compose | YOK | Arayüz klasik View ile |
-| Hey Hafize: ses etkinliği, anahtar kelime, doğrulama | KISMİ | Motor çekirdeği (#1468) ve kullanıcının başlattığı ön plan dinleme servisi (#1496; Ümit 15 Aralık'ta izni onayladı): bildirimden durdurma, ekran kilitlenince ve 30 dakikada kapanma. Kişisel örnek modeli (#1517): sahibi dokunarak 3–5 örnek kaydeder, yalnız ses özellikleri telefonda tutulur, MFCC ve DTW ile eşleştirilir; en az 3 tutarlı örnek olmadan servis mikrofonu açmaz. Eğitilmiş Türkçe model yok; kişisel modelin doğruluğu gerçek cihazda ölçülmedi |
+| Hey Hafize ve dinleme oturumu | KISMİ | #1468, #1496, #1517, #1540. API 30 emülatöründe sentetik profille kullanıcı başlatması, ana ekranda devam, bildirimden durdurma ve ekran kapanışı denendi. Fiziksel ses eşleştirme, varsayılan asistan ve yerel tek komut sınaması açık |
 | Türkçe uyandırma modeli eğitimi ve veri altyapısı | YOK | |
-| Turuncu kenar animasyonu | KISMİ | `OrangeEdgeView`; 12 ayrı durum animasyonu, çentik ve köşe uyumu, başka uygulama üstünde çizim yok |
+| Turuncu kenar animasyonu | KISMİ | #1539 web ve PWA uyandırma, dinleme ve konuşma durumları. #1540 Android panelinde iki hareketli çizgi ve ses şiddeti. Erişilebilirlikte hareket azaltma var. Başka uygulama üzerinde çizim izni yok. Fiziksel hız ölçülmedi |
 | Ses: tanıma, sesli yanıt | TEST | `SpeechInput`, `ReplySpeaker` (#1461). Akış halinde yanıt ve araya girme (barge-in) yok |
 | Ekran ve kamera (AssistStructure, MediaProjection, OCR) | YOK | Web tarafında kamera/ekran kare analizi var |
 | Uygulama bağdaştırıcı SDK'sı | KISMİ | `DeviceActions` ve `CommandPolicy`: alarm, zamanlayıcı, uygulama açma gibi sınırlı yerel komutlar |
@@ -106,7 +106,7 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Sohbette tıklanabilir görev önerisi, öneri ile gerçek görevin ayrımı | TEST | İzleme kartı (`proactive-watch-ui.ts`) ve tek seferlik zamanlanmış görev kartı (`proactive-schedule-ui.ts`, #1471); ikisi de tıklanmadan kayıt oluşturmaz, başarı yalnız sunucu `scheduled` döndürünce gösterilir. Gerçek tarayıcıda uçtan uca deneme yapılmadı; görev deposu 1 Ocak'a kadar Upstash kotasına bağlı |
 | Görev paneli, ilerleme ve geçmiş | TEST | Zamanlanmış görevler çalışma alanı (`scheduled-tasks.ts`): durum filtresi, gece bakımı kartı; ajan görev ilerlemesi (`agent-task-progress.ts`) |
 | Görev durumları (Önerildi → Doğrulandı → İptal) | KISMİ (güçlendi) | GitHub geliştirme görevlerinde tam. Genel zamanlanmış görevlerde: öneri kartı (kayıt yok) → Planlandı → Çalışıyor → Tamamlandı/Başarısız/İptal; tamamlanan sonuçta artık dayanak da saklanıyor: "Araç sonucuyla desteklendi (N araç)", "Yalnız model yanıtı, doğrulanmadı" veya "Desteklenmeyen iddia var" (yapılmamış işlemi yapılmış gösteren yanıta düzeltme notu eklenir). Bu, yanıtın doğru olduğunun kanıtı değildir; bu yüzden "Doğrulandı" denmez. Eksik: sonucu bağımsız ikinci bir kontrolle doğrulayan aşama |
-| 04:00 gece bakımı | TEST | `quality.yml` 04:00 zamanlaması, `nightly-maintenance-status.ts`, günlük iyileştirme; uygulama içi yerel bakım (uzman sözleşmesi denetimi, SQLite sorgu planı bakımı) İstanbul 04.00'te ve uyanınca son kaçırılan zaman için bir kez (`native-nightly-maintenance.ts`, #1480, canlı 02a9a11). Gece sağlık denetimi (bu tur): veritabanı bütünlüğü, tekrarlanan/çözülemeyen/180 gündür değişmeyen not sayısı, yedek yaşı ve karar bekleyen eski kayıt, zamanlanmış görev deposu durumu, eski okunmamış sonuçlar; yalnız sayar, hiçbir şeyi silmez, Yönetim Merkezi'nde görünür. Canlı sahip oturumuyla sonucu henüz görülmedi |
+| 04.00 gece bakımı | GERÇEK | Render günlüğünde 16 Aralık 2026 İstanbul 04.00 çalışması ve 45 başarılı uzman kontrolü doğrulandı. #1542 gecikme, atlanan zaman ve eksik sağlık sonuçlarını ayrıştırıyor. Değişen zamanlama davranışı otomatik testte. Sonraki geceye ait çalışma henüz gözlenmedi |
 | Gece bakımı telafisi ve günlük bütçe (Render silinmesinden sonra) | KISMİ | Günlük iyileştirmenin son başlangıcı şifreli yedekle taşınıyor ve geri yüklemede yalnız daha yenisi alınıyor (#1470, canlı 671fca8). Yedek hedefi yazılabilir olana kadar (GitHub kurulumu veya 1 Ocak) etkisi yok. İzleme takiplerinde telafi zaten var: `nextCheckAt` bulutta kalıcı, uyanınca gecikenler en eskiden başlayarak tek kez kontrol edilir, kaçırılan aralıklar tek kontrole iner, kira çift çalışmayı önler (`proactive-watch-store.ts`) |
 | Öz tanılama | TEST | Sağlayıcı ve CI tanılama modülleri |
 | Kontrollü kendi kendini geliştirme (ayrı dal, PR, CI, insan onayı) | TEST | `github_develop`, `github_release`, kural 8 |
@@ -117,11 +117,17 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 | Gereksinim | Durum | Kanıt / eksik |
 |---|---|---|
 | Tam işlev envanteri | KISMİ | Bu belge ilk geçiş |
-| Regresyon (2.066 Vitest testi, backend doğrulama, araç çalışma zamanı) | TEST | Her PR'da dört zorunlu denetim |
+| Regresyon | TEST | #1542 ana dalında 324 dosyada 2.316 Vitest testi, dört zorunlu CI kontrolü ve ayrıca Android pilotunda 33 yerel test |
 | Performans ölçümü (başlangıç, ilk yanıt, Redis, bellek) | KISMİ | Yanıt süresi her yayında ölçülüyor (GitHub sunucusundan, anonim GET). Açılış süresi (süreç başlangıcından dinlemeye) ve bellek (RSS, MB) canlı sağlık yanıtında ve yayın özetinde ("bellek X MB / 512 MB", 450 MB üstü "sınıra yakın") görünüyor. İlk model yanıtı ve Redis gecikmesi ölçümü yok |
 | Güvenlik denetimi (SSRF, XSS, CSRF, prompt injection, izolasyon) | TEST | `docs/HAFIZE_SECURITY_AUDIT.md` (15 Aralık): ciddi açık yok, HSTS eklendi; açık kalan: Upstash'e bağlı sahip oturumu ve kurulmamış yedek hedefi. Dış sızma testi yapılmadı |
 | Ücretsiz kaynak denetimi | TEST | `docs/HAFIZE_FREE_RESOURCE_AUDIT.md`: otomatik ücretli yol yok; Render ayında 30 yükleme (500 dakikanın yaklaşık 45'i); Render faturalama ve Firebase planı Ümit'in panelinden doğrulanmalı; NVIDIA ölçülemedi |
-| Nihai rapor | YOK | |
+| 16 Aralık devir raporu | GERÇEK | [Kanıtlar ve açık kalanlar](HAFIZE_DEVIR_2026-12-16.md) |
+
+## 16 Aralık doğrulama ekleri
+
+- #1538 yazma yöntemini ve çağıranın iptal sinyalini korur. Yönetim ekranı HTML yanıtı canlıda görüldü. İçerik için sahip oturumu gerekiyor.
+- #1541 ekleri eşzamanlı NVIDIA beklemesini toplam 8 saniyede sınırlar. Aday seçiminde boş ve yinelenen model kimlikleri ayıklanır. Araştırma karşılaştırmasında yakın miktar, farklı para birimi ve farklı yıl tek değerde birleştirilmez. Tarayıcı sonucu geç gelirse sayfa en çok dört defa daha okunur. Eylem yeniden çalıştırılmaz.
+- #1542 zamanlama kartı ajan ve saat dilimini gösterir. Birden çok zaman, riskli düzenleme ve kayıt bilgisi uyuşmazlığı için denetimler var. Hafıza denetiminde tarama eksikse sayaç bilinmiyor olarak gösterilir.
 
 ## Sonraki uygulama sırası
 
