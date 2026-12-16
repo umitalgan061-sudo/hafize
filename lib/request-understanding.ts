@@ -156,11 +156,11 @@ function needsDetail(intent: Intent, value: string, folded: string): boolean {
 }
 
 /** Tool intents of one reading: each clause scored on its own, confident ones kept in message order. */
-function readClauses(value: string, correctTypos: boolean): { found: Intent[]; guess: ReturnType<typeof classifyIntent>; text: string; changed: boolean } {
+function readClauses(value: string, correctTypos: boolean, clauseValue = value): { found: Intent[]; guess: ReturnType<typeof classifyIntent>; text: string; changed: boolean } {
   const whole = normalizeTurkishRequest(value, { correctTypos });
   const guess = classifyIntent(whole.text);
   const found: Intent[] = [];
-  for (const clause of value.split(SPLIT)) {
+  for (const clause of clauseValue.split(SPLIT)) {
     const hit = clause && scoreIntents(normalizeTurkishRequest(clause, { correctTypos }).text)[0];
     if (hit && TOOL_INTENTS.has(hit.intent) && hit.score >= CLAUSE_MIN && !found.includes(hit.intent)) found.push(hit.intent);
   }
@@ -170,16 +170,21 @@ function readClauses(value: string, correctTypos: boolean): { found: Intent[]; g
 
 export function understandRequest(text: string, context: RequestContext = {}): RequestUnderstanding {
   const value = normal(text);
+  // Keep line breaks for the clause reader: normal() intentionally flattens
+  // whitespace for whole-message matching, which otherwise hides separate asks.
+  const clauseValue = String(text ?? '').normalize('NFKC').toLocaleLowerCase('tr-TR')
+    .replace(/[’'`]/g, '').replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ').replace(/ *\n+ */g, '\n').trim().slice(0, 1200);
   const history = (context.history ?? []).filter((item) => typeof item === 'string' && item.trim()).slice(-12);
   const count = words(value).length;
   const signals: string[] = [];
 
   // 1. Rules on the normalized text (Turkish letters, spoken endings, English words, glued particles).
-  let reading = readClauses(value, false);
+  let reading = readClauses(value, false, clauseValue);
   if (reading.found.length) signals.push(reading.changed ? 'normalized' : 'rules');
   // 2. Only when that finds no tool request: the same with typo correction toward request words.
   if (!reading.found.length) {
-    const corrected = readClauses(value, true);
+    const corrected = readClauses(value, true, clauseValue);
     if (corrected.found.length) { reading = corrected; signals.push('typo'); }
   }
   const guess = reading.guess;
