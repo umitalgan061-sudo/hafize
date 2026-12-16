@@ -8,6 +8,7 @@ import {createAgentCallBudget,AGENT_NVIDIA_CALL_BUDGET,isAgentCallBudgetExceeded
 import { turnCostAttributes } from './lib/benchmark-report.ts';
 import {publicHealthView} from './lib/public-health.ts';
 import { explicitImageIntent, extractImagePrompt } from './public/typed/image-intent.ts';
+import { VOICE_CONVERSATION_INSTRUCTION } from './public/typed/voice-turn-routing.ts';
 import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
 import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
@@ -1550,6 +1551,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   // A request that needs a tool this run lacks is told so, so the answer never pretends it ran.
   const missingIntents = lightTurn ? [] : missingToolIntents(understood.intents, toolContext.advertisedToolNames);
   if(missingIntents.length)workingMessages.push({role:'system',content:missingToolInstruction(missingIntents)});
+  if(body.voice_conversation===true)workingMessages.push({role:'system',content:VOICE_CONVERSATION_INSTRUCTION});
   const researchToday=istanbulDate();
   if(browserResearchIntent(lastUserText))workingMessages.push({role:'system',content:'Bugünün Türkiye takvim tarihi: '+researchToday+'. Kullanıcı araştırma sonuçlarını Hafize içinde ayrı sekmelerde açmak istiyor. Eski arama sayfasının tarihini veya fiyatını güncel sanma. Otel fiyatı için giriş-çıkış ve kişi sayısı eksikse sor veya açıkça ileri tarihli varsayım yap; varsayımı kullanıcıya yaz. Güncel döviz dönüşümü gerekiyorsa exchange_rates kullan; doğrulanamayan fiyatı güncel diye sunma. Web araması yap; uygun en çok üç sonuç için web_page_read kullan. Yalnız başarılı okumanın döndürdüğü tam HTTPS URL adreslerini yanıtında Markdown bağlantıları olarak karşılaştırma sırasıyla ver. Sonuçlar istemcide otomatik açılmaya adaydır; tarayıcı arayüzünün gerçekten görüntülendiğini veya rezervasyon yapıldığını iddia etme. Kullanıcıya Ctrl+tıklama tavsiyesiyle görevi bitirme. En fazla dört araç turunda somut sonuç üret; engelli sitelerde CAPTCHA veya erişim kontrolünü aşmaya çalışma, aynı sayfayı tekrar tekrar deneme. Kısmi doğrulanmış sonuçları ve erişim engelini açıkça bildir.'});
   if(toolContext.advertisedToolNames.includes('github_develop'))workingMessages.push({role:'system',content:pullDeliveryInstruction(toolContext.githubReleaseAuthorization,toolContext.advertisedToolNames)});
@@ -2812,7 +2814,7 @@ async function handleChat(req, res) {
   const traceId = createTraceId();
   res.setHeader('X-Hafize-Trace-Id', traceId);
   const requestAbort = attachDisconnectAbort(req, voiceConversation && provider === 'nvidia' ? Math.min(REQUEST_TIMEOUT_MS, 34_000) : REQUEST_TIMEOUT_MS, res);
-  const voiceInstruction = voiceConversation ? [{role:'system',content:'Bu canlı sesli Türkçe sohbet. Söyleneni bağlamıyla anla; ilk cümlede doğrudan karşılık ver. Kısa, gündelik ve akıcı konuş; doğal duraklar için noktalama kullan. Kullanıcının duygusuna ve konuşma hızına uyum sağla; her cümlede adını kullanma, gereksiz övgü veya sürekli takip sorusu sorma. Genellikle bir ila üç kısa cümle yeterli; detay istenirse uzat. Liste, markdown, düşünme açıklaması, yapay dolgu sesleri ve tekrar eden selamlaşma kullanma. İnsan olduğunu iddia etme; bilmediğin güncel bilgiyi uydurma.'}] : [];
+  const voiceInstruction = voiceConversation ? [{role:'system',content:VOICE_CONVERSATION_INSTRUCTION}] : [];
   const ownerContextAuthorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:agent.id,primaryAgentId:AGENT_REGISTRY.defaultAgent});
   const projectDefaults=ownerProjectDefaultContext(messages.findLast(m=>m.role==='user')?.content,ownerContextAuthorized,false);
   const visualContext = PLATFORM.visualContextFor(req.__hafizePrincipal, body.screenCaptureId, body.screenCaptureFresh);

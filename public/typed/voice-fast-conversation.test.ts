@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {isLightweightVoiceTurn} from './voice-turn-routing.ts';
+import {isLightweightVoiceTurn,voiceAcknowledgement,VOICE_CONVERSATION_INSTRUCTION} from './voice-turn-routing.ts';
 import {pickTurkishVoice} from './voice-output.ts';
 import {styles} from './supertonic-pack.ts';
 import {readFileSync} from 'node:fs';
@@ -26,3 +26,22 @@ describe('fast Turkish voice conversation',()=>{
 
 it.each(['Fena değilim ya','Sana bir şey anlatacağım','Sonra ne oldu?','Ciddi misin?'])('recognizes natural follow-up: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(true));
 it.each(['Devam et','Devam et ve Firebase yayınla','Borsa fiyatı ne oldu','Kod yazmaya devam et'])('preserves real tool tasks: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(false));
+
+
+describe('instant spoken vocatives and natural replies',()=>{
+ it.each(['Hafize','Hafize!',' hey Hafize ','ALO HAFİZE','Hafize…'])('responds locally to %s',text=>{
+   expect(voiceAcknowledgement(text)).toBe('Efendim, söyle.');
+   expect(isLightweightVoiceTurn(text)).toBe(true);
+ });
+ it.each(['Hafize hava nasıl?','Hafize, kod yaz','Hafize beni hatırlat','Hafize ne demek?','Hafize ve sonra','Hafize\nGitHub depomu incele','Hafize? GitHub',''])('does not swallow a task or other utterance: %s',text=>expect(voiceAcknowledgement(text)).toBeNull());
+ it.each(['Canım sıkıldı','Çok sevindim','Sana bir şey soracağım','Bir şey sorabilir miyim?','Hadi konuşalım'])('keeps small talk on the fast route: %s',text=>expect(isLightweightVoiceTurn(text)).toBe(true));
+ it('uses a short conversational style for both model paths without removing tool gates',()=>{
+   const app=readFileSync(new URL('./app-shell.ts',import.meta.url),'utf8');
+   const server=readFileSync(new URL('../../server.ts',import.meta.url),'utf8');
+   expect(app.indexOf("addMessage('assistant', acknowledgement)")).toBeLessThan(app.indexOf("const visualEvidence = clean ?"));
+   expect(app).toContain("!localVoiceReply && !ui.modelSelect.value");
+   expect(server).toContain("if(body.voice_conversation===true)workingMessages.push({role:'system',content:VOICE_CONVERSATION_INSTRUCTION})");
+   expect(VOICE_CONVERSATION_INSTRUCTION).toContain('bir veya iki kısa cümle');
+   expect(VOICE_CONVERSATION_INSTRUCTION).toContain('araçları ve onayları koru');
+ });
+});

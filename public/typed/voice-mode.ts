@@ -880,11 +880,11 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     awaitingReply = false;
     const reply = latestReply();
     const Custom = root.CustomEvent;
-    if (reply && root.speechSynthesis && typeof Custom === 'function') {
+    if (reply && typeof Custom === 'function') {
       setCaption(['', '', ''], 'hafize');
-      documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: reply, origin: ORIGIN } }));
-      // voice-output answers with hafize:voice-output-state; if it cannot speak, keep listening.
+      // Arm before dispatch: a synchronous playback-start event must be able to cancel it.
       resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'thinking') listen(); }, 1500);
+      documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: reply, origin: ORIGIN } }));
     } else listen();
   };
   const onOutputState = (event: Event) => {
