@@ -46,3 +46,15 @@ it('separates candidates stopped by the deadline from providers that actually fa
  expect(result.failures.sort()).toEqual(['broken','slow']);
  expect(result.interrupted).toEqual(['slow']);
 });
+
+it('trims and deduplicates model identifiers before spending either slot',async()=>{
+ const generate=vi.fn(async(model:string)=>model);
+ const race=await raceCandidates([' ', ' a ', 'a', 'b'],new AbortController().signal,generate,model=>model==='b');
+ expect(generate.mock.calls.map(c=>c[0])).toEqual(['a','b']);
+ expect(race.winner?.model).toBe('b');
+});
+it('rejects an otherwise valid proposal cancelled during validation',async()=>{
+ const c=new AbortController();
+ const race=await raceCandidates(['a'],c.signal,async()=>1,()=>{c.abort();return true;});
+ expect(race.winner).toBeNull();
+});

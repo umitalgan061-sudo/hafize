@@ -142,7 +142,7 @@ import { createUpstreamCircuitBreaker, UpstreamCircuitOpenError } from './lib/up
 import { createModelProviderRuntime } from './lib/model-provider-runtime.ts';
 import { createHafizePlatform } from './lib/hafize-platform.ts';
 import { publicBackupProof, publicBackupState } from './lib/backup.ts';
-import { claimCorrection, unbackedClaims } from './lib/answer-claim-check.ts';
+import { browserActionEvidence, claimCorrection, unbackedClaims } from './lib/answer-claim-check.ts';
 import { checkTurkishAnswer } from './lib/turkish-answer-quality.ts';
 import { startLocalHttps } from './lib/local-tls.ts';
 import { freeLlmGateway } from './lib/freellm-gateway.ts';
@@ -2601,6 +2601,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       }
       toolSummary.push({
         name: call.function.name,
+        ...(call.function.name === 'web_page_browse' && result.ok ? {browserActions: browserActionEvidence(result.value)} : {}),
         ...(call.function.name==='github_develop'?{operation:mutationIntent(call.function.name,call.function.arguments)?.operation}:{}),
         ...((hafizeNext||retakeNext)&&call.function.name==='github_inspect'&&(hafizeNext||retakeNext)?.args.action==='wait_checks'?{operation:'wait_checks',sha:String((hafizeNext||retakeNext)?.args.sha)}:{}),
         ok: result.ok,
