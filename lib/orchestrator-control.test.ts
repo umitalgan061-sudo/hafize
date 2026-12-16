@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { openHafizeDb } from './hafize-db.ts';
+import { createOrchestrator } from './orchestrator.ts';
+
+const tools = [{ name: 'web_search', description: 'arama', risk: 'low' as const }];
+const models = { chatJson: async () => ({ decision: 'continue', reason: 'ok' }), chatText: async () => 'SONUÇ' };
+const plan = [
+  { id: 's1', title: 'Kaynakları bul', tool: 'web_search', args: { query: 'a' } },
+  { id: 's2', title: 'Ayrıntıları oku', tool: 'web_search', args: { query: 'b' }, dependsOn: ['s1'] },
+  { id: 's3', title: 'Karşılaştır', tool: 'web_search', args: { query: 'c' }, dependsOn: ['s2'] }
+];
+const settle = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 5)); };
+
+describe('pausing, resuming and following a background task', () => {
+  it('pauses at a checkpoint, shows where it stands, keeps a new instruction and resumes without redoing finished steps', async () => {
+    const db = openHafizeDb(':memory:');
+    const orchestrator = createOrchestrator({ db, models });
+    const calls: string[] = [];
+    let runId = '';
+    const executeTool = async (_name: string, args: Record<string, unknown>) => {
+      calls.push(String(args.query));
+      if (args.query === 'b' && calls.filter(query => query === 'b').length === 1) orchestrator.pause(runId, 'u1');
+      return { ok: true, value: 'sonuç-' + args.query };
+    };
+    ({ runId } = await orchestrator.startDetached({ ownerId: 'u1', traceId: 't1', goal: 'üç adımlı araştırma', tools, initialPlan: plan, executeTool: executeTool as never }));
+    await settle(() => orchestrator.get(runId, 'u1').status !== 'running');
+    const paused = orchestrator.get(runId, 'u1');
+    expect(paused).toMatchObject({ status: 'aborted', abortReason: 'paused' });
+    expect(paused.progress).toMatchObject({ total: 3, paused: true, resumable: true, resumeBlockedBy: null, current: [], failed: [] });
+    expect(paused.progress.done.map(step => step.title)).toEqual(['Kaynakları bul']);
+    expect(paused.progress.next.map(step => step.id)).toEqual(['s2']);
+    expect(orchestrator.list('u1')[0]).toMatchObject({ progress: { done: 1, total: 3, paused: true, resumable: true } });
+    expect(orchestrator.instruct(runId, 'u1', 'Yalnızca 2026 verisi')).toMatchObject({ status: 'saved' });
+
+    // A server restart: a new orchestrator over the same database continues the same run.
+    const restarted = createOrchestrator({ db, models });
+    expect(restarted.get(runId, 'u1').progress.resumable).toBe(true);
+    expect(() => restarted.get(runId, 'someone-else')).toThrow('RUN_NOT_FOUND');
+    await expect(restarted.resumeDetached({ ownerId: 'someone-else', runId, tools, executeTool: executeTool as never })).rejects.toThrow('RUN_NOT_FOUND');
+    expect(await restarted.resumeDetached({ ownerId: 'u1', runId, tools, executeTool: executeTool as never })).toEqual({ runId, resumed: true });
+    await settle(() => restarted.get(runId, 'u1').status !== 'running');
+    const finished = restarted.get(runId, 'u1');
+    expect(finished.status).toBe('succeeded');
+    expect(finished.constraints).toEqual(['Yalnızca 2026 verisi']);
+    expect(finished.progress).toMatchObject({ resumable: false, resumeBlockedBy: 'RUN_FINISHED' });
+    expect(finished.progress.done).toHaveLength(3);
+    expect(calls.filter(query => query === 'a')).toHaveLength(1);
+    expect(calls.filter(query => query === 'c')).toHaveLength(1);
+    const types = restarted.events(runId, 'u1').map(event => event.type);
+    expect(types).toEqual(expect.arrayContaining(['run.pause_requested', 'run.aborted', 'run.resumed', 'run.succeeded']));
+    await expect(restarted.resumeDetached({ ownerId: 'u1', runId, tools, executeTool: executeTool as never })).rejects.toThrow('RUN_FINISHED');
+  });
+
+  it('refuses to resume a run that may have written something or ran out of its budget', async () => {
+    const db = openHafizeDb(':memory:');
+    const orchestrator = createOrchestrator({ db, models });
+    const controller = new AbortController();
+    const foreground = await orchestrator.run({
+      ownerId: 'u1', traceId: 't2', goal: 'ön planda görev', tools, initialPlan: [plan[0]!], signal: controller.signal,
+      executeTool: async () => { controller.abort('cancelled'); return { ok: true, value: 'x' }; }
+    });
+    expect(foreground.status).toBe('aborted');
+    expect(orchestrator.get(foreground.runId, 'u1').progress.resumeBlockedBy).toBe('RESUME_NOT_SUPPORTED');
+    await expect(orchestrator.resumeDetached({ ownerId: 'u1', runId: foreground.runId, tools, executeTool: async () => ({ ok: true }) })).rejects.toThrow('RESUME_NOT_SUPPORTED');
+
+    let runId = '';
+    ({ runId } = await orchestrator.startDetached({ ownerId: 'u1', traceId: 't3', goal: 'kısa bütçe', tools, initialPlan: plan, budget: { maxToolCalls: 1 }, executeTool: async () => ({ ok: true, value: 'x' }) }));
+    await settle(() => orchestrator.get(runId, 'u1').status !== 'running');
+    const exhausted = orchestrator.get(runId, 'u1');
+    expect(exhausted.abortReason).toBe('budget:maxSkillCalls');
+    expect(exhausted.progress).toMatchObject({ resumable: false, resumeBlockedBy: 'BUDGET_EXHAUSTED' });
+    expect(orchestrator.pause(runId, 'u1')).toBe(false);
+  });
+});

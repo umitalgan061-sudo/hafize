@@ -156,11 +156,36 @@ function buildPanel(): HTMLElement {
     const data = await hafizeApi.platform<Json>('/api/orchestrator/runs');
     const labels: Record<string, string> = { running: 'Çalışıyor', awaiting_approval: 'Onay bekliyor', succeeded: 'Tamamlandı', failed: 'Başarısız', aborted: 'Durduruldu' };
     if (!(data.runs || []).length) { body.append(el('p', 'platform-empty', 'Henüz çok adımlı görev yok.')); return; }
-    body.append(table(['Hedef', 'Durum', 'Güncelleme', ''], (data.runs || []).map((run: Json) => [
+    const runPath=(run:Json,tail='')=>`/api/orchestrator/runs/${encodeURIComponent(String(run.id))}${tail}`;
+    const stepList=(title:string,steps:Json[]|undefined,describe:(step:Json)=>string=(step)=>String(step.title||step.id))=>{if(!steps?.length)return null;const block=el('div');block.append(el('p','platform-hint',title));const list=el('ul');for(const step of steps){const item=el('li');item.textContent=describe(step);list.append(item);}block.append(list);return block;};
+    const showDetail=async(run:Json)=>{
+      try{
+        const state=await hafizeApi.platform<Json>(runPath(run));const view=state.progress||{};
+        const detail=el('div','platform-task-detail');
+        detail.append(el('p','platform-hint',`${String(state.goal||'')} · ${(view.done||[]).length}/${view.total||0} adım tamamlandı${view.paused?' · duraklatıldı':view.interrupted?' · kesintiye uğradı':''}${view.instructions?` · ${view.instructions} ek talimat`:''}`));
+        for(const block of [stepList('Şimdi çalışan',view.current),stepList('Sıradaki',view.next),stepList('Onay bekleyen',view.awaitingApproval),stepList('Başarısız adımlar',view.failed,(step)=>`${String(step.title||step.id)}: ${String(step.error||'')}`),stepList('Tamamlananlar',view.done)])if(block)detail.append(block);
+        if(view.resumeBlockedBy==='BUDGET_EXHAUSTED')detail.append(el('p','platform-hint','Bu görev ayrılan bütçeyi bitirdi; devam etmek için yeni bir görev başlatın.'));
+        if(state.finalAnswer)detail.append(el('p','platform-hint',String(state.finalAnswer)));
+        if((state.constraints||[]).length)detail.append(el('p','platform-hint',`Talimatlar: ${(state.constraints||[]).join(' · ')}`));
+        detail.append(table(['Adım','Durum'],(state.plan||[]).map((step:Json)=>[String(step.title||step.id),String(state.steps?.[step.id]?.status||'—')])));
+        body.querySelector('.platform-task-detail')?.remove();body.append(detail);
+      }catch{toast('Görev ayrıntısı alınamadı.');}
+    };
+    const instructionInput=el('input','platform-input') as HTMLInputElement;instructionInput.maxLength=300;instructionInput.placeholder='Örn. Yalnızca 2026 verisini kullan';instructionInput.setAttribute('aria-label','Göreve eklenecek talimat');
+    body.append(el('p','platform-hint','Bir göreve talimat eklemek için önce aşağıya yazın, sonra o görevin satırındaki Talimat ekle düğmesine basın. Çalışan görev talimatı bir sonraki adımda okur; duraklatılmış görev sürdürüldüğünde okur.'),instructionInput);
+    body.append(table(['Hedef', 'Durum', 'İlerleme', 'Güncelleme', ''], (data.runs || []).map((run: Json) => [
       String(run.goal).slice(0, 90),
-      run.interrupted?'Kesintiye uğradı':run.restoredHistoryOnly?'Yedekten geçmiş':labels[run.status] || run.status,
+      run.interrupted?'Kesintiye uğradı':run.restoredHistoryOnly?'Yedekten geçmiş':run.progress?.paused?'Duraklatıldı':labels[run.status] || run.status,
+      run.progress?`${run.progress.done}/${run.progress.total}${run.progress.awaitingApproval?` · ${run.progress.awaitingApproval} onay`:''}${run.progress.failed?` · ${run.progress.failed} hata`:''}`:'—',
       date(run.updatedAt),
-      (()=>{const actions=el('div');actions.append(button('Ayrıntı',async()=>{try{const state=await hafizeApi.platform<Json>(`/api/orchestrator/runs/${encodeURIComponent(run.id)}`);const detail=el('div','platform-task-detail');detail.append(el('p','platform-hint',String(state.finalAnswer||state.abortReason||state.status||'')),table(['Adım','Durum'],(state.plan||[]).map((step:Json)=>[String(step.title||step.id),String(state.steps?.[step.id]?.status||'—')])));body.querySelector('.platform-task-detail')?.remove();body.append(detail);}catch{toast('Görev ayrıntısı alınamadı.');}}));if(run.activeInProcess)actions.append(button('İptal et',async()=>{const result=await hafizeApi.platform<Json>(`/api/orchestrator/runs/${encodeURIComponent(run.id)}/cancel`,'POST',{});toast(result.cancelled?'İptal isteği gönderildi.':'Görev artık çalışmıyor.');}));return actions;})()
+      (()=>{const actions=el('div');actions.append(button('Ayrıntı',()=>showDetail(run)));
+        if(run.activeInProcess){
+          actions.append(button('Duraklat',async()=>{try{const result=await hafizeApi.platform<Json>(runPath(run,'/pause'),'POST',{});toast(result.paused?'Görev bir sonraki kayıt noktasında duracak; Sürdür ile devam edebilirsiniz.':'Görev artık çalışmıyor.');}catch{toast('Görev duraklatılamadı.');}}));
+          actions.append(button('İptal et',async()=>{const result=await hafizeApi.platform<Json>(runPath(run,'/cancel'),'POST',{});toast(result.cancelled?'İptal isteği gönderildi.':'Görev artık çalışmıyor.');}));
+        }
+        if(run.progress?.resumable&&!run.activeInProcess)actions.append(button('Sürdür',async()=>{try{await hafizeApi.platform<Json>(runPath(run,'/resume'),'POST',{});toast('Görev kaldığı yerden sürüyor; tamamlanan adımlar yeniden çalışmaz.');}catch{toast('Görev sürdürülemedi.');}}));
+        if(run.status!=='succeeded'&&run.status!=='failed'&&!run.restoredHistoryOnly)actions.append(button('Talimat ekle',async()=>{const text=instructionInput.value.trim();if(!text){toast('Önce talimatı yukarıdaki kutuya yazın.');return;}try{const result=await hafizeApi.platform<Json>(runPath(run,'/instructions'),'POST',{instruction:text});toast(result.status==='duplicate'?'Bu talimat zaten var.':result.status==='queued'?'Talimat bir sonraki adımda okunacak.':'Talimat kaydedildi; görev sürdürüldüğünde okunacak.');instructionInput.value='';}catch{toast('Talimat eklenemedi.');}}));
+        return actions;})()
     ])));
   }));
 
@@ -182,6 +207,34 @@ function buildPanel(): HTMLElement {
     body.append(el('p', 'platform-hint', `Gerçek kullanım (bu sunucunun son 7 gündeki ${real.turns || 0} turu, telemetriden; metin kullanılmaz):`));
     if (!(real.intents || []).length) body.append(el('p', 'platform-empty', 'Bu dönemde kayıtlı tur yok.'));
     else body.append(table(['Niyet', 'Tur', 'Çözüldü', 'Araç hatası', 'Belirsiz', 'Bütçe doldu', 'Süre (p50 / p95)'], (real.intents || []).map((row: Json) => [String(row.intent), Number(row.turns), Number(row.resolved), Number(row.toolFailures), Number(row.uncertain), Number(row.budgetFull), `${row.p50Ms != null ? (Number(row.p50Ms) / 1000).toFixed(1) : '—'} / ${row.p95Ms != null ? (Number(row.p95Ms) / 1000).toFixed(1) : '—'} sn`])));
+  }));
+
+  panel.append(section('Kontrollü öğrenme', 'Hafize’nin zorlandığı tur türleri ve izinle verdiğiniz örnekler. Hafize kendi kurallarını, izinlerini veya güvenlik ayarlarını buradan değiştirmez.', async (body) => {
+    const classLabels: Record<string, string> = { user_rejected: 'Beğenilmeyen yanıt', unresolved_answer: 'Çözülemeyen yanıt', tool_failure: 'Araç hatası', missing_tool: 'Eksik araç', intent_uncertain: 'Belirsiz niyet', intent_disagreement: 'Niyet ile kullanılan araç uyuşmadı', round_budget_exhausted: 'Araç turu bütçesi doldu' };
+    const routeLabels: Record<string, string> = { regression_scenario: 'Regresyon senaryosu', routing: 'Yönlendirme', model: 'Model', tooling: 'Araç', budget: 'Bütçe' };
+    const report = await hafizeApi.platform<Json>('/api/learning/report');
+    body.append(el('p', 'platform-hint', `Son 7 günde ${report.turns || 0} tur; ${report.turnsWithIssue || 0} turda en az bir sorun işareti var. Beğenilmeyen yanıt yalnız sizin geri bildiriminizden sayılır.`));
+    body.append(table(['Sorun türü', 'Sayı', 'Önerilen iyileştirme'], Object.entries(report.counts || {}).map(([name, count]) => [classLabels[name] || name, Number(count), routeLabels[String(report.routes?.[name])] || '—'])));
+    const text = el('textarea', 'platform-input'); text.rows = 2; text.maxLength = 500; text.placeholder = 'Hafize’nin yanlış anladığı isteği yazın'; text.setAttribute('aria-label', 'Örnek istek');
+    const intent = el('select', 'platform-input') as HTMLSelectElement; intent.setAttribute('aria-label', 'Beklenen niyet');
+    for (const [value, label] of [['weather', 'Hava durumu'], ['email', 'E-posta'], ['schedule', 'Takvim ve hatırlatma'], ['memory', 'Hafıza'], ['research', 'Araştırma'], ['browse', 'Web sayfası'], ['image', 'Görsel'], ['develop', 'Kod ve geliştirme'], ['device', 'Cihaz'], ['question', 'Soru'], ['chat', 'Sohbet']]) { const option = el('option', '', label) as HTMLOptionElement; option.value = value; intent.append(option); }
+    const consentLabel = el('label', 'platform-hint'); const consent = el('input') as HTMLInputElement; consent.type = 'checkbox'; consentLabel.append(consent, document.createTextNode(' Bu metnin, Hafize’yi iyileştirmek için regresyon örneği olarak saklanmasına izin veriyorum. Kişisel bilgi yazmayın.'));
+    body.append(text, intent, consentLabel, button('Örneği öner', async () => {
+      if (!text.value.trim()) { toast('Önce örneği yazın.'); return; }
+      if (!consent.checked) { toast('Saklamak için izin kutusunu işaretleyin.'); return; }
+      try { const result = await hafizeApi.platform<Json>('/api/learning/candidates', 'POST', { text: text.value.trim(), expectedIntents: [intent.value], consent: true }); toast(result.duplicate ? 'Bu örnek zaten kayıtlı.' : 'Örnek inceleme için kaydedildi.'); text.value = ''; consent.checked = false; } catch { toast('Örnek kaydedilemedi.'); }
+    }));
+    const data = await hafizeApi.platform<Json>('/api/learning/candidates');
+    const statusLabels: Record<string, string> = { proposed: 'İnceleme bekliyor', approved: 'Onaylandı', dismissed: 'Yok sayıldı' };
+    if (!(data.candidates || []).length) { body.append(el('p', 'platform-empty', 'Henüz örnek yok.')); return; }
+    const decide = (id: string, status: string) => async () => { try { await hafizeApi.platform<Json>(`/api/learning/candidates/${encodeURIComponent(id)}`, 'PATCH', { status }); toast(status === 'approved' ? 'Onaylandı; dışa aktarımda yer alacak.' : 'Yok sayıldı.'); } catch { toast('Karar kaydedilemedi.'); } };
+    body.append(table(['Örnek', 'Beklenen', 'Durum', ''], (data.candidates || []).map((item: Json) => [
+      String(item.text).slice(0, 120), (item.expectedIntents || []).join(', '), statusLabels[item.status] || item.status,
+      (() => { const actions = el('div'); if (item.status !== 'approved') actions.append(button('Onayla', decide(item.id, 'approved'))); if (item.status !== 'dismissed') actions.append(button('Yok say', decide(item.id, 'dismissed'))); actions.append(button('Sil', async () => { try { await hafizeApi.platform<Json>(`/api/learning/candidates/${encodeURIComponent(item.id)}`, 'DELETE'); toast('Örnek silindi.'); } catch { toast('Örnek silinemedi.'); } })); return actions; })()
+    ])));
+    body.append(el('p', 'platform-hint', 'Onaylanan örnekler kendiliğinden uygulanmaz. Dışa aktarılan dosya değerlendirme kümesine PR ile eklenir; CI geçmeden canlıya çıkmaz.'), button('Onaylananları dışa aktar', async () => {
+      try { const exported = await hafizeApi.platform<Json>('/api/learning/export'); const blob = new Blob([JSON.stringify(exported, null, 1)], { type: 'application/json' }); const link = el('a') as HTMLAnchorElement; link.href = URL.createObjectURL(blob); link.download = 'hafize-ogrenme-ornekleri.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 5000); } catch { toast('Dışa aktarılamadı.'); }
+    }));
   }));
 
   panel.append(section('Geri alınabilir işlemler', 'Hafize’nin yaptığı değişiklikler (hafıza, dosya, görsel); istersen geri alabilirsin.', async (body) => {

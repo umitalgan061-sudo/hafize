@@ -67,6 +67,28 @@ describe('platform HTTP API', () => {
     expect(typeof body.realUser.turns).toBe('number');
   });
 
+  it('keeps learning examples owner-only, consented and export-only', async () => {
+    expect((await call('/api/learning/report', { owner: 'connector:x' })).status).toBe(403);
+    expect((await call('/api/learning/candidates', { method: 'POST', body: JSON.stringify({ text: 'mail var mı', expectedIntents: ['email'] }) })).status).toBe(400);
+    const created = await call('/api/learning/candidates', { method: 'POST', body: JSON.stringify({ text: 'mail var mı', expectedIntents: ['email'], consent: true }) });
+    expect(created.status).toBe(201);
+    const { id } = await created.json() as { id: string };
+    expect((await call(`/api/learning/candidates/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'approved' }), owner: 'u2' })).status).toBe(404);
+    expect((await call(`/api/learning/candidates/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'approved', apply: true }) })).status).toBe(400);
+    expect((await call(`/api/learning/candidates/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'approved' }) })).status).toBe(200);
+    expect(await (await call('/api/learning/export')).json()).toMatchObject({ cases: [{ text: 'mail var mı', expect: { intents: ['email'] } }] });
+    expect(await (await call('/api/learning/export', { owner: 'u2' })).json()).toMatchObject({ cases: [] });
+    expect(await (await call('/api/learning/report')).json()).toMatchObject({ candidates: { approved: 1 } });
+    expect(await (await call(`/api/learning/candidates/${id}`, { method: 'DELETE' })).json()).toEqual({ removed: true });
+  });
+
+  it('pauses and resumes only the owner\'s own run, never from a connector token', async () => {
+    expect(await (await call('/api/orchestrator/runs/not-a-run/pause', { method: 'POST', body: '{}' })).json()).toMatchObject({ error: 'RUN_NOT_FOUND' });
+    const resumed = await call('/api/orchestrator/runs/not-a-run/resume', { method: 'POST', body: '{}' });
+    expect(resumed.status).toBe(404);
+    expect((await call('/api/orchestrator/runs/not-a-run/resume', { method: 'POST', body: '{}', owner: 'connector:x' })).status).toBe(403);
+  });
+
   it('engages and releases the emergency stop, and resumes what the server registered', async () => {
     const calls: string[] = [];
     platform.emergency.register('testLoop', () => { calls.push('pause'); return 1; }, () => calls.push('resume'));

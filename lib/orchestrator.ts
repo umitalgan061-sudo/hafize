@@ -151,7 +151,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     const remainingWall=Math.max(1,state.budget.maxWallMs-state.usage.wallMs);
     const deadline=AbortSignal.timeout(remainingWall);
     const signal = AbortSignal.any([controller.signal,deadline,...(input.signal?[input.signal]:[])]);
-    const abortReason=()=>deadline.aborted?'budget:maxWallTime':'cancelled';
+    const abortReason=()=>deadline.aborted?'budget:maxWallTime':controller.signal.reason==='paused'?'paused':'cancelled';
     const risk = new Map(tools.map((tool) => [tool.name, tool.risk]));
     const toolNames = new Set(tools.map((tool) => tool.name));
     const replaySafe = (tool: string) => canReplay(tool, risk.get(tool));
@@ -407,6 +407,34 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
   }
   async function stopDetached(){detachedAbort.abort();await Promise.allSettled([...detached]);}
 
+  /**
+   * Why a stored background research run can or cannot be continued from where it stopped.
+   * Only detached read-only runs resume over HTTP, so a resume can never repeat a write.
+   */
+  function resumeBlock(state: RunState, active: boolean): string | null {
+    if (active) return 'RUN_ALREADY_ACTIVE';
+    if (!state.detachedReadOnly) return 'RESUME_NOT_SUPPORTED';
+    if (state.restoredHistoryOnly) return 'RESTORED_MUTATION_HISTORY_ONLY';
+    if (state.status === 'succeeded' || state.status === 'failed') return 'RUN_FINISHED';
+    if (state.status === 'awaiting_approval') return 'APPROVAL_REQUIRED';
+    if (state.abortReason?.startsWith('budget:')) return 'BUDGET_EXHAUSTED';
+    if (state.abortReason === 'mutation_reconciliation_required' || state.abortReason?.startsWith('critic:')) return 'NOT_RESUMABLE';
+    return null;
+  }
+
+  /** Continues a paused, cancelled or interrupted background research run in the background. */
+  async function resumeDetached(input: { readonly ownerId: string; readonly runId: string; readonly tools: readonly ToolOption[]; readonly executeTool: (name: string, args: Json, signal: AbortSignal) => Promise<{ ok: boolean; value?: unknown; error?: string }> }) {
+    if (detachedAbort.signal.aborted) throw new OrchestratorError('ORCHESTRATOR_SHUTTING_DOWN', 503);
+    const stored = load(input.runId, input.ownerId);
+    const blocked = resumeBlock(stored, live.has(input.runId));
+    if (blocked) throw new OrchestratorError(blocked, 409);
+    insertEvent.run(input.runId, now(), 'run.resumed', JSON.stringify({ from: stored.abortReason || stored.status }));
+    const work = resume({ ownerId: input.ownerId, runId: input.runId, tools: input.tools, executeTool: input.executeTool, signal: detachedAbort.signal });
+    detached.add(work);
+    void work.catch(() => { try { const state = load(input.runId, input.ownerId); if (state.status === 'running') { state.status = 'aborted'; state.abortReason = 'detached_execution_interrupted'; save(state); } } catch {} }).finally(() => detached.delete(work));
+    return { runId: input.runId, resumed: true };
+  }
+
   /** Continues a checkpointed run (after a crash, a pause for approval or a budget top-up). */
   async function resume(input: {
     readonly ownerId: string; readonly runId: string; readonly approveStepIds?: readonly string[]; readonly budget?: Partial<Budget>;
@@ -486,6 +514,43 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     return count;
   }
 
+  /** Stops a running run at its next checkpoint and keeps it resumable. */
+  function pause(runId: string, ownerId: string): boolean {
+    load(runId, ownerId);
+    const controller = live.get(runId);
+    if (!controller || controller.signal.aborted) return false;
+    controller.abort('paused');
+    insertEvent.run(runId, now(), 'run.pause_requested', '{}');
+    return true;
+  }
+
+  /**
+   * Where a run stands, in the terms a person follows: what is done, what runs now, what comes
+   * next, what waits for approval and what failed. Built from the stored state only.
+   */
+  function progress(state: RunState, active: boolean) {
+    const byStatus = (wanted: readonly StepStatus[]) => state.plan.filter(step => wanted.includes(state.steps[step.id]?.status ?? 'pending'));
+    const titled = (step: PlanStep) => ({ id: step.id, title: step.title, tool: step.tool });
+    const pending = byStatus(['pending']);
+    const ready = pending.filter(step => step.dependsOn.every(dep => state.steps[dep]?.status === 'succeeded'));
+    const interrupted = state.status === 'running' && !active;
+    const blocked = resumeBlock(interrupted ? { ...state, status: 'aborted' } : state, active);
+    return {
+      total: state.plan.length,
+      done: byStatus(['succeeded']).map(titled),
+      current: byStatus(['running']).map(titled),
+      next: (ready.length ? ready : pending).slice(0, 3).map(titled),
+      awaitingApproval: byStatus(['awaiting_approval']).map(titled),
+      failed: byStatus(['failed']).map(step => ({ ...titled(step), error: String(state.steps[step.id]?.error || '').slice(0, 200) })),
+      skipped: byStatus(['skipped']).filter(step => state.steps[step.id]?.error !== 'NOT_NEEDED').map(titled),
+      instructions: state.constraints.length,
+      paused: state.status === 'aborted' && state.abortReason === 'paused',
+      interrupted,
+      resumable: blocked === null,
+      resumeBlockedBy: blocked
+    };
+  }
+
   function cancel(runId: string, ownerId: string): boolean {
     load(runId, ownerId);
     const controller = live.get(runId);
@@ -495,11 +560,11 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
 
   function get(runId: string, ownerId: string) {
     const state = load(runId, ownerId);
-    return { ...state, steps: Object.fromEntries(Object.entries(state.steps).map(([id, info]) => [id, { ...info, output: info.output === undefined ? undefined : summarize(info.output, 1_000) }])) };
+    return { ...state, progress: progress(state, live.has(runId)), steps: Object.fromEntries(Object.entries(state.steps).map(([id, info]) => [id, { ...info, output: info.output === undefined ? undefined : summarize(info.output, 1_000) }])) };
   }
 
   function list(ownerId: string, limit = 20) {
-    return db.prepare('SELECT id, goal, status, state, created_at AS createdAt, updated_at AS updatedAt FROM orchestrator_runs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?').all(ownerId, Math.min(Math.max(limit, 1), 100)).map(row=>{const {state:raw,...rest}=row;let flags={restoredFromBackup:false,restoredHistoryOnly:false,detachedReadOnly:false};try{const parsed=JSON.parse(String(raw));flags={restoredFromBackup:parsed.restoredFromBackup===true,restoredHistoryOnly:parsed.restoredHistoryOnly===true,detachedReadOnly:parsed.detachedReadOnly===true};}catch{}return {...rest,...flags,activeInProcess:live.has(String(row.id)),interrupted:row.status==='running'&&!live.has(String(row.id))};});
+    return db.prepare('SELECT id, goal, status, state, created_at AS createdAt, updated_at AS updatedAt FROM orchestrator_runs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?').all(ownerId, Math.min(Math.max(limit, 1), 100)).map(row=>{const {state:raw,...rest}=row;let flags={restoredFromBackup:false,restoredHistoryOnly:false,detachedReadOnly:false};let summary:{done:number;total:number;paused:boolean;resumable:boolean;awaitingApproval:number;failed:number}|null=null;try{const parsed=JSON.parse(String(raw)) as RunState;flags={restoredFromBackup:parsed.restoredFromBackup===true,restoredHistoryOnly:parsed.restoredHistoryOnly===true,detachedReadOnly:parsed.detachedReadOnly===true};const view=progress(parsed,live.has(String(row.id)));summary={done:view.done.length,total:view.total,paused:view.paused,resumable:view.resumable,awaitingApproval:view.awaitingApproval.length,failed:view.failed.length};}catch{}return {...rest,...flags,...(summary?{progress:summary}:{}),activeInProcess:live.has(String(row.id)),interrupted:row.status==='running'&&!live.has(String(row.id))};});
   }
 
   function events(runId: string, ownerId: string, afterId = 0) {
@@ -508,6 +573,6 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       .map((row) => ({ id: Number(row.id), ts: Number(row.ts), type: String(row.type), payload: JSON.parse(String(row.payload)) }));
   }
 
-  return Object.freeze({ run, resume, instruct, cancel, cancelAll, get, list, events, plan,startDetached,stopDetached });
+  return Object.freeze({ run, resume, instruct, pause, cancel, cancelAll, get, list, events, plan,startDetached,stopDetached,resumeDetached });
 }
 export type Orchestrator = ReturnType<typeof createOrchestrator>;
