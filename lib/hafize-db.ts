@@ -205,12 +205,14 @@ const MIGRATIONS: readonly string[] = [
   `
 ];
 
-export function migrate(db: DatabaseSync): number {
+/** Applies each pending migration in its own transaction. A failing step is rolled back whole and
+ * the error is rethrown, so the database stays at the last version that fully applied. */
+export function migrate(db: DatabaseSync, migrations: readonly string[] = MIGRATIONS): number {
   const current = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
-  for (let version = current; version < MIGRATIONS.length; version += 1) {
+  for (let version = current; version < migrations.length; version += 1) {
     db.exec('BEGIN');
     try {
-      db.exec(MIGRATIONS[version]!);
+      db.exec(migrations[version]!);
       db.exec(`PRAGMA user_version = ${version + 1}`);
       db.exec('COMMIT');
     } catch (error) {
@@ -218,7 +220,7 @@ export function migrate(db: DatabaseSync): number {
       throw error;
     }
   }
-  return MIGRATIONS.length;
+  return migrations.length;
 }
 
 export function openHafizeDb(path: string = join(DEFAULT_DATA_DIR, 'hafize.db')): DatabaseSync {

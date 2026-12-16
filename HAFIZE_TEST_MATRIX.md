@@ -30,7 +30,7 @@
 | Bellek yetersizliği | — | — | Eksik |
 | Eş zamanlı kullanıcı istekleri | `lib/rate-limit.test.ts`, `scripts/test-concurrent-requests.mjs` (gerçek `server.ts`, yavaş NVIDIA simüle) | Birim ve uçtan uca simülasyon | Var, CI'da (16 Aralık). Aynı istemciden aynı anda 10 mesajda sınır kadarı gerçek yanıt alıyor, gerisi açık 429 (500 veya yarım yanıt yok), ardından istemci yeniden yanıt alıyor; 25 farklı ve 5 aynı not paralel kaydedilince her biri tam bir kez saklanıyor |
 | Yarım kalan ajan görevleri | ajan günlüğü testleri | Simülasyon | Kısmen |
-| Veri migrasyonu hatası | — | — | Eksik |
+| Veri migrasyonu hatası | `lib/hafize-db.test.ts` | Birim (gerçek SQLite dosyası) | Var (16 Aralık). Başarısız adım tümüyle geri alınıyor; önceki adımlar, mevcut satırlar ve sürüm numarası korunuyor; düzeltilmiş adım sonra tamamlanıyor; dosya yeniden açılınca veri yerinde; daha yeni sürümün yazdığı veritabanına (geri dönüş yayını) dokunulmuyor |
 | Başarısız dağıtım | `scripts/render-release-plan.test.mjs` | Birim | Var |
 | Birden fazla sağlayıcının aynı anda devre dışı kalması | `scripts/test-provider-outage.mjs` (gerçek `server.ts`, NVIDIA 503 ve Groq 429 simüle), `lib/model-router.test.ts` | Uçtan uca simülasyon | Var, CI'da (16 Aralık). Sohbet ve ajan yolu dürüst 503 veriyor, uydurma yanıt yok; kesinti sürerken her mesaj NVIDIA'da en çok 2 model deniyor (önceden zincirdeki 6 modelin hepsi), Groq'un `retry-after` süresine uyuluyor; sağlayıcılar dönünce aynı sunucu gerçek yanıt veriyor |
 | Şifreli yedeğin geri okunup doğrulanması (1 Ocak sonrası) | `lib/backup-upstash.test.ts`, `public/typed/runtime-intelligence-display.test.ts` | Simülasyon | Var, CI'da (#1430); gerçek doğrulama Upstash kotası açılınca |
