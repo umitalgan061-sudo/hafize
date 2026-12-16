@@ -2,6 +2,9 @@ import {runtimeIntelligenceRows,modelAccessRows,modelAccessError} from './runtim
 import {startOwnerDevicePanel,refreshOwnerDevice,currentOwnerDeviceRef,openOwnerDevicePanel} from './owner-device-panel.ts';
 import {isFreshSharedPoint,isDisplayableSharedPoint} from './admin-map-selection.ts';
 import {renderStreetMap,disposeStreetMap} from './street-map.ts';
+import {readTimeoutFetch} from './read-timeout.ts';
+// Plain reads get a deadline so a hanging request ends in the panel's error text, not an endless spinner.
+const fetch=readTimeoutFetch();
 const el=id=>document.getElementById(id);
 let view='users', offset=0, user='', selected='', sequence=0;
 let pages=[],nextOffset=null;
