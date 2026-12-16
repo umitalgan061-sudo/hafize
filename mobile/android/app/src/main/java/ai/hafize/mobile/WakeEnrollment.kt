@@ -38,19 +38,30 @@ class WakeEnrollment(private val context: Context, private val onResult: (String
         return true
     }
 
-    fun cancel() { cancelled = true }
+    val active get() = recording
 
-    fun deleteAll(): String =
-        if (store.delete()) "Kişisel örnekler silindi." else "Örnekler silinemedi; tekrar dene."
+    @Synchronized fun cancel() { cancelled = true }
+
+    @Synchronized private fun commit(next: PersonalKeywordModel, count: Int): String {
+        if (cancelled || !HafizeListenService.isUnlocked(context)) return "Örnek kaydedilmedi."
+        store.save(next)
+        return "Örnek $count kaydedildi."
+    }
+
+    @Synchronized fun deleteAll(): String {
+        cancel()
+        return if (store.delete()) "Kişisel örnekler silindi." else "Örnekler silinemedi, tekrar dene."
+    }
 
     private fun record() {
         try {
             val frames = capture() ?: return
-            if (cancelled) { onResult("Uygulama kapandığı için örnek kaydedilmedi."); return }
-            val (next, result) = model().add(EnrollmentRecorder.speechFeatures(frames))
-            frames.forEach { it.fill(0) }
+            val (next, result) = try {
+                if (cancelled) return
+                model().add(EnrollmentRecorder.speechFeatures(frames))
+            } finally { frames.forEach { it.fill(0) } }
             onResult(when (result) {
-                is EnrollmentResult.Added -> { store.save(next); "Örnek ${result.samples} kaydedildi." }
+                is EnrollmentResult.Added -> commit(next, result.samples)
                 is EnrollmentResult.Rejected -> message(result.problem)
             })
         } catch (_: RuntimeException) {
@@ -74,7 +85,12 @@ class WakeEnrollment(private val context: Context, private val onResult: (String
             if (record.state != AudioRecord.STATE_INITIALIZED) { onResult("Mikrofon kullanılamıyor."); return null }
             record.startRecording()
             val frames = ArrayList<ShortArray>(FRAMES)
+            val deadline = android.os.SystemClock.elapsedRealtime() + 5000
             while (frames.size < FRAMES && !cancelled) {
+                if (!HafizeListenService.isUnlocked(context) || android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    cancel()
+                    break
+                }
                 val frame = ShortArray(320)
                 val read = record.read(frame, 0, frame.size)
                 if (read < 0) { onResult("Mikrofon okunamadı."); return null }

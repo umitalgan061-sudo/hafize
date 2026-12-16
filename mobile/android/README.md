@@ -15,13 +15,19 @@ is an engineering test package, not an official signed release.
 ## "Hey Hafize" listening (foreground microphone service)
 `HafizeListenService` is the only place the app listens without a per-utterance tap. Its
 rules are in `ListenPolicy.kt` and unit-tested:
-- It starts only from the "Hey Hafize dinlemesini başlat" button (never at boot, never
+- It starts only from the "Hey Hafize · Başlat / Durdur" button (never at boot, never
   restarted by the system: `START_NOT_STICKY`).
 - It needs microphone permission and, on Android 13+, notification permission so the
   ongoing notification and its **Durdur** button are always visible. Android's own
   microphone indicator shows while it runs.
 - It stops when the screen turns off or locks, when the microphone permission is
   revoked, when the notification's Durdur is pressed, or after 30 minutes.
+- Blocking the notification channel stops listening. Deleting the samples cancels
+  enrollment and stops the service. Switching apps keeps the ongoing notification.
+- A match releases AudioRecord first. When Hafize is the active Android assistant,
+  a single-use in-process ticket opens the orange panel for one local utterance
+  (20 seconds maximum). No automatic network recognizer or command execution.
+  Without the role, tap the notification. Without local recognition, type.
 - Audio frames go only to the on-device `WakeEngine`; nothing is sent to a server.
 - No trained keyword model is bundled. Listening starts only after the owner records at
   least 3 personal samples with the "\"Hey Hafize\" örneği kaydet" button

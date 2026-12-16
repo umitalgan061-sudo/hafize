@@ -130,7 +130,9 @@ class WakeEngine(
     fun accept(frame: ShortArray): Boolean {
         if (!enabled || !spotter.available) return false
         frames++
-        lastSpeech = vad.accept(frame)
+        val speaking = vad.accept(frame)
+        if (lastSpeech && !speaking) spotter.reset()
+        lastSpeech = speaking
         if (!lastSpeech) {
             verifier.tick()
             if (verifier.cooldown == 0) verifier.accept(null)

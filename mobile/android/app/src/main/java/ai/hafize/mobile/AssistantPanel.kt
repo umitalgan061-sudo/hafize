@@ -21,7 +21,8 @@ import android.widget.TextView
 /** Explicit review before launching any command. Free-form text is never executed as an Intent. */
 class AssistantPanel(
     private val context: Context, launch: (Intent) -> Unit,
-    private val requestMic: () -> Unit, private val close: () -> Unit
+    private val requestMic: () -> Unit, private val close: () -> Unit,
+    private val enrolling: () -> Boolean = { false }
 ) {
     private val life = InteractionLifecycle()
     private val speech = SpeechInput(context)
@@ -113,7 +114,11 @@ class AssistantPanel(
             if(context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false) return@setOnClickListener
             val text=input.text.toString()
             if(text.isNotBlank()) {
-                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Hafize taslağı",text))
+                val clip = ClipData.newPlainText("Hafize taslağı",text)
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
                 show(Phase.REVIEW,"Taslak kopyalandı. Hafize Web'de kendin yapıştırıp gönderebilirsin.")
             }
         }
@@ -127,7 +132,10 @@ class AssistantPanel(
     }
     private fun listen(local: Boolean) {
         stop()
-        if(context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false) {
+        if(HafizeListenService.active || enrolling()) {
+            show(Phase.ERROR,"Önce örnek kaydını bitir veya dinlemeyi bildirimden durdur."); return
+        }
+        if(!HafizeListenService.isUnlocked(context)) {
             show(Phase.ERROR,"Önce cihazın kilidini aç."); return
         }
         val ticket=life.begin()
@@ -160,9 +168,20 @@ class AssistantPanel(
         val role=context.getSystemService(android.app.role.RoleManager::class.java)
         val assistant=role?.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)==true
         val local=runCatching { speech.localAvailable() }.getOrDefault(false)
-        return "Android API "+android.os.Build.VERSION.SDK_INT+" · Mikrofon: "+(if(mic) "izinli" else "izinsiz")+" · Yerel ses hizmeti: "+(if(local) "var (Türkçe henüz doğrulanmadı)" else "yok")+" · Asistan rolü: "+(if(assistant) "seçili" else "seçili değil")+" · Türkçe yerel ses: "+(if(speaker.available()) "var" else "yok")+" · Hey Hafize: henüz yok."
+        val keyword = when {
+            HafizeListenService.active -> "dinliyor"
+            PersonalKeywordSpotter.load(context.filesDir).available -> "kişisel örnekler var, doğruluk ölçülmedi"
+            else -> "geçerli kişisel örnekler gerekiyor"
+        }
+        return "Android API "+android.os.Build.VERSION.SDK_INT+" · Mikrofon: "+(if(mic) "izinli" else "izinsiz")+" · Yerel ses hizmeti: "+(if(local) "var (Türkçe henüz doğrulanmadı)" else "yok")+" · Asistan rolü: "+(if(assistant) "seçili" else "seçili değil")+" · Türkçe yerel ses: "+(if(speaker.available()) "var" else "yok")+" · Hey Hafize: $keyword."
     }
-    fun activate() { hide(); show(Phase.READY,"Hafize hazır. Dinlemek için düğmeye dokun."); handler.postDelayed(readyTimeout,1800) }
+    fun activate(wake: Boolean = false) {
+        hide()
+        if (wake && speech.localAvailable()) { listen(true); return }
+        show(Phase.READY, if (wake) "Hey Hafize algılandı. Yerel tanıma yok, komutunu yazabilirsin."
+            else "Hafize hazır. Dinlemek için düğmeye dokun.")
+        handler.postDelayed(readyTimeout, if (wake) 5000L else 1800L)
+    }
     fun stop() {
         handler.removeCallbacks(readyTimeout); systemConsentUntil=0
         life.stop(); speech.stop(); speaker.stop(); pending=null; confirm.isEnabled=false; edge.render(Phase.IDLE)

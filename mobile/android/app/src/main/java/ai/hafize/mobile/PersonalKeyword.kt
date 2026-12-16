@@ -240,7 +240,7 @@ class PersonalKeywordModel private constructor(
                 if (input.readInt() != MAGIC || input.readInt() != VERSION) return null
                 val coefficients = input.readInt()
                 val count = input.readInt()
-                if (coefficients !in 1..40 || count !in 0..MAX_SAMPLES) return null
+                if (coefficients !in 1..25 || count !in 0..MAX_SAMPLES) return null
                 val templates = List(count) {
                     val frames = input.readInt()
                     if (frames !in MIN_FRAMES..MAX_FRAMES) return null
@@ -258,16 +258,24 @@ class PersonalModelFile(filesDir: File) {
     val file = File(File(filesDir, "wake"), "hey-hafize.hzkw")
 
     fun load(): PersonalKeywordModel? =
-        if (!file.isFile || file.length() > 1_000_000) null else PersonalKeywordModel.decode(file.readBytes())
+        try {
+            if (!file.isFile || file.length() > 1_000_000) null else PersonalKeywordModel.decode(file.readBytes())
+        } catch (_: java.io.IOException) { null }
 
     fun save(model: PersonalKeywordModel) {
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeBytes(model.encode())
-        if (!temp.renameTo(file)) { file.delete(); check(temp.renameTo(file)) { "save" } }
+        try {
+            temp.writeBytes(model.encode())
+            java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { temp.delete() }
     }
 
-    fun delete(): Boolean = !file.exists() || file.delete()
+    fun delete(): Boolean {
+        val temp = File(file.parentFile, file.name + ".tmp")
+        return (!temp.exists() || temp.delete()) && (!file.exists() || file.delete())
+    }
 }
 
 /**
@@ -309,11 +317,14 @@ class PersonalKeywordSpotter(
         while (buffer.size > capacity) buffer.removeFirst()
         if (buffer.size < (shortest * 0.8).toInt()) return 0f
         var best = Double.POSITIVE_INFINITY
+        // Multiple samples commonly have the same length. Normalise once per
+        // window per frame, then compare that window against each template.
+        val windows = mutableMapOf<Int, List<FloatArray>>()
         for (t in model.templates) {
             for (scale in WINDOW_SCALES) {
                 val length = (t.size * scale).roundToInt()
                 if (length < 1 || length > buffer.size) continue
-                val window = KeywordMath.normalise(buffer.toList().takeLast(length))
+                val window = windows.getOrPut(length) { KeywordMath.normalise(buffer.takeLast(length)) }
                 comparisons++
                 best = min(best, KeywordMath.dtw(window, t))
             }

@@ -18,9 +18,16 @@ class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var sequence = 0L
     private var timeout: Runnable? = null
+    private val lockCheck = object : Runnable {
+        override fun run() {
+            if (recognizer == null) return
+            if (!HafizeListenService.isUnlocked(context)) stop() else handler.postDelayed(this, 250)
+        }
+    }
     fun localAvailable() = Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
     fun stop() {
         sequence++
+        handler.removeCallbacks(lockCheck)
         timeout?.let(handler::removeCallbacks); timeout = null
         val old = recognizer; recognizer = null
         runCatching { old?.cancel() }
@@ -39,7 +46,8 @@ class SpeechInput(private val context: Context) {
             val r = if (localOnly && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
                     else SpeechRecognizer.createSpeechRecognizer(context)
             recognizer = r
-            fun active() = recognizer === r && ticket == sequence
+            handler.postDelayed(lockCheck, 250)
+            fun active() = recognizer === r && ticket == sequence && HafizeListenService.isUnlocked(context)
             fun fail(message: String) { if(active()) { stop(); error(message) } }
             r.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}

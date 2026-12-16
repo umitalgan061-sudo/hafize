@@ -18,6 +18,24 @@ class WakeEngineTest {
         override fun score(frame: ShortArray): Float? { calls++; return value }
     }
 
+    @Test fun neverMatchesSyllablesFromDifferentSpeechSegments() {
+        var buffered = 0
+        val model = object : KeywordSpotter {
+            override val available = true
+            override fun score(frame: ShortArray): Float {
+                if (frame === speech) buffered++
+                return if (buffered >= 6) 1f else 0f
+            }
+            override fun reset() { buffered = 0 }
+        }
+        val engine = WakeEngine(model, verifier = WakeVerifier(confirmFrames = 1))
+        engine.enable()
+        repeat(4) { assertFalse(engine.accept(speech)) }
+        repeat(20) { assertFalse(engine.accept(silence)) }
+        repeat(5) { assertFalse(engine.accept(speech)) }
+        assertTrue(engine.accept(speech))
+    }
+
     @Test fun missingModelNeverClaimsReady() {
         var woke = 0
         val engine = WakeEngine(onWake = { woke++ })
