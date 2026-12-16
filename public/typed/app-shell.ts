@@ -2019,6 +2019,14 @@ interface JsonPayload { readonly [key: string]: unknown; }
     }
     generationAbort?.abort();
   });
+  // A finalized interruption in live voice may stop an ordinary direct
+  // response, never a durable/tool-enabled agent operation. Submit remains
+  // non-cancelling, and the explicit task cancellation confirmation is intact.
+  ui.composer.addEventListener('hafize:voice-interrupt', (event) => {
+    if(document.documentElement.dataset.voiceMode !== 'true' || !isStreaming || activeAgentCheckpoint || !generationAbort)return;
+    event.preventDefault();
+    generationAbort.abort();
+  });
   ui.composer.addEventListener('submit', (event) => {
     event.preventDefault();
     if(isStreaming)return; // Enter, requestSubmit and duplicate form events never cancel work.

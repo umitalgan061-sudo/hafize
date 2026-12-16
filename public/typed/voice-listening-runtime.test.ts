@@ -16,6 +16,8 @@ class FakeEl {
   options: FakeEl[] = [];
   clientWidth = 350;
   sent = 0;
+  interrupted = 0;
+  acceptsInterrupt = true;
   constructor(readonly kind = '') {}
   setAttribute(key: string, value: string) { this.attributes.set(key, value); }
   getAttribute(key: string) { return this.attributes.get(key) ?? null; }
@@ -31,7 +33,10 @@ class FakeEl {
   remove(index?: number) { if (typeof index === 'number') this.options.splice(index, 1); }
   querySelectorAll() { return [] as FakeEl[]; }
   querySelector() { return null; }
-  dispatchEvent() { return true; }
+  dispatchEvent(event?: {type?:string}) {
+    if(event?.type==='hafize:voice-interrupt'){this.interrupted++;return !this.acceptsInterrupt;}
+    return true;
+  }
   focus() {}
   requestSubmit() { this.sent += 1; }
 }
@@ -206,9 +211,10 @@ describe('overlapping microphone and assistant audio',()=>{
   const next=p.recognizers[2];expect(next).toBeDefined();
   next.onresult?.({results:result('Bir dakika başka bir şey soracağım',true)});
   next.onend?.();
-  expect(p.composer.sent).toBe(2);
+  expect(p.composer.interrupted).toBe(1);
+  expect(p.composer.sent).toBe(1);
   p.input.disabled=false;p.notify();
-  expect(p.composer.sent).toBe(3);
+  expect(p.composer.sent).toBe(2);
   expect(p.input.value).toBe('Bir dakika başka bir şey soracağım');
   p.controller.destroy();
  });
@@ -242,7 +248,7 @@ describe('accurate natural interruption',()=>{
   expect(p.controller.state()).toBe('listening');expect(p.composer.sent).toBe(1);
   rec.onresult?.({results:[...result('Bir dakika',true),...result('sana bir şey soracağım',true)]});
   rec.onend?.();
-  expect(p.composer.sent).toBe(2);
+  expect(p.composer.interrupted).toBe(1);expect(p.composer.sent).toBe(1);
   p.input.disabled=false;p.notify();expect(p.input.value).toBe('Bir dakika sana bir şey soracağım');
   p.controller.destroy();
  });
@@ -260,5 +266,18 @@ it('does not silently send only the first half of a sentence when the rest is pr
  p.recognizers[0].onresult?.({results:[...result('Borsa günlüğünü',true),...result('sadece incele',false)]});
  p.recognizers[0].onend?.();expect(p.composer.sent).toBe(0);
  await vi.advanceTimersByTimeAsync(750);expect(p.recognizers[1]).toBeDefined();
+ p.controller.destroy();
+});
+
+
+it('keeps finalized speech queued when an ongoing task declines implicit interruption',()=>{
+ const p=page('iPhone Mobile');p.controller.open();
+ p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+ p.input.disabled=true;p.composer.acceptsInterrupt=false;p.notify();
+ p.recognizers[1].onresult?.({results:result('Başka bir şey soracağım',true)});p.recognizers[1].onend?.();
+ expect(p.composer.interrupted).toBe(1);expect(p.composer.sent).toBe(1);
+ expect(p.elements.get('.vm-status')?.textContent).toContain('önceki işlem sürüyor');
+ p.input.disabled=false;p.notify();
+ expect(p.composer.sent).toBe(2);expect(p.input.value).toBe('Başka bir şey soracağım');
  p.controller.destroy();
 });

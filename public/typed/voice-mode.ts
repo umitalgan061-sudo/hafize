@@ -430,21 +430,25 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: piece, origin: ORIGIN, append: true } }));
   };
 
+  // A cancelable, dedicated event keeps voice interruption independent from
+  // form submission. Only the shell can accept cancellation of a direct turn.
+  const interruptDirectReply = () => !composer.dispatchEvent(new root.Event('hafize:voice-interrupt', { cancelable: true }));
+
   const send = (text: string) => {
     const message = text.trim();
     if (!message || state === 'closed') return;
     clearTimers();
     if (input.disabled) {
-      // A user can barge in while the old turn is still streaming. Keep the new words
-      // and cancel the old request (the shell treats a submit while busy as Stop).
+      // Preserve the finalized new words; interrupt ordinary direct speech,
+      // but do not implicitly cancel a tool-enabled or durable task.
       pendingUtterance = message;
       awaitingReply = false;
       stopFeeding();
       stopRecognition(true);
       stopSpeech();
       setCaption([message, '', ''], 'user');
-      composer.requestSubmit();
-      setState('thinking', 'Önceki yanıt durduruluyor…');
+      const stopped = interruptDirectReply();
+      setState('thinking', stopped ? 'Önceki yanıt durduruluyor…' : 'Yeni sözlerin sırada · önceki işlem sürüyor');
       return;
     }
     pendingUtterance = '';
@@ -835,15 +839,18 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       stopFeeding();
       stopSpeech();
       if (input.disabled) {
-        composer.requestSubmit();
-        setState('thinking', 'Yanıt durduruluyor, ardından dinleyeceğim…');
+        const stopped = interruptDirectReply();
+        setState('thinking', stopped ? 'Yanıt durduruluyor…' : 'Ses durduruldu · işlem sürüyor');
+        listen();
       } else {
         setState('idle');
         listen();
       }
     } else if (state === 'thinking' && input.disabled) {
       streamStopped=true; awaitingReply=false; stopFeeding(); stopSpeech(); clearTimers();
-      composer.requestSubmit(); setState('thinking','Yanıt durduruluyor…');
+      const stopped=interruptDirectReply();
+      setState('thinking',stopped?'Yanıt durduruluyor…':'Ses durduruldu · işlem sürüyor');
+      listen();
     } else if (state === 'listening') {
       if (screen.dataset.micPhase === 'silent') {
         // When the OS mic dot is on but nothing is transcribed, the orb

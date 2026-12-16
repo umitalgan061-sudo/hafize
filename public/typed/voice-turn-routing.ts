@@ -2,7 +2,7 @@
 export function voiceAcknowledgement(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 80) return null;
   const text = value.normalize('NFKC').toLocaleLowerCase('tr-TR').trim()
-    .replace(/[!?.,…]+$/u, '').replace(/\s+/g, ' ').trim();
+    .replace(/[!?.,…]+$/u, '').replace(/\s+/g, ' ').replace(/ı/g, 'i').trim();
   return /^(?:hey |alo |ey )?hafize$/u.test(text) ? 'Efendim, söyle.' : null;
 }
 

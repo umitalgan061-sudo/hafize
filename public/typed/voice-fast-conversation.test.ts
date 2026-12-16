@@ -29,7 +29,7 @@ it.each(['Devam et','Devam et ve Firebase yayınla','Borsa fiyatı ne oldu','Kod
 
 
 describe('instant spoken vocatives and natural replies',()=>{
- it.each(['Hafize','Hafize!',' hey Hafize ','ALO HAFİZE','Hafize…'])('responds locally to %s',text=>{
+ it.each(['Hafize','Hafize!',' hey Hafize ','ALO HAFİZE','HAFIZE','Hafize…'])('responds locally to %s',text=>{
    expect(voiceAcknowledgement(text)).toBe('Efendim, söyle.');
    expect(isLightweightVoiceTurn(text)).toBe(true);
  });
@@ -44,4 +44,12 @@ describe('instant spoken vocatives and natural replies',()=>{
    expect(VOICE_CONVERSATION_INSTRUCTION).toContain('bir veya iki kısa cümle');
    expect(VOICE_CONVERSATION_INSTRUCTION).toContain('araçları ve onayları koru');
  });
+});
+
+
+it('routes voice interruption separately and never implicitly cancels a task checkpoint',()=>{
+ const app=readFileSync(new URL('./app-shell.ts',import.meta.url),'utf8');
+ expect(app).toContain("addEventListener('hafize:voice-interrupt'");
+ expect(app).toContain("!isStreaming || activeAgentCheckpoint || !generationAbort");
+ expect(app).toContain('if(isStreaming)return; // Enter, requestSubmit and duplicate form events never cancel work.');
 });
