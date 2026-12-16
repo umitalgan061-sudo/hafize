@@ -60,6 +60,7 @@ import type { MemoryPersistence, MemoryNote } from './memory-tools.ts';
 import type { ToolRuntimeContext, ToolServices, ToolExecutionResult, ToolDefinition } from './tool-runtime.ts';
 import { HttpRuntimeError, readJson, sendJson, setSecurityHeaders } from './http-runtime.ts';
 import { createEmergencyStop } from './emergency-stop.ts';
+import { createLearningLoop } from './learning-loop.ts';
 import type { WebTools } from './web-tools.ts';
 
 type Json = Record<string, unknown>;
@@ -200,6 +201,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     }
   });
   const taskResults = createTaskResults({ db, cipherFor: (ownerId) => crypto.forOwner(ownerId) });
+  const learning = createLearningLoop({ db, cipherFor: (ownerId) => crypto.forOwner(ownerId) });
   const agentTurns = createAgentTurnCheckpoints({db,cipherFor:ownerId=>crypto.forOwner(ownerId),recoveryKey});
   // Owner's emergency stop. The server registers its own loops (schedules, rules, watches) too.
   const emergency = createEmergencyStop();
@@ -762,7 +764,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   let videoFrameAnalysisActive=false;
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname;
-    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|backup|emergency-stop|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
+    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|learning|backup|emergency-stop|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
     const principal = (req as { __hafizePrincipal?: Principal }).__hafizePrincipal;
     if (!principal?.ownerId) { sendJson(res, 401, { error: 'AUTH_REQUIRED' }); return true; }
     const ownerId = principal.ownerId;
@@ -1169,6 +1171,22 @@ export function createHafizePlatform(deps: PlatformDeps) {
           res.end(telemetry.prometheus());
           return true;
         }
+      }
+
+      // Controlled learning: owner-reviewed examples and error classes. Nothing here changes rules,
+      // routing, prompts or permissions; approved examples leave only as an export for a pull request.
+      if (segments[0] === 'learning') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (ownerId.startsWith('connector:')) { sendJson(res, 403, { error: 'OWNER_ONLY' }); return true; }
+        if (segments[1] === 'report' && !segments[2] && method === 'GET') { sendJson(res, 200, learning.report(ownerId, { windowMs: boundedInt(Number(url.searchParams.get('days')), 7, 1, 30) * 24 * 60 * 60 * 1000 }) as unknown as Json); return true; }
+        if (segments[1] === 'export' && !segments[2] && method === 'GET') { sendJson(res, 200, learning.exportApproved(ownerId) as unknown as Json); return true; }
+        if (segments[1] === 'candidates') {
+          if (!segments[2] && method === 'GET') { sendJson(res, 200, { candidates: learning.list(ownerId) } as unknown as Json); return true; }
+          if (!segments[2] && method === 'POST') { const body = await readJson(req, 8192); sendJson(res, 201, learning.propose(ownerId, body as Record<string, unknown>)); return true; }
+          if (segments[2] && !segments[3] && method === 'PATCH') { const body = await readJson(req, 1024); if (Object.keys(body).some(key => key !== 'status')) throw new HttpRuntimeError('UNEXPECTED_FIELD', 400); sendJson(res, 200, learning.decide(ownerId, segments[2], body.status)); return true; }
+          if (segments[2] && !segments[3] && method === 'DELETE') { sendJson(res, 200, learning.remove(ownerId, segments[2])); return true; }
+        }
+        sendJson(res, 404, { error: 'NOT_FOUND' }); return true;
       }
 
       if (segments[0] === 'feedback' && method === 'POST') {
