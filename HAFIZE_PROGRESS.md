@@ -111,3 +111,8 @@ Mevcut SQLite ajan kontrol noktalarında 20'yi aşan belirsiz mutasyon listeleri
 ### 16 Aralık 2026 — Açık onaylı embedding geçişi
 
 Mevcut özel hafıza için kullanıcı başlatmalı geçiş akışı eklendi. Yalnız yapılandırılmış hedef model, en çok iki kayıt/işlem, tek eşzamanlı işlem ve 30 sn bekleme. Model kimliği ve boyut/sonluluk kontrolü, eski vektörü ancak yeni vektör geçerli ve kayıt değişmemişse atomik değiştirme. Ortak/kamu kayıtları ve bağlayıcı oturumu kapsam dışı. Sağlayıcıya gönderilebilecek not metni için UI açık onay ister; otomatik eski kayıt aktarımı yok. Yeni servis, ücret, anahtar veya izin yok. Gerçek sağlayıcı ile geçiş kullanıcı onayı ve erişim gerektirir; sentetik testler kalite ölçümü değildir. CI ve yayın ayrıca doğrulanmalıdır.
+
+
+### 16 Aralık 2026 — Güvenli uyarlanabilir uzman sentezi
+
+Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için isteğe bağlı yedek uzman ve farklı gerçek model kimliği koşulu. Yedek görev grafiğinde başka yerde kullanılamaz, ek araç yetkisi taşıyamaz; yalnız eksik/geçersiz model yanıtında veya aynı model kimliği tespitinde bir defa denenir. Kota, iptal, yetki ve belirsiz araç hatasında tekrar yok. Her deneme mevcut ortak bütçe ve kayıt yolundan geçer, sonraki rapor gerçek uzman kökenini taşır. Farklı model kimliği olgusal doğruluk veya bağımsız kaynak kanıtı değildir. Çevrimdışı regresyonlar eklendi, gerçek sağlayıcı ölçümü ve korumalı yayın ayrı doğrulanmalı. Kalıcı uzman grafiği henüz açık.

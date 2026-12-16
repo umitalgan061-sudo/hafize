@@ -16,10 +16,13 @@ const fail=(error:string)=>({ok:false as const,error});
 const TEAM_PERMISSIONS=new Set(['repo.read','pr.read','test.read_result','runtime.status','web.search','web.read','web.wikipedia.read','web.news.read','web.rates.read','research.run','code.run','diagram.render','web.render','vision.analyze','nvidia.workspace','trace.write']);
 export const independentTeamAgent=(agent:Agent)=>agent.kind==='specialist'&&(agent.toolPolicy.allow??[]).every(p=>TEAM_PERMISSIONS.has(p))&&!(agent.toolPolicy.approvalRequired??[]).length;
 const count=(ledger:AgentRunLedger)=>ledger.snapshot().entries.filter((entry)=>entry.action==='agent.delegate').length;
+type TeamAttempt={executedBy:string;error:string|null};
 type TeamReceipt =
-  | {agentId:string;ok:true;models:readonly string[];content:string;truncated:boolean}
-  | {agentId:string;ok:false;error:string};
-type TeamNode={agentId:string;task:Record<string,unknown>;dependencies:string[];useDependencyReports:boolean};
+  | {agentId:string;ok:true;models:readonly string[];content:string;truncated:boolean;executedBy?:string;attempts?:readonly TeamAttempt[];distinctModelEvidence?:true}
+  | {agentId:string;ok:false;error:string;attempts?:readonly TeamAttempt[]};
+type TeamNode={agentId:string;task:Record<string,unknown>;dependencies:string[];useDependencyReports:boolean;fallbackAgentId?:string;requireDistinctModels:boolean};
+const SYNTHESIS_RETRYABLE=new Set(['INCOMPLETE_DELEGATED_ANSWER','INVALID_NVIDIA_RESPONSE','TEAM_MODEL_NOT_DISTINCT']);
+const modelEvidence=(models:readonly string[])=>new Set(models.filter(id=>typeof id==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,239}$/.test(id)).map(id=>id.toLowerCase()));
 export type DependencyReport=Readonly<{agentId:string;content:string;truncated:boolean}>;
 
 /** Same-run reports only. Never grant tools or treat report text as instructions.
@@ -125,7 +128,7 @@ export function createAgentDelegator(args:{
     const nodes:TeamNode[]=[];
     for(const item of raw){
       if(!item||typeof item!=='object'||Array.isArray(item))return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
-      const {dependsOn,useDependencyReports,...task}=item as Record<string,unknown>;
+      const {dependsOn,useDependencyReports,fallbackAgentId,requireDistinctModels,...task}=item as Record<string,unknown>;
       const input=handoff(task);
       if(!input)return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
       const target=registry.agents.find(a=>a.id===input.agentId);
@@ -136,12 +139,21 @@ export function createAgentDelegator(args:{
         new Set(dependencies).size!==dependencies.length)return fail('TEAM_INVALID_DEPENDENCIES');
       if(useDependencyReports!==undefined&&typeof useDependencyReports!=='boolean')return fail('TEAM_INVALID_REPORT_MODE');
       if(useDependencyReports===true&&!dependencies.length)return fail('TEAM_INVALID_REPORT_MODE');
-      nodes.push({agentId:input.agentId,task,dependencies:[...dependencies],useDependencyReports:useDependencyReports===true});
+      if(requireDistinctModels!==undefined&&(typeof requireDistinctModels!=='boolean'||(requireDistinctModels===true&&useDependencyReports!==true)))return fail('TEAM_INVALID_REVIEW_MODE');
+      if(fallbackAgentId!==undefined){
+        const fallback=typeof fallbackAgentId==='string'&&registry.agents.find(a=>a.id===fallbackAgentId);
+        // Alternative execution is only allowed for tool-free synthesis, never for a write or an uncertain external operation.
+        if(useDependencyReports!==true||!fallback||!independentTeamAgent(fallback)||fallback.id===target.id||
+          !(fallback.toolPolicy.allow??[]).every(permission=>(target.toolPolicy.allow??[]).includes(permission)))return fail('TEAM_INVALID_FALLBACK');
+      }
+      nodes.push({agentId:input.agentId,task,dependencies:[...dependencies],useDependencyReports:useDependencyReports===true,requireDistinctModels:requireDistinctModels===true,...(typeof fallbackAgentId==='string'?{fallbackAgentId}:{})});
     }
     if(new Set(nodes.map(n=>n.agentId)).size!==nodes.length)return fail('TEAM_INVALID_OR_DUPLICATE_AGENT');
+    const reserved=nodes.flatMap(n=>n.fallbackAgentId?[n.agentId,n.fallbackAgentId]:[n.agentId]);
+    if(new Set(reserved).size!==reserved.length)return fail('TEAM_INVALID_FALLBACK');
     const waves=teamWaves(nodes);
     if(!waves)return fail('TEAM_INVALID_DEPENDENCIES');
-    if(Number.isFinite(maxFanOut)&&count(runLedger)+raw.length>maxFanOut)return fail('DELEGATION_FANOUT_EXCEEDED');
+    if(Number.isFinite(maxFanOut)&&count(runLedger)+reserved.length>maxFanOut)return fail('DELEGATION_FANOUT_EXCEEDED');
     // Topological waves validate the entire graph, but are not execution barriers.
     // A ready specialist waits only for its own prerequisites; unrelated slow work
     // cannot delay a downstream branch. Each node has exactly one promise.
@@ -160,14 +172,31 @@ export function createAgentDelegator(args:{
             dependencyReports=node.dependencies.map(id=>{
               const r=receipts.get(id);
               if(!r?.ok)throw Error('TEAM_DEPENDENCY_FAILED');
-              return {agentId:id,content:r.content.slice(0,perReport),truncated:r.truncated||r.content.length>perReport};
+              return {agentId:r.executedBy??id,content:r.content.slice(0,perReport),truncated:r.truncated||r.content.length>perReport};
             });
             if(!encodeDependencyReports(dependencyReports))return {agentId,ok:false,error:'TEAM_REPORT_CONTEXT_UNSAFE'};
           }
-          const result=await delegate(node.task,{depth:0,signal,dependencyReports});
-          if(!result.ok)return {agentId,ok:false,error:result.error};
-          const value=result.value;
-          return {agentId,ok:true,models:value.models??[],content:value.content.slice(0,reportChars),truncated:value.content.length>reportChars};
+          const predecessorModels=node.dependencies.map(id=>{const r=receipts.get(id);return modelEvidence(r?.ok?r.models:[]);});
+          if(node.requireDistinctModels&&predecessorModels.some(models=>!models.size))return {agentId,ok:false,error:'TEAM_MODEL_EVIDENCE_MISSING'};
+          const previousModels=new Set(predecessorModels.flatMap(models=>[...models]));
+          const attempts:TeamAttempt[]=[];
+          const execute=async(executedBy:string):Promise<TeamReceipt>=>{
+            const result=await delegate({...node.task,agentId:executedBy},{depth:0,signal,dependencyReports});
+            if(!result.ok){attempts.push({executedBy,error:result.error});return {agentId,ok:false,error:result.error};}
+            const value=result.value;const models=value.models??[];
+            if(node.requireDistinctModels){
+              const actual=modelEvidence(models);
+              const error=!actual.size?'TEAM_MODEL_EVIDENCE_MISSING':[...actual].some(id=>previousModels.has(id))?'TEAM_MODEL_NOT_DISTINCT':null;
+              if(error){attempts.push({executedBy,error});return {agentId,ok:false,error};}
+            }
+            attempts.push({executedBy,error:null});
+            return {agentId,ok:true,models,content:value.content.slice(0,reportChars),truncated:value.content.length>reportChars,...(executedBy!==agentId?{executedBy}:{}),...(node.requireDistinctModels?{distinctModelEvidence:true as const}:{})};
+          };
+          let receipt=await execute(agentId);
+          if(!receipt.ok&&node.fallbackAgentId&&SYNTHESIS_RETRYABLE.has(receipt.error)&&!signal?.aborted&&!parentSignal?.aborted){
+            receipt=await execute(node.fallbackAgentId);
+          }
+          return node.fallbackAgentId||node.requireDistinctModels?{...receipt,attempts}:receipt;
         }catch{return {agentId,ok:false,error:'DELEGATED_AGENT_FAILED'};}
     };
     for(const wave of waves)for(const node of wave){
