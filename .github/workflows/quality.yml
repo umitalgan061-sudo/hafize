@@ -47,8 +47,8 @@ jobs:
       - name: Modern checks
         run: npm run check:modern
 
-      - name: Account, model provider and restart outage regression
-        run: node scripts/test-account-session-shell-outage.mjs && node scripts/test-owner-login-quota-outage.mjs && node scripts/test-member-access.mjs && node scripts/test-provider-outage.mjs && node scripts/test-render-restart-restore.mjs
+      - name: Account, provider, restart and concurrency regression
+        run: node scripts/test-account-session-shell-outage.mjs && node scripts/test-owner-login-quota-outage.mjs && node scripts/test-member-access.mjs && node scripts/test-provider-outage.mjs && node scripts/test-render-restart-restore.mjs && node scripts/test-concurrent-requests.mjs
 
       - name: Production build
         run: npm run build

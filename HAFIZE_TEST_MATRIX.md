@@ -28,7 +28,7 @@
 | Oturum süresinin dolması | `scripts/test-member-access.mjs` | Simülasyon | Kısmen |
 | Yetkisiz yönetim merkezi erişimi | `scripts/test-account-session-shell-outage.mjs`, `scripts/test-member-access.mjs` | Simülasyon | Var |
 | Bellek yetersizliği | — | — | Eksik |
-| Eş zamanlı kullanıcı istekleri | `lib/rate-limit.test.ts` | Birim | Kısmen |
+| Eş zamanlı kullanıcı istekleri | `lib/rate-limit.test.ts`, `scripts/test-concurrent-requests.mjs` (gerçek `server.ts`, yavaş NVIDIA simüle) | Birim ve uçtan uca simülasyon | Var, CI'da (16 Aralık). Aynı istemciden aynı anda 10 mesajda sınır kadarı gerçek yanıt alıyor, gerisi açık 429 (500 veya yarım yanıt yok), ardından istemci yeniden yanıt alıyor; 25 farklı ve 5 aynı not paralel kaydedilince her biri tam bir kez saklanıyor |
 | Yarım kalan ajan görevleri | ajan günlüğü testleri | Simülasyon | Kısmen |
 | Veri migrasyonu hatası | — | — | Eksik |
 | Başarısız dağıtım | `scripts/render-release-plan.test.mjs` | Birim | Var |
