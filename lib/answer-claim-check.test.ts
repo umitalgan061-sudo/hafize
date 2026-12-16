@@ -55,3 +55,26 @@ it('checks actual completed steps, drops private labels and distinguishes a clic
  for(const value of [{steps:[]},{steps:[{...done,kind:'type'}]},{steps:[done],stoppedBecause:'denied'},{steps:[done],verification:{found:false}},{steps:[{...done,status:'declined'}]}])
    expect(check(value)).toContain('doğrulanamadı');
 });
+
+describe('distinct browser action receipts', () => {
+  const click = { name: 'web_page_browse', ok: true, browserActions: ['click'] };
+  const type = { name: 'web_page_browse', ok: true, browserActions: ['type'] };
+  const failed = { name: 'web_page_browse', ok: false };
+  const ambiguous = { name: 'web_page_browse', ok: true };
+  it('checks both click and form claims regardless of their order', () => {
+    expect(unbackedClaims('Butona tıkladım. Formu doldurdum.', [click])).toMatchObject([{ phrase: 'formu doldurdum' }]);
+    expect(unbackedClaims('Formu doldurdum. Butona tıkladım.', [type])).toMatchObject([{ phrase: 'butona tıkladım' }]);
+    expect(unbackedClaims('Butona tıkladım. Formu doldurdum.', [click, type])).toEqual([]);
+    expect(unbackedClaims('Butona tıkladım. Formu doldurdum.', [{ ...click, browserActions: ['click', 'type'] }])).toEqual([]);
+  });
+  it('does not inherit earlier proof across a failed or ambiguous browser attempt', () => {
+    expect(unbackedClaims('Butona tıkladım. Formu doldurdum.', [click, failed, type])).toMatchObject([{ phrase: 'butona tıkladım' }]);
+    expect(unbackedClaims('Butona tıkladım.', [click, ambiguous])).toHaveLength(1);
+    expect(unbackedClaims('Butona tıkladım.', [click, failed])).toHaveLength(1);
+  });
+  it('deduplicates repeated action kinds without hiding another missing kind', () => {
+    const claims = unbackedClaims('Butona tıkladım. Düğmeye tıkladım. Formu doldurdum.', []);
+    expect(claims.map(c => c.phrase)).toEqual(['butona tıkladım', 'formu doldurdum']);
+    expect(unbackedClaims('Butona tıkladım mı? Formu doldurdum.', [type])).toEqual([]);
+  });
+});
