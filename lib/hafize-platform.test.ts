@@ -178,3 +178,6 @@ it('requires an owner and refuses unavailable isolated browser session routes',a
   expect((await call('/api/images/browser-session')).status).toBe(405);
   expect((await call('/api/images/browser-session',{method:'POST',body:'{"op":"open","url":"https://kentrehberi.ankara.bel.tr/"}'})).status).toBe(503);
 });
+
+
+it('requires an authenticated explicit migration confirmation and rejects an unavailable provider without writes',async()=>{const path='/api/memory/embedding-migration';expect((await call(path,{owner:''})).status).toBe(401);expect((await call(path,{owner:'connector:example'})).status).toBe(403);expect(await (await call(path)).json()).toMatchObject({configured:false,targetModel:null,busy:false});expect((await call(path,{method:'DELETE'})).status).toBe(405);expect((await call(path,{method:'PATCH',body:'{}'})).status).toBe(405);expect((await call(path,{method:'POST',body:'{}'})).status).toBe(400);expect((await call(path,{method:'POST',body:JSON.stringify({confirm:true,targetModel:'unconfigured'})})).status).toBe(503);});

@@ -37,7 +37,7 @@ export interface MemoryFilter {
   readonly until?: number;
   readonly source?: string;
 }
-type Embedder = (texts: readonly string[], options: { kind: 'query' | 'passage'; signal?: AbortSignal | undefined }) => Promise<{ vectors: number[][]; model: string } | null>;
+type Embedder = (texts: readonly string[], options: { kind: 'query' | 'passage'; signal?: AbortSignal | undefined; requiredModel?:string }) => Promise<{ vectors: number[][]; model: string } | null>;
 
 export class MemoryBackendError extends Error {
   readonly code: string;
@@ -163,12 +163,12 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
   async function storeEmbedding(id: string, scope: string, cipher: OwnerCipher, content: string,signal?:AbortSignal): Promise<void> {
     if (!embed) return;
     try {
-      const before=db.prepare('SELECT rid, content_enc FROM memories WHERE id = ? AND owner_id = ?').get(id,scope) as {rid:number;content_enc:string}|undefined;
+      const before=db.prepare('SELECT rid, content_enc, embedding_enc, embedding_model FROM memories WHERE id = ? AND owner_id = ?').get(id,scope) as {rid:number;content_enc:string;embedding_enc:string|null;embedding_model:string}|undefined;
       if(!before||cipher.decrypt(before.content_enc)!==content)return;
       const result = await embed([content], { kind: 'passage',signal });
       signal?.throwIfAborted();
       if (!result?.vectors[0] || !result.vectors[0].length || !result.vectors[0].every(Number.isFinite)) return;
-      const saved=db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ? AND owner_id = ? AND rid = ? AND content_enc = ?').run(cipher.encryptVector(result.vectors[0]), result.model, id,scope,before.rid,before.content_enc);
+      const saved=db.prepare('UPDATE memories SET embedding_enc = ?, embedding_model = ? WHERE id = ? AND owner_id = ? AND rid = ? AND content_enc = ? AND embedding_enc IS ? AND embedding_model IS ?').run(cipher.encryptVector(result.vectors[0]), result.model, id,scope,before.rid,before.content_enc,before.embedding_enc,before.embedding_model);
       if(Number(saved.changes)>0)vectorCache.delete(scope);
     } catch { /* retrieval falls back to BM25 for this record */ }
   }
@@ -485,6 +485,40 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     return done;
   }
 
+  // Explicit per-owner migration. Stored note text is unchanged; existing vectors
+  // are replaced only after an exact-model result and compare-and-swap succeeds.
+  // No shared/public records are selected and no automatic cross-provider transfer.
+  function migrationCoverage(ownerId:string,targetModel:string){
+    const row=db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN embedding_enc IS NOT NULL AND embedding_model=? THEN 1 ELSE 0 END),0) AS ready FROM memories WHERE owner_id=? AND namespace='private' AND (expires_at IS NULL OR expires_at>?)").get(targetModel,ownerId,now()) as {total:number;ready:number};
+    return {total:Number(row.total),ready:Number(row.ready),remaining:Number(row.total)-Number(row.ready)};
+  }
+  async function migrateEmbeddings(ownerId:string,targetModel:string,limit=2,signal?:AbortSignal){
+    if(!ownerId||!targetModel||targetModel.length>260||!embed)throw new MemoryBackendError('EMBED_MIGRATION_NOT_CONFIGURED',503);
+    const rows=db.prepare("SELECT rid,id,content_enc,embedding_enc,embedding_model FROM memories WHERE owner_id=? AND namespace='private' AND (expires_at IS NULL OR expires_at>?) AND (embedding_enc IS NULL OR embedding_model<>?) ORDER BY rid LIMIT ?").all(ownerId,now(),targetModel,Math.max(1,Math.min(2,Math.floor(Number(limit)||2)))) as Array<{rid:number;id:string;content_enc:string;embedding_enc:string|null;embedding_model:string}>;
+    let attempted=0,migrated=0,skipped=0;let state:'complete'|'partial'|'unavailable'|'cancelled'='partial';
+    const cipher=cipherFor(ownerId,'private');
+    for(const row of rows){
+      if(signal?.aborted){state='cancelled';break;}
+      let content:string;try{content=cipher.decrypt(row.content_enc);}catch{skipped++;continue;}
+      if(containsPlaintextCredential(content)){skipped++;continue;}
+      // A previous record may have changed before this batch reached it.
+      const current=db.prepare("SELECT rid FROM memories WHERE rid=? AND id=? AND owner_id=? AND namespace='private' AND content_enc=? AND embedding_enc IS ? AND embedding_model IS ? AND (expires_at IS NULL OR expires_at>?)").get(row.rid,row.id,ownerId,row.content_enc,row.embedding_enc,row.embedding_model,now());
+      if(!current){skipped++;continue;}
+      attempted++;
+      try{
+        const result=await embed([content],{kind:'passage',requiredModel:targetModel,signal});
+        signal?.throwIfAborted();
+        const vector=result?.vectors[0];
+        if(result?.model!==targetModel||!Array.isArray(vector)||!vector.length||vector.length>16384||!vector.every(Number.isFinite)||!vector.some(n=>n!==0)){state='unavailable';break;}
+        const changed=db.prepare("UPDATE memories SET embedding_enc=?,embedding_model=? WHERE rid=? AND id=? AND owner_id=? AND namespace='private' AND content_enc=? AND embedding_enc IS ? AND embedding_model IS ? AND (expires_at IS NULL OR expires_at>?)").run(cipher.encryptVector(vector),targetModel,row.rid,row.id,ownerId,row.content_enc,row.embedding_enc,row.embedding_model,now());
+        if(Number(changed.changes)>0){migrated++;vectorCache.delete(ownerId);}else skipped++;
+      }catch{state=signal?.aborted?'cancelled':'unavailable';break;}
+    }
+    const coverage=migrationCoverage(ownerId,targetModel);
+    if(state==='partial'&&coverage.remaining===0)state='complete';
+    return {attempted,migrated,skipped,state,...coverage};
+  }
+
   function pruneExpired(): number {
     const rows = db.prepare('SELECT rid, id, owner_id FROM memories WHERE expires_at IS NOT NULL AND expires_at <= ?').all(now()) as Array<{ rid: number; id: string; owner_id: string }>;
     transaction(db, () => {
@@ -555,6 +589,6 @@ export function createMemoryBackend({ db, crypto, embed = null, now = () => Date
     }
     return { notes, duplicates, unreadable, unchanged180d };
   }
-  return Object.freeze({ coverage, healthStats, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, markTombstonesIfAbsent, markDeletedIfAbsent, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
+  return Object.freeze({ coverage, migrationCoverage, migrateEmbeddings, healthStats, put, get, list, update, remove, removeBySourceRef, purge, tombstones, isDeleted, adoptTombstones, markTombstonesIfAbsent, markDeletedIfAbsent, exportJsonl, importJsonl, query, backfillEmbeddings, pruneExpired, recordTurn, pendingConversations, conversationTurns, markConsolidated });
 }
 export type MemoryBackend = ReturnType<typeof createMemoryBackend>;

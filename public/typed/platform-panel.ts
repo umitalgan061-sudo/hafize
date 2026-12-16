@@ -99,6 +99,21 @@ function buildPanel(): HTMLElement {
     ]));
   }));
 
+  panel.append(section('Hafıza model geçişi', 'Yalnız kendi özel hafıza kayıtlarının vektörlerini seçili embedding modeliyle yeniden oluşturur. Otomatik geçmiş veri aktarımı yapılmaz.', async(body)=>{
+    const path='/api/memory/embedding-migration';
+    const report=el('p','platform-hint');
+    const action=button('Onayla ve en çok 2 kaydı işle',async()=>{
+      if(!target)return;
+      if(!window.confirm('Seçili embedding modeli ('+target+') en çok 2 özel hafıza notunun metnini işleyecek. Uzak modelse metin mevcut sağlayıcıya gönderilir. Devam edilsin mi?'))return;
+      try{const result=await hafizeApi.platform<Json>(path,'POST',{confirm:true,targetModel:target});report.textContent=`Durum: ${result.state==='complete'?'Tamamlandı':result.state==='unavailable'?'Model erişilemiyor; eski vektörler korundu':result.state==='cancelled'?'Kesildi':'Kısmi'} · Güncellenen: ${result.migrated} · Kalan: ${result.remaining}. Sonraki grup için 30 saniye sonra Yenile.`;action.hidden=true;}
+      catch{report.textContent='Geçiş başlatılamadı veya sonucu doğrulanamadı. Bir süre sonra Yenile ile durumu kontrol edin.';}
+    });
+    const status=await hafizeApi.platform<Json>(path);
+    const target=typeof status.targetModel==='string'?status.targetModel:null;
+    body.append(el('p','platform-hint',target?`Hedef: ${target} · Uyumlu: ${status.ready} / ${status.total} · Kalan: ${status.remaining}`:'Yapılandırılmış embedding modeli yok.'),report);
+    if(target&&Number(status.remaining)>0){if(status.busy||Number(status.retryInMs)>0){body.append(el('p','platform-hint','Geçiş meşgul. Bir süre sonra Yenile.'));}else body.append(action);}
+  }));
+
   panel.append(section('Gözlem (son 24 saat)', 'Yanıt süreleri, araç başarı oranları, token kullanımı ve geri bildirimler.', async (body) => {
     const data = await hafizeApi.platform<Json>('/api/observability/summary?hours=24');
     const satisfaction = data.feedback?.satisfaction;
