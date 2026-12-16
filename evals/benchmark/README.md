@@ -29,3 +29,19 @@ katmanları listeler ve sıfırdan farklı çıkış koduyla biter.
 - Gerçek model katmanı çalıştırılmadı (kota korunuyor). 19 Kasım tarihli tek kayıt `akil-yurutme` açıklamasında.
 - Simülasyon kanıtı olmayan alanlar: Türkçe anlama, akıl yürütme, matematik, kodlama, hata ayıklama, teknik
   analiz, araştırma, kaynak doğrulama, görev planlama, araç kullanımı, görsel analiz, tarayıcı, otomasyon.
+
+## Benchmark 2.0 (16 Aralık 2026)
+
+Sonuç biçimi sürüm 2 oldu. Her alan ve katman için artık şunlar da yazılıyor:
+
+- **Süre:** testlerin toplam süresi (ms).
+- **Kaynak:** gerçek model çağrısı sayısı. Deterministik ve simülasyon katmanlarında bu sayı her zaman 0'dır, çünkü bu katmanlar model kullanmaz veya sahte sağlayıcı kullanır. Gerçek model katmanında vaka sayısıdır.
+- **Hata türleri:** beklentinin tutmaması, zaman aşımı, fırlatılan hata veya sonuç alınamaması.
+
+Gerçek kullanım beşinci, ayrı bir kanıttır. Bu raporda yer almaz. Yönetim merkezindeki **Zekâ ölçümü (Benchmark 2.0)** bölümü onu sunucunun kendi telemetrisinden niyet başına gösterir: tur sayısı, çözülen, araç hatası, belirsiz niyet, bütçesi dolan ve p50/p95 süre. Bu hesapta metin kullanılmaz. Aynı bölüm `evals/benchmark/results` içindeki en yeni sürüm ölçümünü de alan alan gösterir ve önceki ölçüme göre gerilemeleri listeler.
+
+İlk 2.0 ölçümü `2026-12-16-81ca145.json` dosyasındadır:
+
+- Deterministik: 59 dosya, 19 alanın hepsinde 0 başarısız.
+- Simülasyon: 9 betikten 8'i geçti. `test-nested-delegation.mjs` önceki ölçümde olduğu gibi yine başarısız; hata türü beklentinin tutmaması.
+- Gerçek model katmanı çalıştırılmadı.

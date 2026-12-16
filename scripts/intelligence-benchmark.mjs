@@ -6,6 +6,9 @@
 //   realModel      evals/suites run through scripts/eval.mjs against a running server: uses quota,
 //                  so it runs only with --real, a --base, and a --max-cases cap it must fit under
 //   acceptance     what only a person or a physical device can confirm: listed, never scored here
+//   realUser       live telemetry of real turns; never part of this report, shown apart in the admin center
+// Version 2 adds, per area and tier, the time spent (ms), real model calls (0 for the free tiers by
+// construction: they run against no model or a fake one) and failure counts by kind.
 // An area or tier without evidence is reported as "ölçülmedi". Nothing is estimated.
 //
 //   node scripts/intelligence-benchmark.mjs                     free tiers, compare with the last result
@@ -16,6 +19,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFi
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {failureKind} from '../lib/benchmark-report.ts';
 
 const ROOT=join(dirname(fileURLToPath(import.meta.url)),'..');
 const RESULTS=join(ROOT,'evals','benchmark','results');
@@ -32,13 +36,17 @@ function runDeterministic(files){
   const out=mkdtempSync(join(tmpdir(),'hafize-bench-'));const report=join(out,'vitest.json');
   const started=Date.now();
   spawnSync(process.execPath,[join(ROOT,'node_modules','vitest','vitest.mjs'),'run',...files,'--reporter=json','--outputFile='+report],{cwd:ROOT,encoding:'utf8',timeout:600_000});
-  const byFile=new Map(files.map(file=>[file,{passed:0,failed:0,ran:false}]));
+  const byFile=new Map(files.map(file=>[file,{passed:0,failed:0,ran:false,ms:0,errors:{}}]));
   if(existsSync(report)){
     for(const result of JSON.parse(readFileSync(report,'utf8')).testResults??[]){
       const file=files.find(name=>String(result.name).endsWith('/'+name)||result.name===name);if(!file)continue;
       const row=byFile.get(file);row.ran=true;
-      for(const test of result.assertionResults??[]){if(test.status==='passed')row.passed++;else if(test.status==='failed')row.failed++;}
-      if(result.status==='failed'&&!row.failed)row.failed=1;
+      for(const test of result.assertionResults??[]){
+        row.ms+=Math.round(Number(test.duration)||0);
+        if(test.status==='passed')row.passed++;
+        else if(test.status==='failed'){row.failed++;const kind=failureKind((test.failureMessages??[]).join('\n'));row.errors[kind]=(row.errors[kind]??0)+1;}
+      }
+      if(result.status==='failed'&&!row.failed){row.failed=1;const kind=failureKind(result.message);row.errors[kind]=(row.errors[kind]??0)+1;}
     }
   }
   rmSync(out,{recursive:true,force:true});
@@ -51,7 +59,8 @@ function runSimulation(scripts){
     const started=Date.now();
     const r=spawnSync(process.execPath,[join(ROOT,script)],{cwd:ROOT,encoding:'utf8',timeout:300_000});
     const tail=String(r.stdout||'').trim().split('\n').filter(line=>line&&!/ExperimentalWarning|trace-warnings/.test(line)).slice(-1)[0]??'';
-    byScript.set(script,{ok:r.status===0,seconds:Math.round((Date.now()-started)/1000),line:tail.slice(0,240)});
+    const error=r.status===0?null:r.error?.code==='ETIMEDOUT'||r.signal?'timeout':failureKind(String(r.stderr||'').split('\n').find(line=>/Error|expected|assert/i.test(line))||'exit '+r.status);
+    byScript.set(script,{ok:r.status===0,ms:Date.now()-started,seconds:Math.round((Date.now()-started)/1000),line:tail.slice(0,240),...(error?{error}:{})});
   }
   return byScript;
 }
@@ -65,9 +74,10 @@ function runReal(suites){
   if(total>cap)return {ran:false,reason:`Toplam ${total} vaka --max-cases ${cap} sınırını aşıyor; daha az alan seçin veya sınırı bilerek artırın`};
   const bySuite=new Map();
   for(const name of suites){
+    const started=Date.now();
     const r=spawnSync(process.execPath,[join(ROOT,'scripts','eval.mjs'),'run','--suite',name,'--base',base,'--concurrency','1'],{cwd:ROOT,encoding:'utf8',timeout:3_600_000,env:process.env});
     const m=/(\d+)\/(\d+) geçti/.exec(String(r.stdout));
-    bySuite.set(name,m?{passed:Number(m[1]),total:Number(m[2])}:{error:'eval.mjs sonuç vermedi (çıkış '+r.status+')'});
+    bySuite.set(name,m?{passed:Number(m[1]),total:Number(m[2]),ms:Date.now()-started,modelCases:Number(m[2])}:{error:'eval.mjs sonuç vermedi (çıkış '+r.status+')'});
   }
   return {ran:true,bySuite};
 }
@@ -80,16 +90,18 @@ const sim=runSimulation(simulationScripts);
 const real=runReal(unique(areas.flatMap(a=>a.realModel)));
 
 const result={
-  benchmark:'hafize-intelligence',version:1,commit:commit(),at:new Date().toISOString(),
+  benchmark:'hafize-intelligence',version:2,commit:commit(),at:new Date().toISOString(),
   tiers:{deterministic:{seconds:det.seconds},simulation:{ran:simulationScripts.length>0},realModel:real.ran?{ran:true}:{ran:false,reason:real.reason}},
   areas:areas.map(area=>{
     const files=area.deterministic.map(file=>({file,...det.byFile.get(file)}));
     const passed=files.reduce((s,f)=>s+f.passed,0),failed=files.reduce((s,f)=>s+f.failed,0);
     const scripts=area.simulation.map(script=>({script,...(sim.get(script)??{ok:null,skipped:true})}));
     const realRows=area.realModel.map(suite=>({suite,...(real.ran?real.bySuite.get(suite):{status:'ölçülmedi'})}));
+    const merge=(rows)=>rows.reduce((all,row)=>{for(const [kind,count] of Object.entries(row??{}))all[kind]=(all[kind]??0)+count;return all;},{});
+    const errors={deterministic:merge(files.map(f=>f.errors)),simulation:merge(scripts.map(s=>s.error?{[s.error]:1}:{}))};
     return {id:area.id,name:area.name,
-      deterministic:files.length?{passed,failed,files}:{status:'ölçülmedi'},
-      simulation:scripts.length?{passed:scripts.filter(s=>s.ok===true).length,failed:scripts.filter(s=>s.ok===false).length,scripts}:{status:'ölçülmedi'},
+      deterministic:files.length?{passed,failed,ms:files.reduce((sum,f)=>sum+(f.ms??0),0),modelCalls:0,errors:errors.deterministic,files}:{status:'ölçülmedi'},
+      simulation:scripts.length?{passed:scripts.filter(s=>s.ok===true).length,failed:scripts.filter(s=>s.ok===false).length,ms:scripts.reduce((sum,x)=>sum+(x.ms??0),0),modelCalls:0,errors:errors.simulation,scripts}:{status:'ölçülmedi'},
       realModel:realRows.length?realRows:{status:'ölçülmedi'},
       acceptance:area.acceptance.length?{status:'kullanıcı veya cihaz doğrulaması bekliyor',items:area.acceptance}:{status:'tanımlanmadı'}};
   })

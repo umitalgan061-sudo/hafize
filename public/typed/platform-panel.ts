@@ -189,6 +189,26 @@ function buildPanel(): HTMLElement {
     ])));
   }));
 
+  panel.append(section('Zekâ ölçümü (Benchmark 2.0)', 'Sürüm testleri ile gerçek kullanım ayrı gösterilir; tek bir puanda birleştirilmez. Ölçülmeyen alan "ölçülmedi" olarak kalır.', async (body) => {
+    const data = await hafizeApi.platform<Json>('/api/benchmark');
+    const release = data.release || {};
+    const errorLabels: Record<string, string> = { assertion: 'beklenti tutmadı', timeout: 'zaman aşımı', exception: 'hata fırlattı', no_result: 'sonuç yok' };
+    const cell = (tier: Json) => {
+      if (!tier || tier.status !== 'measured') return 'ölçülmedi';
+      const errors = Object.entries(tier.errors || {}).map(([kind, count]) => `${count} ${errorLabels[kind] || kind}`).join(', ');
+      return `${tier.passed}/${Number(tier.passed) + Number(tier.failed)}${tier.ms != null ? ` · ${(Number(tier.ms) / 1000).toFixed(1)} sn` : ''}${tier.modelCalls != null ? ` · ${tier.modelCalls} model çağrısı` : ''}${errors ? ` · ${errors}` : ''}`;
+    };
+    if (!release.available) body.append(el('p', 'platform-empty', 'Kayıtlı sürüm ölçümü yok.'));
+    else {
+      body.append(el('p', 'platform-hint', `Sürüm ölçümü: ${String(release.commit)} (${date(Date.parse(String(release.at)))}), sürüm ${release.version}. Deterministik ve simülasyon katmanları gerçek model kullanmaz. Gerçek model katmanı: ${release.realModelTier?.ran ? 'çalıştı' : `çalışmadı (${String(release.realModelTier?.reason || 'neden yok')})`}.${(release.regressions || []).length ? ` Önceki ölçüme göre gerileme: ${(release.regressions || []).join('; ')}` : release.comparedWith ? ' Önceki ölçüme göre gerileme yok.' : ''}`));
+      body.append(table(['Alan', 'Deterministik', 'Simülasyon', 'Gerçek model', 'Kişi/cihaz onayı'], (release.areas || []).map((area: Json) => [String(area.name), cell(area.deterministic), cell(area.simulation), cell(area.realModel), area.acceptance ? `${area.acceptance} madde bekliyor` : '—'])));
+    }
+    const real = data.realUser || {};
+    body.append(el('p', 'platform-hint', `Gerçek kullanım (bu sunucunun son 7 gündeki ${real.turns || 0} turu, telemetriden; metin kullanılmaz):`));
+    if (!(real.intents || []).length) body.append(el('p', 'platform-empty', 'Bu dönemde kayıtlı tur yok.'));
+    else body.append(table(['Niyet', 'Tur', 'Çözüldü', 'Araç hatası', 'Belirsiz', 'Bütçe doldu', 'Süre (p50 / p95)'], (real.intents || []).map((row: Json) => [String(row.intent), Number(row.turns), Number(row.resolved), Number(row.toolFailures), Number(row.uncertain), Number(row.budgetFull), `${row.p50Ms != null ? (Number(row.p50Ms) / 1000).toFixed(1) : '—'} / ${row.p95Ms != null ? (Number(row.p95Ms) / 1000).toFixed(1) : '—'} sn`])));
+  }));
+
   panel.append(section('Kontrollü öğrenme', 'Hafize’nin zorlandığı tur türleri ve izinle verdiğiniz örnekler. Hafize kendi kurallarını, izinlerini veya güvenlik ayarlarını buradan değiştirmez.', async (body) => {
     const classLabels: Record<string, string> = { user_rejected: 'Beğenilmeyen yanıt', unresolved_answer: 'Çözülemeyen yanıt', tool_failure: 'Araç hatası', missing_tool: 'Eksik araç', intent_uncertain: 'Belirsiz niyet', intent_disagreement: 'Niyet ile kullanılan araç uyuşmadı', round_budget_exhausted: 'Araç turu bütçesi doldu' };
     const routeLabels: Record<string, string> = { regression_scenario: 'Regresyon senaryosu', routing: 'Yönlendirme', model: 'Model', tooling: 'Araç', budget: 'Bütçe' };
