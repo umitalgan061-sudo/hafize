@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- #1549: dört zorunlu kontrol, 2343/2343 regresyon ve squash merge 3c15e07. Takip paketi: bağımlı uzman, açık useDependencyReports seçeneğiyle yalnız doğrudan ön koşul raporlarını kaynak kimliği ve kesilme bilgisiyle alır. Raporlar mevcut çıktı güvenlik denetiminden tam metin olarak geçirilir; sentez adımı araçsızdır, beklenmeyen araç çağrısı reddedilir. Bağımsız başarılı raporlar korunur. Bu aktarım oturum içidir; kalıcı grafik ve otomatik kurtarma değildir. CI ve yayın doğrulanmayı bekliyor.
+
 - #1548, dört zorunlu kontrol ve 2338/2338 regresyon testi sonrası 08df9f8 ile merge edildi. Takip paketi: mevcut salt-okunur uzman ekip aracında dependsOn ile ön koşul sıralaması, bütün grafiğin çalıştırmadan önce doğrulanması, başarısız ön koşulun ardıllarını çalıştırmama, bağımsız raporları koruma ve iptal. Yeni bir araç veya yetki eklenmedi. Grafikte içerik aktarımı, kalıcı checkpoint ve otomatik alternatif plan bu paketin kapsamı değil. Beş sentetik kabul testi eklendi; CI ve yayın bekleniyor.
 
 - #1547 düzeltme CI dört zorunlu kontrolü geçti, 9aa533b ile merge edildi. Takip paketi: uzman raporlarının boş/başlangıç vaadi olması, tüm ekip başarısızlığı, kısmi sonuç, iptal ve yerel bütçe kesintisi ayrı sınıflandırılır. Sentetik sağlayıcıyla araç sınırı ve gerçek görev defterine karşı kalıcı kabul matrisi eklendi. Yeni CI ve yayın bekleniyor.

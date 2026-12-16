@@ -196,3 +196,23 @@ describe('dependency report synthesis',()=>{
     expect(reads).toBe(0);
   });
 });
+
+it('uses report data for a successful tool-free synthesis without changing the normal expert route',async()=>{
+  const f=await fixture('report-success');
+  const reviewer=f.registry.agents.find(a=>a.id==='agency-code-reviewer')!;
+  const predecessor=f.experts.find(a=>a.id!==reviewer.id)!;
+  const received:Record<string,unknown>[]=[];
+  const delegator=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async({agent,task,parentTaskId,dependencyReports})=>{
+    if(agent.id===predecessor.id)return {ok:true,content:'Kaynak A: 17 kayıt.'};
+    return runDelegatedAgent({agent,task,parentTaskId,dependencyReports,traceId:f.traceId,registry:f.registry,runLedger:f.ledger,model:'mock',githubReadConfigured:true,
+      githubReadFile:async()=>({content:'data'}),complete:async payload=>{
+        received.push(payload as Record<string,unknown>);
+        return {choices:[{finish_reason:'stop',message:{role:'assistant',content:'Rapor sentezi tamamlandı.'}}]};
+      }});
+  }});
+  expect(await delegator.delegateBatch([{agentId:predecessor.id,task:'Rapor üret'},{agentId:reviewer.id,task:'Sentez',dependsOn:[predecessor.id],useDependencyReports:true}])).toMatchObject({ok:true,value:{completed:2,deliveryVerified:false}});
+  expect(await delegator.delegate({agentId:reviewer.id,task:'Normal inceleme'})).toMatchObject({ok:true});
+  expect(received[0]).not.toHaveProperty('tools');
+  expect(received[1]).toHaveProperty('tools');
+  expect((received[1]!.messages as {content:string}[])[1]!.content).toBe('Normal inceleme');
+});
