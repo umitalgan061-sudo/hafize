@@ -16,23 +16,34 @@ const w = (body: string, weight: number): Rule => [new RegExp(B + '(?:' + body +
 
 const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule[]>> = {
   image: [
+    // Concept: a card, invitation or cover to prepare is a picture to make.
+    w('(?:kart|davetiye|afiş|kapak|banner|poster)\\p{L}* .{0,20}(?:hazırla|yap|çiz|tasarla|oluştur)', 3),
+    w('resim (?:patlat|yap|oluştur)', 1.5),
     w('(?:resim|resmi|görsel|görseli|görüntü|logo|logosu|illüstrasyon|afiş|poster|kapak görseli|duvar kağıdı)', 2),
     w('(?:çiz|çizer|çizebilir|tasarla)', 1.5),
     w('(?:diyagram|akış şeması|şema çiz)', 3)
   ],
   develop: [
-    w('(?:github|gitlab|depo(?:ya|da|yu|nun)?|repo(?:ya|da|yu)?|pull request|pr' + E + '|commit|merge|branch|dal(?:ı|a|da)' + E + ')', 3),
+    w('(?:github|gitlab|depo(?:ya|da|yu|nun)?|repo(?:ya|da|yu)?|pull request|pr(?:ı|i|u|ü|a|e|da|de|dan|den|lar|ler|ları|leri)?' + E + '|commit|merge|branch|dal(?:ı|a|da)' + E + '|push' + E + ')', 3),
     w('(?:kod(?:u|unu|da|a|lar)?|fonksiyon|typescript|javascript|python|derle|hata ayıkla|bug(?:ı|u|lar|ları)?' + E + '|test(?:leri)? çalıştır|birim test|npm|deploy)', 2.5),
     w('(?:localhost|sunucuyu başlat|terminal|komutu çalıştır)', 2.5),
     // Technical vocabulary: a request that names the stack is development work, even when it says "analiz et".
-    w('(?:regex|docker|kotlin|react|cors|api' + E + '|vitest|jest|typescript|node\\.?js|sqlite|postgre(?:sql)?|migration|oauth|websocket|redis|rate limiter|heap|bileşen(?:i)?|endpoint|keepalive|bellek sızıntısı|index' + E + '|ci' + E + '|foreground service|token bucket|sorgu(?:su)?' + E + '|render(?:da|daki|a|ın|in)?' + E + '|açılış süresi|soğuk başlangıç|cold start)', 3.5)
+    w('(?:regex|docker|kotlin|react|cors|api' + E + '|vitest|jest|typescript|node\\.?js|sqlite|postgre(?:sql)?|migration|oauth|websocket|redis|rate limiter|heap|bileşen(?:i)?|endpoint|keepalive|bellek sızıntısı|index' + E + '|ci' + E + '|foreground service|token bucket|sorgu(?:su)?' + E + '|render(?:da|daki|a|ın|in)?' + E + '|açılış süresi|soğuk başlangıç|cold start|modül\\p{L}*|refactor\\p{L}*|kod taban\\p{L}*)', 3.5)
   ],
   memory: [
+    // Concept: keeping something in mind or somewhere ("aklında dursun", "bi kenara yaz", "bir yerde tut").
+    w('(?:akl|kafan)\\p{L}* (?:tut|dur|kal|ol)\\p{L}*', 3),
+    w('(?:bir|bi) (?:yer|kenar)\\p{L}* (?:\\p{L}+ ){0,2}(?:yaz|geçir|kaydet|tut|not)\\p{L}*', 3),
+    w('not\\p{L}* (?:ekle|yaz|al)\\p{L}*', 3),
+    w('(?:hafıza|memory)\\p{L}*', 2.5),
     w('(?:hatırla' + E + '|hatırlıyor musun|aklında tut|unutma' + E + '|not al|kaydet|hafızan(?:a|da|dan)|hafızaya)', 3),
     w('(?:unut' + E + '|sil bunu hafızandan|hafızandan sil)', 3),
     w('(?:bir yere yaz|not et|aklımda kalmaz|aklında olsun|aklımda olsun)', 3)
   ],
   schedule: [
+    // Concept: a nudge before or at a time ("yarım saat önce uyar", "aklıma getir", "unutursam söyle").
+    w('(?:beni )?uyar(?:ır|sın|ırsın|ır mısın|abilir)?' + E, 2.5),
+    w('(?:aklıma getir|aklıma gelsin|unutursam|unutabilirim|hatırlatıcı)', 3),
     w('(?:hatırlat|hatırlatıcı|hatırlatma)', 3.5),
     w('(?:her (?:gün|sabah|akşam|gece|hafta|ay|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar)|haftada bir|günde bir)', 2.5),
     w('(?:zamanla|planla|takvim(?:e|ime) ekle|randevu)', 2),
@@ -40,25 +51,39 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:dürt|unutmayayım|unutmamalıyım|kaçırmamam|kaçırmayayım|önce haber ver|haber ver)', 3)
   ],
   device: [
+    // Concept: waking up ("6'da kalkmam lazım", "uyuyakalırsam", "beni 7 gibi kaldır") and screen comfort.
+    w('(?:beni .{0,12}kaldır|kaldır.{0,4} beni|uyuyakal\\p{L}*|kalkmam (?:lazım|gerek)|erken kalk\\p{L}*)', 3.5),
+    w('ekran\\p{L}* .{0,24}(?:göz|yak|parlak|kıs|karart|aydınlat|yorul)\\p{L}*', 3.5),
     w('(?:uyandır|kaldır beni|ekran(?:ı)? (?:çok )?parlak|telefon (?:et|aç)|alarm|zamanlayıcı|geri sayım|kronometre|el feneri|fener(?:i)?|bluetooth|wi-?fi|parlaklı[kğ]|ses(?:i|ini)? .{0,15}(?:aç|kıs|yükselt|azalt|artır))', 3.5),
     w('(?:ara' + E + '|arar mısın|telefon et|sms|mesaj (?:gönder|at|yolla))', 1.5),
     w('(?:uygulama(?:yı|sını)? aç|whatsapp(?:ı)? aç|kamera(?:yı)? aç|spotify(?:ı)? aç)', 3)
   ],
   browse: [
     w('(?:https?://|www\\.)', 4),
-    w('(?:[a-z0-9-]+\\.(?:com|com\\.tr|org|net|gov\\.tr|edu\\.tr|io)' + E + ')', 2.5),
+    w('(?:[a-z0-9-]+\\.(?:com\\.tr|com|org|net|gov\\.tr|edu\\.tr|io)(?:\\p{L}{1,4})?' + E + ')', 2.5),
     w('(?:siteye|sitesine|sayfaya|sayfasına|web sitesi|siteyi|sayfayı|sitesini|sayfasını) ?(?:gir|git|aç|bak)?', 2),
     w('(?:tıkla|formu doldur|butona bas|giriş yap)', 1.5),
     w('(?:(?:sayfasını|sitesini|adresini|linki|bağlantıyı) (?:aç|ziyaret et|görüntüle)|(?:sekme|sekmeyi|sekmede|sekmeleri|sekmelerde) (?:aç|göster|değiştir|kapat)|tarayıcıda aç)', 4)
   ],
   email: [
-    w('(?:gmail|e-?posta|mail(?:i|e|de|den|im|imi|ler|leri|lerim|lerimi)?' + E + '|gelen kutu|maile|postalar)', 3.5)
+    w('(?:gmail|e-?posta\\p{L}*|mail\\p{L}*|gelen kutu|postalar)', 3.5)
   ],
   weather: [
+    // Concept: how the weather will feel or allow ("üşür müyüm", "ayaz", "denize girilir mi", "piknik iptal mi").
+    w('(?:üşü|terle|ayaz|zemheri|buzlan)\\p{L}*', 3.5),
+    w('yağmur\\p{L}*', 3),
+    w('denize gir\\p{L}*', 3),
+    w('(?:piknik|kamp|yürüyüş|gezi|mangal|bisiklet|koşu)\\p{L}* .{0,40}(?:iptal|ertele|olur mu|uygun mu|yapılır mı)', 3),
     w('(?:hava durumu|hava nasıl|havalar nasıl|yağmur (?:yağ|var mı|bekleniyor)|kar yağ|(?:bugün|yarın|bu akşam|bu gece) .{0,40}kar var mı|kaç derece|sıcaklık|nem oranı|rüzgar|yağış|şemsiye|buz tut|don olur|kar yağar)', 4),
     w('(?:mont|ceket|kaban|şemsiye|kazak)(?:ımı|ı|ını)? .{0,12}(?:al|giy)', 3)
   ],
   research: [
+    // Concept: prices, markets and which of two is better.
+    w('(?:dolar|euro|avro|sterlin|altın|bitcoin|kripto|borsa|bist)\\p{L}*', 2.5),
+    w('(?:fiyat|ücret)\\p{L}*|ne kadar tutuyor|ne tutar|kaç para', 2.5),
+    w('hangi(?:si)? .{0,24}daha (?:iyi|uygun|ucuz|mantıklı|hızlı)', 3),
+    // Searching the web is research, not a phone call ("internette ara").
+    w('(?:internet|web|google|net)\\p{L}* (?:\\p{L}+ )?ara\\p{L}*', 3.5),
     w('(?:araştır|araştırma|derinlemesine|kaynak(?:larıyla|lı|ları|lar)|rapor hazırla|karşılaştır|literatür|analiz et)', 3),
     w('(?:son (?:gelişmeler|haberler|durum)|güncel|bugünkü|haberler|en yeni)', 2),
     w('(?:fiyatı ne kadar|kaç para|kur(?:u)? ne|ne alemde|kaç (?:lira|tl|dolar|euro)|(?:dolar|euro|altın|borsa)' + E + ')', 2.5)

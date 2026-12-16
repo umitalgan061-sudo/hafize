@@ -191,7 +191,7 @@ export function createTelemetry(options: TelemetryOptions) {
     const intents = new Map<string, { count: number; agree: number; otherTools: number; noTools: number }>();
     // Work mode the request reader chose, and how often it found several asks, a reference or a missing detail.
     const modes = new Map<string, number>();
-    const understanding = { turns: 0, multiIntent: 0, references: 0, clarify: 0, missingTools: 0 };
+    const understanding = { turns: 0, multiIntent: 0, references: 0, clarify: 0, missingTools: 0, uncertain: 0 };
     const missing = new Map<string, number>();
     for (const span of spans) {
       if (span.attributes.includes('"intent.name"')) {
@@ -212,6 +212,7 @@ export function createTelemetry(options: TelemetryOptions) {
           if (Number(attrs['intent.count']) > 1) understanding.multiIntent += 1;
           if (attrs['intent.references'] === true) understanding.references += 1;
           if (attrs['intent.clarify'] === true) understanding.clarify += 1;
+          if (attrs['intent.uncertain'] === true) understanding.uncertain += 1;
           // Turns whose request needed a tool family this run did not have (recorded since the tool catalog).
           const lacking = typeof attrs['intent.missing_tools'] === 'string' ? attrs['intent.missing_tools'].split(',').filter(Boolean) : [];
           if (lacking.length) understanding.missingTools += 1;

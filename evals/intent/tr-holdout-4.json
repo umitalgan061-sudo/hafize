@@ -1,0 +1,655 @@
+{
+ "description": "Dördüncü ayrı küme (bağımsız test). 16 Aralık 2026'da genelleme kuralları yazıldıktan SONRA ve kurallara bakmadan yazıldı; ilk ölçüm değiştirilmeden kaydedilir. Üçüncü kümenin ilk hataları kurallar yazılırken görüldüğü için üçüncü küme geliştirme kümesine geçti.",
+ "version": 1,
+ "cases": [
+  {
+   "id": "holdout4-yazim-1",
+   "category": "yazim",
+   "text": "perşembe günü izmirde hava nsl olcak",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-yazim-2",
+   "category": "yazim",
+   "text": "son gelen maili özetlermisin",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-yazim-3",
+   "category": "yazim",
+   "text": "bana bir uzay gemisi resmi çizebilirmisin",
+   "expect": {
+    "intents": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-yazim-4",
+   "category": "yazim",
+   "text": "yarın saat 10da toplantıyı hatırlatırmısın",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-yazim-5",
+   "category": "yazim",
+   "text": "reponun son komitlerine bak",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karakter-1",
+   "category": "karakter",
+   "text": "Cuma aksami Eskisehirde yagis var mi",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karakter-2",
+   "category": "karakter",
+   "text": "Gelen kutusunda faturayla ilgili bir sey var mi",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karakter-3",
+   "category": "karakter",
+   "text": "Telefon numarami unutma: 0532 000 00 00",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karakter-4",
+   "category": "karakter",
+   "text": "Su linki ac: haberler.com",
+   "expect": {
+    "intents": [
+     "browse"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karakter-5",
+   "category": "karakter",
+   "text": "Yarinki sunum icin her sabah 9da hatirlat",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-konusma-1",
+   "category": "konusma",
+   "text": "bi bakıver bakalım yarın hava nasıl",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-konusma-2",
+   "category": "konusma",
+   "text": "şunu not alıver, ev sahibinin adı Kemal",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-konusma-3",
+   "category": "konusma",
+   "text": "şu kodda bi sıkıntı var galiba, testler geçmiyo",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-konusma-4",
+   "category": "konusma",
+   "text": "bi şarkı aç bana spotifydan",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-konusma-5",
+   "category": "konusma",
+   "text": "ya bi sor bakalım altın kaç para olmuş",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-eksik-1",
+   "category": "eksik",
+   "text": "uyandır",
+   "expect": {
+    "intents": [
+     "device"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout4-eksik-2",
+   "category": "eksik",
+   "text": "şunu kaydet",
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout4-eksik-3",
+   "category": "eksik",
+   "text": "mail gönder",
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout4-eksik-4",
+   "category": "eksik",
+   "text": "çizer misin",
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout4-eksik-5",
+   "category": "eksik",
+   "text": "hatırlatır mısın",
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "clarify": true
+   }
+  },
+  {
+   "id": "holdout4-dolayli-1",
+   "category": "dolayli",
+   "text": "Yarın bisikletle işe gitsem ıslanır mıyım",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-dolayli-2",
+   "category": "dolayli",
+   "text": "Akşam 7de ilacımı içmeyi atlamayayım",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-dolayli-3",
+   "category": "dolayli",
+   "text": "Annemin adresi Çankaya Gazi Sokak 5, bunu bilmen iyi olur",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-dolayli-4",
+   "category": "dolayli",
+   "text": "Benzine yine zam geldi mi",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-dolayli-5",
+   "category": "dolayli",
+   "text": "Sabah 5te yola çıkıyorum, gözümü açamazsam diye endişeliyim",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-coklu-1",
+   "category": "coklu",
+   "text": "Yarın Ankarada hava nasıl, bir de kargo maili geldi mi",
+   "expect": {
+    "intents": [
+     "weather",
+     "email"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout4-coklu-2",
+   "category": "coklu",
+   "text": "Projeyi derle ve sonucu bana mail at",
+   "expect": {
+    "intents": [
+     "develop",
+     "email"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout4-coklu-3",
+   "category": "coklu",
+   "text": "Altın fiyatlarını araştır, ayrıca akşam 6ya alarm kur",
+   "expect": {
+    "intents": [
+     "research",
+     "device"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout4-coklu-4",
+   "category": "coklu",
+   "text": "Bu tarifi kaydet ve cumartesi sabahı bana hatırlat",
+   "expect": {
+    "intents": [
+     "memory",
+     "schedule"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout4-coklu-5",
+   "category": "coklu",
+   "text": "Bir afiş tasarla, sonra hafize reposuna ekle",
+   "expect": {
+    "intents": [
+     "image",
+     "develop"
+    ],
+    "mode": "multi_step"
+   }
+  },
+  {
+   "id": "holdout4-gonderme-1",
+   "category": "gonderme",
+   "text": "peki hafta sonu?",
+   "history": [
+    "Antalyada yarın hava nasıl"
+   ],
+   "expect": {
+    "intents": [
+     "weather"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-gonderme-2",
+   "category": "gonderme",
+   "text": "şimdi de testleri çalıştır",
+   "history": [
+    "Login ekranındaki bugı düzelt"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-gonderme-3",
+   "category": "gonderme",
+   "text": "üçüncüsünü aç",
+   "history": [
+    "En iyi kahve makinelerini internette ara"
+   ],
+   "expect": {
+    "intents": [
+     "browse"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-gonderme-4",
+   "category": "gonderme",
+   "text": "arka planı beyaz olsun",
+   "history": [
+    "Bir kedi logosu çiz"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-gonderme-5",
+   "category": "gonderme",
+   "text": "bir saat sonrasına ertele",
+   "history": [
+    "Saat 3te toplantıyı hatırlat"
+   ],
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-zamir-1",
+   "category": "zamir",
+   "text": "onu sabah 8e çek",
+   "history": [
+    "Yarın 7ye alarm kur"
+   ],
+   "expect": {
+    "intents": [
+     "device"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-zamir-2",
+   "category": "zamir",
+   "text": "bunları bir yere not et",
+   "history": [
+    "Kira 15000, aidat 1200, internet 400"
+   ],
+   "expect": {
+    "intents": [
+     "memory"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-zamir-3",
+   "category": "zamir",
+   "text": "ona cevap yaz, yarın uygunum de",
+   "history": [
+    "Selinden gelen maili oku"
+   ],
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-zamir-4",
+   "category": "zamir",
+   "text": "onun kaynaklarını göster",
+   "history": [
+    "Yapay zekâ düzenlemelerini araştır"
+   ],
+   "expect": {
+    "intents": [
+     "research"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-zamir-5",
+   "category": "zamir",
+   "text": "şunu bir daha dene",
+   "history": [
+    "Deploy komutunu çalıştır"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "holdout4-argo-1",
+   "category": "argo",
+   "text": "kanka yarın kar yağar mı sence",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-argo-2",
+   "category": "argo",
+   "text": "abi şu repoya bi el at, build patlıyor",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-argo-3",
+   "category": "argo",
+   "text": "şu mailleri bi süzgeçten geçir",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-argo-4",
+   "category": "argo",
+   "text": "şu cuma meselesini aklında tut",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-argo-5",
+   "category": "argo",
+   "text": "bi sabah 6ya alarm çakıver",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karisik-1",
+   "category": "karisik",
+   "text": "Bu PRı review et",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karisik-2",
+   "category": "karisik",
+   "text": "Yarın Londra forecast nasıl",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karisik-3",
+   "category": "karisik",
+   "text": "Inboxta yeni mail var mı",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karisik-4",
+   "category": "karisik",
+   "text": "Bunun için bir illustration çiz",
+   "expect": {
+    "intents": [
+     "image"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-karisik-5",
+   "category": "karisik",
+   "text": "Bunu note olarak kaydet",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-cikarim-1",
+   "category": "cikarim",
+   "text": "Haftaya düğüne gideceğim, smokin mi giysem takım mı, hava soğuk olacak mı",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-cikarim-2",
+   "category": "cikarim",
+   "text": "Faturanın son ödeme günü 20si, kaçırırsam faiz biniyor",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-cikarim-3",
+   "category": "cikarim",
+   "text": "Sunucu sabahtan beri 502 veriyor",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-cikarim-4",
+   "category": "cikarim",
+   "text": "Bu hafta kiralık araba bulmam lazım, hangi şirket ucuz",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-cikarim-5",
+   "category": "cikarim",
+   "text": "Ekranı okuyamıyorum, çok karanlık",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-arac-1",
+   "category": "arac",
+   "text": "Yarın yağmur yağacak mı",
+   "tools": [
+    "web_search"
+   ],
+   "expect": {
+    "intents": [
+     "weather"
+    ],
+    "unavailable": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "holdout4-arac-2",
+   "category": "arac",
+   "text": "Bir orman resmi çiz",
+   "tools": [
+    "image_generate"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "unavailable": []
+   }
+  },
+  {
+   "id": "holdout4-arac-3",
+   "category": "arac",
+   "text": "Son maillerime bak",
+   "tools": [],
+   "expect": {
+    "intents": [
+     "email"
+    ],
+    "unavailable": [
+     "email"
+    ]
+   }
+  }
+ ]
+}

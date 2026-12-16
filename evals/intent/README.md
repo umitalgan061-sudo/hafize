@@ -5,11 +5,20 @@
 araç bulunmaması ve görevin gerektirdiği çalışma biçimi (hızlı, standart, derin, araştırma, çok adımlı).
 Deterministiktir; model çağrısı yapmaz, kota tüketmez. CI'da `lib/request-understanding.test.ts` ile çalışır.
 
-| Küme | Senaryo | Nasıl yazıldı |
-| --- | --- | --- |
-| `tr-holdout-2.json` | 44 (her alandan 4) | 16 Aralık'ta kurallar yazıldıktan sonra yazıldı; ilk ölçümden önce kurallara göre düzenlenmedi |
-| `tr-acceptance.json` | 116 (10 alan × 11 + 6 araç) | Kurallar değiştirilmeden önce yazıldı; kurallar bu küme görülerek geliştirildi, yani eğitim kümesidir |
-| `tr-holdout.json` | 44 (her alandan 4) | Kurallar geliştirildikten sonra, kurallara bakılmadan yazıldı |
+| Küme | Rol (`splits.json`) | Senaryo | Nasıl yazıldı |
+| --- | --- | --- | --- |
+| `tr-acceptance.json` | eğitim | 116 | Kurallar bu küme görülerek geliştirildi |
+| `tr-holdout.json` | eğitim | 44 | İlk ayrı küme; hataları düzeltildiği için artık eğitim |
+| `tr-holdout-2.json` | geliştirme | 44 | 34/44 ölçüldü, 10 hata kök nedenine göre (örneğe özel değil) giderildi |
+| `tr-holdout-3.json` | geliştirme | 102 | 11 zor alan × 9 + 3 araç; hiçbir kural değişmeden önce ölçüldü (69/102) |
+| `tr-holdout-4.json` | **bağımsız test** | 58 | Yeni kurallar yazıldıktan sonra yazıldı, bir kez ölçüldü, kurallar ona göre değiştirilmedi |
+
+Toplam **364 senaryo**. Regresyon kümesi eğitim ve geliştirme kümelerinin hepsidir. Test kümesindeki hiçbir cümle
+eğitim veya geliştirme kümesinde yer alamaz; `lib/request-understanding.test.ts` bunu denetler.
+Ölçmek için: `node scripts/intent-score.mjs` (kaçırılanları gizlemek için `SHOW_MISSES=0`).
+
+Zor alanlar: yazım hatası, Türkçe karakter eksik, konuşma dili, eksik cümle, dolaylı istek, çoklu niyet,
+önceki mesaja gönderme, zamir, argo, Türkçe-İngilizce karışık, bağlamdan çıkarım.
 
 ## Ölçümler (16 Aralık 2026)
 
@@ -32,6 +41,38 @@ ayrı küme yazılıp ilk çalıştırma sonucu bu tabloya eklenmelidir.
 
 Test bu kümede 34/44'ün altına düşmeyi engeller; kurallar bu kümeye göre ayarlanmadı. Bu hatalar düzeltildiğinde
 küme eğitim kümesi sayılacak ve yeni bir ayrı küme yazılacak.
+
+## Genelleme turu (16 Aralık 2026, akşam)
+
+Örneğe özel kural yazılmadı. Okuyucu üç katmana ayrıldı:
+1. **Normalleştirme** (`lib/turkish-normalize.ts`): Türkçe harfleri katlar, İngilizce ve karışık kelimeleri
+   (weather, reminder, research, email…) Türkçe karşılığına çevirir, "meyil/imeyl" gibi okunuşa göre yazımları,
+   "-iyo" konuşma eklerini, "-sana/-sene" emir kipini ve bitişik soru ekini düzeltir. Yazım düzeltme
+   (Damerau uzaklığı, ilk harf sabit, korunan kelimeler listesi) yalnızca düz okuma hiçbir araç niyeti
+   bulamadığında devreye girer; böylece doğru kelimeler bozulmaz.
+2. **Kavram kuralları** (`lib/intent-classifier.ts`): tek tek cümleler yerine anlam kümeleri; örneğin hava için
+   "üşümek, terlemek, ayaz, denize girmek, dışarıdaki etkinliği iptal etmek", hatırlatıcı için "aklıma getir,
+   unutursam", cihaz için "beni kaldır, uyuyakalmak, ekran gözümü yakıyor".
+3. **Benzerlik** (`lib/intent-similarity.ts`): kurallar hiçbir şey bulamazsa yalnızca eğitim kümesinden üretilen
+   64 örneğe en yakın üç komşuya bakılır. Bu okuma `belirsiz` olarak işaretlenir.
+
+Belirsiz okumalarda ek model çağrısı yapılmaz: tur bütün araçları ve tam araç turu bütçesini korur, kararı zaten
+çalışan ana model verir. Basit isteklerde ek API tüketimi olmaz; belirsizlik sayısı gözlemlenebilirlik özetine
+(`requestUnderstanding.uncertain`) yazılır.
+
+| Küme | Önce | Sonra |
+| --- | --- | --- |
+| Kabul (eğitim) | 116 / 116 | 116 / 116 |
+| İlk ayrı (eğitim) | 44 / 44 | 44 / 44 |
+| İkinci ayrı (geliştirme) | 34 / 44 | 44 / 44 |
+| Üçüncü ayrı (geliştirme) | 69 / 102 (%67,6) | 101 / 102 |
+| **Dördüncü ayrı, bağımsız test, tek ölçüm** | — | **42 / 58 (%72,4)** |
+
+Dürüstlük notu: üçüncü kümenin "sonra" sonucu iyimserdir, çünkü kavram kuralları yazılırken o kümenin kaçırılanları
+görüldü; bu yüzden geliştirme kümesi sayıldı. Gerçek genelleme ölçüsü bağımsız test kümesidir: **%72,4**, %95
+hedefinin altında. Test kümesinde en zayıf alanlar dolaylı istek (0/5), bağlamdan çıkarım (0/5) ve önceki mesaja
+gönderme (1/5). Kural tabanlı okuyucunun sınırı burada görünüyor; bu alanlar belirsiz okumaya düşüp ana modele
+bırakılıyor. Test bu kümede 42/58'in altına düşmeyi engeller; kurallar bu kümeye göre ayarlanmayacak.
 
 ## Ne değildir
 
