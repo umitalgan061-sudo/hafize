@@ -1,0 +1,60 @@
+name: Hafize real browser tests
+# Hafize's browsing code against a real Chromium on Linux and Windows. Pages are local test
+# fixtures served by the test itself; no public site is opened. Kept apart from the simulated
+# suite in quality.yml so that a real-browser result is never mixed with a mocked one.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/web-browse-session.ts'
+      - 'lib/browser-agent-policy.ts'
+      - 'lib/headless-browser.ts'
+      - 'lib/plaintext-credential-policy.ts'
+      - 'tests/real-browser/**'
+      - '.github/workflows/hafize-real-browser.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'lib/web-browse-session.ts'
+      - 'lib/browser-agent-policy.ts'
+      - 'lib/headless-browser.ts'
+      - 'lib/plaintext-credential-policy.ts'
+      - 'tests/real-browser/**'
+      - '.github/workflows/hafize-real-browser.yml'
+  schedule:
+    - cron: '30 2 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: real-browser-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  real-browser:
+    name: Real Chromium (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: Install the test driver only (uses the runner's installed Chrome, no browser download)
+        run: npm install --prefix tests/real-browser --no-audit --no-fund --ignore-scripts --package-lock=false
+      - name: Run real browser scenarios
+        run: node tests/real-browser/run.mjs
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-browser-${{ matrix.os }}
+          path: tests/real-browser/last-run.json
+          if-no-files-found: ignore
+          retention-days: 14
