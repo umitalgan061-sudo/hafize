@@ -216,17 +216,25 @@ await scenario('İndirme onaysız yapılmaz', async () => {
 });
 
 await scenario('Tarayıcıda indirme ve dosya doğrulama', async () => {
+  // Chromium cancels a download whose response was supplied by request interception, so this
+  // scenario uses a plain local HTTP server on 127.0.0.1 and a context with no interception.
   const dir = await mkdtemp(join(tmpdir(), 'hafize-download-'));
+  const server = createServer((req, res) => {
+    if (req.url === '/indir.txt') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="rapor.txt"' }); res.end(DOWNLOAD_BODY); return; }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>İndirme</title><a href="/indir.txt" download>Raporu indir</a>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const context = await browser.newContext({ acceptDownloads: true });
   try {
-    const { context, page } = await openStart();
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('text=Raporu indir')]);
     const target = join(dir, download.suggestedFilename());
     await download.saveAs(target);
-    await context.close();
     const content = await readFile(target, 'utf8');
     check(download.suggestedFilename() === 'rapor.txt' && content === DOWNLOAD_BODY, 'indirilen dosya farklı');
     return 'rapor.txt içeriği doğrulandı';
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await context.close(); server.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 await scenario('Ağ hatası ve kurtarma', async () => {
@@ -235,6 +243,9 @@ await scenario('Ağ hatası ve kurtarma', async () => {
   let failure = '';
   try { await page.goto(ORIGIN + '/kirik', { waitUntil: 'load' }); } catch (error) { failure = String(error.message); }
   check(/ERR_CONNECTION_REFUSED/.test(failure), 'ağ hatası algılanmadı: ' + failure.slice(0, 120));
+  // Chromium shows its own error page first; recover once that has loaded.
+  await page.waitForURL(/^chrome-error:/, { timeout: 5_000 }).catch(() => null);
+  await page.waitForLoadState('load').catch(() => null);
   await page.goto(ORIGIN + '/', { waitUntil: 'load' });
   const state = await (await hafizePage(page)).evaluate(STATE_EXPRESSION);
   await context.close();
