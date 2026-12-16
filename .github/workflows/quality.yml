@@ -39,7 +39,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Install Python static checker
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
+        run: bash scripts/install-pyflakes.sh
 
       - name: Typecheck
         run: npm run typecheck
@@ -76,7 +76,7 @@ jobs:
       - name: Install
         run: npm install --no-audit --no-fund
       - name: Install Python static checker
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3 python3-pyflakes
+        run: bash scripts/install-pyflakes.sh
       - name: Verify nightly source audit fixtures
         run: node --test scripts/nightly-source-audit.test.mjs scripts/schedule-delay.test.mjs
       - name: Record how late the scheduled run started
