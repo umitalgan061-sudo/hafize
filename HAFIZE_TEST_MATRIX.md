@@ -88,3 +88,8 @@ Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için i
 ### 16 Aralık 2026 — GLiNER2 sentetik erişim ve sözleşme denetimi
 
 #1556 Decider korunarak mevcut NVIDIA laboratuvarına gliner2_probe eklendi. Resmi ücretsiz uç nokta ve Fastino span sözleşmesi incelendi; yalnız sabit yapay İngilizce e-posta ve telefon örneği gönderilir, özel metin kabul edilmez. Doğru model, etiket, metin, konum ve güven skoru denetlenir; iki tam eşleşme ve sıfır ek tespit gerekir. Sadece sonuç sayıları ve zaman kaydedilir. Mevcut ortak bütçe, devre kesici ve açık kullanıcı test yetkisi geçerli. Genel sohbet adaylarından çıkarıldı. Gerçek sağlayıcı çağrısı, Türkçe doğruluk ve gerçek özel veri anonimleştirmesi doğrulanmadı; mevcut yerel credential politikası değiştirilmedi. 1B rerank ücretsiz endpoint belgede mevcut değil, yeni ücretli çağrı yapılmadı. CI ve canlı yayın ayrıca doğrulanmalı.
+
+
+### 16 Aralık 2026 — Araştırmada kopya kanıtı ağırlıklandırma
+
+Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak metni parmak izi geçişli kaynak grupları oluşturur. Grup başına bir ağırlık, güven puanında kopya şişmesini engeller. Çelişkili iki iddianın aynı metne dayanması halinde hüküm verilmez. Atıflar ve bibliyografya korunur, kullanıcıya kopya uyarısı verilir. Kopya grubunda tarih en erken bilinen tarihle sınırlandırılır. Bu yalnız birebir/boşluk normalize edilmiş metin eşleşmesidir; benzer haberlerin köken bağımsızlığını veya olgusal doğruluğu kanıtlamaz. Yeni API çağrısı yok. Çevrimdışı grup, çelişki ve uçtan uca araştırma testleri eklendi. CI ve yayın ayrıca doğrulanmalıdır.
