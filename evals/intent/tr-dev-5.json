@@ -1,0 +1,572 @@
+{
+ "description": "Beşinci geliştirme kümesi. 16 Aralık 2026'da dolaylı istek, çıkarım ve gönderme kurallarını genellemek için yazıldı; kurallar bu küme ve tr-holdout-4 hatalarıyla yazıldı. tr-holdout-5 bu çalışmada açılmadı.",
+ "version": 1,
+ "cases": [
+  {
+   "id": "dev5-dolayli-1",
+   "category": "dolayli",
+   "text": "Cumartesi maça gideceğiz, tribünde donar mıyız",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-2",
+   "category": "dolayli",
+   "text": "Yarın çamaşırları dışarı assam kurur mu",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-3",
+   "category": "dolayli",
+   "text": "Bu akşam balkonda oturulur mu sence, soğuk olur mu",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-4",
+   "category": "dolayli",
+   "text": "Hafta sonu tekneyle açılacağız, deniz dalgalı olacak mı",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-5",
+   "category": "dolayli",
+   "text": "Pazar günü Uludağa çıksak yollar kapalı olur mu karla",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-1",
+   "category": "cikarim",
+   "text": "Çocuğa yarın okula ince mi kalın mı giydireyim",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-2",
+   "category": "cikarim",
+   "text": "Yarın düğün bahçede, akşama doğru serinler mi",
+   "expect": {
+    "intents": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-6",
+   "category": "dolayli",
+   "text": "Perşembe vergi beyannamesinin son günü, kaçırmak istemiyorum",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-7",
+   "category": "dolayli",
+   "text": "Her gün saat 10da vitaminimi içmeyi aksatıyorum",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-3",
+   "category": "cikarim",
+   "text": "Kredi kartının ödemesi ayın 15inde, geçen sefer unuttum",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-4",
+   "category": "cikarim",
+   "text": "Yarın 3te veli toplantısı var, işten çıkmayı unuturum",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-8",
+   "category": "dolayli",
+   "text": "Doktor kontrolü salı 11de, o gün aklımdan çıkmasın",
+   "expect": {
+    "intents": [
+     "schedule"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-9",
+   "category": "dolayli",
+   "text": "Arabamın plakası 06 ABC 123, ileride lazım olur",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-10",
+   "category": "dolayli",
+   "text": "Eşimin ayakkabı numarası 38, bilmende fayda var",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-5",
+   "category": "cikarim",
+   "text": "Ben laktoz yemiyorum, tarif önerirken bunu bilmen lazım",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-11",
+   "category": "dolayli",
+   "text": "Ofisin kapı kodu değil ama kat numarası 7, bir köşede dursun",
+   "expect": {
+    "intents": [
+     "memory"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-6",
+   "category": "cikarim",
+   "text": "Uygulama açılışta donuyor, logda timeout var",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-7",
+   "category": "cikarim",
+   "text": "API 404 dönüyor, dün çalışıyordu",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-8",
+   "category": "cikarim",
+   "text": "Build kırıldı, CI kırmızı",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-12",
+   "category": "dolayli",
+   "text": "Giriş sayfası telefonda düzgün görünmüyor, bakabilir misin",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-9",
+   "category": "cikarim",
+   "text": "Site çöktü galiba, kimse giremiyor",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-10",
+   "category": "cikarim",
+   "text": "Admin paneli çok yavaş açılıyor",
+   "expect": {
+    "intents": [
+     "develop"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-11",
+   "category": "cikarim",
+   "text": "Bulaşık makinesi almam lazım, hangi marka sağlam",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-13",
+   "category": "dolayli",
+   "text": "Ekmeğe zam gelmiş diyorlar, doğru mu",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-12",
+   "category": "cikarim",
+   "text": "Tatil için uygun otel bulmam lazım, Fethiyede",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-14",
+   "category": "dolayli",
+   "text": "Yakında açık eczane var mı acaba",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-13",
+   "category": "cikarim",
+   "text": "Yeni telefon bakıyorum, 20 bin altı ne önerirsin internette",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-15",
+   "category": "dolayli",
+   "text": "Akaryakıt indirimi geldi mi bu hafta",
+   "expect": {
+    "intents": [
+     "research"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-16",
+   "category": "dolayli",
+   "text": "Yarın 6da sınavım var, uyanamazsam mahvolurum",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-14",
+   "category": "cikarim",
+   "text": "Telefonun ışığı gözümü alıyor",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-15",
+   "category": "cikarim",
+   "text": "Ekran çok loş, hiçbir şey seçemiyorum",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-17",
+   "category": "dolayli",
+   "text": "Bir şarkı çalsana spotifyda",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "dev5-dolayli-18",
+   "category": "dolayli",
+   "text": "Ses çok yüksek, kulağım patladı",
+   "expect": {
+    "intents": [
+     "device"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-16",
+   "category": "cikarim",
+   "text": "Kargo firması takip numarasını yollayacaktı, gelmiş mi",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "dev5-cikarim-17",
+   "category": "cikarim",
+   "text": "Bankadan ekstre gelmiş olmalı, bakar mısın",
+   "expect": {
+    "intents": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "dev5-gonderme-1",
+   "category": "gonderme",
+   "text": "şimdi de bunu push et",
+   "history": [
+    "package.json dosyasındaki sürümü güncelle"
+   ],
+   "expect": {
+    "intents": [
+     "develop"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-2",
+   "category": "gonderme",
+   "text": "şimdi de yarının hava durumunu söyle",
+   "history": [
+    "Bugün Ankarada hava nasıl"
+   ],
+   "expect": {
+    "intents": [
+     "weather"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-3",
+   "category": "gonderme",
+   "text": "yazısı daha büyük olsun",
+   "history": [
+    "Doğum günü için bir afiş çiz"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-4",
+   "category": "gonderme",
+   "text": "rengi koyu olsun",
+   "history": [
+    "Bir kahve dükkanı logosu tasarla"
+   ],
+   "expect": {
+    "intents": [
+     "image"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-5",
+   "category": "gonderme",
+   "text": "iki saat ileri al",
+   "history": [
+    "Yarın 9da toplantıyı hatırlat"
+   ],
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-6",
+   "category": "gonderme",
+   "text": "iptal et onu",
+   "history": [
+    "Cuma 4te dişçiyi hatırlat"
+   ],
+   "expect": {
+    "intents": [
+     "schedule"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-7",
+   "category": "gonderme",
+   "text": "dördüncüsüne gir",
+   "history": [
+    "İstanbuldaki müzeleri internette ara"
+   ],
+   "expect": {
+    "intents": [
+     "browse"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-8",
+   "category": "gonderme",
+   "text": "sonuncusunu aç",
+   "history": [
+    "Kamp çadırı modellerini internette ara"
+   ],
+   "expect": {
+    "intents": [
+     "browse"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-gonderme-9",
+   "category": "gonderme",
+   "text": "ikincisini aç",
+   "history": [
+    "Ucuz uçak biletlerini web de ara"
+   ],
+   "expect": {
+    "intents": [
+     "browse"
+    ],
+    "references": true
+   }
+  },
+  {
+   "id": "dev5-sohbet-1",
+   "category": "sohbet",
+   "text": "Bugün hava çok güzeldi, yürüyüşe çıktım",
+   "expect": {
+    "intents": [
+     "chat"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-2",
+   "category": "sohbet",
+   "text": "Dün akşam çok güzel bir film izledim",
+   "expect": {
+    "intents": [
+     "chat"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-3",
+   "category": "sohbet",
+   "text": "Kafam çok karışık bu aralar",
+   "expect": {
+    "intents": [
+     "chat"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-4",
+   "category": "sohbet",
+   "text": "Uykum geldi, iyi geceler",
+   "expect": {
+    "intents": [
+     "chat"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-5",
+   "category": "sohbet",
+   "text": "Bu şarkıyı çok seviyorum",
+   "expect": {
+    "intents": [
+     "chat"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-6",
+   "category": "sohbet",
+   "text": "Yorgunum ama mutluyum",
+   "expect": {
+    "intents": [
+     "chat"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-7",
+   "category": "sohbet",
+   "text": "İstanbul neden bu kadar kalabalık",
+   "expect": {
+    "intents": [
+     "question"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-8",
+   "category": "sohbet",
+   "text": "Kahve mi çay mı daha sağlıklı",
+   "expect": {
+    "intents": [
+     "question"
+    ]
+   }
+  },
+  {
+   "id": "dev5-sohbet-9",
+   "category": "sohbet",
+   "text": "Yağmur nasıl oluşur",
+   "expect": {
+    "intents": [
+     "question"
+    ]
+   }
+  }
+ ]
+}

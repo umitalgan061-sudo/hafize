@@ -11,9 +11,11 @@ Deterministiktir; model çağrısı yapmaz, kota tüketmez. CI'da `lib/request-u
 | `tr-holdout.json` | eğitim | 44 | İlk ayrı küme; hataları düzeltildiği için artık eğitim |
 | `tr-holdout-2.json` | geliştirme | 44 | 34/44 ölçüldü, 10 hata kök nedenine göre (örneğe özel değil) giderildi |
 | `tr-holdout-3.json` | geliştirme | 102 | 11 zor alan × 9 + 3 araç; hiçbir kural değişmeden önce ölçüldü (69/102) |
-| `tr-holdout-4.json` | **bağımsız test** | 58 | Yeni kurallar yazıldıktan sonra yazıldı, bir kez ölçüldü, kurallar ona göre değiştirilmedi |
+| `tr-holdout-4.json` | geliştirme | 58 | Bağımsız test olarak ilk ölçüm 42/58; durum kuralları yazılırken geliştirme kümesine geçti |
+| `tr-dev-5.json` | geliştirme | 53 | Dolaylı istek, çıkarım, gönderme ve araç tetiklememesi gereken sohbet için yazıldı (ilk ölçüm 14/53) |
+| `tr-holdout-5.json` | **bağımsız test** | 80 | Durum kuralları yazılmadan önce yazıldı; çalışma öncesi ve sonrası birer kez ölçüldü, kurallar ona göre değiştirilmedi |
 
-Toplam **364 senaryo**. Regresyon kümesi eğitim ve geliştirme kümelerinin hepsidir. Test kümesindeki hiçbir cümle
+Toplam **497 senaryo**. Regresyon kümesi eğitim ve geliştirme kümelerinin hepsidir. Test kümesindeki hiçbir cümle
 eğitim veya geliştirme kümesinde yer alamaz; `lib/request-understanding.test.ts` bunu denetler.
 Ölçmek için: `node scripts/intent-score.mjs` (kaçırılanları gizlemek için `SHOW_MISSES=0`).
 
@@ -73,6 +75,40 @@ görüldü; bu yüzden geliştirme kümesi sayıldı. Gerçek genelleme ölçüs
 hedefinin altında. Test kümesinde en zayıf alanlar dolaylı istek (0/5), bağlamdan çıkarım (0/5) ve önceki mesaja
 gönderme (1/5). Kural tabanlı okuyucunun sınırı burada görünüyor; bu alanlar belirsiz okumaya düşüp ana modele
 bırakılıyor. Test bu kümede 42/58'in altına düşmeyi engeller; kurallar bu kümeye göre ayarlanmayacak.
+
+## Durum kuralları turu (16 Aralık 2026, gece)
+
+Hedef, dördüncü kümenin zayıf alanlarını (dolaylı istek, çıkarım, gönderme) örnek ezberlemeden genellemekti.
+Önce beşinci bağımsız test kümesi (`tr-holdout-5`) yazıldı ve kapalı tutuldu; çalışma öncesinde yalnızca toplamı
+ölçüldü. Kurallar `tr-holdout-4` ve yeni geliştirme kümesi `tr-dev-5` ile yazıldı. Eklenenler cümle değil, anlam
+çerçeveleri (`lib/intent-classifier.ts`, "situation" kuralları):
+- **Hava:** sorulan bir hava durumu ("soğuk olur mu", "donar mıyız", "olur mu karla"), dışarıdaki bir plan
+  ("balkonda oturulur mu"), hava için giyim ("ince mi kalın mı giydireyim"). "Yağmur nasıl oluşur" gibi bilgi
+  soruları hava aracına gitmez.
+- **Hatırlatıcı:** zaman verilmiş bir kaçırma kaygısı ("son ödeme günü 20si, kaçırırsam", "işten çıkmayı unuturum").
+- **Hafıza:** saklanmak üzere verilen bilgi ("bunu bilmen iyi olur", "ileride lazım olur", "bir köşede dursun").
+- **Geliştirme:** yazılım belirtisi (sistem adı + çöktü/donuyor/502/beyaz ekran/yavaş); "kapı kodu" kod sayılmaz.
+- **Araştırma:** satın alma seçimi, zam/indirim sorusu, açık yerler. **Cihaz:** ekran rahatsızlığı, uyanamama
+  kaygısı, ses ve müzik. **E-posta:** gelmesi beklenen belge (ekstre, dekont, takip numarası).
+- **Gönderme:** "şimdi de …", önceki sonucu değiştiren kısa istek ("arka planı beyaz olsun", "iki saat ileri al"),
+  sıra sözcüğüyle sonuç seçme ("üçüncüsünü aç").
+
+| Küme | Önce | Sonra |
+| --- | --- | --- |
+| Kabul, ilk ayrı, ikinci ve üçüncü ayrı | 116/116, 44/44, 44/44, 101/102 | aynı |
+| Dördüncü ayrı (artık geliştirme) | 42 / 58 | 58 / 58 |
+| Beşinci geliştirme (`tr-dev-5`) | 14 / 53 | 53 / 53 |
+| **Beşinci ayrı, bağımsız test** | **63 / 80 (%78,8)** | **68 / 80 (%85,0)** |
+
+Dürüstlük notları: (1) %95 hedefine ulaşılmadı; bağımsız testte **%85**. (2) Test kümesini ve kuralları aynı
+oturum yazdı; test kümesi kurallardan önce yazılıp kapalı tutulsa da yazanın aklında kalan örnekler bir yanlılık
+olabilir. Bu yüzden belge listelerinde test kümesindeki kelimeler (ör. "fatura") bilerek kullanılmadı. (3) Test
+kümesinde eğitim kümesinde de bulunan 3 kısa örnek ezberi ölçeceği için çıkarıldı; her iki ölçüm 80 örnek üzerindendir.
+(4) Sohbet ve bilgi sorusu örneklerinin hepsi (7/7) araç tetiklemeden kaldı.
+
+Testte kalan kaçırmalar (düzeltilmedi): deyimle anlatım ("plan suya düşer mi"), "ne alemde" sözünün havada
+kullanılması, aynı cümlede iki zayıf niyet ("hep unutuyorum … aklıma gelsin"), geçmiş zamanla e-posta ima etme,
+"kafana yaz" argosu, İngilizce fiil ve ad karışımı ("generate et", "open et", "volume u") ve "ekran görüntüsü al".
 
 ## Ne değildir
 

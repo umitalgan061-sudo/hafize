@@ -6,15 +6,19 @@
  ],
  "dev": [
   "tr-holdout-2",
-  "tr-holdout-3"
+  "tr-holdout-3",
+  "tr-holdout-4",
+  "tr-dev-5"
  ],
  "regression": [
   "tr-acceptance",
   "tr-holdout",
   "tr-holdout-2",
-  "tr-holdout-3"
+  "tr-holdout-3",
+  "tr-holdout-4",
+  "tr-dev-5"
  ],
  "test": [
-  "tr-holdout-4"
+  "tr-holdout-5"
  ]
 }

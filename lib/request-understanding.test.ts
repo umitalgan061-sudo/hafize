@@ -40,21 +40,24 @@ describe('Turkish request understanding: acceptance scenarios',()=>{
     expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(0.9);
   });
   // Development sets: their misses were seen while writing the rules, so they guard against regressions.
-  // tr-holdout-2 first run 34/44, tr-holdout-3 first run 69/102 (written before the normalization work).
+  // tr-holdout-2 first run 34/44, tr-holdout-3 first run 69/102 (written before the normalization work),
+  // tr-holdout-4 first run 42/58 as the test set; it became a development set for the situation rules,
+  // written with tr-dev-5 (first run 14/53).
   it('keeps the development sets at their measured level',()=>{
-    for(const [name,size,floor] of [['tr-holdout-2',44,44],['tr-holdout-3',102,101]] as const){
+    for(const [name,size,floor] of [['tr-holdout-2',44,44],['tr-holdout-3',102,101],['tr-holdout-4',58,58],['tr-dev-5',53,53]] as const){
       const cases=load(name);expect(cases.length).toBe(size);
       const {misses,accuracy}=score(cases);
       expect(accuracy,name+'\n'+misses.join('\n')).toBeGreaterThanOrEqual(floor/size);
     }
   });
-  // Test set, written after the rules and measured once without tuning: first run 42/58 (72 %).
-  // The floor only stops a regression; it is not a target the rules were fitted to.
-  it('keeps the first measurement on the untuned test set',()=>{
-    const cases=load('tr-holdout-4');
-    expect(cases.length).toBe(58);
+  // Test set, written before the situation rules and never used to write them. Measured before the
+  // work (63/80) and once after it (68/80, 85 %). The floor only stops a regression; it is not a target
+  // the rules were fitted to, and its misses are left as they are.
+  it('keeps the measurement on the untuned test set',()=>{
+    const cases=load('tr-holdout-5');
+    expect(cases.length).toBe(80);
     const {misses,accuracy}=score(cases);
-    expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(42/58);
+    expect(accuracy,misses.join('\n')).toBeGreaterThanOrEqual(68/80);
   });
   it('keeps the sets apart and holds at least 300 scenarios',()=>{
     const splits=JSON.parse(readFileSync(new URL('../evals/intent/splits.json',import.meta.url),'utf8'));
