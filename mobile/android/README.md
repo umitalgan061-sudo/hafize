@@ -35,6 +35,10 @@ rules are in `ListenPolicy.kt` and unit-tested:
   model is missing and does **not** start the microphone. The personal model is labelled
   as unmeasured everywhere; a trained model still needs wake-rate and false-wake
   measurements.
+- `TrainedKeyword.kt` can load a model trained by `mobile/wake-model/hey_hafize.py` from the
+  assets `wake/hey-hafize.hkws` and `wake/hey-hafize.card`. It checks the model's SHA-256
+  against the card, the format, `synthetic=false` and every measurement gate in its own
+  constants, and falls back to the personal model on any mismatch. No such asset ships yet.
 
 ## Pilot workflow
 - Open Hafize, optionally choose it as the Android assistant. OEM role eligibility,

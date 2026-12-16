@@ -67,8 +67,9 @@ class HafizeListenService : Service() {
             return START_NOT_STICKY
         }
         if (running || ending) return START_NOT_STICKY
-        // The owner's own samples (features only, app-private); without 3 of them this is MissingKeywordModel.
-        val spotter = PersonalKeywordSpotter.load(filesDir)
+        // A verified trained model from the app's assets if one passes its gates; otherwise the owner's own
+        // samples (features only, app-private); without 3 of them this is MissingKeywordModel.
+        val spotter = WakeModels.load(assets, filesDir)
         val refusal = ListenPolicy.refusal(request(this, intent.getBooleanExtra(EXTRA_USER, false), spotter))
         if (refusal != null) { notifyResult(ListenPolicy.message(refusal)); stopSelf(); return START_NOT_STICKY }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
@@ -238,7 +239,7 @@ class HafizeListenService : Service() {
                 manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
         }
 
-        fun request(context: Context, userInitiated: Boolean, spotter: KeywordSpotter = PersonalKeywordSpotter.load(context.filesDir)) = ListenRequest(
+        fun request(context: Context, userInitiated: Boolean, spotter: KeywordSpotter = WakeModels.load(context.assets, context.filesDir)) = ListenRequest(
             userInitiated = userInitiated,
             micGranted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
             notificationsAllowed = notificationsAllowed(context),

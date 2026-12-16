@@ -1,0 +1,47 @@
+name: Hafize wake model pipeline
+# Unit tests for the "Hey Hafize" training pipeline and a check that the golden file the Android
+# tests read still matches the Python feature code. No audio is downloaded and no model is trained.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile/wake-model/**'
+      - 'mobile/android/app/src/test/resources/wake-golden.txt'
+      - '.github/workflows/hafize-wake-model.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/wake-model/**'
+      - 'mobile/android/app/src/test/resources/wake-golden.txt'
+      - '.github/workflows/hafize-wake-model.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wake-model-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install numpy
+        run: python -m pip install --quiet numpy
+      - name: Unit tests
+        working-directory: mobile/wake-model
+        run: python -m unittest -v test_hey_hafize
+      - name: Synthetic end-to-end run must stay "not ready"
+        working-directory: mobile/wake-model
+        run: |
+          python hey_hafize.py selftest --dir "$RUNNER_TEMP/selftest" | tee "$RUNNER_TEMP/selftest.txt"
+          grep -qx "synthetic=true" "$RUNNER_TEMP/selftest/build/hey-hafize.card"
+          grep -Eq '"ready": *false' "$RUNNER_TEMP/selftest/build/hey-hafize.card.json"
+      - name: Golden file is up to date
+        working-directory: mobile/wake-model
+        run: |
+          python hey_hafize.py golden --out "$RUNNER_TEMP/wake-golden.txt"
+          cmp "$RUNNER_TEMP/wake-golden.txt" ../android/app/src/test/resources/wake-golden.txt
