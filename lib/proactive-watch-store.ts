@@ -6,7 +6,7 @@ import type {TaskResult} from './task-results.ts';
 import {normalizePushEndpoint,createWatchPushSender,type WatchPushSender} from './watch-web-push.ts';
 
 type Status='active'|'matched'|'expired';
-type Row=WatchSpec&{id:string;ownerId:string;name:string;status:Status;createdAt:number;expiresAt:number;nextCheckAt:number;lastCheckedAt:number|null;checks:number;lease:string|null;leaseUntil:number;lastError:string|null;evidence:WatchEvidence|null;readAt:number|null;watchHidden:boolean;resultHidden:boolean};
+type Row=WatchSpec&{id:string;ownerId:string;name:string;status:Status;createdAt:number;expiresAt:number;nextCheckAt:number;lastCheckedAt:number|null;checks:number;lease:string|null;leaseUntil:number;lastError:string|null;evidence:WatchEvidence|null;readAt:number|null;watchHidden:boolean;resultHidden:boolean;paused?:boolean};
 type PushDevice={ownerId:string;endpoint:string;createdAt:number;expiresAt:number;attempted:string[]};
 type Snapshot={version:1;rows:Row[];pushDevices?:PushDevice[]};
 const PUSH_MAX=50,PUSH_OWNER_MAX=3,PUSH_AGE=30*86400000,PUSH_RESULT_AGE=24*3600000;
@@ -34,6 +34,7 @@ function validateSnapshot(raw:unknown):Snapshot{
     ids.add(r.id);
     const spec=normalizeWatch({condition:r.condition,urls:r.urls});
     if(watchName(spec)!==r.name||!validDate(r.createdAt)||!validDate(r.expiresAt)||!validDate(r.nextCheckAt)||!validDate(r.leaseUntil)||!finite(r.checks)||!(r.lastCheckedAt===null||validDate(r.lastCheckedAt))||!(r.readAt===null||validDate(r.readAt))||!(r.lease===null||typeof r.lease==='string')||!(r.lastError===null||typeof r.lastError==='string')||typeof r.watchHidden!=='boolean'||typeof r.resultHidden!=='boolean')return fail('WATCH_STORE_CORRUPT');
+    if(r.paused!==undefined&&typeof r.paused!=='boolean')return fail('WATCH_STORE_CORRUPT');
     if(r.status==='matched'&&(!r.evidence||typeof r.evidence.url!=='string'||typeof r.evidence.quote!=='string'||typeof r.evidence.observedAt!=='string'||!Number.isFinite(Date.parse(r.evidence.observedAt))))return fail('WATCH_STORE_CORRUPT');
   }
   if(data.pushDevices!==undefined){
@@ -131,7 +132,7 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     if(data.pushDevices){const previous=data.pushDevices.length;const live=new Set(data.rows.map(r=>r.id));data.pushDevices=data.pushDevices.filter(d=>d.expiresAt>at);if(data.pushDevices.length!==previous)changed=true;for(const d of data.pushDevices){const n=d.attempted.length;d.attempted=d.attempted.filter(id=>live.has(id));if(d.attempted.length!==n)changed=true;}}
     return changed||data.rows.length!==before;
   }
-  const project=(r:Row)=>({id:r.id,condition:r.condition,urls:[...r.urls],enabled:r.status==='active'&&r.expiresAt>now()&&!r.watchHidden,status:r.status==='active'&&r.expiresAt<=now()?'expired':r.status,createdAt:iso(r.createdAt),expiresAt:iso(r.expiresAt),lastCheckedAt:iso(r.lastCheckedAt),nextCheckAt:iso(r.nextCheckAt),checks:r.checks,lastError:r.lastError});
+  const project=(r:Row)=>({id:r.id,condition:r.condition,urls:[...r.urls],enabled:r.status==='active'&&r.expiresAt>now()&&!r.watchHidden&&!r.paused,status:r.status==='active'&&r.expiresAt<=now()?'expired':r.status==='active'&&r.paused?'paused':r.status,createdAt:iso(r.createdAt),expiresAt:iso(r.expiresAt),lastCheckedAt:iso(r.lastCheckedAt),nextCheckAt:iso(r.nextCheckAt),checks:r.checks,lastError:r.lastError});
   const resultId=(r:Row)=>'res_'+r.id;
   function result(r:Row):TaskResult|null{
     if(r.status!=='matched'||!r.evidence||r.resultHidden)return null;
@@ -155,9 +156,32 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
     if(!row)return{value:false,changed:false};
     row.watchHidden=true;row.lease=null;row.leaseUntil=0;if(row.status==='active')row.status='expired';cleanup(data,now());return{value:true,changed:true};
   });}
+  /**
+   * Pause, resume or edit an active watch. Editing replaces the condition and sources and starts its
+   * check history over, since earlier checks were about the old condition; the 7-day end date stays,
+   * so an edit never extends background reads. A paused watch is not checked and still ends on time.
+   */
+  async function update(ownerId:string,id:string,input:unknown){owner(ownerId);
+    if(!input||typeof input!=='object'||Array.isArray(input))return fail('INVALID_WATCH');
+    const body=input as Record<string,unknown>,keys=Object.keys(body);
+    const pausing=keys.length===1&&keys[0]==='paused'&&typeof body.paused==='boolean';
+    const spec=pausing?null:normalizeWatch(body);
+    return mutate(data=>{
+      const at=now(),changed=cleanup(data,at);
+      const row=data.rows.find(r=>r.ownerId===ownerId&&r.id===id&&!r.watchHidden);
+      if(!row)return{value:null,changed};
+      if(row.status!=='active')return fail('WATCH_NOT_ACTIVE');
+      row.lease=null;row.leaseUntil=0;
+      if(pausing){row.paused=body.paused===true;if(!row.paused)row.nextCheckAt=at;return{value:project(row),changed:true};}
+      const name=watchName(spec!);
+      if(name!==row.name&&data.rows.some(r=>r!==row&&r.ownerId===ownerId&&r.name===name&&!r.watchHidden&&r.status==='active'))return fail('WATCH_DUPLICATE');
+      row.condition=spec!.condition;row.urls=spec!.urls;row.name=name;row.checks=0;row.lastCheckedAt=null;row.lastError=null;row.nextCheckAt=at;
+      return{value:project(row),changed:true};
+    });
+  }
   async function claimDue(){return mutate(data=>{
     const at=now(),changed=cleanup(data,at);
-    const row=data.rows.filter(r=>r.status==='active'&&!r.watchHidden&&r.nextCheckAt<=at&&r.leaseUntil<=at).sort((a,b)=>a.nextCheckAt-b.nextCheckAt)[0];
+    const row=data.rows.filter(r=>r.status==='active'&&!r.watchHidden&&!r.paused&&r.nextCheckAt<=at&&r.leaseUntil<=at).sort((a,b)=>a.nextCheckAt-b.nextCheckAt)[0];
     if(!row)return{value:null,changed};
     row.lease=newId();row.leaseUntil=at+LEASE_MS;return{value:{id:row.id,lease:row.lease,spec:{condition:row.condition,urls:[...row.urls]}},changed:true};
   });}
@@ -204,7 +228,7 @@ export function createWatchRepository({adapter,key,now=Date.now,newId=()=>random
       return{value:null,changed};
     });
   }
-  return{create,list,remove,claimDue,finish,results,markRead,removeResults,enrollPush,pushStatus,revokePush,claimPush};
+  return{create,list,update,remove,claimDue,finish,results,markRead,removeResults,enrollPush,pushStatus,revokePush,claimPush};
 }
 export type WatchRepository=ReturnType<typeof createWatchRepository>;
 export function createWatchRuntime({store,check,push,now=Date.now}:{store:WatchRepository;check:(spec:WatchSpec,signal?:AbortSignal)=>Promise<WatchEvidence|null>;push?:WatchPushSender;now?:()=>number}){

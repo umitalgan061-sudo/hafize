@@ -63,6 +63,28 @@ export function mountProactiveOffer(article:HTMLElement,offer:WatchOffer,doc:Doc
   });
   article.append(card);
 }
+// Pause/resume and edit for an active watch. Each button sends one request; the list then reloads
+// from the server, so what the user sees is the stored state, never an optimistic guess.
+function watchControls(doc:Document,watch:WatchView,api:typeof authFetch,reload:()=>Promise<void>,status:HTMLElement):HTMLElement[]{
+  const path=API+'/'+encodeURIComponent(watch.id);
+  const send=async(body:unknown,failure:string)=>{
+    const response=await api(path,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await readJson(response);
+    if(!response.ok){const code=typeof data?.error==='string'?data.error:'';status.textContent=code==='WATCH_DUPLICATE'?'Aynı koşulla etkin bir takip zaten var.':code==='WATCH_NOT_ACTIVE'?'Bu takip artık etkin değil.':code.startsWith('INVALID_WATCH')?'Koşul en az 12 karakter, kaynaklar en fazla iki herkese açık HTTPS adresi olmalı.':failure;return false;}
+    await reload();return true;
+  };
+  const paused=watch.status==='paused';
+  const toggle=button(doc,paused?'Takibi sürdür':'Takibi duraklat');
+  toggle.addEventListener('click',async()=>{toggle.disabled=true;if(!await send({paused:!paused},'Takip güncellenemedi.'))toggle.disabled=false;});
+  const edit=button(doc,'Koşulu düzenle'),form=make(doc,'div');form.hidden=true;
+  const condition=make(doc,'textarea');condition.value=watch.condition;condition.maxLength=900;condition.rows=3;condition.setAttribute('aria-label','Bildirim koşulu');
+  const sources=make(doc,'textarea');sources.value=watch.urls.join('\n');sources.rows=2;sources.setAttribute('aria-label','Takip edilecek HTTPS kaynakları, her satıra bir adres');
+  const save=button(doc,'Değişikliği kaydet');
+  form.append(make(doc,'small','Kaydedince kontrol geçmişi sıfırlanır; bitiş tarihi değişmez.'),condition,sources,save);
+  edit.addEventListener('click',()=>{form.hidden=!form.hidden;});
+  save.addEventListener('click',async()=>{save.disabled=true;if(!await send({condition:condition.value.trim(),urls:sources.value.split(/\r?\n/u).map(s=>s.trim()).filter(Boolean)},'Takip düzenlenemedi.'))save.disabled=false;});
+  return [toggle,edit,form];
+}
 export function mountWatchManager(host:HTMLElement,doc:Document=host.ownerDocument,api=authFetch){
   const section=make(doc,'section');section.className='hafize-watch-manager';
   const list=make(doc,'div'),status=make(doc,'p');status.setAttribute('role','status');
@@ -80,10 +102,11 @@ export function mountWatchManager(host:HTMLElement,doc:Document=host.ownerDocume
       list.replaceChildren();status.textContent=(data.backend==='upstash'?'Şifreli bulut kaydı. ':data.backend==='sqlite'?'Yerel geliştirme kaydı. ':'')+(data.watches.length?'':'Henüz takip oluşturulmadı.');
       for(const watch of data.watches as WatchView[]){
         const item=make(doc,'article');item.className='task-result';
-        const state=watch.enabled?'Etkin':watch.status==='matched'?'Kaynak kanıtı bulundu':'Sona erdi';
+        const state=watch.enabled?'Etkin':watch.status==='paused'?'Duraklatıldı (kontrol edilmiyor)':watch.status==='matched'?'Kaynak kanıtı bulundu':'Sona erdi';
         if(watch.enabled&&watch.nextCheckAt)item.append(make(doc,'small','Sonraki hedef kontrol: '+new Date(watch.nextCheckAt).toLocaleString('tr-TR')));
         item.append(make(doc,'strong',watch.condition),make(doc,'p',state+' · '+watch.checks+' kontrol · '+(watch.lastCheckedAt?new Date(watch.lastCheckedAt).toLocaleString('tr-TR'):'Henüz kontrol edilmedi')),make(doc,'p',watch.urls.join(' · ')));
         if(watch.lastError){const reasons:Record<string,string>={WATCH_SOURCE_UNAVAILABLE:'Kaynaklardan en az biri okunamadı.',WATCH_EVIDENCE_INVALID:'Olumlu iddia kaynak alıntısıyla doğrulanamadı.',WATCH_VERDICT_INVALID:'Modelin değerlendirme biçimi geçersiz.',WATCH_INTERRUPTED:'Kontrol kesildi.'};item.append(make(doc,'small',((Object.hasOwn(reasons,watch.lastError)?reasons[watch.lastError]:'Kaynak veya model kontrolü tamamlanamadı.'))+(watch.enabled?' Sonraki kontrolde tekrar denenecek.':'')));}
+        if(watch.enabled||watch.status==='paused')item.append(...watchControls(doc,watch,api,load,status));
         const stop=button(doc,'Takibi kaldır');stop.addEventListener('click',async()=>{stop.disabled=true;try{const response=await api(API+'/'+encodeURIComponent(watch.id),{method:'DELETE'});if(!response.ok)throw Error();await load();}catch{status.textContent='Takip kaldırılamadı.';stop.disabled=false;}});item.append(stop);list.append(item);
       }
     }catch{if(ticket===request)status.textContent='Takip kayıtları şu anda alınamadı.';}finally{if(ticket===request)refresh.disabled=false;}
