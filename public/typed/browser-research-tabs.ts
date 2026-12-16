@@ -9,7 +9,9 @@ export function browserResearchIntent(raw:unknown):boolean {
   // Match a complete imperative clause, not just the end of the whole turn.
   // Refuse negated, quoted, hypothetical and external-browser instructions.
   const research=/\b(?:bul|bulup|arastir|arastirip|listele|karsilastir|incele|dogrula)\b/.test(s);
-  const open=/\b(?:sekmeler(?:de|inde)\s+(?:ac|acar misin|acabilir misin)|sekmeleri\s+(?:gercekten\s+)?ac)(?=\s*(?:[.!?;,]|$|\bve\b|\blutfen\b|\bsonra\b))/.test(s);
+  // "Tarayıcımda aç" and "yan yana aç" name the same embedded tab panel. "Yan yana göster" alone
+  // stays a chat comparison, so "göster" counts only with a tab or browser word.
+  const open=/\b(?:(?:sekmeler(?:de|inde)|sekmede|tarayicimda|tarayicida|tarayicinda)\s+(?:ac|acar misin|acabilir misin|goster)|(?:yan yana|ayri ayri)\s+(?:ac|acar misin|acabilir misin)|sekmeleri\s+(?:gercekten\s+)?ac)(?=\s*(?:[.!?;,]|$|\bve\b|\blutfen\b|\bsonra\b))/.test(s);
   return research&&open&&!/\b(?:acmak|acilmasi|acmayi|acarsan|acinca|diyelim|varsayalim|acmasini|acmiyor|acabilir mi)\b/.test(s);
 }
 export const BROWSER_RESEARCH_LIMITS=Object.freeze({timeoutMs:120000,maxRounds:4,maxCallsPerRound:3});

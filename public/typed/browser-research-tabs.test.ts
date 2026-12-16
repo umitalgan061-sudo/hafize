@@ -5,7 +5,11 @@ describe('research results to browser tabs',()=>{
   it.each([
     "Bana Eskişehir'de en ucuz otelleri bulup yan yana sekmelerde aç",
     "Ankara'daki evleri araştır ve ayrı ayrı sekmelerde aç",
-    "En uygun ekran kartlarını bul ve ayrı sekmelerde açar mısın?"
+    "En uygun ekran kartlarını bul ve ayrı sekmelerde açar mısın?",
+    "En ucuz uçuşları karşılaştır, en iyilerini tarayıcımda aç",
+    "Otelleri araştır ve yan yana aç",
+    "Kiralık daireleri bul ve tarayıcıda sekmelerde göster",
+    "Eskişehir'deki en ucuz otelleri araştır, fiyatlarını karşılaştır ve en uygun olanları kendi tarayıcında yan yana sekmelerde aç."
   ])('recognizes explicit requests: %s',s=>expect(browserResearchIntent(s)).toBe(true));
   it.each([
     'Otelleri bul ve sekmelerde açma',
@@ -14,7 +18,11 @@ describe('research results to browser tabs',()=>{
     'Örnek: otelleri bulup sekmelerde aç',
     'Nasıl otelleri bulup sekmelerde aç',
     '"Otelleri bulup sekmelerde aç"',
-    'Otelleri bulup sekmelerde aç dediğimde ne olur?'
+    'Otelleri bulup sekmelerde aç dediğimde ne olur?',
+    'Otelleri araştır ve yan yana göster',
+    'Otelleri araştır, tarayıcıda açma',
+    'Otelleri araştır ve harici tarayıcıda aç',
+    'Otelleri araştır, tarayıcımda açabilir mi?'
   ])('does not activate navigation: %s',s=>expect(browserResearchIntent(s)).toBe(false));
   it('requires matching guarded read evidence and preserves final answer order',()=>{
     const evidence=new Set<string>();
