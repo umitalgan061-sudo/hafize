@@ -16,8 +16,12 @@ export function withReadTimeout(init: RequestInit | undefined, timeoutMs = READ_
 
 export function readTimeoutFetch(base: FetchLike = (input, init) => globalThis.fetch(input, init), timeoutMs = READ_TIMEOUT_MS): FetchLike {
   return (input, init) => {
-    // A Request object carries its own method and signal; leave it as it is.
-    if (typeof Request !== 'undefined' && input instanceof Request && !init) return base(input);
+    // A Request carries a method and an abort signal even when init overrides other
+    // options (such as cache or headers). Never replace that signal with a deadline:
+    // doing so could detach caller cancellation or time out an inherited POST.
+    if (typeof Request !== 'undefined' && input instanceof Request) {
+      return init === undefined ? base(input) : base(input, init);
+    }
     return base(input, withReadTimeout(init, timeoutMs));
   };
 }
