@@ -186,12 +186,13 @@ export function createTelemetry(options: TelemetryOptions) {
     const since = now() - windowMs;
     const spans = db.prepare('SELECT name, status, end_ms - start_ms AS duration, attributes FROM spans WHERE start_ms >= ?').all(since) as Array<{ name: string; status: string; duration: number; attributes: string }>;
     const groups = new Map<string, { durations: number[]; errors: number }>();
-    const tools = new Map<string, { ok: number; error: number }>();
+    const tools = new Map<string, { ok: number; error: number; verified: number }>();
     // How often the rule-based intent guess matches the tools the agent turn really used.
     const intents = new Map<string, { count: number; agree: number; otherTools: number; noTools: number }>();
     // Work mode the request reader chose, and how often it found several asks, a reference or a missing detail.
     const modes = new Map<string, number>();
-    const understanding = { turns: 0, multiIntent: 0, references: 0, clarify: 0 };
+    const understanding = { turns: 0, multiIntent: 0, references: 0, clarify: 0, missingTools: 0 };
+    const missing = new Map<string, number>();
     for (const span of spans) {
       if (span.attributes.includes('"intent.name"')) {
         let attrs: Record<string, unknown> = {};
@@ -211,6 +212,10 @@ export function createTelemetry(options: TelemetryOptions) {
           if (Number(attrs['intent.count']) > 1) understanding.multiIntent += 1;
           if (attrs['intent.references'] === true) understanding.references += 1;
           if (attrs['intent.clarify'] === true) understanding.clarify += 1;
+          // Turns whose request needed a tool family this run did not have (recorded since the tool catalog).
+          const lacking = typeof attrs['intent.missing_tools'] === 'string' ? attrs['intent.missing_tools'].split(',').filter(Boolean) : [];
+          if (lacking.length) understanding.missingTools += 1;
+          for (const intent of lacking) missing.set(intent, (missing.get(intent) ?? 0) + 1);
         }
       }
       const group = groups.get(span.name) ?? { durations: [], errors: 0 };
@@ -221,8 +226,10 @@ export function createTelemetry(options: TelemetryOptions) {
         let attrs: Record<string, unknown> = {};
         try { attrs = JSON.parse(span.attributes); } catch {}
         const key = String(attrs['tool.name'] || attrs['skill.id'] || span.name);
-        const entry = tools.get(key) ?? { ok: 0, error: 0 };
+        const entry = tools.get(key) ?? { ok: 0, error: 0, verified: 0 };
         if (span.status === 'ok') entry.ok += 1; else entry.error += 1;
+        // "ok" means the tool ran; "verified" counts only results that carried their own evidence.
+        if (span.status === 'ok' && attrs['tool.stage'] === 'verified') entry.verified += 1;
         tools.set(key, entry);
       }
     }
@@ -253,7 +260,7 @@ export function createTelemetry(options: TelemetryOptions) {
         const judged = value.agree + value.otherTools + value.noTools;
         return { intent, ...value, agreementRate: judged ? Math.round((value.agree / judged) * 1000) / 1000 : null };
       }).sort((a, b) => b.count - a.count),
-      requestUnderstanding: { ...understanding, modes: [...modes.entries()].map(([mode, count]) => ({ mode, count })).sort((a, b) => b.count - a.count) }
+      requestUnderstanding: { ...understanding, modes: [...modes.entries()].map(([mode, count]) => ({ mode, count })).sort((a, b) => b.count - a.count), missingByIntent: [...missing.entries()].map(([intent, count]) => ({ intent, count })).sort((a, b) => b.count - a.count) }
     };
   }
 

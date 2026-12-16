@@ -119,12 +119,19 @@ function buildPanel(): HTMLElement {
     const satisfaction = data.feedback?.satisfaction;
     body.append(el('p', 'platform-kpis', `Toplam token: ${Number(data.tokens?.total || 0).toLocaleString('tr-TR')} · Memnuniyet: ${satisfaction === null || satisfaction === undefined ? '—' : `%${Math.round(satisfaction * 100)}`} (👍 ${data.feedback?.up || 0} / 👎 ${data.feedback?.down || 0}) · Doğrulanamayan yanıt: ${data.hallucinationFlags || 0}`));
     body.append(table(['İşlem', 'Adet', 'p50', 'p99', 'Hata'], (data.operations || []).map((op: Json) => [op.name, op.count, ms(op.p50Ms), ms(op.p99Ms), `%${Math.round(op.errorRate * 100)}`])));
-    body.append(table(['Araç / beceri', 'Başarılı', 'Hatalı', 'Başarı'], (data.tools || []).map((tool: Json) => [tool.name, tool.ok, tool.error, `%${Math.round(tool.successRate * 100)}`])));
+    body.append(el('p', 'platform-hint', 'Çalıştı: araç hatasız döndü. Doğrulandı: sonuç kendi kanıtını taşıyordu (geri okuma, CI gibi). Çalışmış olması doğrulandığı anlamına gelmez.'));
+    body.append(table(['Araç / beceri', 'Çalıştı', 'Doğrulandı', 'Hatalı', 'Başarı'], (data.tools || []).map((tool: Json) => [tool.name, tool.ok, tool.verified ?? 0, tool.error, `%${Math.round(tool.successRate * 100)}`])));
     body.append(table(['Amaç', 'Model', 'Token', 'Çağrı'], (data.tokens?.byModel || []).map((row: Json) => [row.purpose, String(row.model).split('/').pop(), (row.promptTokens + row.completionTokens).toLocaleString('tr-TR'), row.calls])));
     if ((data.intents || []).length) {
       const names: Record<string, string> = { image: 'Görsel', develop: 'Geliştirme', memory: 'Hafıza', schedule: 'Zamanlama', device: 'Cihaz', browse: 'Tarayıcı', email: 'E-posta', weather: 'Hava', research: 'Araştırma', question: 'Soru', chat: 'Sohbet' };
       body.append(el('p', 'platform-hint', 'İstek türü tahmini kurallarla yapılır ve modelin araç seçimini değiştirmez. Uyum, tahminin o turda gerçekten kullanılan araçlarla örtüşme oranıdır; zamanlama, cihaz ve genel sorular araçla ölçülmez.'));
       body.append(table(['İstek türü', 'Adet', 'Uyum', 'Başka araç', 'Araçsız'], data.intents.map((row: Json) => [names[row.intent] || row.intent, row.count, row.agreementRate === null || row.agreementRate === undefined ? '—' : `%${Math.round(row.agreementRate * 100)}`, row.otherTools, row.noTools])));
+    }
+    const lacking = data.requestUnderstanding?.missingByIntent || [];
+    if (lacking.length) {
+      const labels: Record<string, string> = { image: 'Görsel üretme', develop: 'Kod ve depo', memory: 'Kalıcı hafıza', browse: 'Web sayfası açma', email: 'E-posta', weather: 'Hava durumu', research: 'Web araştırması' };
+      body.append(el('p', 'platform-hint', `Gereken aracı o oturumda bulunmayan istek: ${data.requestUnderstanding.missingTools}. Bu isteklerde Hafize'ye eksik yeteneği söylemesi ve sonuç uydurmaması bildirildi.`));
+      body.append(table(['Eksik yetenek', 'İstek'], lacking.map((row: Json) => [labels[row.intent] || row.intent, row.count])));
     }
     if ((data.feedback?.byVariant || []).length) body.append(table(['Yanıt üslubu (A/B)', '👍', '👎'], data.feedback.byVariant.map((row: Json) => [row.variant, row.up, row.down])));
   }));
