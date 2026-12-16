@@ -382,12 +382,16 @@ export function createHafizePlatform(deps: PlatformDeps) {
         const hooks = orchestratorHooks(context);
         const extra = boundedInt(args.extraSteps, 0, 0, ORCHESTRATOR_MAX_STEPS);
         const current = orchestrator.get(String(args.runId || ''), owner(context));
+        // A new instruction joins the run first. A run that is still executing takes it at its next
+        // round, so it is not started a second time; the answer says the instruction is queued.
+        const added = typeof args.instruction === 'string' && args.instruction.trim() ? orchestrator.instruct(current.runId, owner(context), args.instruction) : null;
+        if (added?.status === 'queued') return { runId: current.runId, status: 'running', instruction: added.status, note: 'Görev çalışıyor; yeni talimat sıradaki turda dikkate alınacak. Görevi yeniden başlatma.' };
         const state = await orchestrator.resume({
           ownerId: owner(context), runId: String(args.runId || ''),
           ...(extra ? { budget: { maxSteps: current.usage.stepsRun + extra } } : {}),
           tools: hooks.tools, executeTool: hooks.executeTool, requestApproval: hooks.requestApproval as never, emit: hooks.emit as never, signal: context.signal
         });
-        return summarizeRun(state);
+        return added ? { ...summarizeRun(state), instruction: added.status } : summarizeRun(state);
       },
       memorySearch: async (args, context) => {
         const sinceDays = Number(args.sinceDays);
@@ -1135,6 +1139,11 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if (segments[2] && !segments[3] && method === 'GET') { sendJson(res, 200, orchestrator.get(segments[2], ownerId) as unknown as Json); return true; }
         if (segments[2] && segments[3] === 'events' && method === 'GET') { sendJson(res, 200, { events: orchestrator.events(segments[2], ownerId, boundedInt(Number(url.searchParams.get('after')), 0, 0, Number.MAX_SAFE_INTEGER)) }); return true; }
         if (segments[2] && segments[3] === 'cancel' && method === 'POST') { sendJson(res, 200, { cancelled: orchestrator.cancel(segments[2], ownerId) }); return true; }
+        if (segments[2] && segments[3] === 'instructions' && method === 'POST') {
+          const body = await readJson(req, 4096);
+          if (Object.keys(body).some(key => key !== 'instruction') || typeof body.instruction !== 'string') throw new HttpRuntimeError('INVALID_INSTRUCTION', 400);
+          sendJson(res, 200, orchestrator.instruct(segments[2], ownerId, body.instruction)); return true;
+        }
       }
 
       if (segments[0] === 'experts') {
