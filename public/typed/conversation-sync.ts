@@ -6,6 +6,9 @@ type Status='waiting'|'offline'|'syncing'|'synced'|'pending'|'error'|'account';
 const HISTORY='hafize.conversations.v1', META='hafize.conversation-sync.v1', DELETES='hafize.conversation-sync.deletes.v1';
 const ID=/^[A-Za-z0-9_-]{1,120}$/, REV=/^[a-f0-9]{32}$/, SCOPE=/^[a-f0-9]{64}$/;
 const LIMIT=12;
+// A CAS conflict can persist while another device is editing. Re-read on a
+// bounded cadence rather than spending the shared Redis budget once per second.
+const REVISION_RETRY_MS=15_000;
 // Local edits, manual sync and reconnect still trigger immediate sync. Only idle checks slow down.
 export function conversationPollMs(idleMs:number):number{return idleMs<120_000?60_000:300_000;}
 export function syncRetryDelay(reason:string,failures:number):number{
@@ -136,7 +139,8 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   const deletes=readDeletes(storage);
   const local=new Map(initial.rows.map(c=>[c.id,c]));
   const ids=new Set([...deletes,...local.keys(),...remote.keys(),...Object.keys(baseline.known)]);
-  let processed=0,changed=false,pending=false,missing=false,recordError='';
+  let processed=0,changed=false,pending=false,missing=false,recordError='',revisionRetryAt=0;
+  function deferRevision(until:number){revisionRetryAt=revisionRetryAt===0?until:Math.min(revisionRetryAt,until);}
   const headers={'X-Hafize-Sync-Scope':scope,'X-Hafize-CSRF':String(session.data.csrf||''),'Content-Type':'application/json',Accept:'application/json'};
   function remember(entry:Entry,fingerprint:string){
    assertCurrentScope();
@@ -151,7 +155,7 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
   async function put(id:string,base:string|null,conversation:Chat|null){
    assertCurrentScope();
    const {response,data}=await json('/api/conversations/'+encodeURIComponent(id),{method:'PUT',headers,body:JSON.stringify({scope,base,deleted:conversation===null,conversation})});
-   if(response.status===409){if(data?.error==='CONVERSATION_SYNC_ACCOUNT_CHANGED')throw Error(data.error);pending=true;return null;}
+   if(response.status===409){if(data?.error==='CONVERSATION_SYNC_ACCOUNT_CHANGED')throw Error(data.error);throw Error('SYNC_REVISION_CONFLICT');}
    if(!response.ok||data?.ok!==true||!isEntry(data.entry)||data.entry.id!==id)throw Error('SYNC_WRITE_INVALID');
    return data.entry as Entry;
   }
@@ -202,7 +206,10 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     if(action==='missing'){missing=true;continue;}
     const signature=JSON.stringify([fingerprint,entry?.revision,action]);
     const skip=blocked.get(id);
-    if(skip?.signature===signature&&skip.until>Date.now()){recordError=skip.code;continue;}
+    if(skip?.signature===signature&&skip.until>Date.now()){
+     if(skip.code==='SYNC_REVISION_CONFLICT')deferRevision(skip.until);else recordError=skip.code;
+     continue;
+    }
     if(processed>=LIMIT){pending=true;continue;}
     processed++;lastAttempt=id;
     try {
@@ -242,14 +249,19 @@ export function mountConversationSync(options:{isBusy:()=>boolean;onChange:()=>v
     blocked.delete(id);
     }catch(error){
       const reason=code(error);
+      if(reason==='SYNC_REVISION_CONFLICT'){
+       const until=Date.now()+REVISION_RETRY_MS;
+       blocked.set(id,{signature,until,code:reason});deferRevision(until);continue;
+      }
       if(!['CONVERSATION_TOO_LARGE','CONVERSATION_INVALID','CONVERSATION_INVALID_ID','BODY_TOO_LARGE','CONVERSATION_SYNC_CORRUPT','CONVERSATION_SYNC_CAPACITY','SYNC_ROW_INVALID','CONVERSATION_NOT_FOUND'].includes(reason))throw error;
       blocked.set(id,{signature,until:Date.now()+120000,code:reason});recordError=reason;
     }
    }
   }finally{if(changed)again=true;}
   if(missing)throw Error('SYNC_REMOTE_RECORD_MISSING');
-  failures=0;retryNotBefore=0;if(recordError)status('error',recordError);else status(pending?'pending':'synced');
+  failures=0;retryNotBefore=0;if(recordError)status('error',recordError);else status(pending||revisionRetryAt?'pending':'synced');
   if(pending)schedule(options.isBusy()?15000:1000);
+  else if(revisionRetryAt)schedule(Math.max(1000,revisionRetryAt-Date.now()));
  }
  async function run(){
   if(disposed)return;

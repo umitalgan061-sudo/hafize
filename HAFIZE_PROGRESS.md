@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- ChatGPT devir paketi: sohbet eşitlemesinde HTTP 409 revizyon çatışması aynı yerel içerik/uzak revizyon için 15 saniye ertelenir; diğer sohbetler eşitlenmeye devam eder. Farklı revizyon veya kullanıcı değişikliği bekleme engelini kaldırır. Çatışma kopyaları ve silme izleri korunur, geçmiş kullanıcı verisi silinmez. Yeni sahte HTTP regresyonu eklendi; CI ve canlı yayın ayrıca doğrulanmalıdır. Kullanıcı müdahalesi bekleyen NVIDIA laboratuvarı ve Hey Hafize (bilinen sorun 38–39) bağımsız işlere engel değildir; gerçek ölçüm olmadan model sırası değişmez. Sıradaki bağımsız işler: çok ajanlı iç içe devretme (bulgu 40), Türkçe genelleme ve görev/artifact kabul denetimi.
+
 - Ümit'in 17 bölümlük "otonom zekâ ve üretim olgunluğu" programına (16 Aralık 14:39) başlandı. Diğer geliştiricinin aynı gün çalıştığı alanlara (uzman görev grafiği, NVIDIA tanı modelleri, araştırma puanlama, ses görünümü) dokunulmadı.
 - #1560 (a81745e, canlıda): "tarayıcımda aç", "yan yana aç" ve "tarayıcıda sekmelerde göster" ifadeleri, okunup kaynak gösterilen araştırma sonuçlarını sekmelerde açıyor. Ümit'in "Eskişehir'deki en ucuz otelleri ... yan yana sekmelerde aç" cümlesi testte. "Yan yana göster" tek başına sohbette karşılaştırma olarak kalıyor.
 - #1561 (ebf8e5d): GitHub sunucusundaki üçüncü taraf apt listesi (packages.microsoft.com 403) artık kalite işini ilk adımda düşürmüyor; pyflakes gerçekten eksikse adım yine başarısız.
