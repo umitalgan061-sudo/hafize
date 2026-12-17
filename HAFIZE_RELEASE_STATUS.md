@@ -1,5 +1,10 @@
 # Hafize yayın durumu
 
+## 17 Aralık 2026 · Son birleştirmeler
+
+- #1606 c5f31ac, #1607 62393ce, #1608 377a7f8: dört zorunlu PR kontrolü başarılı. #1608 2524/2524. Render live 556df39, dep-dchohi1ksfps739ud4vg, 10.02 İstanbul. Yeni commitler henüz canlı değil; doğrudan HTTP uçları erişilemedi. Mevcut korumalı workflow dispatch bağlantıda yok, doğrudan deploy yapılmadı.
+- Ses aşama ölçümleri sentetik test ve mevcut tarayıcı callback'lerine dayanır; gerçek fiziksel cihaz/sağlayıcı ölçümü yapılmadı.
+
 
 ## 17 Aralık 2026 · 10.02 sonrası yayın kaydı
 
