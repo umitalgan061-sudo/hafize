@@ -6,8 +6,8 @@ export type BrowserPanelCommand =
 const ORDINALS:Readonly<Record<string,number>>=Object.freeze({birinci:1,ikinci:2,ucuncu:3,dorduncu:4,besinci:5,altinci:6,yedinci:7,sekizinci:8});
 export function parseBrowserPanelCommand(raw:unknown):BrowserPanelCommand|null{
   if(typeof raw!=='string'||raw.length>180||/[\r\n"“”\x60<>]/u.test(raw))return null;
-  const s=raw.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').trim().replace(/[?!]+$/,'').trim();
-  const t=s.replace(/^lutfen\s+/,'').replace(/\s+lutfen$/,'').replace(/\s+/g,' ');
+  const s=raw.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').trim().replace(/[?!.…]+$/,'').trim();
+  const t=s.replace(/^hafize[,:]?\s+(?=\S)/,'').replace(/^lutfen\s+/,'').replace(/\s+lutfen$/,'').replace(/\s+/g,' ');
   if(!raw.includes('?')){
     if(t==='tarayici devir testini baslat')return {kind:'exercise'};
     if(t==='kontrolu devral'||t==='ben devam edecegim')return {kind:'take'};

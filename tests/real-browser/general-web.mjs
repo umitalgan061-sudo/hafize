@@ -166,8 +166,19 @@ export async function verifyGeneralWeb(){
   assert.deepEqual(seenChanges,changes,'model kullanıcının değişikliğini görmedi');
   assert.equal(await noteValue(),'kullanıcı notu','kullanıcının girişi ezildi');
   assert.equal(await raw.evaluate('performance.timeOrigin'),loadedAt,'devir sırasında sayfa yenilendi');
+  // Short spoken moves run without a model call: the decide below must never be reached.
+  await raw.evaluate(`(()=>{const d=document.createElement('div');d.id='hz-uzun';d.style.height='3000px';document.body.append(d);})()`);
+  const noModel={...deps,decide:async()=>{throw Error('kısa komutta model çağrıldı');}};
+  const down=await runAgent({goal:'Biraz aşağı kaydır.',steps:0,history:[],web:true},noModel);
+  assert.deepEqual(down,{outcome:'done',message:'Aşağı kaydırdım.'},JSON.stringify(down));
+  assert.ok(cur.scroll?.y>0,'sayfa kaymadı: '+JSON.stringify(cur.scroll));
+  assert.ok(await raw.evaluate('scrollY')>0,'gerçek sayfa kaymadı');
+  const other=await runAgent({goal:'Diğer sekmeye geç.',steps:0,history:[],web:true},noModel);
+  assert.equal(other.outcome,'done',other.message);
+  assert.match(other.message,/^1\. sekmeye geçtim: Example Domain/);
+  assert.deepEqual(cur.tabs.map(t=>[t.url,t.active]),[['https://example.com/',true],['https://example.org/',false]],JSON.stringify(cur.tabs));
   fail(await send({op:'close',id}));
-  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı; sayfadaki görünür tablo ve sitenin ürün verisi yapılandırılmış okundu, form ve gizli tablo alınmadı; devirde Hafize'nin geç kalan adımı reddedildi, kullanıcının yazdığı korundu, sayfa yenilenmedi ve görev aynı sayfada tamamlandı`;
+  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı; sayfadaki görünür tablo ve sitenin ürün verisi yapılandırılmış okundu, form ve gizli tablo alınmadı; devirde Hafize'nin geç kalan adımı reddedildi, kullanıcının yazdığı korundu, sayfa yenilenmedi ve görev aynı sayfada tamamlandı; “Biraz aşağı kaydır.” ve “Diğer sekmeye geç.” model çağrılmadan çalıştı`;
  }catch(error){
   const trail=events.slice(-6).map(e=>[e.event,e.op,e.code,e.ms].filter(x=>x!==undefined).join(':')).join(' ; ');
   throw Error(String(error?.code==='ERR_ASSERTION'?error.message:error?.code||error?.message||error).split('\n')[0].slice(0,300)+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);
