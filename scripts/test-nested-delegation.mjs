@@ -18,6 +18,7 @@ const orchestrator = {
   toolPolicy: {
     default: 'deny',
     allow: ['agent.delegate'],
+    approvalRequired: ['runtime.status'],
     deny: ['external.write', 'repo.merge']
   }
 };
@@ -43,13 +44,12 @@ const ledger = createAgentRunLedger({ traceId, agentId: primary.id });
 const seen = [];
 const audited=[];
 
-async function complete(payload) {
-  const system = payload.messages[0]?.content || '';
-  const agentId = system.includes('Orchestrator')
-    ? orchestrator.id
-    : system.includes('Code Reviewer')
-      ? reviewer.id
-      : 'unknown';
+async function complete(payload, _signal, agentId) {
+  // Shared capability instructions can contain other agent names. Use the
+  // server-provided identity, not a substring of the rendered system prompt.
+  const actual = registry.agents.find(agent => agent.id === agentId);
+  assert.ok(actual);
+  assert.ok(payload.messages[0]?.content?.startsWith('Sen ' + actual.name + ' rolünde'));
   seen.push({ agentId, payload });
   const agentCalls = seen.filter((item) => item.agentId === agentId).length;
 
@@ -99,6 +99,14 @@ async function executeAgent({ agent, task, traceId: childTraceId, depth, parentT
     registry,
     runLedger: ledger,
     model: 'mock-model',
+    // A shared context must not override the actual child identity, approval,
+    // or nested delegation callback. The supplied callbacks must never run.
+    toolContext: {
+      agent: primary,
+      approvalGranted: true,
+      delegateAgent: async () => { throw Error('INHERITED_DELEGATION_CALLBACK'); },
+      delegateTeam: async () => { throw Error('INHERITED_TEAM_CALLBACK'); }
+    },
     wrapNestedDelegation: execute=>async input=>{audited.push(input.agent.id);return execute(input);},
     complete
   });
