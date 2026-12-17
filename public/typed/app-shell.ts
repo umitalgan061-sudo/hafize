@@ -16,7 +16,7 @@ import { hafizeApi } from './hafize-api.ts';
 import {proposeWatch,mountProactiveOffer} from './proactive-watch-ui.ts';
 import {proposeSchedule,mountScheduleOffer} from './proactive-schedule-ui.ts';
 import {proposePreference,mountPreferenceOffer} from './proactive-preference-ui.ts';
-import { isLightweightVoiceTurn } from './voice-turn-routing.ts';
+import { isLightweightVoiceTurn, voiceAcknowledgement } from './voice-turn-routing.ts';
 import { handleAgentEvent } from './agent-extras.ts';
 import { HafizeSseClient, type HafizeSseStats, type HafizeSseEvent } from './hafize-sse.ts';
 import { createHafizeStreamController, formatStreamBytes, formatStreamDuration, phaseLabel, phaseTone } from './hafize-stream-state.ts';
@@ -1615,7 +1615,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const assistantId = addMessage('assistant', '', { persist: false });
     const stats = await consumeAssistantStream(
       '/api/agent/run',
-      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), ...activeVisualEvidence(visualEvidence), max_tokens: 4096 },
+      { model, agentId, conversationId: conversation.id, agentTurnId:uid(), ...(recoveryToken?{agentRecoveryToken:recoveryToken}:{}), messages: requestMessages, memory: memoryForRequest(), ...activeVisualEvidence(visualEvidence), max_tokens: 4096, ...(document.documentElement.dataset.voiceMode === 'true' ? { voice_conversation: true } : {}) },
       assistantId,
       'Ajan araçları çalıştırdı ancak model boş bir yanıt döndürdü.',
       AGENT_RUN_TIMEOUT_MS,
@@ -1790,12 +1790,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
       chatScroll?.follow({ force: true });
       return;
     }
-    if (!networkOnline) { showToast('İnternet bağlantısı yok. Bağlantı geri geldiğinde tekrar deneyebilirsin.'); return; }
-    if (!ui.modelSelect.value) {
+    const localVoiceReply = document.documentElement.dataset.voiceMode === 'true' && voiceAcknowledgement(clean);
+    if (!localVoiceReply && !networkOnline) { showToast('İnternet bağlantısı yok. Bağlantı geri geldiğinde tekrar deneyebilirsin.'); return; }
+    if (!localVoiceReply && !ui.modelSelect.value) {
       showToast('Önce NVIDIA NIM bağlantısının hazır olması gerekiyor.');
       return;
     }
-    if (!getConversationAgentId()) {
+    if (!localVoiceReply && !getConversationAgentId()) {
       showToast('Önce Hafize ajan listesinin hazır olması gerekiyor.');
       return;
     }
@@ -1825,6 +1826,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
     const turn = currentTurn;
     try {
+      // A bare vocative is not a request for tools, vision or a model. Persist
+      // the real short reply and let the existing voice output observer speak it.
+      const acknowledgement = document.documentElement.dataset.voiceMode === 'true' ? voiceAcknowledgement(clean) : null;
+      if (acknowledgement) {
+        addMessage('assistant', acknowledgement);
+        return;
+      }
       const visualEvidence = clean ? await globalThis.HafizeLiveScreen?.beforeSend?.(clean) : undefined;
       if (getActiveConversation()?.id !== turnChat?.id) return;
       const taskText = clean || turnChat?.messages.findLast(m=>m.role==='user')?.content || '';
@@ -1857,14 +1865,18 @@ interface JsonPayload { readonly [key: string]: unknown; }
           && isLightweightVoiceTurn(clean)) {
         await streamAssistantReply(192, true, visualEvidence);
       } else if (isSimpleChatTurn(clean)) {
-        await streamAssistantReply(512, false, visualEvidence);
+        const voice = document.documentElement.dataset.voiceMode === 'true';
+        await streamAssistantReply(voice ? 192 : 512, voice, visualEvidence);
       } else if (isDirectQuizTurn(clean)) {
         await streamAssistantReply(2048, false, visualEvidence);
       } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
         const voice = document.documentElement.dataset.voiceMode === 'true';
         await streamAssistantReply(voice ? 384 : 2048, voice, visualEvidence);
       } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools(visualEvidence);
-      else await streamAssistantReply(4096, false, visualEvidence);
+      else {
+        const voice = document.documentElement.dataset.voiceMode === 'true';
+        await streamAssistantReply(voice ? 384 : 4096, voice, visualEvidence);
+      }
       // Stopping a stream ends it quietly, so a takeover by the cloud lands here too: the half answer makes way.
       if (turn && cloudTakesOver === turn.userMessageId) {
         const conversation = getActiveConversation();
@@ -2006,6 +2018,14 @@ interface JsonPayload { readonly [key: string]: unknown; }
       return;
     }
     generationAbort?.abort();
+  });
+  // A finalized interruption in live voice may stop an ordinary direct
+  // response, never a durable/tool-enabled agent operation. Submit remains
+  // non-cancelling, and the explicit task cancellation confirmation is intact.
+  ui.composer.addEventListener('hafize:voice-interrupt', (event) => {
+    if(document.documentElement.dataset.voiceMode !== 'true' || !isStreaming || activeAgentCheckpoint || !generationAbort)return;
+    event.preventDefault();
+    generationAbort.abort();
   });
   ui.composer.addEventListener('submit', (event) => {
     event.preventDefault();

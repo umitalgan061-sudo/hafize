@@ -2,6 +2,8 @@
 
 ## 2026-12-16
 
+- Sesli sohbet: sahibin ekran kaydında yalnız "Hafize" seslenmesi 35 sn model yanıtı üretmişti. Kök neden: tek başına isim, hızlı konuşma filtresinden geçmiyor. Kesin yalın seslenmeye yerel "Efendim, söyle." yanıtı (model, vision veya ağ isteği yok); gerçek görev/karma istek aynen araç hattında. Gündelik konuşma örnekleri genişletildi, hem /api/chat hem /api/agent/run için kısa doğal sesli yanıt stili eklendi; model sıralaması, yetki ve kota değişmedi. Ses oynatma başlangıç zamanlayıcısı olaydan önce kurulur. Regresyonlar eklendi; yeni CI, canlı yayın ve fiziksel iPhone ses gecikmesi henüz doğrulanmadı.
+
 - ChatGPT devir paketi: sohbet eşitlemesinde HTTP 409 revizyon çatışması aynı yerel içerik/uzak revizyon için 15 saniye ertelenir; diğer sohbetler eşitlenmeye devam eder. Farklı revizyon veya kullanıcı değişikliği bekleme engelini kaldırır. Çatışma kopyaları ve silme izleri korunur, geçmiş kullanıcı verisi silinmez. Yeni sahte HTTP regresyonu eklendi; CI ve canlı yayın ayrıca doğrulanmalıdır. Kullanıcı müdahalesi bekleyen NVIDIA laboratuvarı ve Hey Hafize (bilinen sorun 38–39) bağımsız işlere engel değildir; gerçek ölçüm olmadan model sırası değişmez. Sıradaki bağımsız işler: çok ajanlı iç içe devretme (bulgu 40), Türkçe genelleme ve görev/artifact kabul denetimi.
 
 - Ümit'in 17 bölümlük "otonom zekâ ve üretim olgunluğu" programına (16 Aralık 14:39) başlandı. Diğer geliştiricinin aynı gün çalıştığı alanlara (uzman görev grafiği, NVIDIA tanı modelleri, araştırma puanlama, ses görünümü) dokunulmadı.
