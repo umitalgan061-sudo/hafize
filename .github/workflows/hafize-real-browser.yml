@@ -11,6 +11,10 @@ on:
       - 'lib/headless-browser.ts'
       - 'lib/plaintext-credential-policy.ts'
       - 'tests/real-browser/**'
+      - 'browser-worker/**'
+      - 'public/typed/browser-handoff.ts'
+      - 'public/typed/local-browser-client.ts'
+      - 'public/typed/browser-panel.ts'
       - '.github/workflows/hafize-real-browser.yml'
   push:
     branches: [main]
@@ -20,6 +24,10 @@ on:
       - 'lib/headless-browser.ts'
       - 'lib/plaintext-credential-policy.ts'
       - 'tests/real-browser/**'
+      - 'browser-worker/**'
+      - 'public/typed/browser-handoff.ts'
+      - 'public/typed/local-browser-client.ts'
+      - 'public/typed/browser-panel.ts'
       - '.github/workflows/hafize-real-browser.yml'
   schedule:
     - cron: '30 2 * * 1'
@@ -37,7 +45,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:

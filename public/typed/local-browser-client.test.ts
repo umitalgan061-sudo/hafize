@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {createLocalBrowserClient,normalizeLocalPairingCode,LOCAL_BROWSER_ENDPOINT} from './local-browser-client.ts';
+import {createLocalBrowserClient,normalizeLocalPairingCode,LOCAL_BROWSER_ENDPOINT,SHARED_FIXTURE,validSharedFrame} from './local-browser-client.ts';
 const pairing='a'.repeat(64),scope='b'.repeat(64),signal=new AbortController().signal;
 const frame={mode:'remote-interactive',id:'12345678-1234-1234-1234-123456789012',url:'https://kentrehberi.ankara.bel.tr/',width:1100,height:800,seq:1,image:'/9j/AAAA'};
 describe('local browser client',()=>{
@@ -36,5 +36,29 @@ describe('local browser client',()=>{
   await expect(local.probe(signal)).rejects.toMatchObject({code:'LOCAL_BROWSER_UNREACHABLE'});
   expect(fetcher).toHaveBeenCalledOnce();
   expect((fetcher.mock.calls[0] as unknown as [string])[0]).toBe(LOCAL_BROWSER_ENDPOINT);
+ });
+ it('allows shared-tab commands only after the helper offers them, and checks every reply',async()=>{
+  const sharedFrame={...frame,url:SHARED_FIXTURE,controller:'agent',generation:1,approval:null};
+  const fetcher=vi.fn(async()=>Response.json({ok:true,protocol:1,mode:'local-companion'}));
+  const local=createLocalBrowserClient(pairing,{fetcher,scope});
+  await local.probe(signal);
+  expect(local.canExercise()).toBe(false);
+  await expect(local.shared.control(frame.id,'take',signal)).rejects.toMatchObject({code:'BROWSER_REQUEST_INVALID'});
+  expect(fetcher).toHaveBeenCalledOnce();
+  fetcher.mockResolvedValueOnce(Response.json({ok:true,protocol:1,mode:'local-companion',sharedTab:1}));
+  await local.probe(signal);
+  expect(local.canExercise()).toBe(true);
+  fetcher.mockResolvedValueOnce(Response.json(sharedFrame));
+  await expect(local.shared.open(signal)).resolves.toMatchObject({controller:'agent'});
+  fetcher.mockResolvedValueOnce(Response.json({...sharedFrame,controller:'root'}));
+  await expect(local.shared.frame(frame.id,signal)).rejects.toMatchObject({code:'BROWSER_FRAME_INVALID'});
+  fetcher.mockResolvedValueOnce(Response.json({controller:'user',generation:2,approval:null}));
+  await expect(local.shared.control(frame.id,'take',signal)).resolves.toEqual({controller:'user',generation:2,approval:null});
+  fetcher.mockResolvedValueOnce(Response.json({error:'BROWSER_CONTROL_CHANGED'},{status:409}));
+  await expect(local.shared.agent(frame.id,{generation:1,revision:null},{kind:'observe'},signal)).rejects.toMatchObject({code:'BROWSER_CONTROL_CHANGED'});
+  const sent=JSON.parse(String((fetcher.mock.calls.at(-1) as unknown as [string,RequestInit])[1].body));
+  expect(Object.keys(sent).sort()).toEqual(['action','actionId','expires','generation','id','op','revision']);
+  expect(sent.expires-Date.now()).toBeLessThanOrEqual(12000);
+  expect(validSharedFrame({...sharedFrame,url:'https://kentrehberi.ankara.bel.tr/'})).toBe(false);
  });
 });

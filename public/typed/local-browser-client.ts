@@ -1,7 +1,31 @@
-import {validRemoteFrame,type RemoteRequest} from './remote-browser-viewport.ts';
+import {validRemoteFrame,type RemoteRequest,type RemoteAction} from './remote-browser-viewport.ts';
+export const SHARED_FIXTURE='hafize-test:sehir-arama';
 export const LOCAL_BROWSER_ENDPOINT='http://127.0.0.1:18787/v1/local';
 const MAX_BODY=2100000;
-const LOCAL_CODES=new Set(['LOCAL_PAIRING_REQUIRED','LOCAL_CHROMIUM_MISSING','LOCAL_RATE_LIMIT','BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_MEMORY_PRESSURE','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_TEXT_FIELD_REQUIRED','BROWSER_NAVIGATION_FAILED','BROWSER_NETWORK_BLOCKED','BROWSER_NETWORK_TUNNEL_FAILED','BROWSER_NETWORK_CERTIFICATE','BROWSER_NETWORK_DNS','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED']);
+const LOCAL_CODES=new Set(['LOCAL_PAIRING_REQUIRED','LOCAL_CHROMIUM_MISSING','LOCAL_RATE_LIMIT','BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_MEMORY_PRESSURE','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_TEXT_FIELD_REQUIRED','BROWSER_NAVIGATION_FAILED','BROWSER_NETWORK_BLOCKED','BROWSER_NETWORK_TUNNEL_FAILED','BROWSER_NETWORK_CERTIFICATE','BROWSER_NETWORK_DNS','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED','BROWSER_CONTROL_CHANGED','BROWSER_STALE_DOCUMENT','BROWSER_SESSION_EXPIRED','BROWSER_COMMAND_EXPIRED','BROWSER_ACTION_OUTCOME_UNKNOWN','BROWSER_APPROVAL_REQUIRED','BROWSER_APPROVAL_PENDING','BROWSER_APPROVAL_EXPIRED','BROWSER_PRIVATE_INPUT_REQUIRED','BROWSER_TARGET_MISSING','BROWSER_AGENT_UNAVAILABLE']);
+export type SharedElement={ref:string;role:string;name:string;disabled:boolean;value?:string;options?:string[];checked?:boolean;submits?:boolean;sensitive?:boolean};
+export type SharedApproval={id:string;until:number;granted:boolean;target:{role:string;name:string;fields:{name:string;value?:string}[]}};
+export type SharedControl={controller:'agent'|'user';generation:number;approval:SharedApproval|null};
+export type SharedFrame=SharedControl&{id:string;url:string;seq:number;image:string};
+export type SharedView=SharedFrame&{status:'observed'|'field_changed'|'clicked'|'submitted'|'approval_required';changed:boolean;revision:string;title:string;headings:string[];elements:SharedElement[];sensitive:boolean};
+const UUID=/^[a-f0-9-]{36}$/;
+function validControl(v:unknown):v is SharedControl{
+ const c=v as SharedControl;
+ if(!c||typeof c!=='object'||(c.controller!=='agent'&&c.controller!=='user')||!Number.isSafeInteger(c.generation)||c.generation<1)return false;
+ const a=c.approval;
+ return a===null||Boolean(a&&typeof a==='object'&&typeof a.id==='string'&&UUID.test(a.id)&&Number.isFinite(a.until)&&typeof a.granted==='boolean'&&a.target&&typeof a.target.name==='string'&&Array.isArray(a.target.fields)&&a.target.fields.length<=8);
+}
+/** A frame of the offline shared test page: same picture checks as a remote frame, plus control state. */
+export function validSharedFrame(v:unknown):v is SharedFrame{
+ const f=v as SharedFrame&{mode?:unknown;width?:unknown;height?:unknown};
+ return Boolean(f&&typeof f==='object'&&f.mode==='remote-interactive'&&f.url===SHARED_FIXTURE&&typeof f.id==='string'&&UUID.test(f.id)&&f.width===1100&&f.height===800&&Number.isSafeInteger(f.seq)&&f.seq>0&&typeof f.image==='string'&&f.image.length<=2000000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(f.image)&&validControl(f));
+}
+function validView(v:unknown):v is SharedView{
+ const r=v as SharedView;
+ return validSharedFrame(v)&&['observed','field_changed','clicked','submitted','approval_required'].includes(r.status)&&typeof r.revision==='string'&&/^[a-f0-9]{24}$/.test(r.revision)&&
+  Array.isArray(r.headings)&&r.headings.every(h=>typeof h==='string')&&Array.isArray(r.elements)&&r.elements.length<=60&&
+  r.elements.every((e,i)=>e&&e.ref==='e'+i&&typeof e.role==='string'&&typeof e.name==='string'&&(e.value===undefined||typeof e.value==='string'));
+}
 function fail(code:string){return Object.assign(new Error(code),{code});}
 export function normalizeLocalPairingCode(raw:string):string|null{
  const value=raw.trim().toLowerCase();
@@ -13,7 +37,7 @@ export function createLocalBrowserClient(raw:string,{fetcher=fetch,scope=Array.f
  let disposed=false,enabled=false;
  async function exchange(body:Record<string,unknown>,signal:AbortSignal,timeout:number){
   if(disposed)throw fail('LOCAL_PAIRING_REQUIRED');
-  if(!(enabled&&body.op==='exercise')&&!['probe','open','frame','input','close'].includes(String(body.op)))throw fail('BROWSER_REQUEST_INVALID');
+  if(!(enabled&&(body.op==='agent'||body.op==='control'))&&!['probe','open','frame','input','close'].includes(String(body.op)))throw fail('BROWSER_REQUEST_INVALID');
   let response:Response;
   try{
    response=await fetcher(LOCAL_BROWSER_ENDPOINT,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json','Authorization':'Bearer '+pairing,'X-Browser-Scope':scope},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(timeout)])});
@@ -27,28 +51,26 @@ export function createLocalBrowserClient(raw:string,{fetcher=fetch,scope=Array.f
   let result:Record<string,unknown>;
   try{result=JSON.parse(new TextDecoder().decode(bytes));if(!result||typeof result!=='object'||Array.isArray(result))throw Error('invalid');}catch{throw fail('BROWSER_FRAME_INVALID');}
   if(!response.ok){const code=String(result.error||'');throw fail(LOCAL_CODES.has(code)?code:'BROWSER_WORKER_FAILED');}
-  if(body.op==='probe'){if(result.ok!==true||result.protocol!==1||result.mode!=='local-companion')throw fail('LOCAL_CHROMIUM_MISSING');enabled=result.handoffTest===1;return true;}
-  if(body.op==='exercise')return result;
+  if(body.op==='probe'){if(result.ok!==true||result.protocol!==1||result.mode!=='local-companion')throw fail('LOCAL_CHROMIUM_MISSING');enabled=result.sharedTab===1;return true;}
+  if(body.op==='control'){if(!validControl(result))throw fail('BROWSER_FRAME_INVALID');return result;}
+  if(body.op==='agent'){if(!validView(result)||result.id!==body.id)throw fail('BROWSER_FRAME_INVALID');return result;}
   if(body.op==='close'){if(result.closed!==true)throw fail('BROWSER_WORKER_FAILED');return {closed:true};}
-  if(!validRemoteFrame(result))throw fail('BROWSER_FRAME_INVALID');
+  const shared=enabled&&(body.url===SHARED_FIXTURE||result.url===SHARED_FIXTURE);
+  if(shared?!validSharedFrame(result):!validRemoteFrame(result))throw fail('BROWSER_FRAME_INVALID');
   if(body.op!=='open'&&result.id!==body.id)throw fail('BROWSER_FRAME_INVALID');
   return result;
  }
  const request:RemoteRequest=(body,signal)=>exchange(body,signal,50000);
- async function exercise(kind:string,previous:Record<string,unknown>|undefined,fields:Record<string,unknown>,signal:AbortSignal){
-  if(!enabled||disposed)throw fail('LOCAL_PAIRING_REQUIRED');
-  const ref=previous?{id:previous.id,generation:previous.generation,revision:previous.revision}:{};
-  const result=await exchange({...fields,...ref,op:'exercise',kind,actionId:crypto.randomUUID(),expires:Date.now()+12000},signal,13000) as Record<string,unknown>;
-  if(kind==='stop'&&result.closed===true)return result;
-  const phases:Record<string,string>={start:'waiting',take:'manual',edit:'manual',return:'approval',approve:'verified'};
-  if(result.phase!==phases[kind]||typeof result.id!=='string'||!/^[a-f0-9-]{36}$/.test(result.id)||
-     previous&&result.id!==previous.id||result.revision!==Number(previous?.revision??0)+1||
-     result.generation!==Number(previous?.generation??1)+(['take','return'].includes(kind)?1:0)||
-     typeof result.city!=='string'||!/^[a-zA-ZçğıöşüÇĞİÖŞÜ ]{1,40}$/.test(result.city)||
-     !['Tümü','Otel'].includes(String(result.filter))||kind==='return'&&typeof result.approval!=='string'||
-     result.verified!==(kind==='approve')||typeof result.image!=='string'||!/^\/9j\/[a-zA-Z0-9+/=]+$/.test(result.image))throw fail('BROWSER_FRAME_INVALID');
-  return result;
- }
- return Object.freeze({exercise,canExercise:()=>enabled&&!disposed,probe:(signal:AbortSignal)=>exchange({op:'probe'},signal,6000),request,dispose(){disposed=true;}});
+ // The shared tab: one live page that the owner and Hafize take turns on.
+ const shared=Object.freeze({
+  open:(signal:AbortSignal)=>exchange({op:'open',url:SHARED_FIXTURE},signal,50000) as Promise<SharedFrame>,
+  frame:(id:string,signal:AbortSignal)=>exchange({op:'frame',id,active:true},signal,20000) as Promise<SharedFrame>,
+  input:(id:string,action:RemoteAction,signal:AbortSignal)=>exchange({op:'input',id,action},signal,20000) as Promise<SharedFrame>,
+  control:(id:string,kind:'take'|'return'|'approve'|'deny',signal:AbortSignal,approval?:string)=>exchange({op:'control',id,kind,...(approval?{approval}:{})},signal,6000) as Promise<SharedControl>,
+  agent:(id:string,seen:{generation:number;revision:string|null},action:Record<string,unknown>,signal:AbortSignal)=>
+   exchange({op:'agent',id,generation:seen.generation,revision:seen.revision,actionId:crypto.randomUUID(),expires:Date.now()+12000,action},signal,14000) as Promise<SharedView>,
+  close:(id:string)=>exchange({op:'close',id},AbortSignal.timeout(8000),8000),
+ });
+ return Object.freeze({shared,canExercise:()=>enabled&&!disposed,probe:(signal:AbortSignal)=>exchange({op:'probe'},signal,6000),request,dispose(){disposed=true;}});
 }
 export type LocalBrowserClient=ReturnType<typeof createLocalBrowserClient>;
