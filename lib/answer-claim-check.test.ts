@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserActionEvidence, claimCorrection, unbackedClaims } from './answer-claim-check.ts';
+import { browserActionEvidence, claimCorrection, unbackedClaims, githubTargetsHaveStage } from './answer-claim-check.ts';
 import { githubReceipt, type GitHubReceipt } from './github-run-evidence.ts';
 
 describe('answers never present an action as done without a successful tool call', () => {
@@ -110,4 +110,26 @@ describe('GitHub claims need the exact action stage', () => {
     expect(unbackedClaims('Canlıya aldım.',tool,[...live,...dispatch])).toHaveLength(1);
     expect(unbackedClaims('Canlıya aldım.',tool,[...dispatch,...live.map(r=>({...r,repository:'other/project'}))])).toHaveLength(1);
   });
+});
+
+describe('verification must belong to the requested repository and readback stage',()=>{
+ const sha='a'.repeat(40);
+ const a='owner/hafize',b='owner/retake';
+ const receipt=(repo:string)=>githubReceipt('github_release',{ok:true,value:{repository:repo,action:'merge',number:10,merged:true,mergeCommitSha:sha}});
+ const call=[{name:'github_release',ok:true}];
+ it('does not credit another repository or one of multiple explicitly requested repositories',()=>{
+  expect(unbackedClaims('Merge ettim.',call,receipt(b),[a])).toHaveLength(1);
+  expect(unbackedClaims('Merge ettim.',call,receipt(a),[a,b])).toHaveLength(1);
+  expect(unbackedClaims('Merge ettim.',call,[...receipt(a),...receipt(b)],[a,b])).toEqual([]);
+  expect(githubTargetsHaveStage(receipt(b),[a],['merge'])).toBe(false);
+  expect(githubTargetsHaveStage([...receipt(a),...receipt(b)],[a,b],['merge'])).toBe(true);
+  expect(githubTargetsHaveStage(receipt(a),['OWNER/HAFIZE'],['merge'])).toBe(true);
+ });
+ it('a write or draft alone is not readback, and a question does not assert verification',()=>{
+  for(const name of ['memory_save','gmail_send','image_generate','github_release','rule_create'])
+   expect(unbackedClaims('Doğruladım.',[{name,ok:true}]).map(c=>c.category)).toEqual(['verify']);
+  expect(unbackedClaims('Doğruladım mı?',[])).toEqual([]);
+  expect(unbackedClaims('Doğruladım mı? Sonra kontrol ettim.',[]).map(c=>c.category)).toEqual(['verify']);
+  expect(unbackedClaims('Kontrol ettim.',[{name:'memory_search',ok:true}])).toEqual([]);
+ });
 });
