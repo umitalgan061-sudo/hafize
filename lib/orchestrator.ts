@@ -96,7 +96,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     return Number(row.n);
   }
 
-  async function plan(goal: string, constraints: readonly string[], tools: readonly ToolOption[], maxSteps: number, traceId: string, signal?: AbortSignal, maxTokens=ORCHESTRATOR_DEFAULTS.maxTokens): Promise<PlanStep[]> {
+  async function plan(goal: string, constraints: readonly string[], tools: readonly ToolOption[], maxSteps: number, traceId: string, signal?: AbortSignal, maxTokens: number=ORCHESTRATOR_DEFAULTS.maxTokens): Promise<PlanStep[]> {
     const toolNames = new Set(tools.map((tool) => tool.name));
     const catalog = [...tools.map((tool) => `- ${tool.name} (risk: ${tool.risk})${tool.args ? ` args: ${tool.args}` : ''}: ${tool.description}`), `- ${REASON_TOOL}: önceki adımların çıktılarını analiz eder, karşılaştırır veya metin üretir. args: {"prompt": string}`].join('\n');
     let lastError: unknown = null;
