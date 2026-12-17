@@ -35,3 +35,28 @@ it('preserves worker-specific transient and occupancy errors without exposing ra
   await expect(createRemoteBrowserClient(env,f).execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code,status:429});
  }
 });
+
+describe('worker health check',()=>{
+ it('reports not configured without contacting anything',async()=>{
+  const f=vi.fn();
+  expect(await createRemoteBrowserClient({},f).health()).toEqual({configured:false,reachable:false});
+  expect(f).not.toHaveBeenCalled();
+ });
+ it('reads only the public health address, without the token, and keeps only known fields',async()=>{
+  const commit='a1b2c3d4'.repeat(5);
+  const f=vi.fn(async()=>Response.json({ok:true,mode:'isolated-browser-worker',protocol:2,commit,extra:'x'}));
+  const out=await createRemoteBrowserClient(env,f).health();
+  expect(out).toMatchObject({configured:true,reachable:true,ok:true,protocol:2,commit});
+  expect(out).not.toHaveProperty('extra');
+  const args=f.mock.calls[0] as unknown as [string,RequestInit];
+  expect(args[0]).toBe(env.HAFIZE_BROWSER_WORKER_ORIGIN+'/health');
+  expect(args[1].redirect).toBe('error');
+  expect(JSON.stringify(args)).not.toContain(env.HAFIZE_BROWSER_WORKER_TOKEN);
+ });
+ it('treats an odd answer or a network failure as unreachable and drops a malformed commit',async()=>{
+  expect((await createRemoteBrowserClient(env,vi.fn(async()=>{throw Error('down');})).health()).reachable).toBe(false);
+  expect((await createRemoteBrowserClient(env,vi.fn(async()=>Response.json({mode:'other'}))).health()).reachable).toBe(false);
+  expect((await createRemoteBrowserClient(env,vi.fn(async()=>new Response('x'.repeat(5000)))).health()).reachable).toBe(false);
+  expect((await createRemoteBrowserClient(env,vi.fn(async()=>Response.json({ok:true,mode:'isolated-browser-worker',protocol:2,commit:'<b>'}))).health()).commit).toBeNull();
+ });
+});

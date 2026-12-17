@@ -120,3 +120,22 @@ it('distinguishes new local daily and monthly estimates from provider billing an
  const failure=runtimeIntelligenceRows({storagePressure:{daily:{commands:2,budget:100,overBudget:true,persistence:'unavailable'}}});
  expect(failure.find(x=>x.label==='Upstash bugün (yerel deneme sayısı)')?.value).toContain('kayıt doğrulanamadı');
 });
+
+describe('browserWorkerRows',()=>{
+ it('shows both commits and whether they match',async()=>{
+  const {browserWorkerRows}=await import('./runtime-intelligence-display.ts');
+  const app='1'.repeat(40),old='2'.repeat(40);
+  const same=browserWorkerRows({app,sameCommit:true,worker:{configured:true,reachable:true,ok:true,ms:1234,protocol:2,commit:app}});
+  expect(same.map(r=>r.value)).toEqual(['Çalışıyor · 1,2 sn','1111111','1111111','Aynı commit','2']);
+  const behind=browserWorkerRows({app,sameCommit:false,worker:{configured:true,reachable:true,ok:true,protocol:2,commit:old}});
+  expect(behind[3].value).toMatch(/Farklı commit/);
+  const legacy=browserWorkerRows({app,worker:{configured:true,reachable:true,ok:true,protocol:2,commit:null}});
+  expect(legacy[1].value).toMatch(/eski dağıtım/);
+ });
+ it('says plainly when the worker is missing or unreachable',async()=>{
+  const {browserWorkerRows}=await import('./runtime-intelligence-display.ts');
+  expect(browserWorkerRows({worker:{configured:false,reachable:false}})).toEqual([{label:'Bulut tarayıcı işçisi',value:'Bu sunucuda yapılandırılmamış'}]);
+  expect(browserWorkerRows({worker:{configured:true,reachable:false,ms:70000}})[0].value).toBe('Ulaşılamadı · 70 sn');
+  expect(browserWorkerRows(null)[0].value).toMatch(/yapılandırılmamış/);
+ });
+});
