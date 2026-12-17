@@ -72,3 +72,42 @@ describe('pausing, resuming and following a background task', () => {
     expect(orchestrator.pause(runId, 'u1')).toBe(false);
   });
 });
+
+describe('planning cancellation and durable budget accounting',()=>{
+  it('cancels in-flight planning before any detached task or tool can be admitted',async()=>{
+    const db=openHafizeDb(':memory:');
+    let started!:()=>void;const entered=new Promise<void>(resolve=>{started=resolve;});
+    let finish!:(value:unknown)=>void;
+    const orchestrator=createOrchestrator({db,models:{
+      chatJson:async()=>{started();return new Promise(resolve=>{finish=resolve;});},chatText:async()=> 'x'
+    } as never});
+    let calls=0;
+    const pending=orchestrator.startDetached({ownerId:'u',traceId:'planning-stop',goal:'araştır',tools,executeTool:async()=>{calls++;return{ok:true,value:'x'};}});
+    const rejected=expect(pending).rejects.toThrow('ORCHESTRATOR_PLANNING_CANCELLED');
+    await entered;
+    expect(orchestrator.cancelAll()).toBe(1);
+    await rejected;
+    finish({steps:plan});
+    expect(orchestrator.list('u')).toEqual([]);
+    expect(calls).toBe(0);
+    expect(orchestrator.cancelAll()).toBe(0);
+    db.close();
+  });
+  it('includes final synthesis time and newly measured tokens after a restored checkpoint',async()=>{
+    const db=openHafizeDb(':memory:');
+    let clock=1000;
+    const usage=(tokens:number)=>db.prepare('INSERT INTO usage(trace_id,model,purpose,prompt_tokens,completion_tokens,created_at) VALUES(?,?,?,?,?,?)').run('budget-restore','fake','test',tokens,0,clock);
+    const runtime=createOrchestrator({db,now:()=>clock,models});
+    const first=await runtime.run({ownerId:'u',traceId:'budget-restore',goal:'araştır',tools,initialPlan:[plan[0]!],executeTool:async()=>{clock+=200;usage(50);return{ok:true,value:'x'};}});
+    expect(first.usage).toMatchObject({tokens:50,wallMs:200});
+    // Model a restored interrupted, read-only checkpoint with an empty usage table.
+    db.prepare('DELETE FROM usage WHERE trace_id=?').run('budget-restore');
+    const restored={...first,status:'aborted',detachedReadOnly:true,abortReason:'paused',steps:{s1:{status:'pending',attempts:0}},usage:{...first.usage,stepsRun:0,toolCalls:0,tokens:300,wallMs:400}};
+    db.prepare('UPDATE orchestrator_runs SET status=?,state=? WHERE id=?').run('aborted',JSON.stringify(restored),first.runId);
+    const next=createOrchestrator({db,now:()=>clock,models:{...models,chatText:async()=>{clock+=80;usage(30);return 'sonuç';}}});
+    const result=await next.resume({ownerId:'u',runId:first.runId,tools,executeTool:async()=>{clock+=120;usage(20);return{ok:true,value:'y'};}});
+    expect(result.usage).toMatchObject({tokens:350,wallMs:600});
+    expect(next.get(first.runId,'u').usage).toMatchObject({tokens:350,wallMs:600});
+    db.close();
+  });
+});
