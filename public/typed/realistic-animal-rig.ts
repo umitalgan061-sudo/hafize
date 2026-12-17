@@ -83,7 +83,19 @@ export function animalLifeSignals(id:string,seconds:number,activity=0,rest=0){
  const orient=(.75*Math.sin(a*4+.3)+.25*Math.sin(a*9-.4))*p.look;
  return {blink,breath,orient,ear:p.ear,tail:p.tail,sniff:p.sniff};
 }
-export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number;stage?:ReturnType<typeof stageMotion>;inertia?:ReturnType<typeof stageDynamics>;airStretch?:number};
+/** Explicit action phase for a single authored event. The clip must follow the
+ * event's actual onset and finish, not an unrelated global modulo clock. */
+export function animalActionWindow(id:string,seconds:number,action:Action){
+ const t=loop(seconds);
+ for(const [kind,start,duration,strength] of (Object.hasOwn(scores,id)?scores[id]!:scores.tiger!)){
+  if(kind!==action)continue;
+  const u=(t-start)/duration;
+  if(u<=0||u>=1)continue;
+  return {phase:u,weight:quint(u/.18)*quint((1-u)/.20)*strength};
+ }
+ return null;
+}
+export type RigPose={yaw:number;pitch:number;roll:number;breath:number;wind:number;balance:number;blink:number;ear:number;tail:number;wing:number;limb:number;throat:number;lift:number;amount:number;phase:number;rest?:number;stretch?:number;jaw?:number;jump?:number;crouch?:number;stride?:number;groom?:number;sniff?:number;settle?:number;eyeX?:number;eyeY?:number;shake?:number;reach?:number;flight?:number;locomotion?:ReturnType<typeof speciesMotion>;travel?:number;hover?:number;stage?:ReturnType<typeof stageMotion>;inertia?:ReturnType<typeof stageDynamics>;airStretch?:number;actionWindows?:Partial<Record<'jump'|'call'|'stretch'|'groom'|'sit', {phase:number;weight:number}|null>>};
 export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attention=0,voice=0,gazeY=0,proximity=0,overlay?:{eyeX:number;eyeY:number;amount:number;curiosity?:number;alert?:number}):RigPose{
  const r=Object.hasOwn(RIGS,id)?RIGS[id]!:RIGS.tiger!;
  const t=loop(seconds),a=t/180*TAU,p=r.phase;
@@ -141,7 +153,8 @@ export function rigPose(id:string,seconds:number,intensity:string,gaze=0,attenti
   rest:b.rest*amount*(1-motionLoad),stretch:b.stretch*amount*(1-motionLoad*.75),jaw:(mammal||bird?b.call*.85:0)*amount,
   jump:b.jump*(id==='frog'?35:bird?17:24)*Math.min(1,amount),crouch:(b.anticipation+b.landing*.65)*amount,
   stride:b.stride*amount,groom:b.groom*amount*(1-motionLoad),
-  sniff:(sniff+curiosity*.35*groundedAttention)*amount*life.sniff,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:(reach+(id==='turtle'||id==='frog'?curiosity*.45*groundedAttention:0))*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage,inertia,airStretch:b.jump*amount*(id==='frog'?1:bird?.5:.7)
+  sniff:(sniff+curiosity*.35*groundedAttention)*amount*life.sniff,settle:b.rest*amount,eyeX:clamp(finite(overlay?.eyeX??g),-1,1)*follow*amount,eyeY:clamp(finite(overlay?.eyeY??gy),-1,1)*follow*amount,shake:shake*amount,reach:(reach+(id==='turtle'||id==='frog'?curiosity*.45*groundedAttention:0))*amount,flight:flight*amount,locomotion,travel:stage.x,hover:locomotion.hover,stage,inertia,airStretch:b.jump*amount*(id==='frog'?1:bird?.5:.7),
+  actionWindows:{jump:animalActionWindow(id,t,'jump'),call:animalActionWindow(id,t,'call'),stretch:animalActionWindow(id,t,'stretch'),groom:animalActionWindow(id,t,'groom'),sit:animalActionWindow(id,t,'rest')}
  };
 }
 function weight(x:number,y:number,r:Region){

@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {animal3DHeading,animal3DClipWeights,animal3DClipTime,animal3DTurnActivity,mixAnimalQuat,normalizeAnimalQuat} from './animal-3d-motion.ts';
+import {animal3DHeading,animal3DClipWeights,animal3DClipTime,animal3DTurnActivity,animal3DActionTime,mixAnimalQuat,normalizeAnimalQuat} from './animal-3d-motion.ts';
+import {animalActionWindow,rigPose} from './realistic-animal-rig.ts';
 describe('future 3D animation mixer inputs',()=>{
  it('completes a full turn in each direction with smooth endpoints and exact loop',()=>{
   expect(animal3DHeading(0)).toBe(animal3DHeading(180));
@@ -41,5 +42,25 @@ describe('3D motion continuity',()=>{
    expect(animal3DTurnActivity(b-.001)).toBeLessThan(.00001);
   }
   expect(animal3DTurnActivity(41,true)).toBe(0);
+ });
+});
+
+describe('single-action event synchronization',()=>{
+ it('starts, samples and finishes jump clips in the authored event window',()=>{
+  const start=108,duration=2.3;
+  expect(animalActionWindow('tiger',start,'jump')).toBeNull();
+  const mid=animalActionWindow('tiger',start+duration*.5,'jump')!;
+  expect(mid.phase).toBeCloseTo(.5);expect(mid.weight).toBeCloseTo(.8);
+  expect(animal3DActionTime(start+duration*.5,1.7,mid)).toBeCloseTo(.85);
+  expect(animalActionWindow('tiger',start+duration+.01,'jump')).toBeNull();
+  expect(rigPose('tiger',start+duration*.5,'normal').actionWindows?.jump).toEqual(mid);
+  expect(animalActionWindow('tiger',start+duration*.5+180,'jump')?.phase).toBeCloseTo(mid.phase);
+ });
+ it('keeps continuous locomotion periodic, but does not restart one-shot clips mid-event',()=>{
+  expect(animal3DActionTime(123,1.7,{phase:.9,weight:.7})).toBeCloseTo(1.53);
+  expect(animal3DActionTime(123,1.7,{phase:1,weight:0})).toBeCloseTo(1.7);
+  expect(animal3DActionTime(180,1.7,null)).toBe(0);
+  expect(animal3DActionTime(123,NaN,{phase:.5,weight:1})).toBe(0);
+  expect(animalActionWindow('frog',4.9,'jump')?.phase).toBeCloseTo(.5);
  });
 });
