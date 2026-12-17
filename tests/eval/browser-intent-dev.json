@@ -1,0 +1,33 @@
+{
+ "note": "Development set: may be used to find and fix general weaknesses of parseBrowserIntent. The held-out set is measured, never tuned on.",
+ "cases": [
+  ["internetten Bursa'daki kafeleri ara", "web"],
+  ["webde Render ücretsiz plan sınırlarını ara", "web"],
+  ["internette Kent Rehberi API dokümanına bak", "web"],
+  ["online olarak Ankara Konya tren bileti bul", "web"],
+  ["kiralık ofis ilanlarını araştır Kızılay", "web"],
+  ["otel fiyatlarını karşılaştır Side için", "web"],
+  ["en uygun laptopu araştır öğrenciler için", "web"],
+  ["stack overflow'u aç", "site"],
+  ["tatil sepetinde Fethiye otellerine bak", "site"],
+  ["ekşi sözlükte Ankara ara", "site"],
+  ["vikipediyi aç", "site"],
+  ["amazonda kindle fiyatına bak", "site"],
+  ["duckduckgoda gizlilik eklentisi ara", "site"],
+  ["bu sayfadaki ilk bağlantıya tıkla", "page"],
+  ["sayfanın sonuna in", "page"],
+  ["aşağı in", "page"],
+  ["bu sayfada ne var", "page"],
+  ["ikinci sekmeyi kapat", "page"],
+  ["Ankara'daki müzeleri listele", "chat"],
+  ["kulaklık önerir misin", "chat"],
+  ["otel nasıl seçilir", "chat"],
+  ["internet nedir", "chat"],
+  ["internet faturamı hatırlat", "chat"],
+  ["web sitesi için başlık öner", "chat"],
+  ["bu iki metni karşılaştır", "chat"],
+  ["hata kodunu araştır", "chat"],
+  ["kaynakça ekle", "chat"],
+  ["sözlükte anlamına bak", "chat"]
+ ]
+}

@@ -68,7 +68,9 @@ function near(a:string,b:string){
 // Turkish case endings after a name or domain: google'ı, githuba, booking.com'da …
 const SUFFIX=/(?:'|’)?(?:yi|yu|yı|yü|i|ı|u|ü|ya|ye|a|e|da|de|ta|te|dan|den|tan|ten|daki|deki|taki|teki|nin|nın|nun|nün|in|ın|un|ün)$/;
 function siteIn(words:string[]):string|null{
- for(const w of words){
+ // Two-word names (“ekşi sözlük”, “stack overflow”, “tatil sepeti”) are also tried joined.
+ const joined=words.slice(1).map((w,i)=>words[i]+w);
+ for(const w of [...words,...joined]){
   const bare=w.replace(/['’]/g,'');
   const domain=/^((?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|edu|gov|info|co)(?:\.tr)?|[a-z0-9-]+\.tr)(?:['’][a-z]+)?$/.exec(w);
   if(domain)return domain[1]!;
@@ -87,7 +89,11 @@ const MANY=/(?:^| )(?:iki|uc|dort|bes|farkli|birkac|baska|diger|cesitli|birden f
 // Tab commands for an open live tab: “ikinci sekmeye geç”, “bu sekmeyi kapat”.
 const TAB=/(?:^| )sekme(?:ye|yi|si|sine|sini)? (?:gec|don|kapat)(?: lutfen)?$/;
 const PAGE=/(?:^| )(?:bu|su|acik|aktif) (?:sayfa|site|sekme|internet sitesi|web sitesi)|(?:^| )(?:sayfada|sayfanin|sitede|sitenin|sekmede|sekmenin)(?: |$)/;
-const SCROLL=/^(?:biraz |birazcik |hafif |az )?(?:asagi|yukari) (?:kaydir|in|cik)(?: lutfen)?$|^sayfayi (?:asagi|yukari) kaydir$/;
+const SCROLL=/^(?:biraz |birazcik |hafif |az )?(?:asagi|yukari) (?:kaydir|in|cik)(?: lutfen)?$|^sayfayi (?:asagi|yukari) kaydir$|^(?:sayfanin )?(?:sonuna|basina|en altina|en ustune|en asagiya|en yukariya) (?:in|git|cik|kaydir)(?: lutfen)?$/;
+// “internette X ara”, “webde X'e bak”: the user names the web as the place to look.
+const WEBSEARCH=/^(?:internette|internetten|webde|online olarak|online) .+ (?:ara|arat|bak|bul|araştır|arastir|incele)$/;
+// The research verb may come before a short place or audience: “ilanlarını araştır Kızılay”, “karşılaştır Side için”.
+const RESEARCH_THEN=/(?:^| )(?:ara(?:stir|str|tir|sitir)|karsilastir|incele|listele)(?: [^ ]+){1,2}$/;
 export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
  if(typeof raw!=='string'||raw.length>300||/[\r\n`<>]/u.test(raw))return null;
  const urls=raw.match(/https?:\/\/\S+/giu)||[];
@@ -105,6 +111,7 @@ export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
  if(site&&(OPEN.test(t)||RESEARCH.test(t)||/(?:^| )(?:ara|arat|bak|bul|listele)$/.test(t)||/(?:sitesini|sayfasini|adresini|depomu|hesabimi|profilimi) (?:ac|incele|goster)/.test(t)||/(?:de|da|te|ta) (?:ara|arat|bak|bul)$/.test(t)))return {goal,scope:'site'};
  if(asked&&!RESEARCH.test(t))return null;
  if(RESEARCH.test(t)&&(FRESH.test(t)||WEBWORD.test(t)||MANY.test(t)))return {goal,scope:'web'};
+ if(WEBSEARCH.test(t)||RESEARCH_THEN.test(t)&&FRESH.test(t))return {goal,scope:'web'};
  if(/^(?:internette|webde|google ?da|googleda) (?:ara|arat|bak)\b/.test(t)||/ (?:internette|webde) (?:ara|arat|bak)$/.test(t))return {goal,scope:'web'};
  return null;
 }
