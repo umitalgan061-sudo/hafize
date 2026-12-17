@@ -144,7 +144,7 @@ import { createUpstreamCircuitBreaker, UpstreamCircuitOpenError } from './lib/up
 import { createModelProviderRuntime } from './lib/model-provider-runtime.ts';
 import { createHafizePlatform } from './lib/hafize-platform.ts';
 import { publicBackupProof, publicBackupState } from './lib/backup.ts';
-import { browserActionEvidence, claimCorrection, unbackedClaims } from './lib/answer-claim-check.ts';
+import { browserActionEvidence, claimCorrection, unbackedClaims, githubTargetsHaveStage } from './lib/answer-claim-check.ts';
 import { checkTurkishAnswer } from './lib/turkish-answer-quality.ts';
 import { startLocalHttps } from './lib/local-tls.ts';
 import { freeLlmGateway } from './lib/freellm-gateway.ts';
@@ -1701,6 +1701,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   const functionalReviewIssues=new Map<string,PatchRejection>();
   const packageVerificationNotes=new Map<string,string>();
   const finishWithAnswer = async (content, alreadyWritten, unresolved = false) => {
+    const evidenceTargets=explicitReleaseScope?.repositories.length?explicitReleaseScope.repositories:requestedRepository?[requestedRepository]:broadPlan?[broadPlan.repository]:[];
     if (githubEvidenceMode) {
       // The checkpoint journal may already hold a completed tool result
       // before a later stream or telemetry step fails. Include its trusted
@@ -1713,7 +1714,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       const missingFiles=[...new Set([...missingRequestedFiles(developmentRequest,githubReceipts),...missingBroadFiles(broadPlan,githubReceipts)])];
       if(broadPlan)content+='\n\nDoğrulanmış kaynak okumalarından oluşturulan sınırlı plan: '+broadPlan.paths.length+' dosya. Plan yalnız bu turdaki hedefleri kapsar; tüm proje veya testlerin tamamlandığı anlamına gelmez.';
       if(missingFiles.length){content+='\n\nİstenen dosyalardan bu tur commit ile doğrulanmayanlar:\n'+missingFiles.map(path=>'- '+path).join('\n')+'\nBu liste dosyaların depoda bulunmadığını değil, bu tur istenen değişikliğin doğrulanmadığını gösterir.';unresolved=true;}
-      if(explicitReleaseScope?.actions.includes('merge')&&!githubReceipts.some(r=>r.kind==='merge')){content+='\n\nİstenen birleştirme doğrulanmadı; görev tamamlanmadı.';unresolved=true;}
+      if(explicitReleaseScope?.actions.includes('merge')&&!githubTargetsHaveStage(githubReceipts,evidenceTargets,['merge'])){content+='\n\nİstenen birleştirme doğrulanmadı; görev tamamlanmadı.';unresolved=true;}
       if(explicitReleaseScope?.repositories.includes('umitalgan061-sudo/hafize')&&explicitReleaseScope.actions.includes('publish')&&explicitReleaseScope.hafizePublishTarget!=='firebase'){
         const expected=githubReceipts.findLast(r=>r.kind==='merge'&&r.repository==='umitalgan061-sudo/hafize')?.commitSha;
         const live=githubReceipts.some(r=>r.liveVerified===true&&r.repository==='umitalgan061-sudo/hafize'&&(!expected||r.commitSha===expected));
@@ -1730,7 +1731,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       }
       const reviewPending=missingFiles.filter(path=>functionalReviewIssues.has(path));
       if(reviewPending.length){content+='\n\nİşlevsel kod denetiminden geçemeyen dosyalar (commit doğrulanmadı):\n'+reviewPending.map(path=>'- '+path+' — '+functionalReviewIssues.get(path)).join('\n');unresolved=true;}
-      if((explicitPullRequested(developmentRequest)||broadPullRequested(developmentRequest))&&!githubReceipts.some(r=>r.kind==='pull'||r.kind==='merge')){
+      if((explicitPullRequested(developmentRequest)||broadPullRequested(developmentRequest))&&!githubTargetsHaveStage(githubReceipts,evidenceTargets,['pull','merge'])){
         content+='\n\nİstenen PR bu turda doğrulanmadı; görev tamamlanmış sayılmıyor.';unresolved=true;
       }
       // Root Hafize CI cannot establish the game build. Read only the
@@ -1763,9 +1764,9 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       if (!alreadyWritten) content = quality.text;
       if (quality.flags.mojibake || quality.flags.repeated || quality.flags.englishDrift) console.info(JSON.stringify({ event: 'hafize.answer.quality', ...quality.flags }));
       // An action the answer claims as done must be backed by a successful call of that kind this turn.
-      const correction = claimCorrection(alreadyWritten ? answerText : content, toolSummary, githubReceipts);
+      const correction = claimCorrection(alreadyWritten ? answerText : content, toolSummary, githubReceipts, evidenceTargets);
       if (correction) {
-        console.info(JSON.stringify({ event: 'hafize.answer.unbacked_claim', categories: unbackedClaims(alreadyWritten ? answerText : content, toolSummary, githubReceipts).map((c) => c.category) }));
+        console.info(JSON.stringify({ event: 'hafize.answer.unbacked_claim', categories: unbackedClaims(alreadyWritten ? answerText : content, toolSummary, githubReceipts, evidenceTargets).map((c) => c.category) }));
         unresolved = true;
       }
       const extra = [quality.note, correction].filter(Boolean).join('\n\n');
