@@ -224,7 +224,8 @@ const MIGRATIONS: readonly string[] = [
     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
     size INTEGER NOT NULL CHECK(size>0), sha256 TEXT NOT NULL, content_enc TEXT NOT NULL, created_at INTEGER NOT NULL
   );
-  CREATE INDEX generated_artifacts_owner ON generated_artifacts(owner_id);`
+  CREATE INDEX generated_artifacts_owner ON generated_artifacts(owner_id);`,
+  `ALTER TABLE generated_artifacts ADD COLUMN format TEXT NOT NULL DEFAULT 'xlsx' CHECK(format IN ('xlsx','docx'));`
 ];
 
 /** Applies each pending migration in its own transaction. A failing step is rolled back whole and

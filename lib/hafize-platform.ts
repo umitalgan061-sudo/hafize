@@ -434,7 +434,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       artifactCreate: async (args,context)=>{
         const ownerId=owner(context);
         if(context.workbookRequested!==true||context.agent.id!==primaryAgent.id||ownerId.startsWith('connector:'))throw new HttpRuntimeError('ARTIFACT_OWNER_REQUIRED',403);
-        const receipt=artifacts.create(ownerId,args,crypto.forOwner(ownerId),context.signal);
+        const receipt=artifacts.create(ownerId,args,crypto.forOwner(ownerId),context.signal,context.artifactFormat??'xlsx');
         context.onArtifact?.(receipt);
         return receipt;
       },
@@ -1132,7 +1132,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         const file=segments.length===2?artifacts.read(segments[1]!,ownerId,crypto.forOwner(ownerId)):null;
         if(!file){sendJson(res,404,{error:'NOT_FOUND'});return true;}
         setSecurityHeaders(res);
-        res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`attachment; filename="hafize.xlsx"; filename*=UTF-8''${encodeURIComponent(file.name)}`});
+        res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`attachment; filename="hafize.${file.format}"; filename*=UTF-8''${encodeURIComponent(file.name)}`});
         res.end(file.bytes);return true;
       }
       // Text/code documents are stored encrypted; the client only keeps a reference in the composer.
