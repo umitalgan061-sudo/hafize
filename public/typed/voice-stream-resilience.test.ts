@@ -81,3 +81,12 @@ describe('downloaded voice playback stalls', () => {
     expect(hasAudioStalled(Number.NaN, 10_000)).toBe(false);
   });
 });
+
+it('starts the initial safe clause before a long response reaches 130 characters',()=>{
+ const text='Bugün konuşmak istediğin konuyu anladığımı düşünüyorum, birlikte bakalım';
+ const first=nextSpeakable(text,0);
+ expect(first.piece).toBe('Bugün konuşmak istediğin konuyu anladığımı düşünüyorum, ');
+ expect(first.end).toBeLessThan(130);
+ expect(first.piece+nextSpeakable(text,first.end,true).piece).toBe(text);
+ expect(nextSpeakable('Bir bağlantı için [uzun bir açıklama metni buraya geliyor, devam ediyor',0).piece).toBe('');
+});

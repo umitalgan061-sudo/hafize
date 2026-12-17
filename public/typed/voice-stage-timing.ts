@@ -2,6 +2,8 @@
 export type VoiceStage = 'micReady'|'speechStart'|'firstAsr'|'speechEnd'|'finalAsr'|'sent'|'replyVisible'|'phrase'|'ttsRequested'|'playback'|'stopRequested'|'stopReturned'|'micRearmed';
 export type VoiceMarks = Partial<Record<VoiceStage,number>>;
 export type VoiceEngine = 'browser'|'piper'|'nim';
+export type VoiceFailure = 'submitTimeout'|'emptyReply'|'ttsError'|'ttsTimeout'|'noPlayback'|'superseded'|'interrupted';
+type Attempt = {played:boolean;failure?:VoiceFailure};
 const pairs = {
   recognition:['speechStart','firstAsr'],
   endpoint:['speechEnd','sent'],
@@ -24,15 +26,29 @@ export function voiceStageSummary(values:readonly number[]){
 export function createVoiceTiming(now:()=>number){
   let id=0, current:{id:number;marks:VoiceMarks;engine?:VoiceEngine;sample?:Sample}|null=null;
   const samples:Sample[]=[];
+  const attempts=new Map<number,Attempt>();
+  function fail(turn:number|null,reason:VoiceFailure){
+    if(!current||turn!==current.id)return;
+    const row=attempts.get(current.id);
+    if(row&&!row.failure)row.failure=reason;
+  }
+  function abandon(){if(current&&!attempts.get(current.id)?.played)fail(current.id,'superseded');}
   function begin(marks:VoiceMarks={}){
+    abandon();
     current={id:++id,marks:{...marks,sent:now()}};
+    attempts.set(id,{played:false});
+    if(attempts.size>100)attempts.delete(attempts.keys().next().value!);
     return id;
   }
   function mark(turn:number|null,stage:VoiceStage,engine?:VoiceEngine){
     if(!current||turn!==current.id)return;
     if(engine)current.engine=engine;
     const at=now();if(!Number.isFinite(at))return;
+    if(stage==='micRearmed'&&current.marks.stopReturned===undefined)return;
     current.marks[stage]??=at;
+    const attempt=attempts.get(current.id);
+    if(stage==='playback'&&attempt)attempt.played=true;
+    if(stage==='stopReturned'&&current.marks.stopRequested!==undefined)fail(turn,'interrupted');
     if(!current.engine)return;
     // A real engine callback, not a queued utterance, is needed for a playback sample.
     if(current.marks.playback===undefined&&current.marks.stopReturned===undefined)return;
@@ -52,5 +68,11 @@ export function createVoiceTiming(now:()=>number){
       return [{engine,turns:rows.length,metrics}];
     });
   }
-  return {begin,mark,summary,reset(){current=null;samples.length=0;},invalidate(){current=null;},get current(){return current?.id??null;}};
+  function outcomes(){
+    const rows=[...attempts.values()];
+    const failures:Partial<Record<VoiceFailure,number>>={};
+    for(const row of rows)if(row.failure)failures[row.failure]=(failures[row.failure]??0)+1;
+    return {submitted:rows.length,played:rows.filter(r=>r.played).length,failed:rows.filter(r=>r.failure&&r.failure!=='superseded'&&r.failure!=='interrupted').length,interrupted:rows.filter(r=>r.failure==='interrupted'||r.failure==='superseded').length,pending:rows.filter(r=>!r.played&&!r.failure).length,failures};
+  }
+  return {begin,mark,fail,summary,outcomes,reset(){current=null;samples.length=0;attempts.clear();},invalidate(){abandon();current=null;},get current(){return current?.id??null;}};
 }
