@@ -67,11 +67,14 @@ export const ORCHESTRATOR_DEFAULTS = Object.freeze({ maxSteps: 100, maxWallMs: O
 export function createOrchestrator({ db, models, now = () => Date.now() }: { readonly db: DatabaseSync; readonly models: Pick<ModelServices, 'chatJson' | 'chatText'>; readonly now?: () => number }) {
   const insertEvent = db.prepare('INSERT INTO orchestrator_events (run_id, ts, type, payload) VALUES (?, ?, ?, ?)');
   const live = new Map<string, AbortController>();
+  const planning = new Set<AbortController>();
+  const usageRefresh = new Map<string, (state: RunState) => void>();
   // Accepted instructions are immediately persisted with the checkpoint. This map
   // only defers their application to the executing loop's next safe boundary.
   const queued = new Map<string, string[]>();
 
   function save(state: RunState): void {
+    usageRefresh.get(state.runId)?.(state);
     // A stale executing copy must not erase a user instruction accepted between steps.
     // Keep pending instructions in the serialized checkpoint, without applying them
     // to an in-flight tool call or mutating the execution loop's local constraints.
@@ -168,9 +171,17 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     };
     const resumedAt = now();
     const wallBefore = state.usage.wallMs;
+    const telemetryBefore = tokensUsed(state.traceId);
+    const tokensBefore = Math.max(state.usage.tokens, telemetryBefore);
+    // The telemetry table may be empty after restoring an encrypted run snapshot.
+    // Preserve the persisted consumption and charge new local telemetry increments.
+    const refreshUsage = (target: RunState) => {
+      target.usage.wallMs = Math.max(target.usage.wallMs, wallBefore + Math.max(0, now() - resumedAt));
+      target.usage.tokens = Math.max(target.usage.tokens, tokensBefore + Math.max(0, tokensUsed(target.traceId) - telemetryBefore));
+    };
+    usageRefresh.set(state.runId, refreshUsage);
     const checkBudget = (): string | null => {
-      state.usage.wallMs = wallBefore + (now() - resumedAt);
-      state.usage.tokens = tokensUsed(state.traceId);
+      refreshUsage(state);
       if (state.usage.wallMs >= state.budget.maxWallMs) return 'maxWallTime';
       if (state.usage.tokens >= state.budget.maxTokens) return 'maxTokenCost';
       if (state.usage.stepsRun >= state.budget.maxSteps) return 'maxSteps';
@@ -356,11 +367,13 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
         else state.status = results && !failures.length ? 'succeeded' : 'failed';
       }
       for (const instruction of takeQueued(state)) publish('run.instruction_added', { instruction });
+      refreshUsage(state);
       publish(`run.${state.status}`, { abortReason: state.abortReason || '', usage: state.usage });
       save(state);
       return state;
     } finally {
       live.delete(state.runId);
+      usageRefresh.delete(state.runId);
       // An instruction that arrived during the last moments is kept for a later resume, never dropped.
       if (queued.has(state.runId)) { try { const stored = load(state.runId, state.ownerId); for (const instruction of takeQueued(stored)) insertEvent.run(state.runId, now(), 'run.instruction_added', JSON.stringify({ instruction })); save(stored); } catch { queued.delete(state.runId); } }
     }
@@ -387,11 +400,25 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     const constraints = (Array.isArray(input.constraints) ? input.constraints : []).map((item) => String(item).slice(0, 300)).filter(Boolean).slice(0, 10);
     const available=input.detachedReadOnly?detachedTools(input.tools):input.tools;
     const toolNames = new Set(available.map((tool) => tool.name));
-    const steps = input.initialPlan ? validatePlan(input.initialPlan, toolNames, budget.maxSteps) : await plan(goal, constraints, available, budget.maxSteps, input.traceId, input.signal);
+    const planningStarted=now();
+    const planner=new AbortController();
+    const planningDeadline=AbortSignal.timeout(budget.maxWallMs);
+    const planningSignal=AbortSignal.any([planner.signal,planningDeadline,...(input.signal?[input.signal]:[])]);
+    let steps:PlanStep[];
+    planning.add(planner);
+    try {
+      steps=input.initialPlan?validatePlan(input.initialPlan,toolNames,budget.maxSteps):await plan(goal,constraints,available,budget.maxSteps,input.traceId,planningSignal);
+      if(planner.signal.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_CANCELLED',409);
+      if(planningDeadline.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_BUDGET',408);
+    } catch(error) {
+      if(planner.signal.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_CANCELLED',409);
+      if(planningDeadline.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_BUDGET',408);
+      throw error;
+    } finally { planning.delete(planner); }
     const state: RunState = {
       runId: randomUUID(), traceId: input.traceId, ownerId: input.ownerId, goal, constraints, status: 'running', plan: steps,
       steps: Object.fromEntries(steps.map((step) => [step.id, { status: 'pending' as StepStatus, attempts: 0 }])),
-      budget, usage: { stepsRun: 0, toolCalls: 0, tokens: 0, wallMs: 0, startedAt: now() }, revisions: 0, criticNotes: []
+      budget, usage: { stepsRun: 0, toolCalls: 0, tokens: tokensUsed(input.traceId), wallMs: Math.max(0,now()-planningStarted), startedAt: planningStarted }, revisions: 0, criticNotes: []
     };
     if(input.detachedReadOnly)state.detachedReadOnly=true;
     save(state);input.onCreated?.(state);
@@ -516,6 +543,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
   /** Emergency stop: aborts every run executing in this process. Answers how many were running. */
   function cancelAll(): number {
     let count = 0;
+    for (const controller of planning) { if (!controller.signal.aborted) { count++; controller.abort('cancelled'); } }
     for (const controller of live.values()) { if (!controller.signal.aborted) count++; controller.abort('cancelled'); }
     return count;
   }
