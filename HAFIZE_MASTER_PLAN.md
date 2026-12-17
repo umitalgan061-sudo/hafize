@@ -1,5 +1,9 @@
 # Hafize ana geliştirme planı
 
+## 17 Aralık 2026 · Genel web programı, ikinci tur
+
+Tamam ve canlı: açılır pencereleri korumalı sekmeye çevirme (#1627), kaynaklı ve saatli yanıt, görülmeyen fiyatın “doğrulanmadı” diye işaretlenmesi (#1628), panel tam ekranı (#1629). Sırada: bağımsız değerlendirme kümesiyle niyet doğruluğu ölçümü (%95 hedefi, test ezberi olmadan), Browser Intelligence 2.0 (sayfa özetinde tablo ve fiyat alanlarını yapılandırma), Handoff 2.0, bulut işçisinin ayrı incelemesi, ses komutunun cihaz denemesi. Gerçek model ile uçtan uca koşu sahibin oturumunu bekliyor.
+
 ## 17 Aralık 2026 · Genel web programı durumu
 
 Tamam: genel web (#1623, canlı), doğal dil tarayıcı niyeti, aynı oturumda devam ve gerçek model sınama düğmesi (#1624, canlı), çoklu sekme (#1625, canlı). Sırada: `target=_blank` pencereleri, kaynaklı ve tarihli araştırma raporu (doğrulanmamış fiyat kesin gösterilmez), panel tam ekran ve duraklatma, ses komutlarının cihazda denenmesi, bağımsız Türkçe değerlendirme kümesiyle %95 hedefi, bulut işçisinin ayrı incelenmesi (genel web orada kapalı kalır, 512 MB sınırı).

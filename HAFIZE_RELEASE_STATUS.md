@@ -1,5 +1,12 @@
 # Hafize yayın durumu
 
+## 17 Aralık 2026 · Açılır pencere, kaynaklı yanıt ve tam ekran yayınları
+
+- `78e9961` (#1627): Render'a çıktı; açılış 7,8 sn, bellek 146 MB / 512 MB, şifreli yedek geri okundu, ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Geri dönüş: `b86aadf`.
+- `d0286b1` (#1628): Render'a çıktı; açılış 10,0 sn, bellek 134 MB / 512 MB, şifreli yedek geri okundu. Geri dönüş: `78e9961`.
+- `099844c` (#1629): Render'a çıktı; açılış 7,4 sn, bellek 139 MB / 512 MB, şifreli yedek geri okundu. Geri dönüş: `d0286b1`.
+- Bulut tarayıcı işçisi: #1627 ile açılır pencereleri hemen kapatıyor (sertleştirme); bu ancak sahip işçiyi yeniden dağıttığında geçerli olur. Yerel yardımcı için depoyu çekip yeniden başlatmak gerekiyor.
+
 ## 17 Aralık 2026 · Genel web ve canlı sekme yayınları
 
 - `806ab0e` (#1623): korumalı yayın iş akışı ile Render'a çıktı; açılış 6,7 sn, bellek 125 MB / 512 MB; ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Geri dönüş: `e43914a`.
