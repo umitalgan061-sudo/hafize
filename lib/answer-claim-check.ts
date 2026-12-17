@@ -4,6 +4,8 @@
 // missing call; the owner must never read an action as done when it was not. The answer itself is
 // left as written and one short, plain Turkish correction is added below it.
 
+import type { GitHubReceipt } from './github-run-evidence.ts';
+
 export type ToolOutcome = { readonly name: string; readonly ok: boolean; readonly error?: string | null; readonly browserActions?: readonly string[] };
 
 /** Only performed step kinds leave the browser result. Never copy fields, labels or URLs. */
@@ -46,8 +48,35 @@ function assertedText(answer: string): string {
 
 export type UnbackedClaim = { readonly category: string; readonly action: string; readonly phrase: string; readonly failed: boolean };
 
-/** Claims in the answer that no successful tool call of the same kind backs in this turn. */
-export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[]): UnbackedClaim[] {
+/** Actual verified stage receipts, not a generic successful tool or dispatch response.
+ * An existing PR/merge and a recovered prior commit are observations, not new writes.
+ * A live observation must follow a matching new dispatch of the same repo and SHA.
+ */
+function githubClaimStages(receipts: readonly GitHubReceipt[]): ReadonlySet<string> {
+  const stages = new Set<string>();
+  const dispatches = new Set<string>();
+  for (const receipt of receipts) {
+    const sha = receipt.commitSha;
+    const key = receipt.repository && sha && /^[a-f0-9]{40}$/i.test(sha) ? receipt.repository.toLowerCase() + '@' + sha.toLowerCase() : null;
+    if (receipt.kind === 'dispatch' && key && !receipt.existing && !receipt.resumed) dispatches.add(key);
+    if (receipt.liveVerified === true && key && dispatches.has(key)) stages.add('publish');
+    if (receipt.existing || receipt.resumed || !receipt.repository) continue;
+    if (receipt.kind === 'file' && key && receipt.blobSha && /^[a-f0-9]{40}$/i.test(receipt.blobSha)) stages.add('commit');
+    if (receipt.kind === 'pull' && Number.isSafeInteger(receipt.number) && receipt.number! > 0) stages.add('pull');
+    if (receipt.kind === 'merge' && key && Number.isSafeInteger(receipt.number) && receipt.number! > 0) stages.add('merge');
+  }
+  return stages;
+}
+
+function githubClaimStage(phrase: string): string {
+  if (phrase.startsWith('commit')) return 'commit';
+  if (phrase.startsWith('pr ') || phrase.startsWith('pull request')) return 'pull';
+  if (phrase.startsWith('merge') || phrase === 'birleştirdim') return 'merge';
+  return 'publish';
+}
+
+/** Claims in the answer that no successful operation evidence backs in this turn. */
+export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[], githubReceipts: readonly GitHubReceipt[] = []): UnbackedClaim[] {
   if (typeof answer !== 'string' || !answer.trim()) return [];
   const text = assertedText(answer.slice(0, 40_000));
   const out: UnbackedClaim[] = [];
@@ -59,6 +88,17 @@ export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[]): 
     if (!matches.length) continue;
     const matching = tools.filter((t) => category.tools(t.name));
     const last = matching.at(-1);
+    if (category.id === 'github') {
+      const proven = githubClaimStages(githubReceipts);
+      const reported = new Set<string>();
+      for (const match of matches) {
+        const stage = githubClaimStage(match[0]);
+        if (reported.has(stage)) continue;
+        reported.add(stage);
+        if (!proven.has(stage)) out.push({ category: category.id, action: category.action, phrase: match[0], failed: matching.length > 0 });
+      }
+      continue;
+    }
     if (category.id === 'browser_action') {
       // A click is not proof of typing, nor is typing proof of a click.
       // Keep distinct action kinds since the last ambiguous or failed browse.
@@ -89,11 +129,13 @@ export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[]): 
 }
 
 /** One short correction for the owner, or null when every claim is backed. */
-export function claimCorrection(answer: unknown, tools: readonly ToolOutcome[]): string | null {
-  const claims = unbackedClaims(answer, tools).slice(0, 3);
+export function claimCorrection(answer: unknown, tools: readonly ToolOutcome[], githubReceipts: readonly GitHubReceipt[] = []): string | null {
+  const claims = unbackedClaims(answer, tools, githubReceipts).slice(0, 3);
   if (!claims.length) return null;
   const lines = claims.map((c) => c.category === 'browser_action'
     ? `"${c.phrase}" ifadesi için tamamlanmış tarayıcı adımı doğrulanamadı. İşlemi tekrarlamadan önce sayfayı kontrol et.`
+    : c.category === 'github'
+    ? `"${c.phrase}" ifadesi için o işlem aşamasına ait doğrulanmış yeni kanıt yok; başarılı araç çağrısı veya yayın isteği tek başına yeterli değil.`
     : c.category === 'verify'
     ? `"${c.phrase}" ifadesi bu turda bir araç sonucuyla desteklenmiyor; bilgi doğrulanmış sayılmamalı.`
     : `"${c.phrase}" deniyor, ancak bu turda ${c.action} ${c.failed ? 'denendi ve başarısız oldu' : 'yapılmadı'}; işlem tamamlanmış sayılmamalı.`);

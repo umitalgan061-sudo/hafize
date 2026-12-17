@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { browserActionEvidence, claimCorrection, unbackedClaims } from './answer-claim-check.ts';
+import { githubReceipt, type GitHubReceipt } from './github-run-evidence.ts';
 
 describe('answers never present an action as done without a successful tool call', () => {
   it('flags a save claim with no save call, and names a failed one as failed', () => {
@@ -10,7 +11,7 @@ describe('answers never present an action as done without a successful tool call
   it('accepts a claim backed by a successful call of the same kind', () => {
     expect(claimCorrection('Notunu kaydettim ve aramayla geri bulduğumu doğruladım.', [{ name: 'memory_save', ok: true }, { name: 'memory_search', ok: true }])).toBeNull();
     expect(claimCorrection('Her sabah 09.00 için hatırlatıcı kurdum.', [{ name: 'rule_create', ok: true }])).toBeNull();
-    expect(claimCorrection('PR açtım ve CI geçince birleştirdim.', [{ name: 'github_release', ok: true }])).toBeNull();
+    expect(claimCorrection('PR açtım ve CI geçince birleştirdim.', [{ name: 'github_release', ok: true }])).toContain('doğrulanmış yeni kanıt yok');
   });
   it('a success of another kind does not back the claim', () => {
     expect(unbackedClaims('Hatırlatıcıyı kurdum.', [{ name: 'memory_save', ok: true }]).map((c) => c.category)).toEqual(['rule']);
@@ -76,5 +77,37 @@ describe('distinct browser action receipts', () => {
     const claims = unbackedClaims('Butona tıkladım. Düğmeye tıkladım. Formu doldurdum.', []);
     expect(claims.map(c => c.phrase)).toEqual(['butona tıkladım', 'formu doldurdum']);
     expect(unbackedClaims('Butona tıkladım mı? Formu doldurdum.', [type])).toEqual([]);
+  });
+});
+
+describe('GitHub claims need the exact action stage', () => {
+  const repo = 'umitalgan061-sudo/hafize';
+  const sha = 'a'.repeat(40);
+  const tool = [{ name: 'github_release', ok: true }];
+  const receipt = (value: object, name = 'github_release') => githubReceipt(name, { ok: true, value: { repository: repo, ...value } });
+  const pull = receipt({ action:'open', number:12, head:'hafize/test', headSha:sha });
+  const merge = receipt({ action:'merge', number:12, merged:true, mergeCommitSha:sha });
+  const dispatch = receipt({ action:'publish', target:'render', requestedSha:sha, dispatchAccepted:true });
+  const live = receipt({ action:'publish', target:'render', requestedSha:sha, published:true, existing:true });
+  it('does not turn an opened PR or a successful branch call into a merge or deployment', () => {
+    expect(unbackedClaims('PR açtım. Merge ettim. Canlıya aldım.',tool,pull).map(c=>c.phrase)).toEqual(['merge ettim','canlıya aldım']);
+    expect(unbackedClaims('Commit ettim.',tool,receipt({action:'branch',branch:'hafize/test',fromSha:sha},'github_develop'))).toHaveLength(1);
+    expect(unbackedClaims('PR açtım. Merge ettim.',tool,[...pull,...merge])).toEqual([]);
+  });
+  it('requires a new verified write rather than an existing or resumed observation', () => {
+    expect(unbackedClaims('PR açtım.',tool,receipt({action:'open',number:12,existing:true}))).toHaveLength(1);
+    expect(unbackedClaims('Merge ettim.',tool,receipt({action:'merge',number:12,merged:true,mergeCommitSha:sha,existing:true}))).toHaveLength(1);
+    const file = receipt({action:'file',branch:'hafize/test',path:'lib/a.ts',verified:true,commitSha:sha,blobSha:'b'.repeat(40)},'github_develop');
+    expect(unbackedClaims('Commit ettim.',tool,file)).toEqual([]);
+    expect(unbackedClaims('Commit ettim.',tool,file.map(r=>({...r,resumed:true as const})))).toHaveLength(1);
+  });
+  it('requires a live observation of the exact dispatched SHA in the same repository', () => {
+    expect(unbackedClaims('Canlıya aldım.',tool,dispatch)).toHaveLength(1);
+    expect(unbackedClaims('Canlıya aldım.',tool,live)).toHaveLength(1);
+    expect(unbackedClaims('Canlıya aldım.',tool,[...dispatch,...live])).toEqual([]);
+    const different: GitHubReceipt[] = live.map(r=>({...r,commitSha:'c'.repeat(40)}));
+    expect(unbackedClaims('Canlıya aldım.',tool,[...dispatch,...different])).toHaveLength(1);
+    expect(unbackedClaims('Canlıya aldım.',tool,[...live,...dispatch])).toHaveLength(1);
+    expect(unbackedClaims('Canlıya aldım.',tool,[...dispatch,...live.map(r=>({...r,repository:'other/project'}))])).toHaveLength(1);
   });
 });
