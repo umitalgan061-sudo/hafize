@@ -76,6 +76,8 @@ export async function verifyGeneralWeb(){
 
   // Tabs: a second tab is its own guarded page; a refused first page leaves no tab behind.
   assert.equal(probe.multiTab,3);
+  // The refused address above left an empty page; start the tab checks from a real one.
+  assert.equal(fail(await send({op:'navigate',id,url:'https://example.com/'})).url,'https://example.com/');
   const first=raw;
   const two=fail(await send({op:'tab',id,action:'open',url:'https://example.org/'}));
   assert.deepEqual(two.tabs.map(t=>[t.url,t.active]),[['https://example.com/',false],['https://example.org/',true]],JSON.stringify(two.tabs));
@@ -99,6 +101,6 @@ export async function verifyGeneralWeb(){
   return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı`;
  }catch(error){
   const trail=events.slice(-6).map(e=>[e.event,e.op,e.code,e.ms].filter(x=>x!==undefined).join(':')).join(' ; ');
-  throw Error(String(error?.code||error?.message||error).split('\n')[0]+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);
+  throw Error(String(error?.code==='ERR_ASSERTION'?error.message:error?.code||error?.message||error).split('\n')[0].slice(0,300)+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);
  }finally{await manager.dispose();await server.close();browser.shutdown();proxy.close();lan.close();}
 }
