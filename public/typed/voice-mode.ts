@@ -11,6 +11,7 @@ import { createVoiceFigure, readVoiceLook, type VoiceLook } from './voice-figure
 import { PIPER_PREFIX, SPEAKER_KEY, downloadedKeys, loadCatalog, findVoice, isPiperVoice, synthesize, downloadVoice, formatSize, type PiperVoice } from './voice-library.ts';
 import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
+import {createVoiceTiming,type VoiceMarks,type VoiceEngine} from './voice-stage-timing.ts';
 
 /** A streaming reply is read as short, *complete* phrases to minimize time to first sound.
  * The cursor uses character offsets in the raw model response (not normalized speech).
@@ -188,6 +189,7 @@ const TEMPLATE = `
   <label class="vm-field vm-speaker-field" hidden><span>Türkçe konuşmacı</span><select class="vm-speaker" aria-label="Türkçe konuşmacı"></select></label>
   <label class="vm-field vm-asr-field" hidden><span>Türkçe ses tanıma</span><select class="vm-asr"><option value="browser">Tarayıcı (varsayılan)</option><option value="nim">NVIDIA NIM (ses sunucuya gönderilir)</option></select></label>
   <button type="button" class="vm-sample">▶ Örnek dinle</button>
+  <details class="vm-field"><summary>Bu oturumun ses süreleri</summary><p class="vm-timing">Henüz ölçüm yok.</p></details>
 </section>
 <main class="vm-stage">
   <section class="vm-camera-host" aria-label="Görüşme kamerası"><button class="vm-camera-start soft-btn" type="button">Kamerayı aç</button></section>
@@ -269,6 +271,10 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const write = (key: string, value: string) => { try { storage?.setItem(key, value); } catch { /* private mode */ } };
   const reduceMotion = () => documentRef.documentElement.dataset.reducedMotion === 'true' || Boolean(root.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const now = () => root.performance?.now?.() ?? Date.now();
+  const timing=createVoiceTiming(now);
+  const timingEl=screen.querySelector<HTMLElement>('.vm-timing');
+  const renderTiming=()=>{if(!timingEl)return;const rows=timing.summary();timingEl.textContent=rows.length?rows.map(row=>{const m=row.metrics;const fmt=(v:typeof m[string])=>v?`${v.count} örnek; p50 ${v.p50} ms, p95 ${v.p95} ms, en kötü ${v.worst} ms`:'ölçülmedi';return `${row.engine}: istek → oynatma olayı ${fmt(m.submitted)}; konuşma sonu → oynatma ${fmt(m.response)}; TTS isteği → oynatma ${fmt(m.synthesis)}; iptal komutu ${fmt(m.interruption)}`;}).join(' | ')+' · Fiziksel duyulma ölçümü değildir.':'Henüz ölçüm yok.';};
+  let queuedMarks:VoiceMarks={};
   const speechProfile = recognitionProfile(root.navigator?.userAgent);
   let nimStatus:NimVoiceStatus={asrLanguage:null,ttsLanguage:null};let nimStatusAbort:AbortController|null=null;
   const nimSelected=()=>nimCaptureSupported&&read(NIM_ASR_KEY)==='true'&&Boolean(nimStatus.asrLanguage);
@@ -381,6 +387,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   // ---- conversation loop ---------------------------------------------------------------------
   const stopSpeech = () => {
     const Custom = root.CustomEvent;
+    timing.mark(timing.current,'stopRequested');
     if (typeof Custom === 'function') documentRef.dispatchEvent(new Custom(STOP_EVENT));
   };
   const stopRecognition = (abort = false) => {
@@ -421,20 +428,23 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const stopFeeding = () => { if (feedTimer) { clearInterval(feedTimer); feedTimer = null; } };
   const feedSpeech = (done = false) => {
     if (!awaitingReply || streamStopped || !latestReplyNode()) return;
-    const { piece, end } = nextSpeakable(latestReply(), spokenUpTo, done);
+    const reply=latestReply();
+    if(reply.trim())timing.mark(timing.current,'replyVisible');
+    const { piece, end } = nextSpeakable(reply, spokenUpTo, done);
     const Custom = root.CustomEvent;
     if (!piece.trim() || typeof Custom !== 'function') return;
     spokenUpTo = end;
     if (!streamStarted) { streamStarted = true; if(responseNoticeTimer) clearTimeout(responseNoticeTimer); responseNoticeTimer=null; setCaption(['', '', ''], 'hafize'); }
     // Only actual playback progress supplies echo reference, not queued future speech.
-    documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: piece, origin: ORIGIN, append: true } }));
+    timing.mark(timing.current,'phrase');
+    documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: piece, origin: ORIGIN, append: true, timingTurn:timing.current } }));
   };
 
   // A cancelable, dedicated event keeps voice interruption independent from
   // form submission. Only the shell can accept cancellation of a direct turn.
   const interruptDirectReply = () => !composer.dispatchEvent(new root.Event('hafize:voice-interrupt', { cancelable: true }));
 
-  const send = (text: string) => {
+  const send = (text: string, marks:VoiceMarks={}) => {
     const message = text.trim();
     if (!message || state === 'closed') return;
     clearTimers();
@@ -442,6 +452,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       // Preserve the finalized new words; interrupt ordinary direct speech,
       // but do not implicitly cancel a tool-enabled or durable task.
       pendingUtterance = message;
+      queuedMarks=marks;
       awaitingReply = false;
       stopFeeding();
       stopRecognition(true);
@@ -469,6 +480,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     nodeBeforeSend = latestMessage()?.dataset.messageId ?? null;
     setState('thinking', 'Yanıt hazırlanıyor…');
     responseNoticeTimer = setTimeout(() => { if(awaitingReply && !streamStarted && state==='thinking') statusEl.textContent='Bağlantı yanıtı bekleniyor · durdurmak için küreye dokun'; }, 6000);
+    timing.begin(marks);
     composer.requestSubmit();
     if(!muted&&nimSelected())listen();
     stopFeeding();
@@ -521,6 +533,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     let errorHandled = false;
     let recognizedSomething = false;
     let heardSpeech = false;
+    const marks:VoiceMarks={};
     let heardDuringReply = false;
     let rejectedEcho = false;
     let current: RecognitionLike;
@@ -535,6 +548,8 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     current.onstart = () => {
       if (recognition !== current) return;
       recognitionStarted = true;
+      marks.micReady=now();
+      timing.mark(timing.current,'micRearmed');
       recognitionReady=true;
       if (recognitionStartTimer) clearTimeout(recognitionStartTimer);
       recognitionStartTimer = null;
@@ -570,6 +585,8 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     current.onspeechstart = () => {
       if (recognition !== current) return;
       heardSpeech = true;
+      marks.speechStart??=now();
+      delete marks.speechEnd;
       if(endOfTurnTimer){clearTimeout(endOfTurnTimer);endOfTurnTimer=null;}
       heardDuringReply ||= overlapsReply() || now()<echoUntil;
       screen.dataset.micPhase = 'speech';
@@ -578,6 +595,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     };
     current.onspeechend = () => {
       if (recognition !== current) return;
+      marks.speechEnd=now();
       screen.dataset.micPhase = 'ending';
       if(!overlapsReply())statusEl.textContent = 'Konuşman tamamlanıyor…';
       // Safari naturally ends after one utterance. Desktop needs its own
@@ -598,6 +616,8 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       ({ final, interim } = readTranscript(parts));
       recognizedSomething = Boolean(final || interim);
       if (recognizedSomething) {
+        marks.firstAsr??=now();
+        if(final)marks.finalAsr=now();
         silentRetries = 0;
         if (recognitionNoResultTimer) clearTimeout(recognitionNoResultTimer);
         recognitionNoResultTimer = null;
@@ -644,7 +664,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       // Only finalized words can interrupt an answer. Interim guesses and echoed
       // speech must not become new user messages during playback.
       const said = (manualEnd&&!heardDuringReply?[final,interim].filter(Boolean).join(' '):interim?'':final).trim();
-      if (said && !isEcho(said)) { silentRetries = 0; completedSpeechTurns += 1; manualEnd = false; send(said); return; }
+      if (said && !isEcho(said)) { silentRetries = 0; completedSpeechTurns += 1; manualEnd = false; send(said,marks); return; }
       if (manualEnd) { nimCapture.close();manualEnd = false; setState('paused', 'Dinleme durduruldu. Devam etmek için küreye dokun.'); return; }
       if(interruptedBySpeech){interruptedBySpeech=false;}
       if(interim&&!errorCode){retryListening('Sözlerin tam netleşmedi · yeniden dinliyorum…',false);return;}
@@ -761,6 +781,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     screen.hidden = false;
     documentRef.dispatchEvent(new CustomEvent('hafize:voice-camera-open',{detail:screen.querySelector('.vm-camera-host')}));
     documentRef.body.classList.add('voice-mode-open');
+    timing.reset();queuedMarks={};renderTiming();
     muted = false;
     listeningBlocked=false;playbackActive=false;interruptedBySpeech=false;echoReference='';echoUntil=0;
     silentRetries = 0;
@@ -803,6 +824,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     playbackActive=false;interruptedBySpeech=false;echoReference='';echoUntil=0;
     stopRecognition(true);nimCapture.close();
     if (state === 'speaking') stopSpeech();
+    timing.reset();queuedMarks={};renderTiming();
     state = 'closed';
     screen.dataset.state = 'closed';
     settings.hidden = true;
@@ -871,7 +893,8 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     if (pendingUtterance) {
       const queued = pendingUtterance;
       pendingUtterance = '';
-      send(queued);
+      const marks=queuedMarks;queuedMarks={};
+      send(queued,marks);
       return;
     }
     if (!awaitingReply) { if (state === 'thinking') listen(); return; }
@@ -888,10 +911,11 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     const reply = latestReply();
     const Custom = root.CustomEvent;
     if (reply && typeof Custom === 'function') {
+      timing.mark(timing.current,'replyVisible');timing.mark(timing.current,'phrase');
       setCaption(['', '', ''], 'hafize');
       // Arm before dispatch: a synchronous playback-start event must be able to cancel it.
       resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'thinking') listen(); }, 1500);
-      documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: reply, origin: ORIGIN } }));
+      documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: reply, origin: ORIGIN, timingTurn:timing.current } }));
     } else listen();
   };
   const onOutputState = (event: Event) => {
@@ -907,6 +931,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'idle' && !muted) listen(); }, speechProfile.resumeAfterSpeechMs);
     }
   };
+  const onTiming=(event:Event)=>{const d=(event as CustomEvent).detail;if(state==='closed'||d?.origin!==ORIGIN||!['browser','piper','nim'].includes(d.engine)||!['ttsRequested','playback','stopReturned'].includes(d.stage))return;timing.mark(d.turn,d.stage,d.engine as VoiceEngine);renderTiming();};
   const onProgress = (event: Event) => {
     const detail = (event as CustomEvent).detail;
     if (state !== 'speaking' || detail?.source !== 'voice-output'
@@ -937,7 +962,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const onVisibility = () => {
     if (state === 'closed') return;
     if (documentRef.hidden) {
-      clearTimers(); stopFeeding(); awaitingReply = false; pendingUtterance = '';
+      clearTimers(); stopFeeding(); awaitingReply = false; pendingUtterance = ''; timing.invalidate();queuedMarks={};
       manualEnd = false; playbackActive=false;interruptedBySpeech=false;echoReference='';echoUntil=0;stopRecognition(true);nimCapture.close(); stopSpeech();
       setState('paused', 'Uygulama arka planda; geri dönünce küreye dokun.');
     } else if (state === 'paused' && !muted) {
@@ -956,6 +981,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   on(documentRef, 'visibilitychange', onVisibility);
   on(documentRef, OUTPUT_STATE_EVENT, onOutputState);
   on(documentRef, OUTPUT_PROGRESS_EVENT, onProgress);
+  on(documentRef,'hafize:voice-stage-timing',onTiming);
   on(orbButton, 'click', onOrb);
   on(closeBtn, 'click', close);
   on(documentRef,'hafize:camera-talk',()=>open());
@@ -978,7 +1004,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   on(settingsBtn, 'click', () => {
     settings.hidden = !settings.hidden;
     settingsBtn.setAttribute('aria-expanded', String(!settings.hidden));
-    if (!settings.hidden) { loadVoices(); rateInput.focus(); }
+    if (!settings.hidden) { renderTiming();loadVoices(); rateInput.focus(); }
   });
   on(rateInput, 'input', () => { write(RATE_KEY, rateInput.value); rateOut.textContent = `${Number(rateInput.value).toFixed(2)}×`; });
   const selectVoice=(id:string)=>{if(id){if(read(VOICE_KEY)!==id)write(SPEAKER_KEY,'0');write(VOICE_KEY,id);}else{try{storage?.removeItem(VOICE_KEY);}catch{}}renderVoiceChoice();warmSelected();};
