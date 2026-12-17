@@ -1,5 +1,16 @@
 # Hafize test matrisi
 
+## 17 Aralık 2026 · Üretkenlik ve kota kabulü
+
+| Alan | Kanıt | Açık kabul |
+|---|---|---|
+| XLSX | #1612 4/4, 341 dosya / 2534 test; gerçek OOXML, XML doğrulama, ZIP CRC, okuyucu round-trip, formül ve sınır kontrolü | Fiziksel Excel, genel sohbet dosya teslimi, DOCX/PPTX/PDF |
+| Görev bütçesi | #1611 tip düzeltmesi ve 4/4, dinamik tamamlanma token sınırı | Kesin toplam token rezervasyonu, araç içi model çağrısı |
+| Upstash | #1613 aynı disk SQLite ve ay geçişi testleri, CI ayrı | Tam disk kaybı, uzak işçiler, gerçek sağlayıcı sayacı |
+| Ses | #1610 2529/2529, erken ilk parça ve başarısız tur muhasebesi | Fiziksel ilk ses, kesme, gerçek cihaz |
+
+
+
 
 ## 17 Aralık 2026 · Acil durdurma ve üretim kabulü
 

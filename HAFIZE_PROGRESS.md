@@ -2,6 +2,9 @@
 
 ## 2026-12-17
 
+- #1609 `4dd25ca` (2526/2526), #1610 `3fca646` (2529/2529), #1611 `072f609` (tip hatası düzeltilerek, CI 50019822331 dört kontrol başarılı), #1612 `382b330` (341 dosya / 2534 test, CI 50020479540 dört kontrol başarılı) main'e birleşti. Dosya Analizi ekranı gerçek XLSX, iki sayfa, sayısal hücre ve ortalama formülü üretir; yalnız görünen tablo, genel sohbet dosya üretimi değil. #1613 aynı disk SQLite Upstash sayacı, günlük/aylık arka plan sınırı ve sayaç hatasında arka plan durması; CI ayrı. Disk kaybı, uzak süreçler, gerçek sağlayıcı toplamı ve fiziksel Excel kabulü açık. Render son canlı 556df39.
+
+
 - #1606 c5f31ac (2519/2519), #1607 62393ce (2522/2522), #1608 377a7f8 (2524/2524) dört CI kontrolü sonrası birleşti. #1607: oturum içi ses aşama zamanları, motor bazlı p50/p95/en kötü; fiziksel ses veya kesin model ilk tokenı değil. #1608: hedef depo kanıtı ve yazma/okuma ayrımı. Bu takip paketi planlama sırasında acil durdurma ve checkpoint bütçe muhasebesi; yeni CI ayrı. Render son canlı 556df39.
 
 - #1604 yerel acil durdurma 2511/2511 ve dört zorunlu kontrolle d89c7e2'ye, #1605 otonom giriş noktaları ce00105'e merge edildi. #1606 özel GitHub yedek deposunda ayrı şifreli kontrol ref'i, kesin sürümle koşullu yazma ve geri okuma, başlangıçta fail-closed. İlk marker yoksa sahibi Devam et ile onaylar. Canlıda bu davranış test edilmedi; farklı çalışan süreçler arasında anlık koordinasyon ve Upstash-only uzak kayıt açık. Canlı Render 556df39, 17 Aralık 10.02.
