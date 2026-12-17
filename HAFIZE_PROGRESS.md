@@ -1,5 +1,10 @@
 # Hafize ilerleme kaydı
 
+## 2026-12-17
+
+- #1591 dört zorunlu PR kontrolünü geçti ve e4fbe75 ile birleştirildi. Ana dal CI ve Render yayını ayrı doğrulanmalı. Fiziksel iPhone gecikmesi ölçülmedi.
+- Sesli konuşma devam paketi: Türkçe üç nokta ve bağlaç sonrası duraklamalar tanınır; masaüstü/Android speechend yedek zamanlayıcısı bu beklemeyi kısaltmaz, geçici ASR sözcüklerine 1800 ms kesinleşme fırsatı verir. Yedi sentetik regresyon örneği eklendi; CI henüz doğrulanmadı. Safari'nin doğal oturum sonu davranışı, gerçek ses/cihaz ölçümü, model sıralaması ve dış görev güvenlik kuralları değişmedi. NVIDIA laboratuvarı ve Hey Hafize fiziksel cihaz kabulü bekliyor; diğer program işleri açık.
+
 ## 2026-12-16
 
 - Sesli sohbet: sahibin ekran kaydında yalnız "Hafize" seslenmesi 35 sn model yanıtı üretmişti. Kök neden: tek başına isim, hızlı konuşma filtresinden geçmiyor. Kesin yalın seslenmeye yerel "Efendim, söyle." yanıtı (model, vision veya ağ isteği yok); gerçek görev/karma istek aynen araç hattında. Gündelik konuşma örnekleri genişletildi, hem /api/chat hem /api/agent/run için kısa doğal sesli yanıt stili eklendi; model sıralaması, yetki ve kota değişmedi. Ses oynatma başlangıç zamanlayıcısı olaydan önce kurulur. Regresyonlar eklendi; yeni CI, canlı yayın ve fiziksel iPhone ses gecikmesi henüz doğrulanmadı.
