@@ -73,8 +73,30 @@ export async function verifyGeneralWeb(){
   const back=fail(await send({op:'history',id,direction:'back'}));
   assert.equal(back.url,'https://example.com/');
   await assert.rejects(send({op:'navigate',id,url:'https://localtest.me/'}).then(fail),e=>/^BROWSER_NETWORK_|^BROWSER_NAVIGATION_FAILED$/.test(e.code));
+
+  // Tabs: a second tab is its own guarded page; a refused first page leaves no tab behind.
+  assert.equal(probe.multiTab,3);
+  const first=raw;
+  const two=fail(await send({op:'tab',id,action:'open',url:'https://example.org/'}));
+  assert.deepEqual(two.tabs.map(t=>[t.url,t.active]),[['https://example.com/',false],['https://example.org/',true]],JSON.stringify(two.tabs));
+  assert.notEqual(raw,first);
+  const tabProbes=await raw.evaluate(`Promise.all(['http://127.0.0.1:${lanPort}/','https://169.254.169.254/latest/meta-data/','https://10.0.0.1/'].map(u=>fetch(u,{mode:'no-cors'}).then(()=>'ulaştı',()=>'engellendi')))`);
+  assert.deepEqual(tabProbes,['engellendi','engellendi','engellendi'],'ikinci sekme: '+tabProbes.join(','));
+  await assert.rejects(send({op:'tab',id,action:'open',url:'https://localtest.me/'}).then(fail),e=>/^BROWSER_NETWORK_|^BROWSER_NAVIGATION_FAILED$/.test(e.code));
+  assert.equal(fail(await send({op:'frame',id})).tabs.length,2,'açılamayan sekme kalmamalıydı');
+  const switched=fail(await send({op:'tab',id,action:'switch',index:0}));
+  assert.equal(switched.url,'https://example.com/');
+  // Back to Hafize: structured tab steps only.
+  const returned=fail(await send({op:'control',id,kind:'return'}));
+  cur={generation:returned.generation,revision:null};
+  await agent({kind:'observe'});
+  const agentSwitch=await agent({kind:'tab',index:1});
+  assert.equal(agentSwitch.status,'tab_switched');assert.equal(agentSwitch.url,'https://example.org/');
+  const agentClose=await agent({kind:'closetab',index:1});
+  assert.equal(agentClose.tabs.length,1);assert.equal(agentClose.url,'https://example.com/');
+  assert.equal(hits,0);
   fail(await send({op:'close',id}));
-  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits})`;
+  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı`;
  }catch(error){
   const trail=events.slice(-6).map(e=>[e.event,e.op,e.code,e.ms].filter(x=>x!==undefined).join(':')).join(' ; ');
   throw Error(String(error?.code||error?.message||error).split('\n')[0]+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);

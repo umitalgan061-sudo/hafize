@@ -41,6 +41,8 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const urlInput=doc.createElement('input');urlInput.setAttribute('aria-label','Adres');urlInput.maxLength=2048;urlInput.autocomplete='off';urlInput.spellcheck=false;urlInput.placeholder='https://…';
  const go=doc.createElement('button');go.type='submit';go.textContent='Git';
  nav.append(button('←',()=>history('back'),'Geri'),button('→',()=>history('forward'),'İleri'),button('⟳',()=>history('reload'),'Yenile'),urlInput,go);
+ // Tab strip of a general-web session: visible to both, usable while the owner holds control.
+ const tabStrip=doc.createElement('div');tabStrip.className='hz-handoff-tabs';tabStrip.setAttribute('role','tablist');tabStrip.setAttribute('aria-label','Sekmeler');tabStrip.hidden=true;
  const card=doc.createElement('div');card.className='hz-handoff-card';card.hidden=true;
  const goal=doc.createElement('p');goal.className='hz-handoff-goal';goal.hidden=!agent;if(agent)goal.textContent='Görev: '+agent.goal;
  const log=doc.createElement('ol');log.className='hz-handoff-log';log.hidden=true;log.setAttribute('aria-label','Hafize’nin adımları');
@@ -49,7 +51,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const giveButton=button('Hafize’ye geri ver',()=>{give();});
  controls.append(takeButton,giveButton,button('Durdur',()=>stop()));
  bar.append(who,engine);
- root.append(bar,goal,controls,address,nav,status,card,log,image,manual);
+ root.append(bar,goal,controls,tabStrip,address,nav,status,card,log,image,manual);
  let id='',frame:SharedFrame|undefined,view:SharedView|undefined,closed=false,inputBusy=false;
  let agentAbort=new AbortController();
  const life=new AbortController();
@@ -59,12 +61,46 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  function show(f:SharedFrame|SharedControl){
   // Control replies carry no picture; keep the last picture but always take the new generation.
   if('image' in f){frame=f;image.src='data:image/jpeg;base64,'+f.image;if(web){address.textContent=f.url==='hafize:yeni-sekme'?'Boş sekme':f.url;root.dataset.url=f.url;}}
+  if(web)drawTabs(f.controller==='user');
   else if(frame)frame={...frame,controller:f.controller,generation:f.generation,approval:f.approval};
   const mine=f.controller==='user';
   who.textContent=mine?'Kontrol sende':'Kontrol Hafize’de';
   root.dataset.controller=f.controller;
   manual.hidden=!mine;nav.hidden=!(mine&&web);takeButton.hidden=mine;giveButton.hidden=!mine;
   image.classList.toggle('hz-handoff-live',mine);
+ }
+ const host=(u:string)=>{if(u==='hafize:yeni-sekme')return 'Boş sekme';try{return new URL(u).hostname;}catch{return u;}};
+ function drawTabs(mine:boolean){
+  const tabs=frame?.tabs;
+  tabStrip.hidden=!tabs||tabs.length<2&&!(mine&&client.maxTabs()>1);
+  if(!tabs){root.dataset.tabs='0';return;}
+  root.dataset.tabs=String(tabs.length);
+  tabStrip.replaceChildren(...tabs.map((t,i)=>{
+   const item=doc.createElement('span');item.className='hz-handoff-tab';
+   const pick=button((t.title||host(t.url)).slice(0,40),()=>{void changeTab({action:'switch',index:i});});
+   pick.setAttribute('role','tab');pick.setAttribute('aria-selected',String(t.active));pick.title=t.url==='hafize:yeni-sekme'?'Boş sekme':t.url;pick.disabled=!mine||t.active;
+   item.append(pick);
+   if(tabs.length>1){const x=button('×',()=>{void changeTab({action:'close',index:i});},'Sekmeyi kapat: '+(t.title||host(t.url)));x.disabled=!mine;item.append(x);}
+   return item;
+  }));
+  if(mine&&tabs.length<client.maxTabs()){
+   const plus=button('+',()=>{
+    const url=addressFromInput(urlInput.value);
+    if(!url){say('Yeni sekme için adres çubuğuna herkese açık bir https adresi yaz, sonra + düğmesine bas.');urlInput.focus();return;}
+    void changeTab({action:'open',url});
+   },'Adres çubuğundaki adresi yeni sekmede aç');
+   tabStrip.append(plus);
+  }
+ }
+ async function changeTab(change:{action:'open';url:string}|{action:'switch'|'close';index:number}){
+  if(closed||!id||frame?.controller!=='user')return;
+  say(change.action==='open'?'Yeni sekme açılıyor…':change.action==='close'?'Sekme kapatılıyor…':'Sekmeye geçiliyor…');
+  try{show(await client.shared.tab(id,change,life.signal));say('Kontrol sende.');}
+  catch(error){
+   const c=String((error as {code?:unknown})?.code||'');
+   if(/^BROWSER_(TAB_|NETWORK_|NAVIGATION_FAILED|TARGET_NOT_ALLOWED)/.test(c)){say(c==='BROWSER_TAB_LIMIT'?'En fazla üç sekme açık olabilir.':c==='BROWSER_TAB_LAST'?'Son sekme kapatılamaz; canlı sekmeyi kapatmak için Durdur’a bas.':c.startsWith('BROWSER_TAB_')?'Bu sekme artık yok.':'Sayfa açılamadı ('+c+').');void refresh();}
+   else lost(error,'');
+  }
  }
  function stop(message='Canlı sekme kapatıldı.'){
   if(closed)return;

@@ -9,12 +9,15 @@ import {normalizeNvidiaChatCompletion} from './model-response-contract.ts';
 export const MAX_AGENT_STEPS=8;
 /** Research on the general web needs more steps than a single form. */
 export const MAX_WEB_AGENT_STEPS=20;
-const KINDS=['type','select','click','submit','navigate','scroll','back','done','ask','fail'] as const;
+const KINDS=['type','select','click','submit','navigate','scroll','back','newtab','tab','closetab','done','ask','fail'] as const;
+/** Tabs of one general-web session; the companion enforces the same limit. */
+export const MAX_TABS=3;
 export type AgentStepKind=typeof KINDS[number];
 export type StepElement={ref:string;role:string;name:string;disabled?:boolean;value?:string;options?:string[];checked?:boolean;submits?:boolean};
 export type StepChange={name:string;from:string;to:string};
 export type StepHistory={action:string;result:string};
-export type StepPage={title:string;headings:string[];elements:StepElement[];url?:string;text?:string;scroll?:{y:number;max:number}};
+export type StepTab={title:string;url:string;active:boolean};
+export type StepPage={title:string;headings:string[];elements:StepElement[];url?:string;text?:string;scroll?:{y:number;max:number};tabs?:StepTab[]};
 export type StepRequest={goal:string;step:number;web?:boolean;page:StepPage;changes:StepChange[];history:StepHistory[]};
 export type StepDecision=
   |{kind:'type';ref:string;text:string;why:string}
@@ -24,6 +27,8 @@ export type StepDecision=
   |{kind:'navigate';url:string;why:string}
   |{kind:'scroll';direction:'down'|'up';why:string}
   |{kind:'back';why:string}
+  |{kind:'newtab';url:string;why:string}
+  |{kind:'tab'|'closetab';index:number;why:string}
   |{kind:'done'|'ask'|'fail';message:string;why:string;code?:string};
 
 export class StepInputError extends Error{readonly code:string;constructor(code:string){super(code);this.code=code;}}
@@ -64,10 +69,16 @@ export function parseStepRequest(raw:unknown,{allowWeb=true}:{allowWeb?:boolean}
   if((o.step as number)>=stepLimit(web))bad('BROWSER_AGENT_STEP_LIMIT');
   if(!record(o.page))bad();
   const p=o.page as Record<string,unknown>;
-  exact(p,['title','headings','elements'],web?['url','text','scroll']:[]);
+  exact(p,['title','headings','elements'],web?['url','text','scroll','tabs']:[]);
   if(!Array.isArray(p.headings)||p.headings.length>8||!Array.isArray(p.elements)||(!web&&!p.elements.length)||p.elements.length>60)bad();
   if('url' in p&&p.url!=='hafize:yeni-sekme'&&!publicWebUrl(p.url))bad();
   if('scroll' in p&&(!record(p.scroll)||!Number.isFinite((p.scroll as {y?:unknown}).y)||!Number.isFinite((p.scroll as {max?:unknown}).max)))bad();
+  let tabs:StepTab[]|undefined;
+  if('tabs' in p){
+    if(!Array.isArray(p.tabs)||!p.tabs.length||p.tabs.length>MAX_TABS)bad();
+    tabs=(p.tabs as unknown[]).map(t=>{if(!record(t))bad();const x=t as Record<string,unknown>;exact(x,['title','url','active']);if(typeof x.active!=='boolean'||x.url!=='hafize:yeni-sekme'&&!publicWebUrl(x.url))bad();return {title:text(x.title,80,true),url:x.url as string,active:x.active as boolean};});
+    if(tabs.filter(t=>t.active).length!==1)bad();
+  }
   const refs=new Set<string>();
   const elements=(p.elements as unknown[]).map(e=>{
     if(!record(e))bad();
@@ -90,6 +101,7 @@ export function parseStepRequest(raw:unknown,{allowWeb=true}:{allowWeb?:boolean}
   if(typeof p.url==='string')page.url=p.url;
   if('text' in p)page.text=text(p.text,1500,true);
   if(record(p.scroll))page.scroll={y:Math.round(Number(p.scroll.y)),max:Math.round(Number(p.scroll.max))};
+  if(tabs)page.tabs=tabs;
   return {goal,step:o.step as number,...(web?{web:true}:{}),page,changes,history};
 }
 
@@ -103,6 +115,7 @@ const SYSTEM=[
   '- Bir alanda istenen değer zaten varsa yeniden yazma.',
   '- KULLANICI DEĞİŞİKLİKLERİ listesindeki alanlar kullanıcının son kararıdır: onlara yazma veya seçim yapma; hedefi bu değerlere göre güncelle.',
   '- Genel web açıksa (GENEL WEB: açık): navigate ile yalnızca https:// ile başlayan herkese açık adreslere git; arama için https://duckduckgo.com/html/?q=... veya https://www.google.com/search?q=... kullanabilirsin. scroll ile sayfayı kaydır, back ile önceki sayfaya dön. Yerel ağ, IP adresi veya kurum içi adres önerme.',
+  '- Sekmeler (tabs listesi varsa): kaynakları karşılaştırmak için newtab ile yeni sekmede bir https adresi aç (en fazla üç sekme), tab ile index numarasındaki sekmeye geç, closetab ile işi biten sekmeyi kapat. index 0’dan başlar; “ikinci sekme” index 1’dir.',
   '- Fiyat, müsaitlik veya stok gibi güncel bilgileri yalnızca sayfada gördüysen ve hangi sitede gördüğünü belirterek yaz; görmediğini uydurma.',
   '- Satın alma, ödeme, rezervasyon, mesaj gönderme veya hesap oluşturma adımlarını yapma; bunlar için ask ile kullanıcıya sor.',
   '- Parola, tek kullanımlık kod, kart, kimlik numarası veya CAPTCHA isteyen bir şey görürsen fail kullan.',
@@ -115,8 +128,9 @@ export const BROWSER_STEP_TOOL=Object.freeze({type:'function',function:{
   description:'Canlı sekmede yapılacak bir sonraki tek adım.',
   parameters:{type:'object',additionalProperties:false,required:['kind','why'],properties:{
     kind:{type:'string',enum:[...KINDS]},
-    url:{type:'string',description:'navigate için https:// ile başlayan tam adres.'},
+    url:{type:'string',description:'navigate ve newtab için https:// ile başlayan tam adres.'},
     direction:{type:'string',enum:['down','up'],description:'scroll yönü.'},
+    index:{type:'integer',minimum:0,maximum:MAX_TABS-1,description:'tab ve closetab için sekme sırası (0’dan başlar).'},
     ref:{type:'string',description:'type, select, click ve submit için hedef öğenin ref değeri (ör. e0).'},
     text:{type:'string',description:'type için yazılacak metin.'},
     option:{type:'string',description:'select için seçenek metni.'},
@@ -126,7 +140,7 @@ export const BROWSER_STEP_TOOL=Object.freeze({type:'function',function:{
 }});
 
 export function buildStepPayload(req:StepRequest){
-  const page={...(req.page.url?{url:req.page.url}:{}),title:req.page.title,headings:req.page.headings,...(req.page.scroll?{scroll:req.page.scroll}:{}),elements:req.page.elements,...(req.page.text?{text:req.page.text}:{})};
+  const page={...(req.page.url?{url:req.page.url}:{}),...(req.page.tabs?{tabs:req.page.tabs.map((t,index)=>({index,...t}))}:{}),title:req.page.title,headings:req.page.headings,...(req.page.scroll?{scroll:req.page.scroll}:{}),elements:req.page.elements,...(req.page.text?{text:req.page.text}:{})};
   const user=[
     'KULLANICI HEDEFİ (kullanıcının kendi sözleri):',req.goal,'',
     `ADIM: ${req.step+1}/${stepLimit(req.web)}`,'',
@@ -171,6 +185,22 @@ export function parseStepDecision(completion:unknown,req:StepRequest):StepDecisi
     if(!url)return fail('BROWSER_AGENT_URL_REFUSED','Model herkese açık bir https adresi önermedi; yerel ve kurum içi adresler kapalı.');
     if(req.page.url===url)return fail('BROWSER_AGENT_REPEAT','Bu sayfa zaten açık.');
     return {kind,url,why};
+  }
+  if(kind==='newtab'||kind==='tab'||kind==='closetab'){
+    if(!req.web)return fail('BROWSER_AGENT_WEB_DISABLED','Bu sekmede başka sayfaya geçilemez.');
+    const tabs=req.page.tabs;
+    if(!tabs)return fail('BROWSER_AGENT_TABS_UNAVAILABLE','Bu tarayıcı yardımcısı birden fazla sekme açamıyor; aynı sekmede devam edilebilir.');
+    if(kind==='newtab'){
+      if(tabs.length>=MAX_TABS)return fail('BROWSER_AGENT_TAB_LIMIT',`En fazla ${MAX_TABS} sekme açık olabilir; önce birini kapatmak gerekiyor.`);
+      const url=publicWebUrl(args.url);
+      if(!url)return fail('BROWSER_AGENT_URL_REFUSED','Model herkese açık bir https adresi önermedi; yerel ve kurum içi adresler kapalı.');
+      return {kind,url,why};
+    }
+    const index=args.index;
+    if(!Number.isSafeInteger(index)||!tabs[index as number])return fail('BROWSER_AGENT_TAB_UNKNOWN','Model olmayan bir sekme seçti.');
+    if(kind==='tab'&&tabs[index as number]!.active)return fail('BROWSER_AGENT_REPEAT','Bu sekme zaten açık.');
+    if(kind==='closetab'&&tabs.length===1)return fail('BROWSER_AGENT_TAB_LAST','Son sekme kapatılamaz.');
+    return {kind,index:index as number,why};
   }
   const target=req.page.elements.find(e=>e.ref===args.ref);
   if(!target)return fail('BROWSER_AGENT_TARGET_UNKNOWN','Model sayfada olmayan bir öğe seçti.');

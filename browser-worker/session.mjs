@@ -1,4 +1,4 @@
-import {SHARED_FIXTURE,SHARED_BLANK,SHARED_PROTOCOL,installFixture,makeShared,control,controlState,validateAgent,receipt,agentStep,navigateShared} from './shared-tab.mjs';
+import {SHARED_FIXTURE,SHARED_BLANK,SHARED_PROTOCOL,MAX_TABS,installFixture,makeShared,control,controlState,validateAgent,receipt,agentStep,navigateShared} from './shared-tab.mjs';
 import {randomUUID} from 'node:crypto';
 import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,publicWebUrl,inputAction,validScope,validId,LOCAL_TEXT_KEYS} from './policy.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -7,7 +7,33 @@ function fail(code,status){return Object.assign(new Error(code),{code,status});}
 export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false,allowExercise=false,generalWeb=false}){
  let session=null,operation=null,recovering=false,memoryInterrupted=false;
  const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
- async function dispose(){const old=session;session=null;if(old)await old.page.close().catch(()=>{});}
+ async function dispose(){const old=session;session=null;if(!old)return;const pages=old.tabs?old.tabs.map(t=>t.page):[old.page];await Promise.all(pages.map(p=>p.close().catch(()=>{})));}
+ const cleanTitle=t=>typeof t==='string'?t.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80):'';
+ // Tabs of a general-web session. s.page is always the active tab; every new
+ // tab is its own guarded page, so the same network checks hold in each.
+ function tabOps(s){
+  const activate=i=>{s.active=i;s.page=s.tabs[i].page;s.revision=null;s.page.send('Page.bringToFront').catch(()=>{});};
+  return {
+   async open(url){
+    if(s.tabs.length>=MAX_TABS)throw fail('BROWSER_TAB_LIMIT',409);
+    await ensureMemory();
+    const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
+    await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});
+    const back=s.active;
+    s.tabs.push({page,url:SHARED_BLANK,title:''});activate(s.tabs.length-1);
+    // A tab whose first page cannot open is not left behind as an empty tab.
+    try{await navigateShared(s,{url},pause);}
+    catch(error){s.tabs.pop();await page.close().catch(()=>{});activate(Math.min(back,s.tabs.length-1));throw error;}
+   },
+   switch(i){if(!s.tabs[i])throw fail('BROWSER_TAB_MISSING',404);if(i!==s.active)activate(i);},
+   async close(i){
+    if(!s.tabs[i])throw fail('BROWSER_TAB_MISSING',404);
+    if(s.tabs.length===1)throw fail('BROWSER_TAB_LAST',409);
+    const [gone]=s.tabs.splice(i,1);await gone.page.close().catch(()=>{});
+    activate(i<s.active?s.active-1:Math.min(s.active,s.tabs.length-1));
+   },
+  };
+ }
  function expired(s){return now()-s.last>IDLE_MS||now()-s.started>SESSION_MS;}
  function snapshot(){return {state:recovering?'recovering':operation?'working':session?'active':'idle',operation:operation?.op??null};}
  async function reap(){if(!operation&&!recovering&&session&&expired(session)){operation={op:'reap',owner:session.owner};try{await dispose();publish('expired');}finally{operation=null;}}}
@@ -29,6 +55,10 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   if(renew)s.last=now();
   s.seq++;
   const frame={id:s.id,url,width:WIDTH,height:HEIGHT,seq:s.seq,image:shot.data,mode:'remote-interactive'};
+  if(s.tabs){
+   const t=s.tabs[s.active];t.url=url;t.title=cleanTitle(await s.page.evaluate('document.title').catch(()=>''));
+   frame.tabs=s.tabs.map((x,i)=>({title:x.title,url:x.url,active:i===s.active}));
+  }
   return s.shared?{...frame,...controlState(s)}:frame;
  }
  async function input(s,action){
@@ -64,7 +94,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    if(session){await dispose();publish('replaced');}
    await ensureMemory();
    const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
-   session=makeShared({id:randomUUID(),owner,scope,page,requestedUrl:SHARED_BLANK,started:now(),last:now(),seq:0},{web:true});
+   session=makeShared({id:randomUUID(),owner,scope,page,requestedUrl:SHARED_BLANK,started:now(),last:now(),seq:0,tabs:[{page,url:SHARED_BLANK,title:''}],active:0},{web:true});
    try{await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});return await capture(session,true);}
    catch(error){await dispose();throw error;}
   }
@@ -111,8 +141,8 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   if(op==='agent'){
    if(!session.shared)throw fail('BROWSER_AGENT_UNAVAILABLE',403);
    const s=session;
-   try{return await agentStep(s,body,{now,pause,alive:()=>session===s&&!recovering&&!memoryInterrupted&&!expired(s),capture:x=>capture(x,true)});}
-   catch(error){if(session===s&&!/^BROWSER_(CONTROL_CHANGED|STALE_DOCUMENT|COMMAND_EXPIRED|APPROVAL_[A-Z]+|TARGET_MISSING|TARGET_NOT_ALLOWED|PRIVATE_INPUT_REQUIRED|ACTION_OUTCOME_UNKNOWN|HISTORY_EMPTY|NAVIGATION_FAILED|NETWORK_[A-Z]+)$/.test(error?.code))await dispose();throw error;}
+   try{return await agentStep(s,body,{now,pause,alive:()=>session===s&&!recovering&&!memoryInterrupted&&!expired(s),capture:x=>capture(x,true),tabs:s.tabs?tabOps(s):null});}
+   catch(error){if(session===s&&!/^BROWSER_(CONTROL_CHANGED|STALE_DOCUMENT|COMMAND_EXPIRED|APPROVAL_[A-Z]+|TARGET_MISSING|TARGET_NOT_ALLOWED|TAB_[A-Z]+|PRIVATE_INPUT_REQUIRED|ACTION_OUTCOME_UNKNOWN|HISTORY_EMPTY|NAVIGATION_FAILED|NETWORK_[A-Z]+)$/.test(error?.code))await dispose();throw error;}
   }
   if(op==='navigate'||op==='history'){
    // The owner's address bar and back/forward/reload on a general-web tab.
@@ -121,6 +151,16 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    const url=op==='navigate'?publicWebUrl(body.url):null;
    if(op==='navigate'&&!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
    await navigateShared(session,op==='navigate'?{url}:{direction:body.direction},pause);
+   return await capture(session,true);
+  }
+  if(op==='tab'){
+   // The owner's own tab strip: open, switch or close while holding control.
+   if(!session.shared||!session.tabs)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
+   if(session.controller!=='user')throw fail('BROWSER_CONTROL_CHANGED',409);
+   const t=tabOps(session);
+   if(body.action==='open'){const url=publicWebUrl(body.url);if(!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);await t.open(url);}
+   else if(body.action==='switch')t.switch(body.index);
+   else await t.close(body.index);
    return await capture(session,true);
   }
   if(op==='input'){
@@ -150,11 +190,12 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    if(!mine(session)||!session.shared)throw fail('BROWSER_SESSION_EXPIRED',404);
    const replay=receipt(session,body);if(replay)return replay;
   }else{
-  const expected=op==='open'||op==='navigate'?(op==='open'?['op','url']:['op','id','url']):op==='input'?['op','id','action']:op==='history'?['op','id','direction']:['op','id'];
+  const expected=op==='open'||op==='navigate'?(op==='open'?['op','url']:['op','id','url']):op==='input'?['op','id','action']:op==='history'?['op','id','direction']:op==='tab'?(body.action==='open'?['op','id','action','url']:['op','id','action','index']):['op','id'];
+  if(op==='tab'&&(!['open','switch','close'].includes(body.action)||(body.action==='open'?typeof body.url!=='string':!(Number.isSafeInteger(body.index)&&body.index>=0&&body.index<MAX_TABS))))throw fail('BROWSER_REQUEST_INVALID',400);
   const optional=op==='open'?['fresh']:op==='frame'?['active']:[];
   if(op==='history'&&!['back','forward','reload'].includes(body.direction))throw fail('BROWSER_REQUEST_INVALID',400);
   if(op==='navigate'&&typeof body.url!=='string')throw fail('BROWSER_REQUEST_INVALID',400);
-  if(!['open','frame','input','close','navigate','history'].includes(op)||expected.some(k=>!Object.hasOwn(body,k))||keys.some(k=>!expected.includes(k)&&!optional.includes(k))||optional.some(k=>Object.hasOwn(body,k)&&typeof body[k]!=='boolean'))throw fail('BROWSER_REQUEST_INVALID',400);
+  if(!['open','frame','input','close','navigate','history','tab'].includes(op)||expected.some(k=>!Object.hasOwn(body,k))||keys.some(k=>!expected.includes(k)&&!optional.includes(k))||optional.some(k=>Object.hasOwn(body,k)&&typeof body[k]!=='boolean'))throw fail('BROWSER_REQUEST_INVALID',400);
   if(op!=='open'&&!validId(body.id))throw fail('BROWSER_REQUEST_INVALID',400);
   }
   if(recovering)throw fail('BROWSER_RECOVERING',503);
@@ -169,5 +210,5 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   }catch(error){if(memoryInterrupted){session=null;error=fail('BROWSER_MEMORY_PRESSURE',503);}publish('operation',{op,ok:false,code:typeof error?.code==='string'&&/^BROWSER_[A-Z_]+$/.test(error.code)?error.code:'BROWSER_WORKER_FAILED',ms:Math.max(0,now()-began)});throw error;}
   finally{clearTimeout(timer);if(operation===current){operation=null;memoryInterrupted=false;}}
  }
- return {allowExercise,generalWeb,sharedProtocol:SHARED_PROTOCOL,execute,reap,dispose,snapshot,interruptMemory};
+ return {allowExercise,generalWeb,maxTabs:generalWeb?MAX_TABS:1,sharedProtocol:SHARED_PROTOCOL,execute,reap,dispose,snapshot,interruptMemory};
 }

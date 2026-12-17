@@ -17,15 +17,17 @@ export type StepDecision=
   |{kind:'navigate';url:string;why:string}
   |{kind:'scroll';direction:'down'|'up';why:string}
   |{kind:'back';why:string}
+  |{kind:'newtab';url:string;why:string}
+  |{kind:'tab'|'closetab';index:number;why:string}
   |{kind:'done'|'ask'|'fail';message:string;why:string;code?:string};
-export type ModelPage={title:string;headings:string[];elements:ModelElement[];url?:string;text?:string;scroll?:{y:number;max:number}};
+export type ModelPage={title:string;headings:string[];elements:ModelElement[];url?:string;text?:string;scroll?:{y:number;max:number};tabs?:{title:string;url:string;active:boolean}[]};
 export type StepRequest={goal:string;step:number;web?:boolean;page:ModelPage;changes:StepChange[];history:StepHistory[]};
 export type StepResponse={decision:StepDecision;modelMs:number;model:string;step:number};
 type ModelElement={ref:string;role:string;name:string;disabled?:boolean;value?:string;options?:string[];checked?:boolean;submits?:boolean};
 export type AgentLogEntry={step:number;decision:StepDecision;modelMs:number;roundMs:number;result:string};
 export type AgentOutcome={outcome:'done'|'ask'|'fail'|'limit'|'private'|'denied';message:string};
 export type AgentState={goal:string;steps:number;history:StepHistory[];last?:SharedView;web?:boolean};
-export type AgentAction={kind:'type';ref:string;text:string}|{kind:'select';ref:string;option:string}|{kind:'click';ref:string}|{kind:'submit';ref:string;approval:null}|{kind:'navigate';url:string}|{kind:'scroll';direction:'down'|'up'}|{kind:'back'};
+export type AgentAction={kind:'type';ref:string;text:string}|{kind:'select';ref:string;option:string}|{kind:'click';ref:string}|{kind:'submit';ref:string;approval:null}|{kind:'navigate';url:string}|{kind:'scroll';direction:'down'|'up'}|{kind:'back'}|{kind:'newtab';url:string}|{kind:'tab'|'closetab';index:number};
 export type AgentDeps={
   observe():Promise<SharedView>;
   act(action:AgentAction):Promise<SharedView>;
@@ -53,7 +55,7 @@ export function pageForModel(view:SharedView,web=false):ModelPage{
     return item;
   });
   const page:ModelPage={title:view.title.slice(0,200),headings:view.headings.slice(0,8).map(h=>h.slice(0,160)),elements};
-  if(web){page.url=view.url;if(typeof view.text==='string')page.text=view.text.slice(0,1500);if(view.scroll)page.scroll={y:view.scroll.y,max:view.scroll.max};}
+  if(web){page.url=view.url;if(typeof view.text==='string')page.text=view.text.slice(0,1500);if(view.scroll)page.scroll={y:view.scroll.y,max:view.scroll.max};if(view.tabs?.length)page.tabs=view.tabs.map(t=>({title:t.title.slice(0,80),url:t.url,active:t.active}));}
   return page;
 }
 const shown=(e:SharedElement)=>typeof e.checked==='boolean'?(e.checked?'işaretli':'işaretsiz'):e.value??'';
@@ -78,10 +80,14 @@ export function describe(decision:StepDecision,view:SharedView){
   if(decision.kind==='navigate'){let host=decision.url;try{host=new URL(decision.url).hostname;}catch{}return `Git · ${host}`;}
   if(decision.kind==='scroll')return `Kaydır · ${decision.direction==='down'?'aşağı':'yukarı'}`;
   if(decision.kind==='back')return 'Geri git';
+  if(decision.kind==='newtab'){let host=decision.url;try{host=new URL(decision.url).hostname;}catch{}return `Yeni sekme · ${host}`;}
+  if(decision.kind==='tab')return `Sekmeye geç · ${decision.index+1}`;
+  if(decision.kind==='closetab')return `Sekmeyi kapat · ${decision.index+1}`;
   return decision.kind==='done'?'Bitti':decision.kind==='ask'?'Soru':'Durdu';
 }
 const code=(error:unknown)=>String((error as {code?:unknown})?.code||'');
-const NAV_REFUSED=/^BROWSER_(?:NETWORK_[A-Z]+|NAVIGATION_FAILED|TARGET_NOT_ALLOWED|HISTORY_EMPTY)$/;
+const NAV_REFUSED=/^BROWSER_(?:NETWORK_[A-Z]+|NAVIGATION_FAILED|TARGET_NOT_ALLOWED|HISTORY_EMPTY|TAB_[A-Z]+)$/;
+const MOVES=new Set(['navigate','scroll','back','newtab','tab','closetab']);
 
 /** Runs until the model says done/ask/fail, the owner says no, or the step budget ends. Throws on control loss. */
 export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChange[]=[]):Promise<AgentOutcome>{
@@ -106,19 +112,20 @@ export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChang
       finish(decision.message);
       return {outcome:decision.kind,message:decision.message};
     }
-    if(decision.kind==='navigate'||decision.kind==='scroll'||decision.kind==='back'){
+    if(MOVES.has(decision.kind)){
       if(!state.web){finish('genel web kapalı');return {outcome:'fail',message:'Bu sekmede başka sayfaya geçilemez.'};}
       deps.state('acting');
-      const action:AgentAction=decision.kind==='navigate'?{kind:'navigate',url:decision.url}:decision.kind==='scroll'?{kind:'scroll',direction:decision.direction}:{kind:'back'};
-      const what=(decision.kind==='navigate'?'navigate '+decision.url:label).slice(0,240);
+      const d=decision as Extract<StepDecision,{kind:'navigate'|'scroll'|'back'|'newtab'|'tab'|'closetab'}>;
+      const action:AgentAction=d.kind==='navigate'||d.kind==='newtab'?{kind:d.kind,url:d.url}:d.kind==='scroll'?{kind:'scroll',direction:d.direction}:d.kind==='tab'||d.kind==='closetab'?{kind:d.kind,index:d.index}:{kind:'back'};
+      const what=(d.kind==='navigate'||d.kind==='newtab'?d.kind+' '+d.url:label).slice(0,240);
       try{
         view=await deps.act(action);state.last=view;
-        const result=decision.kind==='scroll'?(view.changed?'kaydırıldı':'sayfa kaymadı'):('açıldı: '+(view.title||view.url)).slice(0,120);
+        const result=(d.kind==='scroll'?(view.changed?'kaydırıldı':'sayfa kaymadı'):d.kind==='closetab'?'sekme kapatıldı, açık: '+(view.title||view.url):d.kind==='tab'?'sekmeye geçildi: '+(view.title||view.url):d.kind==='newtab'?'yeni sekmede açıldı: '+(view.title||view.url):'açıldı: '+(view.title||view.url)).slice(0,120);
         state.history.push({action:what,result});finish(result);
       }catch(error){
         const c=code(error);
         if(!NAV_REFUSED.test(c)&&c!=='BROWSER_STALE_DOCUMENT')throw error;
-        const result=c==='BROWSER_NETWORK_BLOCKED'||c==='BROWSER_TARGET_NOT_ALLOWED'?'açılamadı: güvenlik engeli':c==='BROWSER_STALE_DOCUMENT'?'sayfa değişmişti, yapılmadı':'açılamadı: '+c.replace(/^BROWSER_/,'').toLowerCase();
+        const result=c==='BROWSER_NETWORK_BLOCKED'||c==='BROWSER_TARGET_NOT_ALLOWED'?'açılamadı: güvenlik engeli':c==='BROWSER_STALE_DOCUMENT'?'sayfa değişmişti, yapılmadı':c==='BROWSER_TAB_LIMIT'?'yapılmadı: sekme sınırı':c==='BROWSER_TAB_LAST'?'yapılmadı: son sekme':c==='BROWSER_TAB_MISSING'?'yapılmadı: sekme yok':'açılamadı: '+c.replace(/^BROWSER_/,'').toLowerCase();
         state.history.push({action:what,result});finish(result);
         deps.state('reading');view=await deps.observe();state.last=view;
       }
