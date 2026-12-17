@@ -63,3 +63,7 @@ Uygulama sürümünden sonraki belge değişiklikleri dağıtım gerektirmez. En
 ### Güncel kayıt — 16 Aralık 2026, 13.22 İstanbul
 
 Render dağıtım kayıtları: `2c77b5e166937d7b658274ea53142ae6315ad3c6` (#1555), `dep-dch64hss728c73c1lo2g`, 13.05.55, live. Ana dal [49770325088](https://github.com/umitalgan061-sudo/hafize/actions/runs/49770325088): dört zorunlu kontrol, 326 dosya, 2370/2370. Firebase koşusu 49770325121 başarısız. Son Render kaydı API tetikleyicisi bildiriyor; bu oturumda tetiklenmedi, korumalı iş akışı kanıtı ve doğrudan `/release.json`/`/api/health/live` yanıtı doğrulanamadı. Yeni Decider takip paketi CI/yayın bekliyor.
+
+### Güncel kayıt — 17 Aralık 2026, canlı sekme model döngüsü
+
+Render ana uygulama `e43914a4d1b99b16823205f7cb588fc44c33c466` (#1621) korumalı yayın iş akışı [50066525063](https://github.com/umitalgan061-sudo/hafize/actions/runs/50066525063) ile yayında; önceki canlı `71d0701`. Açılış 6,9 sn, bellek 144 MB / 512 MB, şifreli yedek çalışıyor. Ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Bulut tarayıcı işçisi (hafize-browser-worker) bu değişiklikten etkilenmiyor ve güncellenmedi; döngü sahibin yerel yardımcısında çalışıyor. Geri dönüş: `71d0701` için mevcut yayın iş akışının tek `workflow_dispatch` çalıştırması.

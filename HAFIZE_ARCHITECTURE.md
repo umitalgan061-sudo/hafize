@@ -36,6 +36,10 @@ NVIDIA NIM (`lib/model-router.ts` varsayılan zinciri), Groq (gerçek bütçe: `
 
 `agent_delegate/tasks` grafiğinde `dependsOn` ön koşulları belirler. İsteğe bağlı `useDependencyReports:true` yalnız aynı çağrıdaki doğrudan başarılı ön koşul raporlarını aktarır. Rapor başına en çok 1600 karakter, toplam ham alıntı payı 6000, JSON sınırı 16000 karakter; kaynak kimliği ve kesilme işareti korunur. Raporun tam metni kırpılmadan önce mevcut güvenlik politikasından geçer. Sentez adımında hiçbir araç sunulmaz, modelden gelen beklenmedik araç çağrısı çalıştırılmaz. Raporlar doğrulanmış gerçek veya yetkilendirme değildir. Kalıcı grafik saklama, genel yürütme, bağımsız model kalite ölçümü açık; yeni CI ve yayın bekleniyor.
 
+## Canlı sekmede model döngüsü (#1621)
+
+Sohbet → `parseLiveTabTask` (“canlı sekmede …”) → `browserPanel.agentTask` → panel döngüsü (`public/typed/browser-agent-driver.ts`) → yerel yardımcı (127.0.0.1:18787) üzerinden sayfa gözlemi → `POST /api/browser-agent/step` (sahibe özel, `lib/browser-agent-step.ts`) → `agentModelCompletion` (önce Groq, yedekte NVIDIA) → tek `browser_step` araç çağrısı → sunucu doğrulaması → panelde ikinci doğrulama → yardımcıda kontrol kuşağı, belge revizyonu ve onay denetimiyle işlem. Sunucu durumsuz; tarayıcı ve oturum sahibin cihazında kalır. Gözlem en çok 60 öğe, 8 başlık, 8 değişiklik, 12 geçmiş satırı ve 32 KB; adım sınırı 8. Değişen alanlar kilitlenir, gönderim onaylı ve tekildir.
+
 ## Diğer bileşenler
 
 - `browser-worker/`: ayrı Render servisi; politika gereği yalnızca `kentrehberi.ankara.bel.tr`.
