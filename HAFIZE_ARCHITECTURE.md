@@ -1,5 +1,9 @@
 # Hafize mimari özeti (devir için)
 
+## 17 Aralık 2026 · Sınır güncellemesi
+
+#1593 ile ortak servis toolContext alanları alt uzman kimliği, onay, iptal ve delegasyon bağlarını ezemez; iç içe ekip yönlendirmesi devre dışı kalır. #1591–1592 ile yalın seslenme istemcide yanıtlanır; gerçek görevler mevcut araç/onay hattını korur. ASR sonu bekleme iyileştirmesi tarayıcı olayına bağlı, fiziksel full-duplex garantisi değildir. Mevcut sistemler üzerinde aşamalı birleştirme sürüyor; kalıcı uzman grafiği ve uçtan uca gerçek ses performansı açık.
+
 Ayrıntılı alt sistem belgeleri `docs/` altında. Bu dosya yalnızca devralan oturumun bilmesi gerekenleri özetler.
 
 ## Çalışma ortamı

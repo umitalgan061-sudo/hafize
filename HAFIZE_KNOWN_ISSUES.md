@@ -43,7 +43,10 @@
 | 37 | P1 | Firebase | Eski yönlendirme sitesinin Hosting depolama kotası dolu | Açık | [429 kaydı](https://github.com/umitalgan061-sudo/hafize/actions/runs/49732861432). Mevcut kök adres Render'a 302 döndürüyor. Sürüm silme veya ücretli yükseltme yapılmadı |
 | 38 | P1 | NVIDIA | Gerçek model ölçümü bu sürümde yeniden koşulmadı | Açık, sahibin işlemi gerekiyor | NVIDIA anahtarı yalnız Render'da. Erişim, Türkçe, akıl yürütme, kod, araç çağrısı ve süre ölçümü Ayarlar'daki NVIDIA Model Laboratuvarı'ndan Render'da çalışıyor; bu oturumdan anahtar olmadan çalıştırılamaz. Model sırası gerçek ölçüm olmadan değiştirilmedi. İlk yanıt süresi ve tur başına model çağrısı artık gerçek kullanımda ölçülüyor. |
 | 39 | P1 | Ses | Hey Hafize için eğitilmiş model yok | Açık, veri ve cihaz gerekiyor | Eğitim hattı ve uygulama içi doğrulayıcı hazır (#1584). Lisanslı hazır Türkçe model yok; izinli en az 20 konuşmacı ve 5 saat olumsuz ses toplanmadı; fiziksel cihaz denemesi yapılmadı. |
-| 40 | P2 | Ajanlar | `scripts/test-nested-delegation.mjs` simülasyonu başarısız (DELEGATED_AGENT_FAILED) | Açık, başka geliştiricinin alanı | e0faa18 ve öncesinde de başarısız; Benchmark 2.0 simülasyon katmanında 8/9 olarak görünüyor. |
+| 40 | P2 | Ajanlar | `scripts/test-nested-delegation.mjs` simülasyonu başarısız (DELEGATED_AGENT_FAILED) | Çözüldü (merge), canlı doğrulama bekliyor | #1593 `5b3e37d`, zorunlu offline nested regresyon ve dört kalite kontrolü başarılı, ana dal 2499/2499; eski #1590 çakışmadan sonra aynı kodla taşındı. Gerçek model kalitesi ayrı açık. |
+
+| 41 | P1 | CI | Windows Chromium CDP bağlantısı aralıklı zaman aşımı | Açık | 49840338214/153571921197 BROWSER_CONNECT_TIMEOUT; sonraki #1593 Windows kontrolü başarılı. Daha derin neden doğrulanmadı, sandbox kapatılmadı. |
+| 42 | P1 | CI | Restart test mock JSON yazarken parent okuyor | Çözüldü (merge, test fixture) | #1594 atomik aynı dizin rename; gerçek yedek davranışı değiştirilmedi; dört zorunlu kontrol başarılı, 9aa4dc0. |
 
 ## Devirde bulunan ek sorunlar
 

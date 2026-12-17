@@ -1,5 +1,9 @@
 # Hafize ana geliştirme planı
 
+## 17 Aralık 2026 · Birleşik program
+
+Güncel 22 bölümlük kabul matrisi [HAFIZE_TEST_MATRIX.md](HAFIZE_TEST_MATRIX.md) üst bölümündedir. Öncelik: güvenli yayın ve CI, ardından ortak niyet/araç/bağlam yürütmesi, kalıcı görev grafiği, ses aşama ölçümü ve dosya çıktı kabulü. Önceki programlar korunur; fiziksel Android ve NVIDIA laboratuvarı engelleri bağımsız işleri durdurmaz.
+
 ## 16 Aralık 2026 · Güncel sıra
 
 [Commit, PR ve test dökümü](docs/HAFIZE_DEVIR_2026-12-16.md) ile [yayın durumunu](HAFIZE_RELEASE_STATUS.md) birlikte oku. Aşağıdaki 14 Aralık satırları ilk planı ve o günün durumunu koruyor.
