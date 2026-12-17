@@ -1,5 +1,17 @@
 # Hafize test matrisi
 
+
+## 17 Aralık 2026 · Acil durdurma ve üretim kabulü
+
+| Alan | Kanıt | Açık kabul |
+|---|---|---|
+| Yerel latch | #1604 dört CI, 2511/2511, gerçek SQLite dosyasını yeniden açma testi | Fiziksel canlı durdurma |
+| Otonom girişler | #1605 dört CI, HTTP start, scoped worker queue-load race | Dışarı gönderilmiş işlemler, ayrı süreçler |
+| Bulut latch | #1606 sentetik özel GitHub ref CAS, readback, boş SQLite, erişim kesintisi, eşzamanlı stop/release testleri; CI ayrı | Gerçek özel depo, ilk sahibi onayı, ayrı süreç senkronu, Upstash-only |
+| Yayın | Render 556df39, dep-dchohi1ksfps739ud4vg | Yeni main canlı ve işlev kontrolleri |
+
+
+
 ## 17 Aralık 2026 — Birleşik geliştirme ve üretim kabul matrisi
 
 Kaynak: Ümit'in 22 bölümlük Unified Intelligence programı, 17 bölümlük Real-Time Intelligence programı ve önceki altı paket. Bu tablo önceki ayrıntılı senaryoları silmez. Kanıt kesiti: main `5b3e37d`, [CI 49981823967](https://github.com/umitalgan061-sudo/hafize/actions/runs/49981823967), 339 dosya/2499 test; Render dağıtım kaydı `52c8784` (dep-dchhsdhksfps73966isg). Doğrudan canlı HTTP uçları bu oturumda erişilemedi. 
