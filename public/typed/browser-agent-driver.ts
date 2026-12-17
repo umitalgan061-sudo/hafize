@@ -151,7 +151,7 @@ export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChang
       }else{
         const action=decision.kind==='type'?{kind:'type' as const,ref,text:decision.text}:decision.kind==='select'?{kind:'select' as const,ref,option:decision.option}:{kind:'click' as const,ref};
         next=await deps.act(action);
-        const result=next.changed?'sayfa değişti':'değişiklik görülmedi';
+        const result=(next.popup==='opened'?'site yeni sekme açtı: '+(next.title||next.url):next.popup==='limit'?'site yeni pencere açmak istedi; sekme sınırı dolu, açılmadı':next.popup==='refused'?'site bir pencere açmak istedi; açılmadı':next.changed?'sayfa değişti':'değişiklik görülmedi').slice(0,120);
         state.history.push({action:label,result});
         finish(result);
       }

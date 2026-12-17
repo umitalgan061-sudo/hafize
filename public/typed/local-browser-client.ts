@@ -13,7 +13,9 @@ export type SharedElement={ref:string;role:string;name:string;disabled:boolean;v
 export type SharedApproval={id:string;until:number;granted:boolean;target:{role:string;name:string;fields:{name:string;value?:string}[]}};
 export type SharedControl={controller:'agent'|'user';generation:number;approval:SharedApproval|null};
 export type SharedTab={title:string;url:string;active:boolean};
-export type SharedFrame=SharedControl&{id:string;url:string;seq:number;image:string;tabs?:SharedTab[]};
+/** What became of a window the page opened itself in this step: shown as a new tab, not opened (tab limit) or not opened (address refused or failed). */
+export type SharedPopup='opened'|'limit'|'refused';
+export type SharedFrame=SharedControl&{id:string;url:string;seq:number;image:string;tabs?:SharedTab[];popup?:SharedPopup};
 export const MAX_SHARED_TABS=3;
 export type SharedView=SharedFrame&{status:'observed'|'field_changed'|'clicked'|'submitted'|'approval_required'|'navigated'|'scrolled'|'tab_opened'|'tab_switched'|'tab_closed';changed:boolean;revision:string;title:string;headings:string[];elements:SharedElement[];sensitive:boolean;text?:string;scroll?:{y:number;max:number}};
 const UUID=/^[a-f0-9-]{36}$/;
@@ -33,7 +35,7 @@ function validTabs(t:unknown,web:boolean,url:unknown){
 }
 export function validSharedFrame(v:unknown,web=false):v is SharedFrame{
  const f=v as SharedFrame&{mode?:unknown;width?:unknown;height?:unknown};
- return validTabs(f?.tabs,web,f?.url)&&Boolean(f&&typeof f==='object'&&f.mode==='remote-interactive'&&(f.url===SHARED_FIXTURE||web&&(f.url===SHARED_BLANK||sharedWebUrl(f.url)))&&typeof f.id==='string'&&UUID.test(f.id)&&f.width===1100&&f.height===800&&Number.isSafeInteger(f.seq)&&f.seq>0&&typeof f.image==='string'&&f.image.length<=2000000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(f.image)&&validControl(f));
+ return validTabs(f?.tabs,web,f?.url)&&(f?.popup===undefined||web&&['opened','limit','refused'].includes(f.popup))&&Boolean(f&&typeof f==='object'&&f.mode==='remote-interactive'&&(f.url===SHARED_FIXTURE||web&&(f.url===SHARED_BLANK||sharedWebUrl(f.url)))&&typeof f.id==='string'&&UUID.test(f.id)&&f.width===1100&&f.height===800&&Number.isSafeInteger(f.seq)&&f.seq>0&&typeof f.image==='string'&&f.image.length<=2000000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(f.image)&&validControl(f));
 }
 function validView(v:unknown,web:boolean):v is SharedView{
  const r=v as SharedView;

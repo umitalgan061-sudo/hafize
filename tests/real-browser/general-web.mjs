@@ -97,8 +97,28 @@ export async function verifyGeneralWeb(){
   const agentClose=await agent({kind:'closetab',index:1});
   assert.equal(agentClose.tabs.length,1);assert.equal(agentClose.url,'https://example.com/');
   assert.equal(hits,0);
+  // A window the page opens itself (target=_blank) becomes a guarded tab; one aimed
+  // at the owner's computer is closed unopened and never reaches it.
+  fail(await send({op:'control',id,kind:'take'}));
+  const link=href=>first.evaluate(`(()=>{document.getElementById('hz-pop')?.remove();const a=document.createElement('a');a.id='hz-pop';a.target='_blank';a.href=${JSON.stringify(href)};a.textContent='aç';a.style.cssText='position:fixed;left:0;top:0;width:400px;height:300px;display:block;background:#ddd;z-index:2147483647';document.body.append(a);return true;})()`);
+  const popupFrames=async want=>{const seen=[];for(let i=0;i<12;i++){const f=fail(await send({op:'frame',id}));if(f.popup)seen.push(f.popup);if(want(f,seen))return {f,seen};await new Promise(r=>setTimeout(r,500));}const f=fail(await send({op:'frame',id}));throw Error('açılır pencere beklenen sonuca varmadı: '+JSON.stringify({tabs:f.tabs?.map(t=>t.url),seen}));};
+  await link(`http://127.0.0.1:${lanPort}/acilir`);
+  const lanClick=fail(await send({op:'input',id,action:{kind:'click',x:100,y:100}}));
+  const refused=await popupFrames((f,seen)=>[lanClick.popup,...seen].includes('refused'));
+  assert.equal(refused.f.tabs.length,1,'yerel adrese açılan pencere sekme olmamalıydı');
+  assert.equal(hits,0,'açılır pencere yerel sunucuya ulaştı');
+  const before=raw;
+  await link('https://example.org/');
+  const click=fail(await send({op:'input',id,action:{kind:'click',x:100,y:100}}));
+  const adopted=await popupFrames(f=>f.tabs.length===2);
+  assert.ok([click.popup,...adopted.seen].includes('opened'),'yeni pencere notu gelmedi');
+  assert.deepEqual(adopted.f.tabs.map(t=>[t.url,t.active]),[['https://example.com/',false],['https://example.org/',true]],JSON.stringify(adopted.f.tabs));
+  assert.notEqual(raw,before,'açılır pencere korumalı yeni sayfada açılmadı');
+  const popupProbes=await raw.evaluate(`Promise.all(['http://127.0.0.1:${lanPort}/','https://169.254.169.254/latest/meta-data/'].map(u=>fetch(u,{mode:'no-cors'}).then(()=>'ulaştı',()=>'engellendi')))`);
+  assert.deepEqual(popupProbes,['engellendi','engellendi'],'açılır pencere sekmesi: '+popupProbes.join(','));
+  assert.equal(hits,0);
   fail(await send({op:'close',id}));
-  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı`;
+  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı`;
  }catch(error){
   const trail=events.slice(-6).map(e=>[e.event,e.op,e.code,e.ms].filter(x=>x!==undefined).join(':')).join(' ; ');
   throw Error(String(error?.code==='ERR_ASSERTION'?error.message:error?.code||error?.message||error).split('\n')[0].slice(0,300)+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);
