@@ -44,6 +44,37 @@ describe('adding instructions to an existing run', () => {
     expect(() => orchestrator.instruct(state.runId, 'u1', 'bir şey daha')).toThrow('RUN_FINISHED');
   });
 
+  it('checkpoints accepted mid-run instructions before the executing loop can finish', async () => {
+    const db = openHafizeDb(':memory:');
+    const prompts: string[] = [];
+    const models = { chatJson: async ({ user }: {user?: string}) => { prompts.push(String(user)); return {decision:'continue',reason:'ok'}; }, chatText: async () => 'SONUÇ' };
+    const o = createOrchestrator({ db, models });
+    let id = '', checkpoint = '';
+    await o.run({ ownerId:'u1',traceId:'t-crash',goal:'araştır',tools,constraints:['Türkçe kaynak'],
+      initialPlan:[{id:'s1',tool:'web_search'},{id:'s2',tool:'web_search',dependsOn:['s1']}],
+      onCreated: state => {id=state.runId;},
+      executeTool: async () => {
+        if (!checkpoint) {
+          expect(o.instruct(id,'u1','Yalnızca 2026')).toMatchObject({status:'queued',constraints:2});
+          expect(o.instruct(id,'u1','Resmi kaynaklar')).toMatchObject({status:'queued',constraints:3});
+          expect(o.instruct(id,'u1','Yalnızca 2026')).toMatchObject({status:'duplicate',constraints:3});
+          checkpoint=String((db.prepare('SELECT state FROM orchestrator_runs WHERE id=?').get(id) as {state:string}).state);
+          expect(JSON.parse(checkpoint).constraints).toEqual(['Türkçe kaynak','Yalnızca 2026','Resmi kaynaklar']);
+        }
+        return {ok:true,value:'kanıt'};
+      }
+    });
+    // Recreate the exact saved checkpoint from immediately after acceptance,
+    // using a new runtime without the original process-local pending map.
+    db.prepare('UPDATE orchestrator_runs SET state=?,status=? WHERE id=?').run(checkpoint,'running',id);
+    const restarted=createOrchestrator({db,models});
+    const resumed=await restarted.resume({ownerId:'u1',runId:id,tools,executeTool:async()=>({ok:true,value:'kanıt'})});
+    expect(resumed.status).toBe('succeeded');
+    expect(resumed.constraints).toEqual(['Türkçe kaynak','Yalnızca 2026','Resmi kaynaklar']);
+    expect(prompts.at(-1)).toContain('Resmi kaynaklar');
+    db.close();
+  });
+
   it('keeps an instruction for a paused run, checks the owner and caps the list', async () => {
     const db = openHafizeDb(':memory:');
     const orchestrator = createOrchestrator({ db, models: { chatJson: async () => ({ decision: 'continue', reason: 'ok' }), chatText: async () => 'SONUÇ' } });
