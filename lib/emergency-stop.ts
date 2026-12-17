@@ -21,6 +21,7 @@ export function createEmergencyStop({ now = () => Date.now() }: { readonly now?:
   let engagedAt: number | null = null;
   let stopped: Record<string, number> = {};
   let failed: string[] = [];
+  let engaging: Promise<EmergencyStopState> | null = null;
 
   /** Registers one part. stop answers how many things it stopped; resume undoes a pause. */
   function register(name: string, stop: StopHook, resume?: () => void): void {
@@ -29,7 +30,17 @@ export function createEmergencyStop({ now = () => Date.now() }: { readonly now?:
   }
 
   async function engage(): Promise<EmergencyStopState> {
+    if (engaging) return engaging;
     engagedAt ??= now();
+    // Defer hooks until the shared in-flight promise is published. Concurrent presses
+    // join this sweep rather than racing its result or pausing a part twice.
+    const pending = Promise.resolve().then(stopRegisteredParts);
+    engaging = pending;
+    try { return await pending; }
+    finally { if (engaging === pending) engaging = null; }
+  }
+
+  async function stopRegisteredParts(): Promise<EmergencyStopState> {
     const results: Record<string, number> = {};
     const errors: string[] = [];
     for (const [name, stop] of stopHooks) {
@@ -43,16 +54,22 @@ export function createEmergencyStop({ now = () => Date.now() }: { readonly now?:
   }
 
   function release(): EmergencyStopState {
-    if (engagedAt === null) return state();
+    if (engaging || engagedAt === null) return state();
     engagedAt = null; stopped = {}; failed = [];
     for (const resume of resumeHooks.values()) { try { resume(); } catch { /* a part that cannot restart stays paused */ } }
     return state();
+  }
+
+  /** Owner resume must wait for asynchronous stop hooks to finish before unpausing. */
+  async function releaseAfterEngage(): Promise<EmergencyStopState> {
+    while (engaging) await engaging;
+    return release();
   }
 
   function state(): EmergencyStopState {
     return { active: engagedAt !== null, engagedAt: engagedAt === null ? null : new Date(engagedAt).toISOString(), stopped: { ...stopped }, failed: [...failed] };
   }
 
-  return Object.freeze({ register, engage, release, state, get active() { return engagedAt !== null; } });
+  return Object.freeze({ register, engage, release, releaseAfterEngage, state, get active() { return engagedAt !== null; } });
 }
 export type EmergencyStop = ReturnType<typeof createEmergencyStop>;

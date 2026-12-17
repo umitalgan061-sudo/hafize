@@ -1221,7 +1221,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if (ownerId.startsWith('connector:')) { sendJson(res, 403, { error: 'OWNER_ONLY' }); return true; }
         if (method === 'GET') { sendJson(res, 200, emergency.state()); return true; }
         if (method === 'POST') { const state = await emergency.engage(); console.info(JSON.stringify({ event: 'hafize.emergency_stop.engaged', stopped: state.stopped, failed: state.failed })); sendJson(res, 200, state); return true; }
-        if (method === 'DELETE') { const state = emergency.release(); console.info(JSON.stringify({ event: 'hafize.emergency_stop.released' })); sendJson(res, 200, state); return true; }
+        if (method === 'DELETE') { const state = await emergency.releaseAfterEngage(); console.info(JSON.stringify({ event: 'hafize.emergency_stop.released' })); sendJson(res, 200, state); return true; }
         sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' }); return true;
       }
       if (segments[0] === 'backup') {

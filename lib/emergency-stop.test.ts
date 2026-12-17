@@ -37,4 +37,35 @@ describe('emergency stop', () => {
     expect(second.engagedAt).toBe(first.engagedAt);
     expect(second.stopped).toEqual({ agentTurns: 1 });
   });
+  it('concurrent stop requests share one sweep and cannot overwrite each other', async () => {
+    const stop = createEmergencyStop();
+    let finish!: (count: number) => void;
+    let calls = 0;
+    stop.register('browser', () => { calls++; return new Promise<number>(resolve => { finish = resolve; }); });
+    const first = stop.engage();
+    const second = stop.engage();
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    finish(3);
+    expect(await first).toEqual(await second);
+    expect(stop.state().stopped).toEqual({ browser: 3 });
+  });
+
+  it('resume during an async stop waits until every part is paused', async () => {
+    const stop = createEmergencyStop();
+    const calls: string[] = [];
+    let finish!: (count: number) => void;
+    stop.register('browser', () => new Promise<number>(resolve => { finish = resolve; }));
+    stop.register('schedules', () => { calls.push('pause'); return 1; }, () => calls.push('resume'));
+    const pending = stop.engage();
+    await Promise.resolve();
+    const resumed = stop.releaseAfterEngage();
+    expect(stop.release().active).toBe(true);
+    expect(calls).toEqual([]);
+    finish(1);
+    expect((await pending).active).toBe(true);
+    expect((await resumed).active).toBe(false);
+    expect(calls).toEqual(['pause', 'resume']);
+    expect(stop.state().stopped).toEqual({});
+  });
 });
