@@ -21,5 +21,5 @@ export function createInklingLabRefresh(lab:ReturnType<typeof createModelLab>|nu
   }catch(error){if(isNvidiaLabDeferred(error)){last.delete(model);log(JSON.stringify({event:'hafize.inkling_lab',model,status:'deferred_foreground'}));}else log(JSON.stringify({event:'hafize.inkling_lab',model,status:'interrupted'}));}
   finally{abort=null;}
  }
- return {tick:()=>{if(!active&&!stopped)active=execute().finally(()=>{active=null;});return active??Promise.resolve();},stop:async()=>{stopped=true;abort?.abort();await active;}};
+ return {tick:()=>{if(!active&&!stopped)active=execute().finally(()=>{active=null;});return active??Promise.resolve();},stop:async()=>{stopped=true;abort?.abort();await active;},resume:()=>{stopped=false;}};
 }
