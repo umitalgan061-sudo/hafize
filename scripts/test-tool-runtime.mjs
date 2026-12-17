@@ -62,6 +62,7 @@ assert.deepEqual(listToolPermissions().map(({ permission, name }) => ({ permissi
   { permission: 'agent.discover', name: 'expert_find' },
   { permission: 'vision.analyze', name: 'vision_analyze' },
   { permission: 'image.generate', name: 'image_generate' },
+  { permission: 'artifact.create', name: 'artifact_create' },
   { permission: 'diagram.render', name: 'diagram_render' },
   { permission: 'web.render', name: 'web_page_render' },
   { permission: 'web.render', name: 'web_page_browse' },
