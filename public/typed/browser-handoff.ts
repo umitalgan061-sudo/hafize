@@ -267,5 +267,16 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   if(closed){void client.shared.close(f.id).catch(()=>{});return;}
   id=f.id;root.dataset.session=f.id;show(f);void hafizeStart();
  }).catch(error=>lost(error,'Canlı sekme açılamadı.'));
- return {take,give,stop};
+ // A new goal in the same live tab, from the chat: same session, same page.
+ function follow(next:string):'started'|'user'|'busy'|'closed'{
+  if(closed||!id||!agent||!run)return 'closed';
+  if(frame?.controller==='user')return 'user';
+  if(['running','reading','deciding','acting','approval'].includes(root.dataset.agentState||'')||!frame)return 'busy';
+  run.goal=next.slice(0,600);run.steps=0;run.history=run.history.slice(-6);
+  goal.textContent='Görev: '+run.goal;log.replaceChildren();log.hidden=true;
+  agentAbort.abort();agentAbort=new AbortController();
+  void model([]);
+  return 'started';
+ }
+ return {take,give,stop,follow,goal:()=>run?.goal??'',state:()=>closed?'closed':root.dataset.agentState||'starting'};
 }

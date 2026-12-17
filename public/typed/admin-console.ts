@@ -342,6 +342,18 @@ el('model-access-run').onclick=async()=>{const button=el('model-access-run'),sta
   renderModelAccess(body);status.textContent='Son ölçüm: '+date(Date.now())+' · canlı sunucuda, sentetik kısa test';
  }catch(error){status.textContent=modelAccessError(error instanceof Error?error.message:'');}
  finally{button.disabled=false;}};
+/** Owner-started real-model check of the live-tab step chooser (4 model calls, once per 10 minutes). */
+el('browser-check-run').onclick=async()=>{const button=el('browser-check-run'),status=el('browser-check-status'),rows=el('browser-check-rows');button.disabled=true;status.textContent='Sınanıyor… (4 model isteği)';
+ try{const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());if(!session.admin||!session.csrf)throw Error('MODEL_LAB_OWNER_REQUIRED');
+  const response=await fetch('/api/models/status/browser-agent',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:'{}',signal:AbortSignal.timeout(130000)});
+  const body=await response.json().catch(()=>({}));
+  if(response.status===429){status.textContent='Son sınamanın üzerinden 10 dakika geçmedi; '+Math.ceil((Number(body?.retryAfterSeconds)||60)/60)+' dk sonra tekrar dene.';return;}
+  if(!response.ok)throw Error(typeof body?.error==='string'?body.error:'failed');
+  rows.replaceChildren();
+  for(const r of Array.isArray(body.results)?body.results:[]){const item=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=String(r.label||'');value.textContent=(r.ok?'Geçti':'Geçmedi')+' · '+String(r.note||'')+(r.modelMs?' · '+r.modelMs+' ms':'');item.append(label,value);rows.append(item);}
+  status.textContent='Son sınama: '+date(Date.now())+' · '+body.passed+'/'+body.total+' geçti · model '+String(body.model||'bilinmiyor')+' · gerçek model, tarayıcı yok';
+ }catch(error){status.textContent=error instanceof Error&&error.message==='MODEL_LAB_OWNER_REQUIRED'?'Bu sınama yalnız yönetici oturumunda çalışır.':'Sınama şu an yapılamadı. Model erişimini ölçüp tekrar dene.';}
+ finally{button.disabled=false;}};
 let deleteTarget=null;
 function showDelete(row){
   deleteTarget={sub:row.sub,email:row.email};el('delete-target').textContent=row.email;el('delete-input').value='';el('delete-dialog').showModal();

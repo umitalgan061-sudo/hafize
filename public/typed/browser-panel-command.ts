@@ -40,3 +40,77 @@ export function parseLiveTabTask(raw:unknown):string|null{
   if(!m||m[1]!.replace(/[^\p{L}\p{N}]/gu,'').length<3)return null;
   return goal;
 }
+
+// ---- Natural-language browser intent (no “canlı sekmede” needed).
+// Decided locally and conservatively: a plain knowledge question stays in the
+// chat. The caller starts the live tab only when the paired companion can open
+// the general web (or, for “this page”, when a live tab is already open).
+export type BrowserIntent={goal:string;scope:'site'|'web'|'page'};
+const SITES:Readonly<Record<string,string>>=Object.freeze({
+ google:'google.com',youtube:'youtube.com',github:'github.com',wikipedia:'wikipedia.org',vikipedi:'wikipedia.org',booking:'booking.com',trivago:'trivago.com.tr',airbnb:'airbnb.com',tripadvisor:'tripadvisor.com.tr',
+ trendyol:'trendyol.com',hepsiburada:'hepsiburada.com',sahibinden:'sahibinden.com',amazon:'amazon.com.tr',n11:'n11.com',yandex:'yandex.com.tr',bing:'bing.com',duckduckgo:'duckduckgo.com',
+ linkedin:'linkedin.com',reddit:'reddit.com',stackoverflow:'stackoverflow.com',instagram:'instagram.com',enuygun:'enuygun.com',obilet:'obilet.com',etstur:'etstur.com',jollytur:'jollytur.com',tatilsepeti:'tatilsepeti.com',
+ eksisozluk:'eksisozluk.com',hurriyet:'hurriyet.com.tr',haberturk:'haberturk.com',ntv:'ntv.com.tr',sozcu:'sozcu.com.tr',akakce:'akakce.com',cimri:'cimri.com',yemeksepeti:'yemeksepeti.com',getir:'getir.com'
+});
+const fold=(s:string)=>s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+function near(a:string,b:string){
+ if(a===b)return true;
+ // Typos keep the first letter; this also keeps everyday words like “bilet” from matching “obilet”.
+ if(Math.abs(a.length-b.length)>1||b.length<5||a[0]!==b[0])return false;
+ let i=0,j=0,edits=0;
+ while(i<a.length&&j<b.length){
+  if(a[i]===b[j]){i++;j++;continue;}
+  if(++edits>1)return false;
+  if(a.length>b.length)i++;else if(b.length>a.length)j++;else if(a[i+1]===b[j]&&a[i]===b[j+1]){i+=2;j+=2;}else{i++;j++;}
+ }
+ return edits+(a.length-i)+(b.length-j)<=1;
+}
+// Turkish case endings after a name or domain: google'ı, githuba, booking.com'da …
+const SUFFIX=/(?:'|’)?(?:yi|yu|yı|yü|i|ı|u|ü|ya|ye|a|e|da|de|ta|te|dan|den|tan|ten|daki|deki|taki|teki|nin|nın|nun|nün|in|ın|un|ün)$/;
+function siteIn(words:string[]):string|null{
+ for(const w of words){
+  const bare=w.replace(/['’]/g,'');
+  const domain=/^((?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|edu|gov|info|co)(?:\.tr)?|[a-z0-9-]+\.tr)(?:['’][a-z]+)?$/.exec(w);
+  if(domain)return domain[1]!;
+  for(const cand of [bare,w.replace(SUFFIX,'')])for(const [name,host] of Object.entries(SITES))if(near(cand,name))return host;
+  for(const [name,host] of Object.entries(SITES))if(bare.startsWith(name)&&bare.length-name.length<=4&&SUFFIX.test(bare.slice(name.length)))return host;
+ }
+ return null;
+}
+const OPEN=/(?:^| )(?:ac|acar misin|acabilir misin|acsana|acar mısın|git|gir|bak|goster|ziyaret et)(?: lutfen)?$/;
+const KNOWLEDGE=/(?:^| )(?:nedir|kimdir|ne demek|ne demektir|neden|nicin|nasil yapilir|ne zaman|kac yasinda|anlami ne)$/;
+const RESEARCH=/(?:^| )(?:ara(?:stir|str|tir|sitir)|karsilastir|karsilastr|incele|fiyatlar(?:in|ina|ini)? bak|fiyatina bak|fiyatlarina bak|bul|listele)(?:ir misin|abilir misin| lutfen)?$/;
+const FRESH=/(?:otel|pansiyon|ucak|ucus|bilet|kiralik|satilik|ilan|fiyat|urun|restoran|rezervasyon|kampanya|indirim|tatil|konaklama|arac kirala|etkinlik|konser)/;
+const WEBWORD=/(?:internette|internetten|webde|web de|sitelerde|sitelerden|kaynak|kaynaktan|kaynaklardan|tarayicida|online)/;
+const PAGE=/(?:^| )(?:bu|su|acik|aktif) (?:sayfa|site|sekme|internet sitesi|web sitesi)|(?:^| )(?:sayfada|sayfanin|sitede|sitenin|sekmede|sekmenin)(?: |$)/;
+const SCROLL=/^(?:biraz |birazcik |hafif |az )?(?:asagi|yukari) (?:kaydir|in|cik)(?: lutfen)?$|^sayfayi (?:asagi|yukari) kaydir$/;
+export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
+ if(typeof raw!=='string'||raw.length>300||/[\r\n`<>]/u.test(raw))return null;
+ const urls=raw.match(/https?:\/\/\S+/giu)||[];
+ if(urls.length>1||urls.some(u=>!/^https:\/\//i.test(u)))return null;
+ const goal=raw.replace(/\s+/g,' ').trim();
+ let t=fold(goal).replace(/https:\/\/\S+/g,' adres ').replace(/^hafize[,:]?\s+/,'').replace(/[?!.,;:]+/g,' ').replace(/\s+/g,' ').trim().replace(/^lutfen /,'').replace(/ lutfen$/,'');
+ if(t.length<3)return null;
+ const asked=/\?\s*$/.test(goal);
+ if(KNOWLEDGE.test(t))return null;
+ if(SCROLL.test(t))return {goal,scope:'page'};
+ const words=t.split(' ');
+ const page=PAGE.test(t)&&/(?:incele|bak|oku|anlat|ozetle|kaydir|tikla|bul|karsilastir|fiyat|listele|goster|ne yaziyor|ne var)/.test(t);
+ if(page&&!urls.length&&!siteIn(words))return {goal,scope:'page'};
+ const site=urls.length?'adres':siteIn(words);
+ if(site&&(OPEN.test(t)||RESEARCH.test(t)||/(?:^| )(?:ara|arat|bak|bul|listele)$/.test(t)||/(?:sitesini|sayfasini|adresini|depomu|hesabimi|profilimi) (?:ac|incele|goster)/.test(t)||/(?:de|da|te|ta) (?:ara|arat|bak|bul)$/.test(t)))return {goal,scope:'site'};
+ if(asked&&!RESEARCH.test(t))return null;
+ if(RESEARCH.test(t)&&(FRESH.test(t)||WEBWORD.test(t)))return {goal,scope:'web'};
+ if(/^(?:internette|webde|google ?da|googleda) (?:ara|arat|bak)\b/.test(t)||/ (?:internette|webde) (?:ara|arat|bak)$/.test(t))return {goal,scope:'web'};
+ return null;
+}
+// Short live-tab replies. Only meaningful while a live tab is open; the caller
+// checks that, because “devam et” on its own usually means “keep writing”.
+export function parseLiveTabReply(raw:unknown):{kind:'take'|'give'|'stopExercise'}|null{
+ if(typeof raw!=='string'||raw.length>60||/[\r\n]/.test(raw))return null;
+ const t=fold(raw).replace(/^hafize[,:]?\s+/,'').replace(/[?!.,]+/g,' ').replace(/\s+/g,' ').trim().replace(/^lutfen /,'').replace(/ lutfen$/,'');
+ if(/^(?:kontrolu (?:bana ver|ben alayim|devral|devraliyorum|aliyorum)|kontrol bende|ben devralayim|ben devraliyorum|dur ben yapayim|bekle ben yapayim)$/.test(t))return {kind:'take'};
+ if(/^(?:devam et|devam|sen devam et|kaldigin yerden devam et|kontrolu (?:geri )?(?:sana )?veriyorum|kontrolu geri ver|geri verdim|hafizeye geri ver|tamam devam et)$/.test(t))return {kind:'give'};
+ if(/^(?:dur|durdur|hafizeyi durdur|gorevi durdur|tarayici gorevini durdur|iptal|vazgec)$/.test(t))return {kind:'stopExercise'};
+ return null;
+}
