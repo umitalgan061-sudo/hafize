@@ -846,6 +846,7 @@ let ruleEngineTimer = null;
 const RULE_TICK_MS = 60_000;
 
 async function runScheduleTick() {
+  if (PLATFORM.emergency.active) return;
   if (scheduleTickPromise) return scheduleTickPromise;
   if(SCHEDULE_STORAGE.backend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;
   scheduleTickPromise = (async () => {
@@ -871,9 +872,10 @@ function startScheduleWorkerLoop() {
 
 function startRuleEngineLoop() {
   if (ruleEngineTimer || PLATFORM.emergency.active) return;
-  const runWatches=()=>{if(PLATFORM.watchBackend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
+  const runWatches=()=>{if(PLATFORM.emergency.active)return;if(PLATFORM.watchBackend==='upstash'&&!UPSTASH_GUARD.backgroundAllowed())return;void PLATFORM.watchTick().catch(()=>console.warn('Hafize public watch tick unavailable'));};
   runWatches();
   ruleEngineTimer = setInterval(() => {
+    if(PLATFORM.emergency.active)return;
     runWatches();
     void PLATFORM.ruleEngine.tick().then((outcomes) => {
       for (const outcome of outcomes) console.log(`hafize.rule ${JSON.stringify({ id: outcome.id, fired: outcome.fired, reason: outcome.reason ?? null, catchUp: outcome.catchUp === true, missedAt: outcome.missedAt ?? null })}`);
@@ -3420,9 +3422,10 @@ function closeHttpServer() {
 // configured service. The encrypted Redis record, not HTTP or browser state,
 // is the authority. No new session credential is issued.
 const SCOPED_WORKER=createScopedWorker({
-  available:()=>Boolean((SCOPED_WORKER_MODE==='embedded'||SCOPED_WORKER_MODE==='worker')&&PLATFORM.agentJournal?.configured&&GITHUB_SAFE_AUTONOMY_OPT_IN&&GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired&&!AGENT_REQUEST_DRAIN.closing()&&!PLATFORM.agentTurns.hasActive()&&!PLATFORM.agentTurns.deploymentPending()),
+  available:()=>Boolean(!PLATFORM.emergency.active&&(SCOPED_WORKER_MODE==='embedded'||SCOPED_WORKER_MODE==='worker')&&PLATFORM.agentJournal?.configured&&GITHUB_SAFE_AUTONOMY_OPT_IN&&GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired&&!AGENT_REQUEST_DRAIN.closing()&&!PLATFORM.agentTurns.hasActive()&&!PLATFORM.agentTurns.deploymentPending()),
   load:async()=> (await PLATFORM.agentJournal.dueJobs(GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject)).filter(snapshot=>{const target=initialRequestedFileTarget(snapshot.autoJob?.request,new Set());return target&&GITHUB_AGENT_REPOS.some(repo=>repo.toLowerCase()===target.repository.toLowerCase())&&GITHUB_ALLOWED_REPOS.some(repo=>repo.toLowerCase()===target.repository.toLowerCase());}),
   run:async snapshot=>{
+    if(PLATFORM.emergency.active)return;
     const j=snapshot.autoJob;if(!j)return;
     const {req,res}=scopedWorkerTransport({ownerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,sessionId:j.sessionId});
     const task=AGENT_REQUEST_DRAIN.start(()=>handleAgentRun(req,res,{body:{model:j.model,agentId:AGENT_REGISTRY.defaultAgent,conversationId:snapshot.conversationId,agentTurnId:snapshot.id,messages:[{role:'user',content:j.request}]}}));
@@ -3430,6 +3433,16 @@ const SCOPED_WORKER=createScopedWorker({
     if(!res.writableEnded)res.end();
   },
   report:(stage,detail)=>console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage,...detail}))
+});
+PLATFORM.emergency.register('maintenance',async()=>{
+  const running=DAILY_IMPROVEMENT.status().running?1:0;
+  NATIVE_NIGHTLY.stop();
+  await Promise.all([DAILY_IMPROVEMENT.stop(),INKLING_REFRESH.stop()]);
+  return running;
+},()=>{
+  if(AGENT_REQUEST_DRAIN.closing()||SCOPED_WORKER_MODE==='worker')return;
+  DAILY_IMPROVEMENT.resume();INKLING_REFRESH.resume();
+  if(process.env.HAFIZE_DAILY_IMPROVEMENT!=='false')NATIVE_NIGHTLY.start();
 });
 const SHUTDOWN = createShutdownCoordinator({
   stopWorker: () => { SCOPED_WORKER.stop(); AGENT_REQUEST_DRAIN.stop(); stopScheduleWorkerLoop(); stopRuleEngineLoop(); clearInterval(dailyTimer); NATIVE_NIGHTLY.stop(); },
@@ -3461,17 +3474,18 @@ server.listen(PORT, HOST, () => {
   console.info(JSON.stringify({event:'hafize.agent.scoped_worker',stage:'startup',mode:SCOPED_WORKER_MODE,journalConfigured:Boolean(PLATFORM.agentJournal?.configured)}));
   SCOPED_WORKER.start();
   if(SCOPED_WORKER_MODE==='worker')return;
-  if(process.env.HAFIZE_DAILY_IMPROVEMENT!=='false')NATIVE_NIGHTLY.start();
-  const runTick=()=>{void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')).then(()=>{if(process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
+  if(!PLATFORM.emergency.active&&process.env.HAFIZE_DAILY_IMPROVEMENT!=='false')NATIVE_NIGHTLY.start();
+  const runTick=()=>{if(PLATFORM.emergency.active)return;void DAILY_IMPROVEMENT.tick().catch(()=>console.warn('hafize.daily_improvement failed')) .then(()=>{if(!PLATFORM.emergency.active&&process.env.HAFIZE_DAILY_LIVE_PROBES!=='false'&&!LAB_GOVERNOR.status().backgroundPausedMs&&!LAB_GOVERNOR.status().foreground)return INKLING_REFRESH.tick();}).catch(()=>console.warn('hafize.inkling_lab interrupted'));};
   const tick=()=>{if(BACKGROUND_PROBES?.recentlyActive())runTick();};
-  if(process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
-  else if(process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
-  else if(process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}
+  if(!PLATFORM.emergency.active&&process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL){void deploymentBlueprintProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_BLUEPRINT_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_blueprint_probe internal_failure')).finally(tick);}
+  else if(!PLATFORM.emergency.active&&process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL){void deploymentFreeModelProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_FREE_MODEL_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_free_model_probe internal_failure')).finally(tick);}
+  else if(!PLATFORM.emergency.active&&process.env.HAFIZE_KIMI_PROBE_UNTIL){void deploymentKimiProbe({db:PLATFORM.db,lab:MODEL_LAB,until:process.env.HAFIZE_KIMI_PROBE_UNTIL}).catch(()=>console.warn('hafize.deploy_kimi_probe internal_failure')).finally(tick);}
   // Fixed synthetic probes only; no user data or external tool execution.
-  const probeDedicated=async()=>{try{await DEDICATED_CHAT.refreshAgent(AbortSignal.timeout(65_000));}catch{}try{await DEDICATED_CHAT.refreshCode(AbortSignal.timeout(60_000));}catch{}};
+  const probeDedicated=async()=>{if(PLATFORM.emergency.active)return;try{await DEDICATED_CHAT.refreshAgent(AbortSignal.timeout(65_000));}catch{}if(PLATFORM.emergency.active)return;try{await DEDICATED_CHAT.refreshCode(AbortSignal.timeout(60_000));}catch{}};
   // Every wake forgot when these last ran, so they ran on every wake, health pings included.
   // They now wait for a signed-in request, then repeat only while someone uses Hafize (finding 18).
   BACKGROUND_PROBES=createBackgroundProbeGate({always:process.env.HAFIZE_BACKGROUND_PROBES==='always',start:()=>{
+    if(PLATFORM.emergency.active)return;
     console.info(JSON.stringify({event:'hafize.background_probes',stage:'start'}));
     void OPENROUTER_CHAT.probe().catch(() => console.warn('hafize.openrouter_probe unavailable'));
     // One bounded synthetic tool-history probe per deployment. No actual tool
