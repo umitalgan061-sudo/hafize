@@ -1,5 +1,16 @@
 # Hafize test matrisi
 
+## 17 Aralık 2026 · Genel web ve canlı sekme kabulü
+
+| Alan | Kanıt | Tür | Açık kabul |
+|---|---|---|---|
+| Adres ve vekil politikası | `lib/browser-general-web.test.ts` 15 test: gerçek TCP vekil, sahte DNS ile loopback, LAN, CGNAT, meta veri, karışık yanıt, IPv6, DNS zaman aşımı | birim + gerçek soket | — |
+| Gerçek site | `tests/real-browser/general-web.mjs`: example.com, bağlantı, geri, yerel adrese çözülen ad (localtest.me) reddi, sayfa betiğinden 127.0.0.1 / localhost / 169.254.169.254 / 10.0.0.1 istekleri engellendi, yerel sunucuya ulaşan 0 | betikli politika + gerçek Chromium + gerçek internet, Linux ve Windows | — |
+| İkinci sekme | aynı senaryo: ikinci sekmede de aynı engeller, açılamayan sekme geride kalmıyor, Hafize'nin sekme geçişi ve kapatması | gerçek Chromium (#1625) | — |
+| Doğal dil yönlendirme | `browser-panel-command.test.ts` 84 test (yazım hatası, bağlam, bilgi sorusu sohbette) | birim | 95% zeka hedefi için bağımsız değerlendirme kümesi |
+| Gerçek model | yönetim merkezi düğmesi: dört sabit görev, gerçek model + gerçek doğrulayıcı, tarayıcı yok | gerçek model | Sahibin düğmeye basması; tarayıcıyla uçtan uca gerçek model koşusu |
+| Çoklu sekme | `lib/browser-multi-tab.test.ts` 10 test | birim | Sahibin cihazında deneme |
+
 ## 17 Aralık 2026 · Word ve kota devamı
 
 - #1614 2541/2541, dört kontrol; gerçek XLSX, sahip kapsamlı HTTP testleri ve SHA-256 geri okuma. Fiziksel Office/gerçek model kabulü açık.

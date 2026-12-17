@@ -1,5 +1,9 @@
 # Hafize mimari özeti (devir için)
 
+## 17 Aralık 2026 · Canlı sekme ve genel web
+
+Sohbet → panel (`browser-panel.ts`, niyet `browser-panel-command.ts`) → sahip cihazındaki yerel yardımcı (127.0.0.1:18787) → Chromium. Model kararı sunucuda (`/api/browser-agent/step`, sahibe özel, dakikada 24, tek eşzamanlı; Groq sonra NVIDIA). Ağ yolu: Chromium çözümleyici kuralı her adı reddeder → yalnız vekil (CONNECT 443) → vekil adı bir kez çözer, tüm adresler herkese açık olmalı, çözülen IPv4'e bağlanır. Her sekme kendi korumalı sayfası, en fazla üç. Bulut işçisi yalnız Kent Rehberi haritasını açar.
+
 ## 17 Aralık 2026 · Sınır güncellemesi
 
 #1593 ile ortak servis toolContext alanları alt uzman kimliği, onay, iptal ve delegasyon bağlarını ezemez; iç içe ekip yönlendirmesi devre dışı kalır. #1591–1592 ile yalın seslenme istemcide yanıtlanır; gerçek görevler mevcut araç/onay hattını korur. ASR sonu bekleme iyileştirmesi tarayıcı olayına bağlı, fiziksel full-duplex garantisi değildir. Mevcut sistemler üzerinde aşamalı birleştirme sürüyor; kalıcı uzman grafiği ve uçtan uca gerçek ses performansı açık.
