@@ -30,11 +30,15 @@ function fakeGithub({ repo = { private: true, visibility: 'private', full_name: 
     if (method === 'POST' && path === '/git/trees') { const s = sha(JSON.stringify(body.tree)); trees.set(s, body.tree); return Response.json({ sha: s }, { status: 201 }); }
     if (method === 'POST' && path === '/git/commits') { const s = sha(JSON.stringify(body) + Math.random()); commits.set(s, { tree: body.tree, parents: body.parents }); return Response.json({ sha: s }, { status: 201 }); }
     const ref = /^\/git\/refs\/heads\/(.+)$/.exec(path)?.[1];
-    if (ref && method === 'PATCH') { if (!refs.has(ref)) return Response.json({}, { status: 422 }); refs.set(ref, body.sha); return Response.json({}, { status: 200 }); }
+    const readRef = /^\/git\/ref\/heads\/(.+)$/.exec(path)?.[1];
+    if (readRef && method === 'GET') { const head = refs.get(decodeURIComponent(readRef)); return head ? Response.json({object:{sha:head}}) : Response.json({}, {status:404}); }
+    const commitOf = /^\/git\/commits\/(\w+)$/.exec(path)?.[1];
+    if (commitOf && method === 'GET') { const commit=commits.get(commitOf); return commit ? Response.json({tree:{sha:commit.tree}}) : Response.json({}, {status:404}); }
+    if (ref && method === 'PATCH') { if (!refs.has(ref) || (body.force === false && !commits.get(body.sha)?.parents.includes(refs.get(ref)!))) return Response.json({}, { status: 422 }); refs.set(ref, body.sha); return Response.json({}, { status: 200 }); }
     if (ref && method === 'DELETE') { refs.delete(ref); return new Response(null, { status: 204 }); }
-    if (method === 'POST' && path === '/git/refs') { refs.set(body.ref.replace('refs/heads/', ''), body.sha); return Response.json({}, { status: 201 }); }
+    if (method === 'POST' && path === '/git/refs') { const name=body.ref.replace('refs/heads/', ''); if(refs.has(name))return Response.json({}, {status:422}); refs.set(name, body.sha); return Response.json({}, { status: 201 }); }
     const treeOf = /^\/git\/trees\/(.+)$/.exec(path)?.[1];
-    if (treeOf && method === 'GET') { if (empty) return Response.json({}, { status: 409 }); const head = refs.get(decodeURIComponent(treeOf)); if (!head) return Response.json({}, { status: 404 }); return Response.json({ tree: trees.get(commits.get(head)!.tree)!.map((e) => ({ ...e, type: 'blob', mode: '100644' })) }); }
+    if (treeOf && method === 'GET') { if (empty) return Response.json({}, { status: 409 }); const head = refs.get(decodeURIComponent(treeOf)); const entries = trees.get(treeOf) ?? (head ? trees.get(commits.get(head)!.tree) : undefined); if (!entries) return Response.json({}, { status: 404 }); return Response.json({ tree: entries.map((e) => ({ ...e, type: 'blob', mode: '100644' })) }); }
     const blob = /^\/git\/blobs\/(\w+)$/.exec(path)?.[1];
     if (blob && method === 'GET') return Response.json({ content: blobs.get(blob)!.replace(/(.{60})/g, '$1\n'), encoding: 'base64' });
     return Response.json({}, { status: 404 });
@@ -456,5 +460,40 @@ describe('secret redaction', () => {
     const { value, redacted } = redactSecrets({ m: ['x' + 'a'.repeat(64), 'sk-proj-abcdefghijklmnopqrstuvwx', 'Merhaba dünya', '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----'] }, secrets);
     expect(redacted).toBe(3);
     expect(value.m).toEqual(['x' + REDACTED, REDACTED, 'Merhaba dünya', REDACTED]);
+  });
+});
+
+describe('private GitHub emergency control storage', () => {
+  const pass = 'synthetic-control-passphrase';
+  it('uses an isolated append-only ref and survives new process / disk loss without changing snapshots', async () => {
+    const gh = fakeGithub();
+    const target = githubTarget({env,fetchImpl:gh.fetchImpl})!;
+    const snapshot = name(Date.parse('2026-12-15T10:00:00Z'));
+    await target.put(snapshot,Buffer.from('snapshot'));
+    const snapshotHead=gh.refs.get('hafize-backups');
+    const store=target.emergencyStore(pass);
+    expect(await store.read()).toBeNull();
+    const stop=await store.write(null,1234);
+    const fresh=githubTarget({env,fetchImpl:gh.fetchImpl})!.emergencyStore(pass);
+    expect(await fresh.read()).toEqual(stop);
+    const released=await fresh.write(stop.revision,null);
+    expect(await store.read()).toEqual(released);
+    expect(gh.commits.get(released.revision)?.parents).toEqual([stop.revision]);
+    expect(gh.refs.get('hafize-backups')).toBe(snapshotHead);
+    expect(await target.list()).toEqual([snapshot]);
+    expect([...gh.blobs.values()].map(v=>Buffer.from(v,'base64').toString('utf8')).join('')).not.toContain('engagedAt');
+  });
+  it('rejects stale releases and unreadable / unsafe control records', async () => {
+    const gh=fakeGithub(),store=githubTarget({env,fetchImpl:gh.fetchImpl})!.emergencyStore(pass);
+    const initial=await store.write(null,1000);
+    const newer=await store.write(initial.revision,2000);
+    await expect(store.write(initial.revision,null)).rejects.toMatchObject({code:'EMERGENCY_CLOUD_CONFLICT'});
+    expect(await store.read()).toEqual(newer);
+    await expect(githubTarget({env,fetchImpl:gh.fetchImpl})!.emergencyStore('another-passphrase').read()).rejects.toMatchObject({code:'BACKUP_DECRYPT_FAILED'});
+    gh.offline(true);
+    await expect(store.read()).rejects.toMatchObject({code:'BACKUP_GITHUB_UNAVAILABLE'});
+    const unsafe=fakeGithub({repo:{private:false,visibility:'public'}});
+    await expect(githubTarget({env,fetchImpl:unsafe.fetchImpl})!.emergencyStore(pass).write(null,1)).rejects.toMatchObject({code:'BACKUP_GITHUB_REPO_NOT_PRIVATE'});
+    expect(unsafe.seen.some(x=>x.startsWith('POST'))).toBe(false);
   });
 });
