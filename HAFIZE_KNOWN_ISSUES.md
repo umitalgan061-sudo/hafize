@@ -65,4 +65,11 @@
 
 - Modelin adresle sayfa açma (navigate) eylemi yok; ortak sekme hâlâ yalnız çevrimdışı test sayfasında. Genel web için korumalı alan ve SSRF/DNS yeniden bağlama denetimi gerekiyor.
 - Model adım başına en çok 8 adım, dakikada 24 istek ve aynı anda 1 istekle sınırlı. Modelin cevap süresi panel günlüğünde ölçülüyor ama üretimde ölçüm toplanmadı.
-- Çoklu sekme, dosya indirme/yükleme, oturum açma devri, sesle komut ve bilgisayar kullanımı (yerel yardımcıda işletim sistemi denetimi) bu sürümde yok.
+- Dosya indirme/yükleme, oturum açma devri, sesle komut ve bilgisayar kullanımı (yerel yardımcıda işletim sistemi denetimi) bu sürümde yok; çoklu sekme #1625 ile geldi.
+
+## 17 Aralık 2026 · Canlı sekme açık konuları
+
+- Bir sitenin `target=_blank` ile açtığı pencere sekme şeridine eklenmiyor; ağ korumaları o pencerede de geçerli (Chromium genel çözümleyici kuralı ve vekil), ama görünmüyor. Sonraki pakette yakalanıp sekmeye dönüştürülecek veya kapatılacak.
+- Gerçek model ile gerçek tarayıcı uçtan uca deneme henüz yapılmadı; sahibin oturumu gerekiyor.
+- Windows CI koşucusunda yerel Chromium bazen geç bağlanıyordu (`BROWSER_CONNECT_TIMEOUT`); #1625 bekleme süresini yerel yardımcı için 20 sn yaptı, izlenmeye devam.
+- Fiyat ve müsaitlik: model yalnız sayfada gördüğünü ve hangi sitede gördüğünü yazmakla sınırlı; çapraz kaynak doğrulaması ve tarih damgası sonraki araştırma paketinde.

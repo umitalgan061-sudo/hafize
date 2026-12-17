@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 17 Aralık 2026 · Genel web, doğal dil ve çoklu sekme
+
+- **#1623 `806ab0e` (canlı):** Canlı sekme, sahibin yerel yardımcısında herkese açık https sitelerini açabiliyor. Katmanlar: Chromium'un kendi DNS'i kapalı (yalnız vekil), sayfa isteklerinde ağ denetimi, vekilde tek DNS çözümü ve tüm adreslerin herkese açık olması şartı, çözülen IP'ye sabit bağlantı (DNS rebinding'e karşı), IPv6 kapalı, yalnız 443. Yerel ağ, 127.0.0.1, 169.254.169.254, CGNAT, `.lan/.local/.corp` adları ve port/kimlik içeren adresler reddediliyor. Kapatma: sunucuda `HAFIZE_BROWSER_GENERAL_WEB=off`, yardımcıda `--no-general-web`. Yönlendirme yapan sayfadan “geri” artık zıplamayan önceki kayda dönüyor.
+- **#1624 `b973223` (canlı):** “Google'ı aç”, “Eskişehir'deki otelleri araştır”, “bu sayfada aşağı kaydır”, “kontrolü bana ver” gibi cümleler “canlı sekmede” demeden tanınıyor; bir harf yazım hataları dahil. Bilgi soruları sohbette kalıyor. Açık sekmede yeni görev aynı oturumda sürüyor. Yönetim merkezinde “Canlı sekme ajanı · gerçek model” düğmesi dört sabit görevi gerçek modelle ve gerçek doğrulayıcıyla sınıyor (tarayıcı yok, 10 dk bekleme, sahibe özel).
+- **#1625 `b86aadf` (canlı):** Bir oturumda en fazla üç sekme. Her sekme ayrı korumalı sayfa; sahibin sekme şeridi (geç, kapat, adresi yeni sekmede aç) kontrol sendeyken çalışıyor; Hafize `newtab/tab/closetab` adımlarıyla sekme açıp geçebiliyor. “İkinci sekmeye geç”, “bu sekmeyi kapat” tanınıyor. Windows'ta yerel Chromium'un DevTools bağlantısı için bekleme 5 sn'den 20 sn'ye çıktı.
+- **Ayrı tutulan sonuçlar:** gerçek Chromium testleri (Linux ve Windows, gerçek internet) betikli politika ile geçti, LLM değil. Gerçek model + tarayıcı uçtan uca deneme sahibin oturumunu ve yerel yardımcının yeniden başlatılmasını bekliyor. Bulut tarayıcı işçisi değişmedi (genel web kapalı, yalnız Kent Rehberi).
+
 ## 2026-12-17
 
 - #1614 de498cf ana dal CI 50041549982 dört kontrol başarılı; #1615 3ff3a7c 2544/2544 ve CI 50041773769 ile birleşti. Günlük/aylık kota aynı okuma anı; uzak sayaç kurtarma açık. Bu takip paketi ortak Office ZIP üreticisi, açık Word isteği, gerçek DOCX, şifreli formatlı kayıt ve indirme; CI ayrı. Render son canlı 556df39, üretim kabulü ayrı.

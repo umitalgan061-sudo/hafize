@@ -1,5 +1,12 @@
 # Hafize yayın durumu
 
+## 17 Aralık 2026 · Genel web ve canlı sekme yayınları
+
+- `806ab0e` (#1623): korumalı yayın iş akışı ile Render'a çıktı; açılış 6,7 sn, bellek 125 MB / 512 MB; ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Geri dönüş: `e43914a`.
+- `b973223` (#1624): main kalite koşusunda “Windows local Chromium startup” bir kez `BROWSER_CONNECT_TIMEOUT` verdi, yalnız başarısız iş yeniden çalıştırılınca geçti; ardından Render'a çıktı. Açılış 6,6 sn, bellek 126 MB / 512 MB, şifreli yedek geri okundu, aynı üç işlev kontrolü geçti. Geri dönüş: `806ab0e`.
+- `b86aadf` (#1625, çoklu sekme ve Windows açılış süresi): tüm PR kontrolleri ve iki gerçek Chromium testi geçti; Render'a çıktı, açılış 8,4 sn, bellek 127 MB / 512 MB, şifreli yedek geri okundu, aynı üç işlev kontrolü geçti. Geri dönüş: `b973223`.
+- Bulut tarayıcı işçisi (hafize-browser-worker) bu üç değişiklikle güncellenmedi ve güncellenmesi gerekmiyor: genel web yalnız sahibin yerel yardımcısında açık. Yerel yardımcının yeni özellikleri alması için sahibin depoyu çekip yardımcıyı yeniden başlatması gerekiyor.
+
 ## 17 Aralık 2026 · Son kanıt
 
 #1614 de498cf ana dal CI 50041549982 başarılı, #1615 3ff3a7c PR CI 50041773769 (2544/2544) başarılı ve merge. Son Render 556df39, dep-dchohi1ksfps739ud4vg. Korumalı workflow dispatch bağlantıda yok; doğrudan deploy yapılmadı. Word takip paketi CI ayrı, canlı değil.

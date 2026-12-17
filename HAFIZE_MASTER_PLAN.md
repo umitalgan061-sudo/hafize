@@ -1,5 +1,9 @@
 # Hafize ana geliştirme planı
 
+## 17 Aralık 2026 · Genel web programı durumu
+
+Tamam: genel web (#1623, canlı), doğal dil tarayıcı niyeti, aynı oturumda devam ve gerçek model sınama düğmesi (#1624, canlı), çoklu sekme (#1625, canlı). Sırada: `target=_blank` pencereleri, kaynaklı ve tarihli araştırma raporu (doğrulanmamış fiyat kesin gösterilmez), panel tam ekran ve duraklatma, ses komutlarının cihazda denenmesi, bağımsız Türkçe değerlendirme kümesiyle %95 hedefi, bulut işçisinin ayrı incelenmesi (genel web orada kapalı kalır, 512 MB sınırı).
+
 ## 17 Aralık 2026 · Birleşik program
 
 Güncel 22 bölümlük kabul matrisi [HAFIZE_TEST_MATRIX.md](HAFIZE_TEST_MATRIX.md) üst bölümündedir. Öncelik: güvenli yayın ve CI, ardından ortak niyet/araç/bağlam yürütmesi, kalıcı görev grafiği, ses aşama ölçümü ve dosya çıktı kabulü. Önceki programlar korunur; fiziksel Android ve NVIDIA laboratuvarı engelleri bağımsız işleri durdurmaz.

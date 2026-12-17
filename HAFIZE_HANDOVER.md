@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 17 Aralık 2026 · Genel web ve canlı sekme
+
+#1623 `806ab0e`, #1624 `b973223` ve #1625 `b86aadf` canlı. Genel web yalnız yerel yardımcıda (`browser-worker/local-companion.mjs`, varsayılan açık, `--no-general-web` ile kapanır) ve sunucu anahtarı `HAFIZE_BROWSER_GENERAL_WEB` (`off` kapatır). Katmanlar `browser-worker/policy.mjs` (`publicWebUrl`, `connectTarget`), `egress.mjs` (IP sabitleme), `shared-tab.mjs` (adım şekilleri, gezinme), `session.mjs` (sekmeler, sahip işlemleri). Model adımı `lib/browser-agent-step.ts`, panel `public/typed/browser-agent-driver.ts` ve `browser-handoff.ts`. Sahip için bekleyenler: depoyu çekip yerel yardımcıyı yeniden başlatmak, yönetim merkezinde “Canlı sekme ajanını sına” düğmesi, sohbette “Google'ı aç” denemesi. Sonraki: `target=_blank` pencereleri, kaynaklı araştırma raporu, panel tam ekran/duraklat, ses komutları için cihaz denemesi.
+
 ## 17 Aralık 2026 · Ortak Office üretimi
 
 #1614 de498cf (2541 test), #1615 3ff3a7c (2544 test) birleşti. Bu takip paketi mevcut XLSX ZIP paketleyicisini paylaşan gerçek DOCX, sunucu tarafından seçilen format, şifreli geçici teslim ve sahip izolasyonu. Eski XLSX satırları migration varsayılanıyla korunur. PPTX/PDF, kalıcı dosya deposu, gerçek model ve fiziksel Office testleri açık. Render live 556df39.
