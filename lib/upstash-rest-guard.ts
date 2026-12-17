@@ -45,7 +45,7 @@ export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,
   if(ledger){try{ledger.record(day,source,commands);}catch{ledgerFailed=true;}}
   // Failure stays latched for this process: a later write cannot restore a lost count.
   const label=bySource.has(source)||bySource.size<MAX_SOURCES?source:'other';bySource.set(label,(bySource.get(label)??0)+commands);
-  if(!warned&&daily().commands>=budget*0.8){warned=true;log(JSON.stringify({event:'hafize.upstash.daily_budget',used:dayCommands,budget}));}
+  if(!warned){const usage=daily();if(usage.commands>=budget*0.8){warned=true;log(JSON.stringify({event:'hafize.upstash.daily_budget',used:usage.commands,budget}));}}
  }
  const measured=()=>{rollDay();if(ledger&&!ledgerFailed){try{return {...ledger.read(day),persistence:'same-disk' as const};}catch{ledgerFailed=true;}}return {commands:dayCommands,monthCommands,bySource:Object.fromEntries([...bySource].sort((a,b)=>b[1]-a[1])),persistence:ledgerFailed?'unavailable' as const:'process' as const};};
  const daily=()=>{const m=measured();return {day,commands:m.commands,budget,overBudget:m.commands>=budget||m.persistence==='unavailable',bySource:m.bySource,persistence:m.persistence};};

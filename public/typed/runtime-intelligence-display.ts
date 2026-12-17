@@ -6,7 +6,7 @@ const SOURCES:Record<string,string>={schedules:'Zamanlanmış görevler','proact
 function upstashDaily(input:unknown){
  const d=object(input);if(typeof d.commands!=='number'||typeof d.budget!=='number'||d.budget<=0)return '—';
  const pct=Math.min(999,Math.round(d.commands/d.budget*100));
- return number(d.commands)+' / '+number(d.budget)+' (%'+pct+(d.overBudget===true?', arka plan durdu':'')+')'+(d.persistence==='same-disk'?' · aynı disk kaydı':d.persistence==='unavailable'?' · kayıt doğrulanamadı':' · süreç sayacı');
+ return number(d.commands)+' / '+number(d.budget)+' (%'+pct+(d.overBudget===true?', arka plan durdu':'')+')'+(d.persistence==='same-disk'?' · aynı disk kaydı':d.persistence==='unavailable'?' · kayıt doğrulanamadı':d.persistence==='process'?' · süreç sayacı':'');
 }
 function topSource(input:unknown){
  const rows=Object.entries(object(object(input).bySource)).filter((r):r is [string,number]=>typeof r[1]==='number'&&r[1]>0).sort((a,b)=>b[1]-a[1]);
@@ -115,7 +115,7 @@ export function runtimeIntelligenceRows(input:unknown):{label:string;value:strin
  {label:'Upstash gözlemi',value:storage},
  {label:'Upstash yeniden deneme',value:duration(s.pausedMs)},
  {label:'Engellenen gereksiz Upstash isteği',value:number(s.blocked)},
- {label:'Upstash bugün (yerel deneme sayısı)',value:upstashDaily(s.daily)},
+ {label:object(s.daily).persistence?'Upstash bugün (yerel deneme sayısı)':'Upstash bugünkü komut (bu çalışma)',value:upstashDaily(s.daily)},
  ...(s.monthly?[{label:'Upstash bu ay (yerel arka plan sınırı)',value:upstashDaily(s.monthly)}]:[]),
  {label:'En çok Upstash kullanan',value:topSource(s.daily)},
  {label:'Ajan görev kurtarma beklemesi',value:duration(w.retryInMs)},
