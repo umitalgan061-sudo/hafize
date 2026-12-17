@@ -4,6 +4,7 @@ import { openHafizeDb } from './hafize-db.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { CloudEmergencyRecord, CloudEmergencyStore } from './emergency-cloud-store.ts';
 
 describe('emergency stop', () => {
   it('stops every registered part, pauses until released, and resumes paused parts once', async () => {
@@ -123,5 +124,90 @@ describe('local durable emergency latch', () => {
     expect((await resume).active).toBe(true);
     expect(resumes).toBe(0);
     expect((await stop.releaseAfterEngage()).active).toBe(false);
+  });
+});
+
+describe('cloud emergency admission and owner release', () => {
+  function remoteStore(initial: CloudEmergencyRecord | null = null) {
+    let record=initial, n=0, down=false;
+    const remote:CloudEmergencyStore={
+      async read(){if(down)throw Error('offline');return record;},
+      async write(expected,engagedAt){
+        if(down||(record?.revision??null)!==expected)throw Error('conflict');
+        record={revision:String(++n),engagedAt};
+        return record;
+      }
+    };
+    return {remote,offline:(v:boolean)=>{down=v;},get:()=>record};
+  }
+  it('blocks immediately before reading and requires an explicit owner release for a missing marker',async()=>{
+    const {remote,get}=remoteStore();
+    const stop=createEmergencyStop();
+    let resumed=0;stop.register('scheduler',()=>0,()=>{resumed++;});
+    const boot=stop.configureCloud(remote);
+    expect(stop.state()).toMatchObject({active:true,cloud:'checking'});
+    await boot;
+    expect(stop.state()).toMatchObject({active:true,cloud:'missing'});
+    expect(stop.release().active).toBe(true);
+    expect(get()).toBeNull();
+    expect((await stop.releaseAfterEngage()).active).toBe(false);
+    expect(get()?.engagedAt).toBeNull();
+    expect(resumed).toBe(1);
+  });
+  it('restores a verified remote stop into a fresh SQLite database and preserves it on outage',async()=>{
+    const {remote,offline,get}=remoteStore();
+    const before=createEmergencyStop({now:()=>1234});
+    await before.configureCloud(remote);
+    expect((await before.engage()).cloud).toBe('ready');
+    expect(get()?.engagedAt).toBe(1234);
+    const db=openHafizeDb(':memory:');
+    const after=createEmergencyStop({store:emergencyStopStore(db)});
+    await after.configureCloud(remote);
+    expect(after.state()).toMatchObject({active:true,engagedAt:new Date(1234).toISOString(),cloud:'ready'});
+    offline(true);
+    expect(await after.releaseAfterEngage()).toMatchObject({active:true,cloud:'unavailable',failed:['cloud']});
+    expect(get()?.engagedAt).toBe(1234);
+    offline(false);
+    expect((await after.releaseAfterEngage()).active).toBe(false);
+    expect(get()?.engagedAt).toBeNull();
+    db.close();
+  });
+  it('a stale local release cannot overwrite a newer remote stop',async()=>{
+    const {remote,get}=remoteStore();
+    const first=createEmergencyStop({now:()=>1000});
+    await first.configureCloud(remote);await first.engage();
+    const second=createEmergencyStop({now:()=>2000});
+    await second.configureCloud(remote);await second.engage();
+    expect((await first.releaseAfterEngage()).active).toBe(true);
+    expect(first.state().cloud).toBe('unavailable');
+    expect(get()?.engagedAt).not.toBeNull();
+  });
+  it('a new stop wins if requested during remote release',async()=>{
+    const backing=remoteStore();
+    let releaseWrite!:()=>void,started!:()=>void;
+    const entered=new Promise<void>(resolve=>{started=resolve;});
+    const remote:CloudEmergencyStore={read:backing.remote.read,async write(expected,at){
+      if(at===null){started();await new Promise<void>(resolve=>{releaseWrite=resolve;});}
+      return backing.remote.write(expected,at);
+    }};
+    const stop=createEmergencyStop({now:()=>1234});
+    await stop.configureCloud(remote);await stop.engage();
+    let resumes=0;stop.register('loop',()=>0,()=>{resumes++;});
+    const release=stop.releaseAfterEngage();await entered;
+    const newer=stop.engage();releaseWrite();
+    expect((await release).active).toBe(true);
+    expect((await newer).active).toBe(true);
+    expect(backing.get()?.engagedAt).toBe(1234);
+    expect(resumes).toBe(0);
+  });
+  it('does not automatically resume when a retained local stop conflicts with a remote release',async()=>{
+    const {remote,get}=remoteStore();
+    await remote.write(null,null);
+    const db=openHafizeDb(':memory:');emergencyStopStore(db).write(2222);
+    const stop=createEmergencyStop({store:emergencyStopStore(db)});
+    await stop.configureCloud(remote);
+    expect(stop.active).toBe(true);
+    expect(get()?.engagedAt).toBe(2222);
+    db.close();
   });
 });
