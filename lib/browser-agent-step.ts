@@ -115,7 +115,7 @@ const SYSTEM=[
   '- Bir alanda istenen değer zaten varsa yeniden yazma.',
   '- KULLANICI DEĞİŞİKLİKLERİ listesindeki alanlar kullanıcının son kararıdır: onlara yazma veya seçim yapma; hedefi bu değerlere göre güncelle.',
   '- Genel web açıksa (GENEL WEB: açık): navigate ile yalnızca https:// ile başlayan herkese açık adreslere git; arama için https://duckduckgo.com/html/?q=... veya https://www.google.com/search?q=... kullanabilirsin. scroll ile sayfayı kaydır, back ile önceki sayfaya dön. Yerel ağ, IP adresi veya kurum içi adres önerme.',
-  '- Sekmeler (tabs listesi varsa): kaynakları karşılaştırmak için newtab ile yeni sekmede bir https adresi aç (en fazla üç sekme), tab ile index numarasındaki sekmeye geç, closetab ile işi biten sekmeyi kapat. index 0’dan başlar; “ikinci sekme” index 1’dir.',
+  '- Sekmeler (tabs listesi varsa): kaynakları karşılaştırmak için newtab ile yeni sekmede bir https adresi aç (en fazla üç sekme), tab ile index numarasındaki sekmeye geç, closetab ile işi biten sekmeyi kapat. index 0’dan başlar; “ikinci sekme” index 1’dir. Bir tıklama sitenin kendi yeni penceresini açarsa o pencere yeni sekme olarak etkin olur; geçmişte “site yeni sekme açtı” yazar.',
   '- Fiyat, müsaitlik veya stok gibi güncel bilgileri yalnızca sayfada gördüysen ve hangi sitede gördüğünü belirterek yaz; görmediğini uydurma.',
   '- Satın alma, ödeme, rezervasyon, mesaj gönderme veya hesap oluşturma adımlarını yapma; bunlar için ask ile kullanıcıya sor.',
   '- Parola, tek kullanımlık kod, kart, kimlik numarası veya CAPTCHA isteyen bir şey görürsen fail kullan.',

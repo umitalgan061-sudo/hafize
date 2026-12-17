@@ -181,6 +181,10 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
         }
       });
       connection.addEventListener('close', () => { if(socket!==connection)return; socket=null; for(const entry of pending.values()){clearTimeout(entry.timer);entry.reject(new Error('BROWSER_CLOSED'));} pending.clear(); });
+      // Popups (target=_blank, window.open) are new targets nobody attached to:
+      // they would run without the page's network guard and out of sight.
+      // Discovery lets each page close its own popups at once (see openPage).
+      await rawSend('Target.setDiscoverTargets', { discover: true }).catch(() => {});
     })();
     try { await starting; } catch (error) { shutdown(); throw error; } finally { starting = null; }
   }
@@ -199,16 +203,45 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
   }
 
   /** Opens a fresh page (own browser context, so cookies never leak between pages). */
-  async function openPage({ guardNetwork = true, width = 1280, height = 900, mobile = false }: { readonly guardNetwork?: boolean; readonly width?: number; readonly height?: number; readonly mobile?: boolean } = {}): Promise<PageSession> {
+  async function openPage({ guardNetwork = true, width = 1280, height = 900, mobile = false, onPopup }: { readonly guardNetwork?: boolean; readonly width?: number; readonly height?: number; readonly mobile?: boolean; readonly onPopup?: (url: string) => void } = {}): Promise<PageSession> {
     await start();
     openPages += 1;
     const pageEpoch=browserEpoch;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     let contextId:unknown;
+    let popupListener: Listener | null = null;
+    let stopPopups = () => {};
     try {
     const { browserContextId } = await rawSend('Target.createBrowserContext', { disposeOnDetach: true });
     contextId=browserContextId;
     const { targetId } = await rawSend('Target.createTarget', { url: 'about:blank', browserContextId });
+    // Every other page target in this page's own context is a popup it opened.
+    // It is closed at once; its address (once known) goes to onPopup, which may
+    // reopen it as a guarded page. A popup is never kept as an unguarded target.
+    const popups = new Map<string, ReturnType<typeof setTimeout> | null>();
+    let reported = 0;
+    const dropPopup = (id: string, url: string) => {
+      if (!popups.has(id) || popups.get(id) === null) return;
+      clearTimeout(popups.get(id)!); popups.set(id, null);
+      void rawSend('Target.closeTarget', { targetId: id }).catch(() => {});
+      if (url && onPopup && reported < 20) { reported += 1; try { onPopup(url); } catch {} }
+    };
+    popupListener = (method, params, eventSession) => {
+      if (eventSession || (method !== 'Target.targetCreated' && method !== 'Target.targetInfoChanged')) return;
+      const info = params.targetInfo as { targetId?: unknown; type?: unknown; url?: unknown; browserContextId?: unknown } | undefined;
+      if (!info || info.type !== 'page' || info.browserContextId !== browserContextId || typeof info.targetId !== 'string' || info.targetId === targetId) return;
+      const id = info.targetId;
+      const url = typeof info.url === 'string' && info.url && info.url !== 'about:blank' ? info.url.slice(0, 2048) : '';
+      if (!popups.has(id)) {
+        if (popups.size > 50) { void rawSend('Target.closeTarget', { targetId: id }).catch(() => {}); return; }
+        // Give the popup a moment to name its address, then close it regardless.
+        const timer = setTimeout(() => dropPopup(id, ''), 1500); timer.unref?.();
+        popups.set(id, timer);
+      }
+      if (url) dropPopup(id, url);
+    };
+    listeners.add(popupListener);
+    stopPopups = () => { if (popupListener) listeners.delete(popupListener); for (const timer of popups.values()) if (timer) clearTimeout(timer); };
     const { sessionId } = await rawSend('Target.attachToTarget', { targetId, flatten: true }) as { sessionId: string };
     const connection=socket;
     const send = (method: string, params: Record<string, unknown> = {}) => connection&&socket===connection?rawSend(method, params, sessionId):Promise.reject(new Error('BROWSER_CLOSED'));
@@ -261,11 +294,13 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
         if(closed)return;closed=true;
         for(const cancel of loadWaiters) cancel();
         if (listener) listeners.delete(listener);
+        stopPopups();
         if(socket===connection)await rawSend('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
         if(pageEpoch===browserEpoch){openPages = Math.max(0, openPages - 1);scheduleIdle();}
       }
     };
     } catch(error) {
+      stopPopups();
       if(pageEpoch===browserEpoch){if(contextId) await rawSend('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});
       openPages=Math.max(0,openPages-1);scheduleIdle();}throw error;
     }

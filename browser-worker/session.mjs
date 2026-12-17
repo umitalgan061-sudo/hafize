@@ -17,7 +17,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    async open(url){
     if(s.tabs.length>=MAX_TABS)throw fail('BROWSER_TAB_LIMIT',409);
     await ensureMemory();
-    const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
+    const page=await browser.openPage(pageOptions({s}));
     await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});
     const back=s.active;
     s.tabs.push({page,url:SHARED_BLANK,title:''});activate(s.tabs.length-1);
@@ -34,6 +34,23 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    },
   };
  }
+ // Windows a page opens itself (target=_blank, window.open) are closed by the
+ // browser layer at once and only their address reaches here. On the general
+ // web an allowed address reopens as a guarded tab of the same session.
+ const POPUP_QUEUE=4;
+ const pageOptions=holder=>({guardNetwork:true,width:WIDTH,height:HEIGHT,onPopup:url=>{const s=holder.s;if(s&&s===session&&Array.isArray(s.popups)&&s.popups.length<POPUP_QUEUE)s.popups.push(url);}});
+ const RANK={refused:1,limit:2,opened:3};
+ async function adoptPopups(s){
+  if(!s.web||!s.tabs||!s.popups?.length)return;
+  const note=n=>{if(!s.popupNote||RANK[n]>RANK[s.popupNote])s.popupNote=n;};
+  while(s.popups.length){
+   const url=publicWebUrl(s.popups.shift());
+   if(!url){note('refused');continue;}
+   if(s.tabs.length>=MAX_TABS){note('limit');s.popups.length=0;break;}
+   try{await tabOps(s).open(url);note('opened');publish('popup_tab');}
+   catch(error){if(error?.code==='BROWSER_MEMORY_PRESSURE')throw error;note('refused');}
+  }
+ }
  function expired(s){return now()-s.last>IDLE_MS||now()-s.started>SESSION_MS;}
  function snapshot(){return {state:recovering?'recovering':operation?'working':session?'active':'idle',operation:operation?.op??null};}
  async function reap(){if(!operation&&!recovering&&session&&expired(session)){operation={op:'reap',owner:session.owner};try{await dispose();publish('expired');}finally{operation=null;}}}
@@ -43,6 +60,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
  function interruptMemory(){if(recovering||memoryInterrupted)return;memoryInterrupted=true;publish('memory_pressure');browser.shutdown?.();if(!operation){session=null;memoryInterrupted=false;}}
  async function capture(s,renew=false){
   await ensureMemory();
+  await adoptPopups(s);
   const href=await s.page.evaluate('location.href');
   let url=s.fixture?(href==='about:blank'?SHARED_FIXTURE:null):s.web?(href==='about:blank'?SHARED_BLANK:publicWebUrl(href)):targetUrl(href);
   // On the general web a refused page (private address, error page, non-https)
@@ -58,6 +76,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   if(s.tabs){
    const t=s.tabs[s.active];t.url=url;t.title=cleanTitle(await s.page.evaluate('document.title').catch(()=>''));
    frame.tabs=s.tabs.map((x,i)=>({title:x.title,url:x.url,active:i===s.active}));
+   if(s.popupNote){frame.popup=s.popupNote;s.popupNote=null;}
   }
   return s.shared?{...frame,...controlState(s)}:frame;
  }
@@ -93,8 +112,10 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    if(session&&session.owner!==owner)throw fail('BROWSER_OCCUPIED',429);
    if(session){await dispose();publish('replaced');}
    await ensureMemory();
-   const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
-   session=makeShared({id:randomUUID(),owner,scope,page,requestedUrl:SHARED_BLANK,started:now(),last:now(),seq:0,tabs:[{page,url:SHARED_BLANK,title:''}],active:0},{web:true});
+   const holder={};
+   const page=await browser.openPage(pageOptions(holder));
+   session=makeShared({id:randomUUID(),owner,scope,page,requestedUrl:SHARED_BLANK,started:now(),last:now(),seq:0,tabs:[{page,url:SHARED_BLANK,title:''}],active:0,popups:[],popupNote:null},{web:true});
+   holder.s=session;
    try{await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});return await capture(session,true);}
    catch(error){await dispose();throw error;}
   }
@@ -141,7 +162,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   if(op==='agent'){
    if(!session.shared)throw fail('BROWSER_AGENT_UNAVAILABLE',403);
    const s=session;
-   try{return await agentStep(s,body,{now,pause,alive:()=>session===s&&!recovering&&!memoryInterrupted&&!expired(s),capture:x=>capture(x,true),tabs:s.tabs?tabOps(s):null});}
+   try{return await agentStep(s,body,{now,pause,alive:()=>session===s&&!recovering&&!memoryInterrupted&&!expired(s),capture:x=>capture(x,true),tabs:s.tabs?tabOps(s):null,popups:s.tabs?()=>adoptPopups(s):null});}
    catch(error){if(session===s&&!/^BROWSER_(CONTROL_CHANGED|STALE_DOCUMENT|COMMAND_EXPIRED|APPROVAL_[A-Z]+|TARGET_MISSING|TARGET_NOT_ALLOWED|TAB_[A-Z]+|PRIVATE_INPUT_REQUIRED|ACTION_OUTCOME_UNKNOWN|HISTORY_EMPTY|NAVIGATION_FAILED|NETWORK_[A-Z]+)$/.test(error?.code))await dispose();throw error;}
   }
   if(op==='navigate'||op==='history'){

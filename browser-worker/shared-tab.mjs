@@ -225,7 +225,7 @@ export async function navigateShared(s,how,pause){
  s.revision=null;
 }
 
-export async function agentStep(s,b,{now,alive,pause,capture,tabs}){
+export async function agentStep(s,b,{now,alive,pause,capture,tabs,popups}){
  const gen=b.generation;
  const guard=()=>{
   if(!alive())deny('BROWSER_SESSION_EXPIRED',404);
@@ -292,6 +292,8 @@ export async function agentStep(s,b,{now,alive,pause,capture,tabs}){
    outcome=risky?'submitted':'clicked';
   }
   await pause(250);
+  // A click may open a new window; it becomes the active tab before the page is read again.
+  if(popups&&(outcome==='clicked'||outcome==='submitted'))await popups().catch(()=>{});
  }
  let after;
  // A click on the general web may start a navigation; read again once it settles.

@@ -58,10 +58,12 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const pendingText:RemoteAction[]=[];
  function button(label:string,action:()=>void,aria?:string){const n=doc.createElement('button');n.type='button';n.textContent=label;if(aria)n.setAttribute('aria-label',aria);n.addEventListener('click',action);return n;}
  function say(message:string){status.textContent=message;}
+ const POPUP_NOTE={opened:'Site yeni bir pencere açtı; onu yeni sekmede gösteriyorum.',limit:'Site yeni bir pencere açmak istedi; üç sekme açık olduğu için açılmadı.',refused:'Site izin verilmeyen ya da açılamayan bir pencere açmak istedi; açılmadı.'} as const;
  function show(f:SharedFrame|SharedControl){
   // Control replies carry no picture; keep the last picture but always take the new generation.
   if('image' in f){frame=f;image.src='data:image/jpeg;base64,'+f.image;if(web){address.textContent=f.url==='hafize:yeni-sekme'?'Boş sekme':f.url;root.dataset.url=f.url;}}
   if(web)drawTabs(f.controller==='user');
+  if('image' in f&&f.popup)say(POPUP_NOTE[f.popup]);
   else if(frame)frame={...frame,controller:f.controller,generation:f.generation,approval:f.approval};
   const mine=f.controller==='user';
   who.textContent=mine?'Kontrol sende':'Kontrol Hafize’de';
