@@ -1,5 +1,40 @@
 # Hafize test matrisi
 
+## 17 Aralık 2026 — Birleşik geliştirme ve üretim kabul matrisi
+
+Kaynak: Ümit'in 22 bölümlük Unified Intelligence programı, 17 bölümlük Real-Time Intelligence programı ve önceki altı paket. Bu tablo önceki ayrıntılı senaryoları silmez. Kanıt kesiti: main `5b3e37d`, [CI 49981823967](https://github.com/umitalgan061-sudo/hafize/actions/runs/49981823967), 339 dosya/2499 test; Render dağıtım kaydı `52c8784` (dep-dchhsdhksfps73966isg). Doğrudan canlı HTTP uçları bu oturumda erişilemedi. 
+
+K = kod var, T = otomatik/sentetik test kanıtı, M = main'e birleşti, L = canlıda, G = gerçek kullanım kabulü. + = belirtilen sınırlı kapsam için kanıt; ~ = kısmi veya önceki belgede kayıtlı; ? = doğrulanmadı; — = yok/uygulanamaz. L ve G birbirinin yerine geçmez; geçmiş belge kanıtı yeni sürümde yeniden ölçüm değildir. Bir satırdaki + tüm programın bittiği anlamına gelmez.
+
+| Bölüm | K | T | M | L | G | Açık kabul ve öncelik |
+|---|---|---|---|---|---|---|
+| 1 Merkezi geliştirme | + | ~ | + | — | — | Bu matris ve kalıcı belgeler; her yeni pakette kanıt/SHA güncelle. |
+| 2 CI ve yayın | + | + | + | ~ | ? | P0 #1591–1593 birleşti; #1594 atomik test fixture PR'ı açık; Windows CDP zaman aşımı kök nedeni açık; korumalı yayın ve SHA doğrulama. |
+| 3 Unified Intelligence Core | ~ | ~ | ~ | ~ | ? | P1 mevcut niyet, hafıza, router ve araç bütçesini ortak karar/kanıt akışında test et; yeni paralel motor yazma. |
+| 4 Türkçe genelleme | + | ~ | + | ~ | ? | 497 senaryo, son belgeli bağımsız 68/80 (%85); yeni ölçüm, 1000 senaryo hedefi, yanlış araç/mutasyon oranı ve %95 bağımsız hedef açık. |
+| 5 Otonom görev yürütme | ~ | ~ | ~ | ~ | ? | P1 orchestrator/checkpoint mevcut; gerçek uzun görev, idempotency ve kesintide kalıcı grafik kabulü açık. |
+| 6 Task Workspace | + | + | + | ~ | ? | #1573/74/81 kontrol ve ilerleme; gerçek uzun göreve yeni talimat ve Render kesintisi doğrulanacak. |
+| 7 Uzman ve model işbirliği | + | + | + | ~ | ? | #1593 zorunlu nested simülasyon ve sınırları; kalıcı uzman grafiği ve gerçek model kalitesi ayrı açık. |
+| 8 Artifact Engine | ~ | ? | ~ | ? | ? | P1 her istenen formatı gerçek dosya, imza/biçim, içerik, güvenli indirme ve boyut sınırıyla ayrı kanıtla. |
+| 9 Connector Engine | ~ | ~ | ~ | ~ | ? | P1 mevcut OAuth ve izinler; her bağlayıcı için erişim/okuma/yazma/kanıt durumu. Desteklenmeyenleri hazır gösterme. |
+| 10 Personal Context | + | ~ | + | ~ | ? | SQLite/şifreli yedek, hibrit arama; çelişkili bilgi ve hesap izolasyonu, yeni gerçek kullanıcı kabulü. |
+| 11 Deep Research | + | ~ | + | ~ | ? | Sayısal iddia, kopya kaynak grubu; gerçek çok kaynaklı PDF/tablo araştırması ve dosya çıktısı. |
+| 12 Browser/Computer Use | + | + | + | ~ | ? | #1580 gerçek Chromium 16/16 Linux + 16/16 Windows tarihsel kanıtı; izinli Windows cihazda gerçek görev ayrı. |
+| 13 Real-Time Voice | + | + | + | ? | ? | P0 #1591–1592 merge; 100 çeşitli ses senaryosu, gecikme aşamaları, p50/p95, 500 ms / 1–2 sn hedefleri; fiziksel iOS/Android ayrı. |
+| 14 Proactive Intelligence | + | ~ | + | ~ | ? | Tıklanabilir koşullu izleme ve düzenleme var; yeni örnekler gerçek görev kaydı/bildirim ile kabul. |
+| 15 Bakım/zamanlama | + | ~ | + | ~ | ~ | #36 GitHub cron gecikmesi, 04:00 kesin garanti yok; telafi, kilit, bütçe ve gerçek başlangıç kaydı. |
+| 16 Native Android | + | ~ | + | — | ? | Debug APK/emülatör tarihsel kanıt; #39 izinli uyandırma verisi, fiziksel test, üretim imzası ayrı. |
+| 17 Self-Improvement | + | ~ | + | ~ | ? | #1582 kontrollü öğrenme; gerçek onaylı örnekten PR/CI/kabul zinciri; yetki ve kural dosyası sabit. |
+| 18 Yönetim merkezi | + | ~ | + | ~ | ? | Benchmark 2.0 ve ölçülen değerler; ses aşamaları ve eksik gerçek metrikler ayrı gösterilecek. |
+| 19 Performans/güvenlik | ~ | ~ | ~ | ~ | ? | P0 512 MB, Upstash kota ve 1 Ocak güvenli birleştirme; yük, veri izolasyonu, SSRF/XSS/CSRF ve izin testleri. |
+| 20 Intelligence Benchmark | + | ~ | + | ~ | ? | 19 alan Benchmark 2.0 tarihsel kanıtı; yeni bağımsız görev ve fiziksel/gerçek model katmanları, 4.0 hedefi açık. |
+| 21 Bağımsız eksiklik keşfi | + | ~ | ~ | — | — | Kök nedeni doğrulanan küçük güvenli paketler, ör. #1594; yapay satır/özellik hacmi yok. |
+| 22 Uygulama/yayın | + | + | + | ~ | ? | Her PR dört zorunlu kontrol; Render yalnız korumalı workflow. Son canlı commit ile fark kapanmadı. |
+
+Bağımsız ilerlemeyi durdurmayan kullanıcı müdahalesi: NVIDIA laboratuvarı (sorun 38), izinli Hey Hafize ses verisi ve fiziksel cihaz (sorun 39). Gerçek performans/veri ölçülmeden sonuç veya sağlayıcı sırası değiştirilmez.
+
+
+
 ## 16 Aralık 2026
 
 - #1549 CI: [2343/2343, dört zorunlu kontrol](https://github.com/umitalgan061-sudo/hafize/actions/runs/49744646651). Takip paketi `agent-cognitive-benchmark.test.ts`: doğrudan rapor seçimi, boyut ve kaynak etiketi, geçersiz mod, güvenlik denetimi kırpmadan önce, gerçek uzman çalıştırıcısında araçsız sentez ve sentetik modelin beklenmeyen araç çağrısının engellenmesi. Yeni CI bekleniyor.
