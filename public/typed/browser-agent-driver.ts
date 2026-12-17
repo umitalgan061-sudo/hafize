@@ -1,0 +1,127 @@
+import type {SharedView,SharedElement} from './local-browser-client.ts';
+
+// Hafize's side of the shared live tab when the model decides. Each round:
+// read the page → ask the model for one browser_step → check it against what
+// was read → run it through the worker (which checks control, generation and
+// revision again) → keep the worker's fresh reading for the next round.
+// A send always waits for the owner's yes; a taken control aborts the round.
+export const MAX_AGENT_STEPS=8;
+export type StepChange={name:string;from:string;to:string};
+export type StepHistory={action:string;result:string};
+export type StepDecision=
+  |{kind:'type';ref:string;text:string;why:string}
+  |{kind:'select';ref:string;option:string;why:string}
+  |{kind:'click';ref:string;why:string}
+  |{kind:'submit';ref:string;why:string}
+  |{kind:'done'|'ask'|'fail';message:string;why:string;code?:string};
+export type StepRequest={goal:string;step:number;page:{title:string;headings:string[];elements:ModelElement[]};changes:StepChange[];history:StepHistory[]};
+export type StepResponse={decision:StepDecision;modelMs:number;model:string;step:number};
+type ModelElement={ref:string;role:string;name:string;disabled?:boolean;value?:string;options?:string[];checked?:boolean;submits?:boolean};
+export type AgentLogEntry={step:number;decision:StepDecision;modelMs:number;roundMs:number;result:string};
+export type AgentOutcome={outcome:'done'|'ask'|'fail'|'limit'|'private'|'denied';message:string};
+export type AgentState={goal:string;steps:number;history:StepHistory[];last?:SharedView};
+export type AgentDeps={
+  observe():Promise<SharedView>;
+  act(action:{kind:'type';ref:string;text:string}|{kind:'select';ref:string;option:string}|{kind:'click';ref:string}|{kind:'submit';ref:string;approval:null}):Promise<SharedView>;
+  /** Shows the owner the exact send and, on yes, runs it once. null when the owner said no. */
+  approve(view:SharedView,ref:string):Promise<SharedView|null>;
+  decide(request:StepRequest,signal:AbortSignal):Promise<StepResponse>;
+  state(kind:'reading'|'deciding'|'acting'|'approval'):void;
+  log(entry:AgentLogEntry):void;
+  signal:AbortSignal;
+  now?:()=>number;
+};
+const ROLES=new Set(['textbox','searchbox','combobox','listbox','button','link','checkbox','radio','tab']);
+export const PRIVATE_MESSAGE='Bu sayfa parola, kod, kart veya kimlik bilgisi istiyor. Bu adımı kendin tamamla; Hafize bu alanlara yazmaz ve sayfayı modele göndermez.';
+
+/** What the model may see: roles, names and values of ordinary fields. Never a sensitive page. */
+export function pageForModel(view:SharedView):StepRequest['page']{
+  if(view.sensitive||view.elements.some(e=>e.sensitive))throw Object.assign(Error('BROWSER_PRIVATE_INPUT_REQUIRED'),{code:'BROWSER_PRIVATE_INPUT_REQUIRED'});
+  const elements=view.elements.filter(e=>ROLES.has(e.role)).slice(0,60).map(e=>{
+    const item:ModelElement={ref:e.ref,role:e.role,name:e.name.slice(0,120)};
+    if(e.disabled)item.disabled=true;
+    if(typeof e.value==='string')item.value=e.value.slice(0,200);
+    if(e.options)item.options=e.options.slice(0,20).map(o=>o.slice(0,80));
+    if(typeof e.checked==='boolean')item.checked=e.checked;
+    if(e.submits)item.submits=true;
+    return item;
+  });
+  return {title:view.title.slice(0,200),headings:view.headings.slice(0,8).map(h=>h.slice(0,160)),elements};
+}
+const shown=(e:SharedElement)=>typeof e.checked==='boolean'?(e.checked?'işaretli':'işaretsiz'):e.value??'';
+/** Fields the owner changed while holding control, by their visible name. */
+export function userChanges(before:SharedView|undefined,after:SharedView):StepChange[]{
+  if(!before)return [];
+  const out:StepChange[]=[];
+  for(const e of after.elements){
+    if(e.sensitive||!e.name)continue;
+    const old=before.elements.find(x=>x.name===e.name&&x.role===e.role);
+    if(old&&shown(old)!==shown(e))out.push({name:e.name.slice(0,120),from:shown(old).slice(0,200),to:shown(e).slice(0,200)});
+    if(out.length>=8)break;
+  }
+  return out;
+}
+export function describe(decision:StepDecision,view:SharedView){
+  const name='ref' in decision?view.elements.find(e=>e.ref===decision.ref)?.name||decision.ref:'';
+  if(decision.kind==='type')return `Yaz · ${name} ← “${decision.text}”`;
+  if(decision.kind==='select')return `Seç · ${name} ← ${decision.option}`;
+  if(decision.kind==='click')return `Tıkla · ${name}`;
+  if(decision.kind==='submit')return `Gönder · ${name} (onayınla)`;
+  return decision.kind==='done'?'Bitti':decision.kind==='ask'?'Soru':'Durdu';
+}
+const code=(error:unknown)=>String((error as {code?:unknown})?.code||'');
+
+/** Runs until the model says done/ask/fail, the owner says no, or the step budget ends. Throws on control loss. */
+export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChange[]=[]):Promise<AgentOutcome>{
+  const now=deps.now??(()=>performance.now());
+  deps.state('reading');
+  let view=await deps.observe();state.last=view;
+  for(;;){
+    deps.signal.throwIfAborted();
+    if(state.steps>=MAX_AGENT_STEPS)return {outcome:'limit',message:`Adım sınırına (${MAX_AGENT_STEPS}) ulaşıldı; Hafize durdu. Sayfayı kontrol edip yeni bir istek verebilirsin.`};
+    let page;
+    try{page=pageForModel(view);}catch{return {outcome:'private',message:PRIVATE_MESSAGE};}
+    deps.state('deciding');
+    const started=now();
+    const response=await deps.decide({goal:state.goal,step:state.steps,page,changes,history:state.history.slice(-12)},deps.signal);
+    deps.signal.throwIfAborted();
+    state.steps++;
+    const {decision}=response;
+    const label=describe(decision,view);
+    const finish=(result:string)=>deps.log({step:state.steps,decision,modelMs:response.modelMs,roundMs:Math.round(now()-started),result});
+    if(decision.kind==='done'||decision.kind==='ask'||decision.kind==='fail'){
+      finish(decision.message);
+      return {outcome:decision.kind,message:decision.message};
+    }
+    // The server checked the step against this same page; check again before it runs.
+    const ref=(decision as Extract<StepDecision,{ref:string}>).ref;
+    const target=view.elements.find(e=>e.ref===ref);
+    if(!target||target.sensitive){finish('öğe bulunamadı');return {outcome:'fail',message:'Model sayfada olmayan bir öğe seçti; Hafize durdu.'};}
+    if((decision.kind==='type'||decision.kind==='select')&&changes.some(c=>c.name===target.name)){finish('kullanıcı alanı');return {outcome:'fail',message:`“${target.name}” alanını sen değiştirdin; Hafize onu değiştirmez.`};}
+    deps.state(decision.kind==='submit'?'approval':'acting');
+    let next:SharedView;
+    try{
+      if(decision.kind==='submit'){
+        const asked=await deps.act({kind:'submit',ref,approval:null});
+        if(asked.status!=='approval_required'||!asked.approval)throw Object.assign(Error('BROWSER_FRAME_INVALID'),{code:'BROWSER_FRAME_INVALID'});
+        const done=await deps.approve(asked,ref);
+        if(!done){state.history.push({action:label,result:'kullanıcı reddetti'});finish('reddedildi');return {outcome:'denied',message:'Gönderimi onaylamadın; Hafize göndermedi ve bekliyor.'};}
+        next=done;
+        const sent=next.status==='submitted';
+        state.history.push({action:`submit ${target.name}`,result:sent?'gönderildi':'gönderilmedi'});
+        finish(sent?'gönderildi':'gönderilmedi');
+      }else{
+        const action=decision.kind==='type'?{kind:'type' as const,ref,text:decision.text}:decision.kind==='select'?{kind:'select' as const,ref,option:decision.option}:{kind:'click' as const,ref};
+        next=await deps.act(action);
+        const result=next.changed?'sayfa değişti':'değişiklik görülmedi';
+        state.history.push({action:label,result});
+        finish(result);
+      }
+    }catch(error){
+      // The page moved under the step: nothing ran. Read it again and let the model decide anew.
+      if(code(error)==='BROWSER_STALE_DOCUMENT'){state.history.push({action:label,result:'sayfa değişmişti, yapılmadı'});finish('yapılmadı: sayfa değişmişti');deps.state('reading');view=await deps.observe();state.last=view;continue;}
+      throw error;
+    }
+    view=next;state.last=next;
+  }
+}

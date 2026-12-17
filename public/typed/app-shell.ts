@@ -30,7 +30,7 @@ import { explicitImageIntent } from './image-intent.ts';
 import { explicitBrowserOpen, openVisibleBrowser, browserOpenAnswer } from './browser-open.ts';
 import { createBrowserPanel } from './browser-panel.ts';
 import {browserResearchIntent,addReadEvidence,citedResearchTabs} from './browser-research-tabs.ts';
-import {parseBrowserPanelCommand} from './browser-panel-command.ts';
+import {parseBrowserPanelCommand,parseLiveTabTask} from './browser-panel-command.ts';
 import { withBrowserChatContext } from './browser-chat-context.ts';
 import { externalBrowserRequested } from './browser-panel-state.ts';
 import { mountConversationSync } from './conversation-sync.ts';
@@ -149,6 +149,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
   const browserPanel = createBrowserPanel({
     remote: (body, signal) => hafizeApi.request('/api/images/browser-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,retry:0,timeoutMs:55000}),
     preview: (url, signal) => hafizeApi.request('/api/images/browser-preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url}), signal, retry:0, timeoutMs:55000}),
+    decide: (request, signal) => hafizeApi.request('/api/browser-agent/step',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal,retry:0,timeoutMs:30000}),
+    report: message => addMessage('assistant', message),
     ask: url => { const draft=ui.messageInput.value.trim(); if(draft){showToast('Önce mevcut taslağı tamamla; tarayıcı adresini değiştirmedim.');return;} ui.messageInput.value='Bu internet sayfasını incele:\n'+url; ui.messageInput.dispatchEvent(new Event('input',{bubbles:true})); ui.messageInput.focus(); showToast('İnceleme isteği hazır. Göndererek başlatabilirsin.'); }
   });
   document.querySelector('#browserPanelBtn')?.addEventListener('click',()=>browserPanel.toggle());
@@ -1767,6 +1769,12 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const clean = text.trim();
     if (!clean || isStreaming) return;
     if(getActiveConversation()?.messages.some(m=>m.agentCheckpoint)){const target=explicitBrowserOpen(clean);if(target&&!externalBrowserRequested(clean)){browserPanel.open(target);showToast('Tarayıcı açma isteği işlendi; kayıtlı görev ve taslak korunuyor.');return;}showToast('Bu sohbette kayıtlı bir GitHub görevi var. Önce durumunu kontrol et.');void recoverAgentCheckpoints();return;}
+    const liveTask=parseLiveTabTask(clean);
+    if(liveTask){
+      if(editingMessageId){if(!replaceEditedTurn(editingMessageId,clean))return;}else addMessage('user',clean);
+      addMessage('assistant',browserPanel.agentTask(liveTask));
+      ui.messageInput.value='';autoResizeComposer();chatScroll?.follow({force:true});return;
+    }
     const browserCommand=parseBrowserPanelCommand(clean);
     if(browserCommand){
       if(editingMessageId){if(!replaceEditedTurn(editingMessageId,clean))return;}else addMessage('user',clean);

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { decideBrowserStep, StepInputError } from './lib/browser-agent-step.ts';
 import {explicitArtifactRequest} from './lib/artifact-intent.ts';
 import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './lib/model-ids.ts';
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
@@ -536,6 +537,13 @@ const AGENT_RATE_LIMITER = createRateLimiter({
   max: 12,
   maxConcurrent: 2,
   maxEntries: 2_000
+});
+// One model decision per call for the owner's shared live tab; a run is at most eight steps.
+const BROWSER_AGENT_LIMITER = createRateLimiter({
+  windowMs: 60_000,
+  max: 24,
+  maxConcurrent: 1,
+  maxEntries: 500
 });
 
 function requestRateKey(req) {
@@ -2807,6 +2815,24 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   }
 }
 
+// The browser stays on the owner's device; this returns one checked browser_step decision.
+async function handleBrowserAgentStep(req, res) {
+  if (!req.__hafizePrincipal) { sendJson(res, 401, { error: 'AUTH_REQUIRED' }); return; }
+  if (!acquireRateLimit(BROWSER_AGENT_LIMITER, req, res)) return;
+  let body;
+  try { body = await readJson(req, 32_000); } catch { sendJson(res, 400, { error: 'BROWSER_AGENT_REQUEST_INVALID' }); return; }
+  const requestAbort = attachDisconnectAbort(req, 30_000, res);
+  try {
+    const result = await decideBrowserStep(body, { complete: (payload, signal) => agentModelCompletion({ ...payload, model: NVIDIA_DEFAULT_MODEL }, signal), signal: requestAbort.signal });
+    sendJson(res, 200, result);
+  } catch (error) {
+    if (error instanceof StepInputError) { sendJson(res, error.code === 'BROWSER_AGENT_STEP_LIMIT' ? 409 : 400, { error: error.code }); return; }
+    if (!res.headersSent) sendJson(res, 503, { error: 'BROWSER_AGENT_MODEL_UNAVAILABLE' });
+  } finally {
+    requestAbort.cancel();
+  }
+}
+
 async function handleChat(req, res) {
   const body = await readJson(req, CHAT_BODY_BYTES);
   const voiceConversation = body.voice_conversation === true;
@@ -3379,6 +3405,10 @@ const server = createServer(async (req, res) => {
       const task=AGENT_REQUEST_DRAIN.start(()=>handleAgentRun(req,res));
       if(!task){sendJson(res,503,{error:'AGENT_TURN_SERVER_SHUTDOWN'});return;}
       await task;
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/browser-agent/step') {
+      await handleBrowserAgentStep(req, res);
       return;
     }
     if (req.method === 'POST' && url.pathname === '/api/chat') {

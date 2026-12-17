@@ -30,3 +30,13 @@ export function parseBrowserPanelCommand(raw:unknown):BrowserPanelCommand|null{
   if(/^(?:hafize )?tarayiciyi kapat$/.test(t))return {kind:'closePanel'};
   return null;
 }
+/** A task for the shared live tab, in the user's own words. Only an explicit
+ * "canlı sekmede …" request starts one; the model then picks each step. */
+export function parseLiveTabTask(raw:unknown):string|null{
+  if(typeof raw!=='string'||raw.length>400||/[\r\n`<>]|https?:\/\//iu.test(raw))return null;
+  const goal=raw.replace(/\s+/g,' ').trim();
+  const t=goal.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+  const m=/^(?:hafize[,:]?\s+)?(?:lutfen\s+)?canli sekmede[,:]?\s+(.+)$/.exec(t);
+  if(!m||m[1]!.replace(/[^\p{L}\p{N}]/gu,'').length<3)return null;
+  return goal;
+}
