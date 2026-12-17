@@ -1,5 +1,14 @@
 # Hafize yayın durumu
 
+## 17 Aralık 2026 · Niyet, sayfa tabloları, açılış ve işçi denetimi yayınları
+
+- `b54eb17` (#1631): Render'a çıktı; açılış 6,5 sn, bellek 127 MB / 512 MB, şifreli yedek geri okundu. Geri dönüş: `099844c`.
+- `415721c` (#1632): main kalite koşusunda Windows açılışı bir kez `BROWSER_START_TIMEOUT` verdi, yeniden çalıştırınca geçti; ardından Render'a çıktı. Açılış 6,6 sn, bellek 147 MB / 512 MB. Geri dönüş: `b54eb17`.
+- `dbbba96` (#1633): Render'a çıktı; bellek 132 MB / 512 MB. Geri dönüş: `415721c`.
+- `eb30ec6` (#1634): yalnız test, yayın gerekmedi.
+- `6464e78` (#1635): Render'a çıktı; açılış 7,0 sn, bellek 144 MB / 512 MB, şifreli yedek geri okundu, ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Geri dönüş: `dbbba96`.
+- Bulut tarayıcı işçisi yeniden dağıtılmadı: açılır pencere sertleştirmesi (#1627) ve commit bildirimi (#1635) sahip işçiyi Render panelinden yeniden dağıttığında geçerli olur. Ana uygulamanın canlı olması işçinin güncellendiği anlamına gelmiyor. Yerel yardımcı için depoyu çekip yeniden başlatmak gerekiyor (#1632, #1633).
+
 ## 17 Aralık 2026 · Açılır pencere, kaynaklı yanıt ve tam ekran yayınları
 
 - `78e9961` (#1627): Render'a çıktı; açılış 7,8 sn, bellek 146 MB / 512 MB, şifreli yedek geri okundu, ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Geri dönüş: `b86aadf`.

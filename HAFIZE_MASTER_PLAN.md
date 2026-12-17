@@ -1,5 +1,9 @@
 # Hafize ana geliştirme planı
 
+## 17 Aralık 2026 · Genel web programı, üçüncü tur
+
+Tamam: niyet doğruluğu bağımsız kümelerle ölçüldü ve %95'in üstünde (#1631), sayfa tabloları ve yapılandırılmış teklifler (#1632), yerel Chromium açılışında tek yeniden deneme (#1633), herkese açık sitede görev ortası devir testi (#1634), bulut işçisinin sürümünü ana uygulamadan ayrı denetleme (#1635). 20 kabul senaryosu sonuç türüne göre test matrisinde. Sırada: gerçek model ile tarayıcı uçtan uca (sahibin oturumu), ses komutunun cihazda denenmesi, işçinin yeniden dağıtılması (sahip), performans bütçeleri, Android tam ekran cihaz denemesi.
+
 ## 17 Aralık 2026 · Genel web programı, ikinci tur
 
 Tamam ve canlı: açılır pencereleri korumalı sekmeye çevirme (#1627), kaynaklı ve saatli yanıt, görülmeyen fiyatın “doğrulanmadı” diye işaretlenmesi (#1628), panel tam ekranı (#1629). Sırada: bağımsız değerlendirme kümesiyle niyet doğruluğu ölçümü (%95 hedefi, test ezberi olmadan), Browser Intelligence 2.0 (sayfa özetinde tablo ve fiyat alanlarını yapılandırma), Handoff 2.0, bulut işçisinin ayrı incelemesi, ses komutunun cihaz denemesi. Gerçek model ile uçtan uca koşu sahibin oturumunu bekliyor.

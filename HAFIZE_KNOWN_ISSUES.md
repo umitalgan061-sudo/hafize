@@ -71,6 +71,13 @@
 
 - Açılır pencereler #1627 ile korumalı sekmeye dönüşüyor veya kapatılıyor. Kalan: pencere adresini 1,5 sn içinde bildirmeyen bir açılır pencere adressiz kapatılıyor ve açılmıyor; `window.open` ile boş pencereye sonradan yazan sayfalar desteklenmiyor.
 - Gerçek model ile gerçek tarayıcı uçtan uca deneme henüz yapılmadı; sahibin oturumu gerekiyor.
-- Windows CI koşucusunda yerel Chromium bazen geç bağlanıyordu (`BROWSER_CONNECT_TIMEOUT`); #1625 bekleme süresini yerel yardımcı için 20 sn yaptı, izlenmeye devam.
-- Fiyat ve müsaitlik: #1628 ile yanıt kaynak ve saat taşıyor, okunan sayfalarda olmayan tutar “doğrulanmadı” diye işaretleniyor. Sınır: karşılaştırma okunan metnin ilk 1500 karakteriyle yapılıyor; sayfanın aşağısındaki bir fiyat, kaydırılıp okunmadıysa doğrulanmamış görünür (yanlış “doğrulandı” değil, fazla temkin). Stok ifadesi anlam olarak doğrulanmıyor, yalnız saatle veriliyor.
+- Windows CI koşucusunda yerel Chromium bazen geç açılıyordu (`BROWSER_CONNECT_TIMEOUT`, `BROWSER_START_TIMEOUT`); #1625 bekleme süresini 20 sn yaptı, #1633 zaman aşımında tarayıcıyı kapatıp bir kez yeniden açıyor. Gözlem sürüyor.
+- Fiyat ve müsaitlik: #1628 ile yanıt kaynak ve saat taşıyor, okunan sayfalarda olmayan tutar “doğrulanmadı” diye işaretleniyor. Sınır: karşılaştırma okunan metnin ilk 1500 karakteriyle ve #1632'den beri sayfanın tablo ve yapılandırılmış teklif alanlarıyla yapılıyor; sayfanın aşağısındaki bir fiyat, kaydırılıp okunmadıysa doğrulanmamış görünür (yanlış “doğrulandı” değil, fazla temkin). Stok ifadesi anlam olarak doğrulanmıyor, yalnız saatle veriliyor.
 - Tam ekran Android web görünümünde henüz cihazda denenmedi.
+
+## 17 Aralık 2026 · Üçüncü tur sonrası açık konular
+
+- Bulut tarayıcı işçisi hâlâ eski sürümde olabilir: #1627 açılır pencere sertleştirmesi ve #1635 commit bildirimi işçi yeniden dağıtılınca gelir. Yönetimdeki “Bulut tarayıcı işçisini denetle” düğmesi eski işçide “Sürüm bildirmiyor (eski dağıtım)” gösterir.
+- Gerçek model ile gerçek tarayıcı uçtan uca koşu yapılmadı; bütün tarayıcı testleri betikli politika ile.
+- Ses komutları cihazda denenmedi.
+- Tablo okuyucu en çok 2 tablo, 8 satır, 6 hücre alıyor; daha büyük tablolar kısaltılıyor. Yapılandırılmış teklif yalnız sayfanın JSON-LD verisinden; sayfa yanlış veri yayımlarsa model görünür metinle karşılaştırmak zorunda.

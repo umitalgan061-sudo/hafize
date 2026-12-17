@@ -1,5 +1,39 @@
 # Hafize test matrisi
 
+## 17 Aralık 2026 · Genel web programı: 20 kabul senaryosu
+
+Tür sütunu: **sim** = simülasyon/birim, **mock** = betikli politika veya sahte model, **gerçek model**, **Chromium** = CI'da gerçek Chromium (Linux ve Windows), **cihaz** = fiziksel telefon, **üretim** = canlı Render.
+
+| # | Senaryo | Kanıt | Tür | Durum |
+|---|---|---|---|---|
+| 1 | Türkçe komutla gerçek site açma | `general-web.mjs` example.org; niyet kümeleri (#1631) | Chromium + mock; sim | Geçti (model olmadan) |
+| 2 | Gerçek LLM'in tarayıcı aracını kullanması | Yönetimde “Canlı sekme ajanını sına” (#1624) | gerçek model, tarayıcısız | Açık: sahibin oturumu gerekiyor |
+| 3 | Genel web araştırması | `general-web.mjs`, kaynaklı yanıt (#1628) | Chromium + mock | Geçti |
+| 4 | Üç sekme | `general-web.mjs` (#1625) | Chromium + mock | Geçti |
+| 5 | Sekmeler arası geçiş | `general-web.mjs` (#1625) | Chromium + mock | Geçti |
+| 6 | Fiyat ve içerik karşılaştırma | `browser-research-note.test.ts`, `browser-page-facts.test.ts`, tablo ve teklif kontrolü (#1632) | sim + Chromium | Geçti; gerçek mağaza sayfasıyla deneme yok |
+| 7 | Dinamik sayfalar | `general-web.mjs` sonradan eklenen tablo ve form | Chromium | Geçti |
+| 8 | Kullanıcıya devir | `general-web.mjs` görev ortasında devir (#1634), `panel-handoff.mjs` | Chromium + mock | Geçti |
+| 9 | Kontrolü geri alma | aynı test, `userChanges` doğrulaması | Chromium + mock | Geçti |
+| 10 | Aynı oturumda devam | aynı test, `performance.timeOrigin` değişmedi | Chromium + mock | Geçti |
+| 11 | Ses kontrolü | ses niyeti birim testleri | sim | Açık: cihazda deneme |
+| 12 | Yerel yardımcı bağlantı kopması | istemci zaman aşımı ve hata testleri | sim | Gerçek kopma denemesi yok |
+| 13 | Bulut işçisi çökmesi | `remote-browser-client.test.ts` (#1635), sohbetin işçiden bağımsızlığı | sim | Üretimde çökme denenmedi (bilerek) |
+| 14 | Eski komutların reddi | `BROWSER_CONTROL_CHANGED` (#1634) | Chromium + mock | Geçti |
+| 15 | İstem enjeksiyonunun engellenmesi | sayfa metni talimat sayılmıyor; enjeksiyon testleri | sim + Chromium | Geçti; gerçek modelle denenmedi |
+| 16 | Özel ağ engeli | `general-web.mjs` 127.0.0.1 ve meta veri erişimi reddi | Chromium | Geçti |
+| 17 | Hassas veri koruması | hassas sayfada metin, tablo ve teklif boş (#1632) | sim + Chromium | Geçti |
+| 18 | Kota dolu | 429 ve kota hata simülasyonları | sim | Gerçek kota tüketilmedi (bilerek) |
+| 19 | Uzun süreli bellek | sürüm iş akışında bellek ölçümü (127–147 MB / 512 MB) | üretim | Kısa ölçüm; uzun koşu yok |
+| 20 | Canlı uygulamada gerçek modelle tarayıcı görevi | — | — | Açık: sahibin oturumu ve yerel yardımcı gerekiyor |
+
+| Alan | Kanıt | Tür | Açık kabul |
+|---|---|---|---|
+| Niyet doğruluğu | `lib/browser-intent-eval.test.ts`: %96,4 / %96,0 / %95,1, yanlış açılış 0 | sim (kör kümeler dahil) | Gerçek kullanıcı cümleleriyle ölçüm |
+| Tablo ve teklif | `lib/browser-page-facts.test.ts` 9 test; `general-web.mjs` tam eşleşme | sim + Chromium | Gerçek mağaza sayfası |
+| Açılış yeniden denemesi | `lib/headless-browser-retry.test.ts` 2 test | sim | Windows CI'da gözlem |
+| İşçi denetimi | `remote-browser-client.test.ts` 3, `runtime-intelligence-display.test.ts` 2 test | sim | Sahibin düğmeye basması, işçinin yeniden dağıtılması |
+
 ## 17 Aralık 2026 · Açılır pencere, kaynak ve tam ekran kabulü
 
 | Alan | Kanıt | Tür | Açık kabul |

@@ -1,5 +1,14 @@
 # Hafize ilerleme kaydı
 
+## 17 Aralık 2026 · Niyet ölçümü, sayfa tabloları, açılış, devir ve işçi denetimi
+
+- **#1631 `b54eb17` (canlı):** Tarayıcı niyetini ölçen üç ayrı Türkçe küme. Geliştirme kümesinde %96,4, görmeden yazılan ikinci kör kümede %96,0, ilk kör kümede %95,1; hiçbirinde yanlışlıkla tarayıcı açılmadı. Kör kümeler kurallara bakılarak düzeltilmedi.
+- **#1632 `415721c` (canlı):** Sayfa okuması artık görünür veri tablolarını (en çok 2 tablo, 8 satır) ve sayfanın yapılandırılmış ürün tekliflerini (fiyat, para birimi, stok durumu) ayrı alanlar olarak taşıyor. Form içeren veya gizli tablolar alınmıyor; hassas sayfada ikisi de boş. Model bunları önce kullanıyor, görünür metinle çelişirse metin geçerli; içerik talimat sayılmıyor.
+- **#1633 `dbbba96` (canlı):** Yerel yardımcıda Chromium açılışı zaman aşımına uğrarsa tarayıcı kapatılıp bir kez daha açılıyor. Yalnız yerel yardımcıda ve yalnız açılış/bağlantı zaman aşımında; bulut işçisinde davranış aynı.
+- **#1634 `eb30ec6` (yalnız test):** Herkese açık bir sitede görev ortasında devir: sahip kontrolü alınca Hafize'nin geç kalan yazma adımı reddediliyor, sahibin yazdığı korunuyor, sayfa yenilenmiyor, kontrol geri verilince görev aynı sayfada bitiyor.
+- **#1635 `6464e78` (canlı):** Bulut tarayıcı işçisi `/health` yanıtında dağıtıldığı commit'i bildiriyor. Yönetim sayfasında “Bulut tarayıcı işçisini denetle” düğmesi: işçiye ulaşılıyor mu, yanıt süresi, işçi ve ana uygulama sürümü, aynı commit mi. Yalnız sahip, dakikada bir.
+- **Ayrı tutulan sonuçlar:** tarayıcı testlerinin tümü gerçek Chromium ve gerçek internetle ama betikli politika ile (LLM değil). Niyet ölçümü yerel sınıflandırıcı üzerinde. Gerçek model ile tarayıcı uçtan uca koşusu hâlâ sahibin oturumunu bekliyor. İşçi yeniden dağıtılmadıkça yeni commit bildirimi canlı işçide yok.
+
 ## 17 Aralık 2026 · Açılır pencere, kaynaklı yanıt ve tam ekran
 
 - **#1627 `78e9961` (canlı):** Bir sitenin kendi açtığı pencere (`target=_blank`, `window.open`) artık korumasız ve görünmez bir hedef olarak kalmıyor: tarayıcı katmanı onu hemen kapatıyor, yalnız adresini iletiyor. Genel webde izin verilen adres korumalı yeni sekme olarak açılıyor (üç sekme sınırı korunuyor); izinsiz adres açılmıyor. Panel ve Hafize'nin adım geçmişi ne olduğunu yazıyor. Bulut işçisinde ve test sayfasında açılır pencereler yalnız kapatılıyor.
