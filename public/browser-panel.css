@@ -117,3 +117,6 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
 .hz-handoff-tab button[aria-selected=true]{font-weight:600;outline:2px solid currentColor;outline-offset:-2px}
 .hz-handoff-log:not([hidden]){margin:0;padding-left:20px;font-size:13px;line-height:1.5;max-height:160px;overflow:auto}
 .hz-handoff-log li[data-kind="fail"],.hz-handoff-log li[data-kind="ask"]{font-weight:600}
+.hz-handoff.hz-handoff-full{position:fixed;inset:0;z-index:1000;overflow:auto;margin:0;background:var(--panel,#fff);padding:10px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+.hz-handoff.hz-handoff-full img{width:auto;max-width:100%;max-height:calc(100dvh - 150px);align-self:center}
+.hz-handoff.hz-handoff-full .hz-handoff-log{max-height:96px}

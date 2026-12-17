@@ -49,7 +49,14 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const controls=doc.createElement('div');controls.className='hz-handoff-controls';
  const takeButton=button('Kontrolü devral',()=>{take();});
  const giveButton=button('Hafize’ye geri ver',()=>{give();});
- controls.append(takeButton,giveButton,button('Durdur',()=>stop()));
+ // Full view: the same panel fills the window (no browser fullscreen API, so it works in the
+ // Android web view too). The picture keeps its proportions, so clicks map to the same points.
+ const fullButton=button('Tam ekran',()=>full(!root.classList.contains('hz-handoff-full')));fullButton.setAttribute('aria-pressed','false');
+ function full(on:boolean){root.classList.toggle('hz-handoff-full',on);root.dataset.full=String(on);fullButton.textContent=on?'Küçült':'Tam ekran';fullButton.setAttribute('aria-pressed',String(on));if(on)doc.addEventListener('keydown',escape);else doc.removeEventListener('keydown',escape);}
+ function escape(event:KeyboardEvent){if(event.key==='Escape'&&!event.defaultPrevented)full(false);}
+ // Inside the panel, Esc first leaves the full view instead of closing the panel and its session.
+ root.addEventListener('keydown',event=>{if(event.key==='Escape'&&root.classList.contains('hz-handoff-full')){event.preventDefault();event.stopPropagation();full(false);}});
+ controls.append(takeButton,giveButton,fullButton,button('Durdur',()=>stop()));
  bar.append(who,engine);
  root.append(bar,goal,controls,tabStrip,address,nav,status,card,log,image,manual);
  let id='',frame:SharedFrame|undefined,view:SharedView|undefined,closed=false,inputBusy=false;
@@ -107,6 +114,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  function stop(message='Canlı sekme kapatıldı.'){
   if(closed)return;
   closed=true;agentAbort.abort();life.abort();
+  doc.removeEventListener('keydown',escape);
   doc.removeEventListener('visibilitychange',hide);win.removeEventListener('pagehide',hide);
   if(id)void client.shared.close(id).catch(()=>{});
   image.removeAttribute('src');root.remove();ended(message);
