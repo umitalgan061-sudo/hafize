@@ -1,3 +1,5 @@
+import {resolve} from 'node:path';
+import {openUpstashUsageLedger,type UpstashUsageLedger} from './upstash-usage-ledger.ts';
 /** One process-local circuit for the configured Upstash REST connection.
  * Explicit provider pressure opens the circuit. Never synthesize successful writes. */
 type Pressure='quota'|'auth'|'rate_limit';
@@ -18,8 +20,9 @@ export async function readUpstashReply(response:Response){
 }
 const PROBE_LEASE_MS=30000,RECOVERY_RETRY_MS=60000;
 /** Free plan: 500,000 commands a month, about 16,000 a day. Leave headroom for restarts,
- * which reset this in-process meter, so the count is a lower bound, never an overcount. */
+ * and other clients. Measured dispatch attempts are not provider billing totals. */
 export const DEFAULT_DAILY_COMMAND_BUDGET=12000;
+export const DEFAULT_MONTHLY_BACKGROUND_BUDGET=380000;
 const MAX_SOURCES=16;
 /** Fixed, bounded labels from the key prefix (`hafize:<source>:...`). Never logs keys or values. */
 export function upstashCommandSource(body:unknown):{source:string;commands:number}{
@@ -32,23 +35,28 @@ export function upstashCommandSource(body:unknown):{source:string;commands:numbe
 }
 function dailyBudget(env:Record<string,string|undefined>){const n=Number(env.HAFIZE_UPSTASH_DAILY_BUDGET);return Number.isInteger(n)&&n>=100&&n<=1_000_000?n:DEFAULT_DAILY_COMMAND_BUDGET;}
 const severity:Record<Pressure,number>={rate_limit:1,auth:2,quota:3};
-export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,log=console.info,env=process.env as Record<string,string|undefined>}:{fetchImpl?:typeof fetch;now?:()=>number;log?:(line:string)=>void;env?:Record<string,string|undefined>}={}){
- const budget=dailyBudget(env);
- let day='',dayCommands=0,warned=false,bySource=new Map<string,number>();
- function rollDay(){const today=new Date(now()).toISOString().slice(0,10);if(today!==day){day=today;dayCommands=0;warned=false;bySource=new Map();}}
+export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,log=console.info,env=process.env as Record<string,string|undefined>,ledger}:{fetchImpl?:typeof fetch;now?:()=>number;log?:(line:string)=>void;env?:Record<string,string|undefined>;ledger?:UpstashUsageLedger|null}={}){
+ const budget=dailyBudget(env),monthlyBudget=DEFAULT_MONTHLY_BACKGROUND_BUDGET;
+ let day='',month='',dayCommands=0,monthCommands=0,warned=false,bySource=new Map<string,number>();
+ let ledgerFailed=ledger===null;
+ function rollDay(){const today=new Date(now()).toISOString().slice(0,10);if(today.slice(0,7)!==month){month=today.slice(0,7);monthCommands=0;}if(today!==day){day=today;dayCommands=0;warned=false;bySource=new Map();}}
  function meter(body:unknown){
-  rollDay();const {source,commands}=upstashCommandSource(body);dayCommands+=commands;
+  rollDay();const {source,commands}=upstashCommandSource(body);dayCommands+=commands;monthCommands+=commands;
+  if(ledger){try{ledger.record(day,source,commands);}catch{ledgerFailed=true;}}
+  // Failure stays latched for this process: a later write cannot restore a lost count.
   const label=bySource.has(source)||bySource.size<MAX_SOURCES?source:'other';bySource.set(label,(bySource.get(label)??0)+commands);
-  if(!warned&&dayCommands>=budget*0.8){warned=true;log(JSON.stringify({event:'hafize.upstash.daily_budget',used:dayCommands,budget}));}
+  if(!warned){const usage=daily();if(usage.commands>=budget*0.8){warned=true;log(JSON.stringify({event:'hafize.upstash.daily_budget',used:usage.commands,budget}));}}
  }
- const daily=()=>{rollDay();return {day,commands:dayCommands,budget,overBudget:dayCommands>=budget,bySource:Object.fromEntries([...bySource].sort((a,b)=>b[1]-a[1]))};};
+ const measured=()=>{rollDay();if(ledger&&!ledgerFailed){try{return {...ledger.read(day),persistence:'same-disk' as const};}catch{ledgerFailed=true;}}return {commands:dayCommands,monthCommands,bySource:Object.fromEntries([...bySource].sort((a,b)=>b[1]-a[1])),persistence:ledgerFailed?'unavailable' as const:'process' as const};};
+ const daily=()=>{const m=measured();return {day,commands:m.commands,budget,overBudget:m.commands>=budget||m.persistence==='unavailable',bySource:m.bySource,persistence:m.persistence};};
+ const monthly=()=>{const m=measured();return {month,commands:m.monthCommands,budget:monthlyBudget,overBudget:m.monthCommands>=monthlyBudget||m.persistence==='unavailable',persistence:m.persistence};};
  /** Background ticks (schedules, watches) may run only while not paused and under today's budget.
   * Interactive requests are never refused by the budget: they fail only on real provider pressure. */
- const backgroundAllowed=()=>{expireProbe();return until<=now()&&!probe&&!daily().overBudget;};
+ const backgroundAllowed=()=>{expireProbe();return until<=now()&&!probe&&!daily().overBudget&&!monthly().overBudget;};
  let until=0,reason:Pressure|null=null,attempts=0,blocked=0,events=0,epoch=0;
  let probe:{id:number;expires:number}|null=null,expiredProbes=0;
  function expireProbe(){if(probe&&probe.expires<=now()){probe=null;epoch++;expiredProbes++;until=Math.max(until,now()+RECOVERY_RETRY_MS);}}
- const status=()=>{expireProbe();return {reason,pausedMs:Math.max(0,until-now()),attempts,blocked,pressureEvents:events,recoveryProbe:Boolean(probe),expiredProbes,daily:daily()};};
+ const status=()=>{expireProbe();return {reason,pausedMs:Math.max(0,until-now()),attempts,blocked,pressureEvents:events,recoveryProbe:Boolean(probe),expiredProbes,daily:daily(),monthly:monthly()};};
  function official(input:RequestInfo|URL){try{const u=new URL(input instanceof Request?input.url:String(input));return u.protocol==='https:'&&/^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)&&!u.port&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash;}catch{return false;}}
  const denied=()=>Response.json({error:reason==='quota'?'quota exceeded':reason==='auth'?'authentication rejected':'rate limited'},{status:reason==='quota'?402:reason==='auth'?403:429,headers:{'retry-after':String(Math.max(1,Math.ceil(Math.max(until-now(),probe?probe.expires-now():0)/1000)))}});
  const transport:typeof fetch=async(input,init)=>{
@@ -88,5 +96,10 @@ declare global { var __HAFIZE_UPSTASH_GUARD__: ReturnType<typeof createUpstashRe
 /** One circuit per process, shared by the production guard (loaded with --import before
  * server.ts) and the server. Without it account audit writes bypassed quota pauses. */
 export function sharedUpstashRestGuard(){
- return globalThis.__HAFIZE_UPSTASH_GUARD__??=createUpstashRestGuard({fetchImpl:(input,init)=>globalThis.fetch(input,init)});
+ if(globalThis.__HAFIZE_UPSTASH_GUARD__)return globalThis.__HAFIZE_UPSTASH_GUARD__;
+ let ledger:UpstashUsageLedger|null|undefined;
+ if(process.env.UPSTASH_REDIS_REST_URL&&process.env.UPSTASH_REDIS_REST_TOKEN){
+   try{ledger=openUpstashUsageLedger(resolve(process.env.HAFIZE_DATA_DIR||'data','upstash-usage.sqlite'));}catch{ledger=null;}
+ }
+ return globalThis.__HAFIZE_UPSTASH_GUARD__=createUpstashRestGuard({fetchImpl:(input,init)=>globalThis.fetch(input,init),ledger});
 }

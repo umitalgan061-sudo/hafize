@@ -112,3 +112,11 @@ it('separates failed, missing, late and invalid maintenance from verified integr
  expect(detail).toContain('karar bekleyen eski kayıt 2');
  expect(detail).toContain('Durum bilinmiyor');
 });
+
+it('distinguishes new local daily and monthly estimates from provider billing and supports the previous status contract',()=>{
+ const rows=runtimeIntelligenceRows({storagePressure:{daily:{commands:90,budget:100,overBudget:false,persistence:'same-disk'},monthly:{commands:380000,budget:380000,overBudget:true,persistence:'same-disk'}}});
+ expect(rows.find(x=>x.label==='Upstash bugün (yerel deneme sayısı)')?.value).toContain('aynı disk kaydı');
+ expect(rows.find(x=>x.label==='Upstash bu ay (yerel arka plan sınırı)')?.value).toContain('arka plan durdu');
+ const failure=runtimeIntelligenceRows({storagePressure:{daily:{commands:2,budget:100,overBudget:true,persistence:'unavailable'}}});
+ expect(failure.find(x=>x.label==='Upstash bugün (yerel deneme sayısı)')?.value).toContain('kayıt doğrulanamadı');
+});

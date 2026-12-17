@@ -1,5 +1,10 @@
 # Hafize devir notu
 
+## 17 Aralık 2026 · Üretkenlik ve ücretsiz kota
+
+#1611 072f609 ile tip düzeltmesi sonrası, #1612 382b330 ile 2534/2534 ve dört kontrol sonrası birleşti. Gerçek XLSX oluşturucu `public/typed/xlsx-write.ts`; Dosya Analizi ekranında yerel indirme (görünen tablo, grup toplamları sayısal ve ortalama gerçek formül). Sohbetten genel belge üretimi, Word/PPT/PDF, Excel uygulamasında fiziksel kabul ayrı. #1613 aynı disk muhasebesi; yedekten disk kaybı sonrası sayaç geri getirme ve süreçler arası uzak uzlaştırma açık. 380000 yerel aylık arka plan sınırı sağlayıcı faturası değil; yeni Upstash çağrısı yok. Sonraki: yetkili sohbet artifact teslimi ve bağımsız Türkçe değerlendirme, ses fiziksel kabulü. Render live 556df39.
+
+
 ## 17 Aralık 2026 · Zekâ ve çalışma motoru
 
 #1606, #1607 ve #1608 birleşti. Son #1608 CI 50003533318, 340 dosya/2524 test; ana dal 377a7f8. #1607 ölçümler ses ayarlarında oturum içi; ham ses/metin yok, fiziksel duyulma ölçülmedi. Bu takip paketi planlayıcı iptali ve korunan token/süre muhasebesi. Tam disk kaybı bulut kontrolü kodu merge, gerçek özel depo kabulü ve ayrı süreç koordinasyonu açık. Son Render 556df39. Sonraki: gerçek ses ve uzun görev kabulü, bütçe kesintileri, Türkçe genelleme ve artifact.

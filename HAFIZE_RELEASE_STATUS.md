@@ -1,5 +1,11 @@
 # Hafize yayın durumu
 
+## 17 Aralık 2026 · Üretkenlik kesiti
+
+- #1609, #1610, #1611 ve #1612 merge edildi; son main `382b330`, #1612 PR CI 50020479540 (341 dosya/2534 test, dört zorunlu kontrol). #1613 CI ve merge ayrıca doğrulanmalı.
+- Render son live `556df39244aa1e268489cc8972b4050a714bea19` / dep-dchohi1ksfps739ud4vg. Bu oturumda /release.json ve /api/health/live erişilemedi; korumalı yayın dispatch aracı yok. Doğrudan deploy yapılmadı. Dosya Analizi XLSX ve kota geliştirmeleri henüz canlı kabul görmedi.
+
+
 ## 17 Aralık 2026 · Son birleştirmeler
 
 - #1606 c5f31ac, #1607 62393ce, #1608 377a7f8: dört zorunlu PR kontrolü başarılı. #1608 2524/2524. Render live 556df39, dep-dchohi1ksfps739ud4vg, 10.02 İstanbul. Yeni commitler henüz canlı değil; doğrudan HTTP uçları erişilemedi. Mevcut korumalı workflow dispatch bağlantıda yok, doğrudan deploy yapılmadı.
