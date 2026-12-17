@@ -3,7 +3,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {openHafizeDb} from './hafize-db.ts';
 import {createEnvelopeCrypto} from './envelope-crypto.ts';
 import {createArtifactStore,parseWorkbook} from './artifact-store.ts';
-import {explicitWorkbookRequest} from './artifact-intent.ts';
+import {explicitWorkbookRequest,explicitArtifactRequest} from './artifact-intent.ts';
 import {xlsxToText} from '../public/typed/xlsx-text.ts';
 describe('conversational artifact',()=>{
  it('recognizes explicit Turkish requests without advertising for how-to or quoted examples',()=>{
@@ -30,4 +30,21 @@ describe('conversational artifact',()=>{
   expect(()=>parseWorkbook(JSON.stringify([{name:'x',rows:[[{formula:'=1+1'}]]}]))).toThrow('ARTIFACT_CELL_INVALID');
   expect(()=>parseWorkbook('x')).toThrow('ARTIFACT_WORKBOOK_INVALID');
  });
+});
+
+it('requires one explicit format, preserves existing xlsx, and stores Word using its true MIME',async()=>{
+ const {docxToText}=await import('../public/typed/docx-text.ts');
+ for(const q of ['Bunu Word olarak ver','Bana DOCX hazırla','Araştır ve Word raporu oluştur'])expect(explicitArtifactRequest(q)).toBe('docx');
+ for(const q of ['Word nasıl kullanılır?','Word istemiyorum','"Word hazırla" ne demek?','Excel ve Word hazırla'])expect(explicitArtifactRequest(q)).toBeNull();
+ const db=openHafizeDb(':memory:'),crypto=createEnvelopeCrypto({db,masterKey:randomBytes(32)}),store=createArtifactStore(db);
+ try{
+  const args={name:'CBS Raporu',workbookJson:JSON.stringify({blocks:[{type:'title',text:'Ankara CBS'},{type:'paragraph',text:'Ölçüm & sonuç'}]})};
+  expect(()=>store.create('u',args,crypto.forOwner('u'))).toThrow('ARTIFACT_WORKBOOK_INVALID');
+  const receipt=store.create('u',args,crypto.forOwner('u'),undefined,'docx');
+  expect(receipt).toMatchObject({name:'CBS Raporu.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',verified:true});
+  const found=store.read(receipt.id,'u',crypto.forOwner('u'))!;
+  expect(await docxToText(found.bytes)).toContain('Ölçüm & sonuç');
+  expect(store.read(receipt.id,'other',crypto.forOwner('other'))).toBeNull();
+  expect(()=>store.create('u',{name:'fake',workbookJson:'[{"name":"A","rows":[[1]]}]'},crypto.forOwner('u'),undefined,'docx')).toThrow('ARTIFACT_DOCUMENT_INVALID');
+ }finally{db.close();}
 });

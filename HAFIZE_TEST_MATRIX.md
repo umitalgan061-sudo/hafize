@@ -1,5 +1,11 @@
 # Hafize test matrisi
 
+## 17 Aralık 2026 · Word ve kota devamı
+
+- #1614 2541/2541, dört kontrol; gerçek XLSX, sahip kapsamlı HTTP testleri ve SHA-256 geri okuma. Fiziksel Office/gerçek model kabulü açık.
+- #1615 2544/2544, dört kontrol; aynı SQLite kota gözlemi, ay geçişi, tutarsız toplamda arka plan kapalı.
+- Bu Word paketi gerçek OOXML, başlık, liste, tablo, XML doğrulama, okuyucu round-trip, format ve sahip kapsamlı HTTP indirme; CI ayrı. Görsel, sayfa numarası, PPTX/PDF üretimi ve fiziksel Office kabulü açık.
+
 ## 17 Aralık 2026 · Üretkenlik ve kota kabulü
 
 | Alan | Kanıt | Açık kabul |
