@@ -36,12 +36,22 @@ Eski terminal motorunu Ctrl+C ile durdur. Depo kökünde `./scripts/hafize-local
 ### Metin ve tam tarayıcı
 Yerel Chromium görüntüsündeki klavye düğmesi, kullanıcının seçtiği normal alanlara kısa metin yazma ve sınırlı gezinme tuşları sağlar. Bulut motorunda klavye kapalıdır. Parola, OTP, ödeme alanı ve iframe klavyesi engellenir; bu tanı hassas alanların tamamını saptayamaz. Parola veya diğer hassas verileri panelde yazma. Üç nokta menüsündeki Tam tarayıcı (oturum aç) seçeneği cihazın gerçek tarayıcısında açar; oturum, parola yöneticisi, indirme ve site izinleri cihaz tarayıcısında yönetilir. Bu harici pencere Hafize tarafından izlenmez. Arka plan görevi --quiet ile rutin işlem çıktısını üretmez ve terminal kaydı biriktirmez; Windows olay ve görev kayıtlarını silmez.
 
-### Çevrimdışı kontrol devri deneyi (17 Aralık)
+### Ortak canlı sekme ve kontrol devri (17 Aralık)
+
+Hafize ile sen aynı Chromium sekmesini sırayla kullanırsınız. Paneldeki görüntü, senin tıklaman ve yazman, Hafize'nin okuma ve yazma adımları aynı yardımcı süreçteki aynı sayfa nesnesine gider. Şimdilik yalnızca ağa çıkmayan test sayfası (`hafize-test:sehir-arama`) açılır; Kent Rehberi kısıtı ve bulut işçisi değişmedi.
 
 1. Node 24 ile aynı bilgisayarda `node browser-worker/local-companion.mjs --handoff-test` çalıştır. Boş tarayıcı panelinde **Yerel motoru bağla** ile eşleştir. Kod sohbete yazılmaz.
-2. **⋯ → Devir testini başlat** veya “Tarayıcı devir testini başlat” komutunu kullan. Ankara gönderilmeden bekler. **Kontrolü devral** ile şehir ve filtreyi düzenle.
-3. **Hafize’ye geri ver** ile düzenlemeyi aynı Chromium formuna uygula. Özeti kontrol et. **Aramayı onayla** yalnız bu çevrimdışı formda bir kez çalışır. **Durdur** yerel oturumu sonlandırır. Bayraksız yeniden başlatmak deneyi kapatır.
+2. **⋯ → Devir testini başlat**. Hafize sayfayı okur, şehir alanına “Ankara” yazar ve göndermeden bekler. Üstteki şerit “Kontrol Hafize’de” der.
+3. **Kontrolü devral**. Şerit “Kontrol sende” olur. Görüntüde alana tıkla, **Sona** ve **Sil ←** ile metni sil, “Canlı sayfaya yaz” alanından yeni şehri yaz, **Tab** ve **↓** ile filtreyi değiştir.
+4. **Hafize’ye geri ver**. Hafize eski görüşünü kullanamaz; sayfayı yeniden okur, senin yazdığını görür ve değiştirmez. Arama için onay ister. **Aramayı onayla** bir kez gönderir, sonuç başlığı doğrulanır. **Durdur** sekmeyi kapatır.
 
-#1616 (5d011f8) işçi akışı. Yerel protokol 1 üzerinde isteğe bağlı handoffTest 1. Eski yardımcıda seçenek gizli. Harita, hesap girişi, model erişimi, genel site kontrolü veya telefondan bilgisayar eşleştirmesi sağlamaz. Form değerleri yalnızca örnek şehir olmalı. Görüntü her eylem sonrası alınır. Bağlantı kaybında otomatik tekrar yok. Kesintide yetim sayfa boşta kalma süresi sonunda temizlenir.
+Protokol (yerel yardımcı, `sharedTab: 1`):
+- `control`: `take`, `return`, `approve`, `deny`. `take` çalışan bir Hafize adımını beklemez, hız sınırına takılmaz ve kontrol kuşağını (generation) artırır. Bekleyen ve yolda olan Hafize komutları `BROWSER_CONTROL_CHANGED` ile düşer.
+- `agent`: yalnız `observe`, `type`, `select`, `click`, `submit`; hedef `e3` gibi bir referanstır. Serbest JavaScript, seçici, URL, CDP veya kabuk yok. Her komut oturum, kuşak, belge revizyonu, tekil işlem kimliği ve en çok 15 saniyelik süre taşır. Eski revizyon `BROWSER_STALE_DOCUMENT`, süresi geçmiş komut `BROWSER_COMMAND_EXPIRED` alır. Aynı işlem kimliği aynı yanıtı döndürür, işlem tekrar yapılmaz.
+- Form gönderen düğme yalnız `submit` ile ve sahibin bu revizyona bağlı, 30 saniyelik onayıyla çalışır. Sonuç belirsizse `BROWSER_ACTION_OUTCOME_UNKNOWN` döner, otomatik tekrar yoktur.
+- Kontrol sendeyken Hafize işlem yapamaz; kontrol Hafize’deyken panelden elle giriş `BROWSER_CONTROL_CHANGED` alır.
+- Parola, OTP, kart, CAPTCHA veya kimlik numarası alanı görülen sayfada Hafize yalnız okuyabilir (`BROWSER_PRIVATE_INPUT_REQUIRED`); değer okunmaz.
 
-Depo kökünden tests/real-browser bağımlılıklarını kurup `node tests/real-browser/run.mjs` çalıştır. Linux Chromium 143, 20 sıcak turda yardımcı HTTP yanıtı p50/p95 ms olarak ilk kare 62/93, devir 28/31, düzenleme 34/38, geri verme 33/36, onay 32/34. Yanıtlar ortalama 170747 bayt/tur. Bu örneklem ekran boyamasını ve bulut süresini kapsamaz. Windows ve Linux motor CI sonuçları #1616 üzerinde ayrı. Fiziksel cihaz ve canlı kabul açık.
+Bu sürümde Hafize'nin adımları panelde sabit bir gösterimdir. Sohbetteki modelin aynı sekmeyi sürmesi, genel web erişimi ve bulut işçisi güncellemesi ayrı iş olarak açık.
+
+Gerçek Chromium kanıtı: `node tests/real-browser/run.mjs` içindeki “Aynı sekmede devir ve tek gönderim” (20 tur, aynı sayfa nesnesi, bellekteki rastgele değer değişmeden tek gönderim) ve “Yerel panelde manuel devir” senaryoları. Süreler CI özetinde ve PR'da.
