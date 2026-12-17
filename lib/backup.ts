@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { basename, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { DatabaseSync } from 'node:sqlite';
-import {REPLAY_SAFE,ORCHESTRATOR_MAX_STEPS,ORCHESTRATOR_MAX_WALL_MS,ORCHESTRATOR_MAX_TOOL_CALLS,type RunState} from './orchestrator.ts';
+import {REPLAY_SAFE,MAX_RUN_INSTRUCTIONS,ORCHESTRATOR_MAX_STEPS,ORCHESTRATOR_MAX_WALL_MS,ORCHESTRATOR_MAX_TOOL_CALLS,type RunState} from './orchestrator.ts';
 import {validatePlan} from './task-plan.ts';
 import type { MemoryBackend } from './memory-backend.ts';
 import { redactSecrets } from './backup-redact.ts';
@@ -146,6 +146,7 @@ export type ReplicaHealth = {
 export type ReplicatedTarget = BackupTarget & {
   readonly replicas: readonly BackupTarget[];
   health(): ReplicaHealth[];
+  retryPending(minIntervalMs: number): Promise<void>;
   /** Called after a replica's newest snapshot was merged into the local database. */
   markMerged(index: number): void;
   note(index: number, code: string | null): void;
@@ -167,6 +168,20 @@ export function replicatedTarget(primary: BackupTarget, secondaries: readonly Ba
     const all = await r.list();
     for (const old of all.slice(0, Math.max(0, all.length - (r.keep ?? KEEP_SNAPSHOTS)))) await r.remove(old).catch(() => {});
   }
+  const pending = new Set<number>();
+  let latest: { name: string } | null = null;
+  let lastAttempt = -Infinity;
+  async function copySecondary(i: number, snapshot: { name: string }, data: Buffer) {
+    const r = replicas[i]!;
+    if (!health[i]!.merged || latest !== snapshot) return;
+    if (r.maxBytes && data.length > r.maxBytes) { pending.delete(i); note(i, 'BACKUP_TOO_LARGE'); return; }
+    try {
+      await r.put(snapshot.name, data);
+      if (latest !== snapshot) return;
+      await prune(r);
+      if (latest === snapshot) { pending.delete(i); note(i, null); }
+    } catch (error) { if (latest === snapshot) note(i, codeOf(error)); }
+  }
   return {
     kind: 'replicated', replicas, maxBytes: primary.maxBytes, keep: Number.MAX_SAFE_INTEGER,
     health: () => health.map((h) => ({ ...h })),
@@ -174,12 +189,23 @@ export function replicatedTarget(primary: BackupTarget, secondaries: readonly Ba
     note(i, code) { note(i, code); },
     async put(name, data) {
       try { await primary.put(name, data); await prune(primary); note(0, null); } catch (error) { note(0, codeOf(error)); throw error; }
-      for (const [offset, r] of secondaries.entries()) {
-        const i = offset + 1;
-        if (!health[i]!.merged) { if (!health[i]!.code) note(i, 'BACKUP_RECONCILE_PENDING'); continue; }
-        if (r.maxBytes && data.length > r.maxBytes) { note(i, 'BACKUP_TOO_LARGE'); continue; }
-        try { await r.put(name, data); await prune(r); note(i, null); } catch (error) { note(i, codeOf(error)); }
+      const snapshot = latest = { name };
+      lastAttempt = now().getTime();
+      for (let i = 1; i < replicas.length; i++) {
+        pending.add(i);
+        if (health[i]!.merged) await copySecondary(i, snapshot, data);
+        else if (!health[i]!.code) note(i, 'BACKUP_RECONCILE_PENDING');
       }
+    },
+    async retryPending(minIntervalMs) {
+      const snapshot = latest;
+      const ready = [...pending].filter(i => health[i]!.merged);
+      if (!snapshot || !ready.length || now().getTime() - lastAttempt < minIntervalMs) return;
+      lastAttempt = now().getTime();
+      let data: Buffer;
+      try { data = await primary.get(snapshot.name); }
+      catch (error) { if (latest === snapshot) for (const i of ready) note(i, codeOf(error)); return; }
+      for (const i of ready) await copySecondary(i, snapshot, data);
     },
     async get(name) {
       let last: unknown = new BackupError('BACKUP_NOT_FOUND', 404);
@@ -329,7 +355,9 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
     const snapshot = collect();
     // An empty disk has nothing worth keeping; uploading it would only push a real copy out.
     // A deletion is data too: deleting the last note must still reach the copy. A wiped disk has no tombstones.
-    if (!snapshot.memories.length && !snapshot.memoryTombstones.length && !snapshot.recordTombstones.length && !snapshot.quarantine.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length) { checked('empty'); return null; }
+    const ledger = snapshot.dailyImprovement as { claim?: unknown; history?: unknown[]; nativeNightly?: unknown } | undefined;
+    const hasLedger = Boolean(ledger?.claim || ledger?.history?.length || ledger?.nativeNightly);
+    if (!snapshot.memories.length && !snapshot.memoryTombstones.length && !snapshot.recordTombstones.length && !snapshot.quarantine.length && !snapshot.rules.length && !snapshot.taskResults.length && !snapshot.orchestratorRuns.length && !snapshot.skills.length && !snapshot.images.length && !hasLedger) { checked('empty'); return null; }
     if (fingerprint(snapshot) === lastFingerprint) { checked('unchanged'); return null; }
     try { const uploaded = await backupNow(snapshot); checked('uploaded'); return uploaded; }
     catch (error) { checked('failed'); throw error; }
@@ -353,7 +381,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
    * be read nothing is uploaded, so an older good copy is never pushed out by a partial one.
    * Restored notes keep their text search; embeddings are rebuilt by the slow background backfill
    * instead of one NVIDIA call per note at start-up. */
-  async function autoSync(minIntervalMs: number) {
+  async function syncOnce(minIntervalMs: number) {
     if (!target || !passphrase) return { restored: null, uploaded: null };
     let restored: Awaited<ReturnType<typeof restore>> | null = null;
     if (isReplicated(target)) {
@@ -396,7 +424,14 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
       } catch (error) { lastError = error instanceof BackupError ? error.code : 'BACKUP_RESTORE_FAILED'; checked('failed'); throw error; }
     }
     const uploaded = await backupIfChanged(minIntervalMs);
+    // Never seed a replica from an older snapshot if current changes are awaiting upload.
+    if (!uploaded && lastCheck?.outcome === 'unchanged' && isReplicated(target)) await target.retryPending(minIntervalMs);
     return { restored, uploaded };
+  }
+  let syncing: ReturnType<typeof syncOnce> | null = null;
+  function autoSync(minIntervalMs: number) {
+    syncing ??= syncOnce(minIntervalMs).finally(() => { syncing = null; });
+    return syncing;
   }
 
   // Snapshots may predate a successful external mutation. Import only missing
@@ -411,7 +446,7 @@ export function createBackupService({ db, memory, imagesDir, userSkillsDir, targ
         if(!row||typeof row!=='object'||typeof row.state!=='string'||row.state.length>8*1024*1024||typeof row.id!=='string'||!validId.test(row.id)||typeof row.owner_id!=='string'||!row.owner_id.trim()||row.owner_id.length>200)throw Error();
         if(db.prepare('SELECT 1 FROM orchestrator_runs WHERE id=?').get(row.id)){skippedRuns++;continue;}
         const state=JSON.parse(row.state) as RunState;
-        if(state.runId!==row.id||state.ownerId!==row.owner_id||state.traceId!==row.trace_id||!validId.test(state.traceId)||typeof state.goal!=='string'||!state.goal.trim()||state.goal.length>1000||!Array.isArray(state.constraints)||state.constraints.length>10||!state.constraints.every(x=>typeof x==='string'&&x.length<=300)||!Array.isArray(state.plan)||state.plan.length>ORCHESTRATOR_MAX_STEPS||!state.steps||!state.budget||!state.usage)throw Error();
+        if(state.runId!==row.id||state.ownerId!==row.owner_id||state.traceId!==row.trace_id||!validId.test(state.traceId)||typeof state.goal!=='string'||!state.goal.trim()||state.goal.length>1000||!Array.isArray(state.constraints)||state.constraints.length>MAX_RUN_INSTRUCTIONS||!state.constraints.every(x=>typeof x==='string'&&x.length<=300)||!Array.isArray(state.plan)||state.plan.length>ORCHESTRATOR_MAX_STEPS||!state.steps||!state.budget||!state.usage)throw Error();
         const bounds=(v:unknown,min:number,max:number)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
         if(!bounds(state.budget.maxSteps,1,ORCHESTRATOR_MAX_STEPS)||!bounds(state.budget.maxWallMs,10000,ORCHESTRATOR_MAX_WALL_MS)||!bounds(state.budget.maxTokens,1000,2_000_000)||!bounds(state.budget.maxToolCalls,1,ORCHESTRATOR_MAX_TOOL_CALLS)||!bounds(state.usage.stepsRun,0,ORCHESTRATOR_MAX_STEPS)||!bounds(state.usage.toolCalls,0,ORCHESTRATOR_MAX_TOOL_CALLS)||!bounds(state.usage.tokens,0,10_000_000)||!bounds(state.usage.wallMs,0,ORCHESTRATOR_MAX_WALL_MS*2)||!bounds(state.usage.startedAt,0,Number.MAX_SAFE_INTEGER)||!bounds(state.revisions,0,100)||!Array.isArray(state.criticNotes))throw Error();
         if(!['running','awaiting_approval','succeeded','failed','aborted'].includes(state.status)||state.status!==row.status)throw Error();
