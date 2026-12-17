@@ -1,5 +1,5 @@
-import {explicitWorkbookRequest} from './lib/artifact-intent.ts';
 // @ts-nocheck
+import {explicitWorkbookRequest} from './lib/artifact-intent.ts';
 import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './lib/model-ids.ts';
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import {authReadiness} from './lib/auth-readiness.ts';
