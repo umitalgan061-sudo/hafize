@@ -1,6 +1,11 @@
 # Hafize devir notu
 
 
+## 17 Aralık 2026 · Bulut durdurma devamı
+
+#1604 (d89c7e2), #1605 (ce00105) yeşil CI sonrası birleşti. #1606'da yalnız mevcut özel GitHub yedek deposunun ayrı kontrol dalı kullanılır; eski snapshot'lar ve kaynak repo değişmez. İlk açılışta marker yoksa otomasyonlar bekler, sahibin Ayarlar → Gelişmiş → Acil durdurma → Devam et onayı gerekir. Başlangıç/işlem kalıcılığı testleri sentetik; gerçek bulut ve süreçler arası anlık durdurma ayrı kabul. Upstash-only kurulum yerel kalır. Sonraki: ayrı süreç koordinasyonu, ses ve çalışma motoru. Canlı Render 556df39.
+
+
 ## 17 Aralık 2026 · Son devralma
 
 #1596, #1598 ve #1600 main'e birleşti (768e148, 64e7746, 24e948f). #1597'nin tam içeriği #1598'de korundu. Kabul edilen yeni kullanıcı talimatı checkpoint'e hemen yazılır; eski yürütme kopyası bunu silemez. Otomatik mutasyon tekrarına izin verilmedi. #1602 ikincil yedek kurtarma ve 20 talimatlı görev geri yükleme paketidir; CI ve canlı yayın ayrı kanıtlanmalı. Sonraki: görev kesintisi uçtan uca kabulü, bağımsız doğrulama ve ses aşama ölçümü.

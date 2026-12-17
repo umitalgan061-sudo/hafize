@@ -1,6 +1,13 @@
 # Hafize yayın durumu
 
 
+## 17 Aralık 2026 · 10.02 sonrası yayın kaydı
+
+- Render live `556df39244aa1e268489cc8972b4050a714bea19`, `dep-dchohi1ksfps739ud4vg`, 07:02:53 UTC. Yeni #1604 ve #1605 main'de (d89c7e2, ce00105), bu dağıtımda yok. #1606 CI/yayın ayrı doğrulanmalı. /release.json ve /api/health/live bu oturumda doğrudan erişilemedi.
+- Firebase yönlendirme yayını 49998543772 HTTP 429 Hosting storage quota; Render kalite koşusundan ayrıdır. Ücretli yükseltme veya eski sürüm silme yapılmadı.
+- 17 Aralık yerleşik bakım 05.28 İstanbul, hedef 04.00, 45/45 uzman sözleşme kontrolü, SQLite integrity ok. Gerçek model ölçümü değil.
+
+
 ## 17 Aralık 2026 · Son merge kesiti
 
 - #1596 768e148, #1598 64e7746, #1600 24e948f: dört zorunlu PR kontrolü başarılı ve merge tamam. Ana dal ve canlı yayın kanıtı ayrı tutulur.

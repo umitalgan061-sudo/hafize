@@ -234,6 +234,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   });
   const skillIdempotency = createIdempotencyStore({ ttlMs: 10 * 60 * 1000, maxEntries: 2_000 });
   let backupTarget: BackupTarget | null = null;
+  let githubEmergencyTarget: ReturnType<typeof githubTarget> = null;
   if (env.HAFIZE_BACKUP_WEBDAV_URL) backupTarget = webdavTarget({ url: env.HAFIZE_BACKUP_WEBDAV_URL, username: env.HAFIZE_BACKUP_WEBDAV_USER || '', password: env.HAFIZE_BACKUP_WEBDAV_PASSWORD || '' });
   else if (env.HAFIZE_BACKUP_DIR) backupTarget = folderTarget(env.HAFIZE_BACKUP_DIR);
   // Without a chosen target, keep an automatic encrypted copy on the existing Upstash so a Render
@@ -245,6 +246,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   // the primary copy; Upstash stays a second copy and is reconciled once its quota is back.
   else {
     const github = githubTarget({ env, fetchImpl: deps.githubBackupFetchImpl });
+    githubEmergencyTarget = github;
     const upstash = env.HAFIZE_BACKUP_UPSTASH !== 'off' ? upstashTarget({ env, fetchImpl: deps.upstashFetchImpl }) : null;
     backupTarget = github ? (upstash ? replicatedTarget(github, [upstash]) : github) : upstash;
   }
@@ -253,6 +255,13 @@ export function createHafizePlatform(deps: PlatformDeps) {
   // label stays the original one: older Upstash snapshots must remain readable.
   const backupPassphrase = env.HAFIZE_BACKUP_PASSPHRASE
     || (automaticTarget && master.source === 'env' ? Buffer.from(hkdfSync('sha256', master.key, Buffer.alloc(0), 'hafize-backup-upstash-v1', 32)).toString('hex') : '');
+  // A private GitHub control record is independent from periodic snapshot retention.
+  // Admission is blocked immediately; startup does not wait for a network timeout.
+  if (githubEmergencyTarget && backupPassphrase.length >= 8) void emergency.configureCloud(githubEmergencyTarget.emergencyStore(backupPassphrase));
+  else if (githubEmergencyTarget || (!env.HAFIZE_BACKUP_WEBDAV_URL && !env.HAFIZE_BACKUP_DIR && env.HAFIZE_BACKUP_GITHUB_REPO)) {
+    const unavailable = async (): Promise<never> => { throw Error('EMERGENCY_CLOUD_CONFIG_INVALID'); };
+    void emergency.configureCloud({read:unavailable,write:unavailable});
+  }
   // GitHub writes a commit per upload, so it uploads changes at most every 10 minutes.
   const backupCheckEveryMs = automaticTarget ? (backupTarget?.kind === 'upstash' ? 5 : 10) * 60 * 1000 : 60 * 60 * 1000;
   const backup = createBackupService({
@@ -1273,6 +1282,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   }
 
   async function shutdown(): Promise<void> {
+    emergency.closeCloud();
     for (const timer of timers) clearInterval(timer);
     screenWatch.close();
     embeddingMaintenanceAbort.abort();

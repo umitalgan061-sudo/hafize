@@ -12,7 +12,8 @@
 //   every copy; GitHub may keep unreachable objects for a while before its own clean-up).
 // Errors carry fixed codes only; the token, repository contents and response bodies are never logged.
 import { basename } from 'node:path';
-import { BackupError, snapshotTime, type BackupTarget } from './backup.ts';
+import { BackupError, snapshotTime, encryptSnapshot, decryptSnapshot, type BackupTarget } from './backup.ts';
+import type { CloudEmergencyStore } from './emergency-cloud-store.ts';
 
 export const GITHUB_BACKUP_MAX_BYTES = 20 * 1024 * 1024;
 export const GITHUB_BACKUP_KEEP = 7;
@@ -24,7 +25,7 @@ const CHECK_EVERY_MS = 6 * 60 * 60_000;
 export type GithubBackupEnv = Record<string, string | undefined>;
 
 /** Returns null when the backup repository is not configured or the settings are malformed. */
-export function githubTarget({ env, fetchImpl = globalThis.fetch, now = () => Date.now() }: { readonly env: GithubBackupEnv; readonly fetchImpl?: typeof fetch; readonly now?: () => number }): (BackupTarget & { readonly repo: string }) | null {
+export function githubTarget({ env, fetchImpl = globalThis.fetch, now = () => Date.now() }: { readonly env: GithubBackupEnv; readonly fetchImpl?: typeof fetch; readonly now?: () => number }): (BackupTarget & { readonly repo: string; emergencyStore(passphrase: string): CloudEmergencyStore }) | null {
   const repo = (env.HAFIZE_BACKUP_GITHUB_REPO || '').trim();
   const token = (env.HAFIZE_BACKUP_GITHUB_TOKEN || '').trim();
   const branch = (env.HAFIZE_BACKUP_GITHUB_BRANCH || 'hafize-backups').trim();
@@ -94,8 +95,59 @@ export function githubTarget({ env, fetchImpl = globalThis.fetch, now = () => Da
     if (created.status !== 201) throw new BackupError('BACKUP_GITHUB_WRITE_FAILED', 502);
   }
 
+  // Separate append-only control ref: snapshot pruning and force-replacement never touch it.
+  // Its only payload is an encrypted stop timestamp (or explicit release), not user records.
+  const controlBranch = `${branch}-emergency-v1`;
+  const controlRef = `/git/refs/heads/${controlBranch.split('/').map(encodeURIComponent).join('/')}`;
+  const controlReadRef = controlRef.replace('/refs/', '/ref/');
+  const marker = 'emergency.hze';
+  const isSha = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{40}$/i.test(value);
+  const validStop = (value: unknown): value is number | null => value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15);
+  const controlError = () => new BackupError('EMERGENCY_CLOUD_UNVERIFIED', 503);
+  function emergencyStore(passphrase: string): CloudEmergencyStore {
+    async function read() {
+      // No write may bypass the same repository privacy and dedicated-token guard as backups.
+      await guard();
+      const ref = await call('GET', controlReadRef);
+      if (ref.status === 404) return null;
+      if (ref.status !== 200 || !isSha(ref.data?.object?.sha)) throw controlError();
+      const revision = ref.data.object.sha as string;
+      const commit = await call('GET', `/git/commits/${revision}`);
+      if (commit.status !== 200 || !isSha(commit.data?.tree?.sha)) throw controlError();
+      const tree = await call('GET', `/git/trees/${commit.data.tree.sha}`);
+      if (tree.status !== 200 || tree.data?.truncated === true || !Array.isArray(tree.data?.tree) || tree.data.tree.length !== 1) throw controlError();
+      const entry = tree.data.tree[0];
+      if (entry?.path !== marker || entry?.type !== 'blob' || !isSha(entry.sha)) throw controlError();
+      const blob = await call('GET', `/git/blobs/${entry.sha}`);
+      if (blob.status !== 200 || blob.data?.encoding !== 'base64' || typeof blob.data?.content !== 'string' || blob.data.content.length > 8192) throw controlError();
+      const value = decryptSnapshot(Buffer.from(blob.data.content.replace(/\s+/g, ''), 'base64'), passphrase);
+      if (value.format !== 'hafize-emergency/v1' || !validStop(value.engagedAt) || Object.keys(value).length !== 2) throw controlError();
+      return { revision, engagedAt: value.engagedAt };
+    }
+    async function write(expected: string | null, engagedAt: number | null) {
+      if ((expected !== null && !isSha(expected)) || !validStop(engagedAt)) throw controlError();
+      const current = await read();
+      if ((current?.revision ?? null) !== expected) throw new BackupError('EMERGENCY_CLOUD_CONFLICT', 409);
+      const encrypted = encryptSnapshot({ format: 'hafize-emergency/v1', engagedAt }, passphrase);
+      const blob = await call('POST', '/git/blobs', { content: encrypted.toString('base64'), encoding: 'base64' });
+      if (blob.status !== 201 || !isSha(blob.data?.sha)) throw controlError();
+      const tree = await call('POST', '/git/trees', { tree: [{ path: marker, mode: '100644', type: 'blob', sha: blob.data.sha }] });
+      if (tree.status !== 201 || !isSha(tree.data?.sha)) throw controlError();
+      const commit = await call('POST', '/git/commits', { message: 'Hafize emergency control', tree: tree.data.sha, parents: expected ? [expected] : [] });
+      if (commit.status !== 201 || !isSha(commit.data?.sha)) throw controlError();
+      const revision = commit.data.sha as string;
+      const moved = expected ? await call('PATCH', controlRef, { sha: revision, force: false }) : await call('POST', '/git/refs', { ref: `refs/heads/${controlBranch}`, sha: revision });
+      if (moved.status !== (expected ? 200 : 201)) throw new BackupError('EMERGENCY_CLOUD_CONFLICT', 409);
+      // A successful HTTP response is not a durable acknowledgement; read the exact committed marker.
+      const verified = await read();
+      if (!verified || verified.revision !== revision || verified.engagedAt !== engagedAt) throw controlError();
+      return verified;
+    }
+    return { read, write };
+  }
+
   return {
-    kind: 'github', repo, maxBytes: GITHUB_BACKUP_MAX_BYTES, keep: GITHUB_BACKUP_KEEP,
+    kind: 'github', repo, emergencyStore, maxBytes: GITHUB_BACKUP_MAX_BYTES, keep: GITHUB_BACKUP_KEEP,
     async put(name, data) {
       if (!valid(name)) throw new BackupError('BACKUP_NAME_INVALID');
       if (data.length > GITHUB_BACKUP_MAX_BYTES) throw new BackupError('BACKUP_TOO_LARGE', 507);

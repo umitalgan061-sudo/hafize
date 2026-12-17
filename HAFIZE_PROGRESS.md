@@ -2,6 +2,9 @@
 
 ## 2026-12-17
 
+- #1604 yerel acil durdurma 2511/2511 ve dört zorunlu kontrolle d89c7e2'ye, #1605 otonom giriş noktaları ce00105'e merge edildi. #1606 özel GitHub yedek deposunda ayrı şifreli kontrol ref'i, kesin sürümle koşullu yazma ve geri okuma, başlangıçta fail-closed. İlk marker yoksa sahibi Devam et ile onaylar. Canlıda bu davranış test edilmedi; farklı çalışan süreçler arasında anlık koordinasyon ve Upstash-only uzak kayıt açık. Canlı Render 556df39, 17 Aralık 10.02.
+
+
 - #1596 dört zorunlu kontrolden sonra 768e148 ile, #1598 (#1597'nin üç dosyası aynen taşındı) 64e7746 ile, #1600 çalışan göreve yeni talimatı kalıcı checkpoint'e yazarak 24e948f ile merge edildi. CI: 49984683336, 49986411511, 49986915943. #1488'in eksik yedekleme işlevleri mevcut karantina/silme izleri korunarak #1602'ye taşındı. #1599'un dört kontrolü başarılı (49986557364); güncel PR CI ve yayın ayrı doğrulanmalı. Render son live 52c8784, fiziksel ses ve NVIDIA laboratuvarı açık.
 
 
