@@ -24,6 +24,7 @@ function page({ starts }: { starts: boolean }) {
   const toggle = element();
   const toast = element();
   const spoken: Array<{ text: string; volume?: number }> = [];
+  const utterances: Utterance[] = [];
   const events: Array<{ type: string; detail?: { origin?: string; speaking?: boolean } }> = [];
   const documentListeners = new Map<string, Array<(event?: unknown) => void>>();
   const documentRef = {
@@ -38,15 +39,15 @@ function page({ starts }: { starts: boolean }) {
   class Utterance { text: string; volume = 1; lang = ''; rate = 1; pitch = 1; voice: unknown = null; onstart?: () => void; onend?: () => void; onerror?: () => void; onboundary?: () => void; constructor(text: string) { this.text = text; } }
   const synth = {
     paused: false,
-    speak(utterance: Utterance) { spoken.push({ text: utterance.text, volume: utterance.volume }); if (starts) queueMicrotask(() => utterance.onstart?.()); },
-    cancel() {}, resume() {}, getVoices: () => [], addEventListener() {}, removeEventListener() {},
+    speak(utterance: Utterance) { utterances.push(utterance); spoken.push({ text: utterance.text, volume: utterance.volume }); if (starts) queueMicrotask(() => utterance.onstart?.()); },
+    cancel() {}, resume() {}, getVoices: () => [{lang:'tr-TR',name:'A',voiceURI:'voice-a'},{lang:'tr-TR',name:'B',voiceURI:'voice-b'}], addEventListener() {}, removeEventListener() {},
   };
   const storage = new Map<string, string>([['hafize.voiceOutput.v1', 'true']]);
   class FakeCustomEvent { type: string; detail: { origin?: string; speaking?: boolean }; constructor(type: string, init: { detail: { origin?: string; speaking?: boolean } }) { this.type = type; this.detail = init.detail; } }
   const root = { speechSynthesis: synth, SpeechSynthesisUtterance: Utterance, CustomEvent: FakeCustomEvent, localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value); } } } as unknown as typeof globalThis;
   const controller = installVoiceOutput(documentRef as unknown as Document, root)!;
-  return { controller, toast, toggle, spoken, events,
-    fire: (type: string, detail?: { text?: string; origin?: string; append?: boolean }) => { for (const listener of documentListeners.get(type) ?? []) listener({ detail }); } };
+  return { controller, toast, toggle, spoken, events, utterances,
+    fire: (type: string, detail?: { text?: string; origin?: string; append?: boolean; voice?: string }) => { for (const listener of documentListeners.get(type) ?? []) listener({ detail }); } };
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -79,6 +80,27 @@ describe('voice on a phone', () => {
     const progress = p.events.filter((event) => event.type === 'hafize:voice-output-progress');
     expect(progress.length).toBeGreaterThan(0);
     expect(progress.every((event) => event.detail?.origin === 'voice-mode')).toBe(true);
+  });
+
+  it('keeps the active explicit voice when appending a streamed phrase', () => {
+    vi.useFakeTimers();
+    const p = page({ starts: true });
+    p.fire('hafize:voice-output-speak', { text: 'Birinci.', origin: 'voice-mode', voice: 'voice-b' });
+    p.fire('hafize:voice-output-speak', { text: 'İkinci.', origin: 'voice-mode', append: true });
+    p.utterances[0].onend?.();
+    expect(p.utterances.map(u => (u.voice as {voiceURI?: string})?.voiceURI)).toEqual(['voice-b', 'voice-b']);
+    p.controller.destroy();
+  });
+
+  it('an empty appended or unrelated phrase cannot reset the active voice', () => {
+    vi.useFakeTimers();
+    const p = page({ starts: true });
+    p.fire('hafize:voice-output-speak', { text: 'Birinci.', origin: 'voice-mode', voice: 'voice-b' });
+    p.fire('hafize:voice-output-speak', { text: '   ', origin: 'unrelated', voice: 'voice-a' });
+    p.fire('hafize:voice-output-speak', { text: 'İkinci.', origin: 'voice-mode', append: true, voice: 'voice-a' });
+    p.utterances[0].onend?.();
+    expect(p.utterances.map(u => (u.voice as {voiceURI?: string})?.voiceURI)).toEqual(['voice-b', 'voice-b']);
+    p.controller.destroy();
   });
 
   it('the first touch speaks one silent utterance to open speech, and only once', () => {
