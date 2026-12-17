@@ -45,18 +45,26 @@ export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,
   if(ledger){try{ledger.record(day,source,commands);}catch{ledgerFailed=true;}}
   // Failure stays latched for this process: a later write cannot restore a lost count.
   const label=bySource.has(source)||bySource.size<MAX_SOURCES?source:'other';bySource.set(label,(bySource.get(label)??0)+commands);
-  if(!warned){const usage=daily();if(usage.commands>=budget*0.8){warned=true;log(JSON.stringify({event:'hafize.upstash.daily_budget',used:usage.commands,budget}));}}
+  if(!warned){const usage=daily(measured());if(usage.commands>=budget*0.8){warned=true;log(JSON.stringify({event:'hafize.upstash.daily_budget',used:usage.commands,budget}));}}
  }
- const measured=()=>{rollDay();if(ledger&&!ledgerFailed){try{return {...ledger.read(day),persistence:'same-disk' as const};}catch{ledgerFailed=true;}}return {commands:dayCommands,monthCommands,bySource:Object.fromEntries([...bySource].sort((a,b)=>b[1]-a[1])),persistence:ledgerFailed?'unavailable' as const:'process' as const};};
- const daily=()=>{const m=measured();return {day,commands:m.commands,budget,overBudget:m.commands>=budget||m.persistence==='unavailable',bySource:m.bySource,persistence:m.persistence};};
- const monthly=()=>{const m=measured();return {month,commands:m.monthCommands,budget:monthlyBudget,overBudget:m.monthCommands>=monthlyBudget||m.persistence==='unavailable',persistence:m.persistence};};
+ const measured=()=>{
+  rollDay();const window={day,month};
+  if(ledger&&!ledgerFailed){try{
+   const reading=ledger.read(window.day);
+   if(!Number.isSafeInteger(reading.commands)||!Number.isSafeInteger(reading.monthCommands)||reading.commands<0||reading.monthCommands<reading.commands)throw Error('UPSTASH_LEDGER_TOTAL');
+   return {...reading,...window,persistence:'same-disk' as const};
+  }catch{ledgerFailed=true;}}
+  return {...window,commands:dayCommands,monthCommands,bySource:Object.fromEntries([...bySource].sort((a,b)=>b[1]-a[1])),persistence:ledgerFailed?'unavailable' as const:'process' as const};
+ };
+ const daily=(m:ReturnType<typeof measured>)=>({day:m.day,commands:m.commands,budget,overBudget:m.commands>=budget||m.persistence==='unavailable',bySource:m.bySource,persistence:m.persistence});
+ const monthly=(m:ReturnType<typeof measured>)=>({month:m.month,commands:m.monthCommands,budget:monthlyBudget,overBudget:m.monthCommands>=monthlyBudget||m.persistence==='unavailable',persistence:m.persistence});
  /** Background ticks (schedules, watches) may run only while not paused and under today's budget.
   * Interactive requests are never refused by the budget: they fail only on real provider pressure. */
- const backgroundAllowed=()=>{expireProbe();return until<=now()&&!probe&&!daily().overBudget&&!monthly().overBudget;};
+ const backgroundAllowed=()=>{expireProbe();if(until>now()||probe)return false;const m=measured();return !daily(m).overBudget&&!monthly(m).overBudget;};
  let until=0,reason:Pressure|null=null,attempts=0,blocked=0,events=0,epoch=0;
  let probe:{id:number;expires:number}|null=null,expiredProbes=0;
  function expireProbe(){if(probe&&probe.expires<=now()){probe=null;epoch++;expiredProbes++;until=Math.max(until,now()+RECOVERY_RETRY_MS);}}
- const status=()=>{expireProbe();return {reason,pausedMs:Math.max(0,until-now()),attempts,blocked,pressureEvents:events,recoveryProbe:Boolean(probe),expiredProbes,daily:daily(),monthly:monthly()};};
+ const status=()=>{expireProbe();const m=measured();return {reason,pausedMs:Math.max(0,until-now()),attempts,blocked,pressureEvents:events,recoveryProbe:Boolean(probe),expiredProbes,daily:daily(m),monthly:monthly(m)};};
  function official(input:RequestInfo|URL){try{const u=new URL(input instanceof Request?input.url:String(input));return u.protocol==='https:'&&/^[a-z0-9-]+\.upstash\.io$/i.test(u.hostname)&&!u.port&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash;}catch{return false;}}
  const denied=()=>Response.json({error:reason==='quota'?'quota exceeded':reason==='auth'?'authentication rejected':'rate limited'},{status:reason==='quota'?402:reason==='auth'?403:429,headers:{'retry-after':String(Math.max(1,Math.ceil(Math.max(until-now(),probe?probe.expires-now():0)/1000)))}});
  const transport:typeof fetch=async(input,init)=>{
