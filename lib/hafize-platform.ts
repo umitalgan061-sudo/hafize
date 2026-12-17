@@ -59,7 +59,7 @@ import { createDailyImprovementLedger } from './daily-improvement-ledger.ts';
 import type { MemoryPersistence, MemoryNote } from './memory-tools.ts';
 import type { ToolRuntimeContext, ToolServices, ToolExecutionResult, ToolDefinition } from './tool-runtime.ts';
 import { HttpRuntimeError, readJson, sendJson, setSecurityHeaders } from './http-runtime.ts';
-import { createEmergencyStop } from './emergency-stop.ts';
+import { createEmergencyStop, emergencyStopStore } from './emergency-stop.ts';
 import { latestBenchmark, realUserStats } from './benchmark-report.ts';
 import { createLearningLoop } from './learning-loop.ts';
 import type { WebTools } from './web-tools.ts';
@@ -205,7 +205,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const learning = createLearningLoop({ db, cipherFor: (ownerId) => crypto.forOwner(ownerId) });
   const agentTurns = createAgentTurnCheckpoints({db,cipherFor:ownerId=>crypto.forOwner(ownerId),recoveryKey});
   // Owner's emergency stop. The server registers its own loops (schedules, rules, watches) too.
-  const emergency = createEmergencyStop();
+  const emergency = createEmergencyStop({ store: emergencyStopStore(db) });
   emergency.register('embeddingMigration',()=>{if(!migrationAbort)return 0;migrationAbort.abort();return 1;});
   emergency.register('agentTurns', () => agentTurns.cancelAll('AGENT_TURN_CANCELLED'));
   emergency.register('orchestratorRuns', () => orchestrator.cancelAll());
@@ -216,6 +216,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const workspaceWatcher = createWorkspaceWatcher({
     dir: env.HAFIZE_WORKSPACE_DIR || join(root, 'workspace'),
     onChange: async (path) => {
+      if (emergency.active) return;
       for (const outcome of await ruleEngine.emit('file.changed', { path })) {
         console.log(`hafize.rule ${JSON.stringify({ id: outcome.id, fired: outcome.fired, reason: outcome.reason ?? null })}`);
       }
@@ -1221,7 +1222,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
         if (ownerId.startsWith('connector:')) { sendJson(res, 403, { error: 'OWNER_ONLY' }); return true; }
         if (method === 'GET') { sendJson(res, 200, emergency.state()); return true; }
         if (method === 'POST') { const state = await emergency.engage(); console.info(JSON.stringify({ event: 'hafize.emergency_stop.engaged', stopped: state.stopped, failed: state.failed })); sendJson(res, 200, state); return true; }
-        if (method === 'DELETE') { const state = await emergency.releaseAfterEngage(); console.info(JSON.stringify({ event: 'hafize.emergency_stop.released' })); sendJson(res, 200, state); return true; }
+        if (method === 'DELETE') { const state = await emergency.releaseAfterEngage(); console.info(JSON.stringify({ event: state.active ? 'hafize.emergency_stop.release_blocked' : 'hafize.emergency_stop.released' })); sendJson(res, 200, state); return true; }
         sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' }); return true;
       }
       if (segments[0] === 'backup') {

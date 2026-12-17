@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createEmergencyStop } from './emergency-stop.ts';
+import { createEmergencyStop, emergencyStopStore } from './emergency-stop.ts';
+import { openHafizeDb } from './hafize-db.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 describe('emergency stop', () => {
   it('stops every registered part, pauses until released, and resumes paused parts once', async () => {
@@ -67,5 +71,57 @@ describe('emergency stop', () => {
     expect((await resumed).active).toBe(false);
     expect(calls).toEqual(['pause', 'resume']);
     expect(stop.state().stopped).toEqual({});
+  });
+});
+
+describe('local durable emergency latch', () => {
+  it('remains stopped when the same SQLite file is reopened and persists owner release', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hafize-emergency-'));
+    try {
+      const path = join(dir,'hafize.db');
+      let db = openHafizeDb(path);
+      const first = createEmergencyStop({store:emergencyStopStore(db),now:()=>1234});
+      await first.engage();
+      db.close();
+      db = openHafizeDb(path);
+      const second = createEmergencyStop({store:emergencyStopStore(db)});
+      expect(second.state()).toMatchObject({active:true,engagedAt:new Date(1234).toISOString()});
+      expect((await second.releaseAfterEngage()).active).toBe(false);
+      db.close();
+      db = openHafizeDb(path);
+      expect(createEmergencyStop({store:emergencyStopStore(db)}).active).toBe(false);
+      db.close();
+    } finally { rmSync(dir,{recursive:true,force:true}); }
+  });
+  it('fails closed on a storage error and does not acknowledge an unrecorded release', async () => {
+    let resumed = 0, paused = 0, broken = true;
+    const stop = createEmergencyStop({now:()=>1234,store:{
+      read(){throw Error('unreadable');},
+      write(){if(broken)throw Error('unavailable');}
+    }});
+    stop.register('loop',()=>{paused++;return 1;},()=>{resumed++;});
+    expect(stop.active).toBe(true);
+    expect((await stop.engage()).failed).toContain('storage');
+    expect(paused).toBe(1);
+    expect((await stop.releaseAfterEngage()).active).toBe(true);
+    expect(resumed).toBe(0);
+    broken=false;
+    expect((await stop.releaseAfterEngage()).active).toBe(false);
+    expect(resumed).toBe(1);
+  });
+  it('a later stop supersedes a release waiting on an unfinished sweep', async () => {
+    const stop=createEmergencyStop();
+    let finish!: (count:number)=>void;
+    let resumes=0;
+    stop.register('loop',()=>new Promise<number>(resolve=>{finish=resolve;}),()=>{resumes++;});
+    const first=stop.engage();
+    await Promise.resolve();
+    const resume=stop.releaseAfterEngage();
+    const latest=stop.engage();
+    finish(1);
+    await Promise.all([first,latest]);
+    expect((await resume).active).toBe(true);
+    expect(resumes).toBe(0);
+    expect((await stop.releaseAfterEngage()).active).toBe(false);
   });
 });

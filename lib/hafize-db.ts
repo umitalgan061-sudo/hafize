@@ -215,7 +215,11 @@ const MIGRATIONS: readonly string[] = [
     updated_at INTEGER NOT NULL
   );
   CREATE INDEX learning_candidates_owner ON learning_candidates(owner_id, created_at);
-  `
+  `,
+  `CREATE TABLE emergency_stop_latch (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    engaged_at INTEGER
+  );`
 ];
 
 /** Applies each pending migration in its own transaction. A failing step is rolled back whole and
