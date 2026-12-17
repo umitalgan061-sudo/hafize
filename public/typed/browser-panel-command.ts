@@ -1,13 +1,19 @@
 // Local, synchronous commands. Only the standalone user request may drive
 // an existing browser tab; no model output or webpage text is interpreted.
 export type BrowserPanelCommand =
-  | {kind:'list'|'back'|'forward'|'reload'|'compare'|'single'|'closeTab'|'closePanel'}
+  | {kind:'exercise'|'take'|'give'|'stopExercise'|'list'|'back'|'forward'|'reload'|'compare'|'single'|'closeTab'|'closePanel'}
   | {kind:'switch';index:number};
 const ORDINALS:Readonly<Record<string,number>>=Object.freeze({birinci:1,ikinci:2,ucuncu:3,dorduncu:4,besinci:5,altinci:6,yedinci:7,sekizinci:8});
 export function parseBrowserPanelCommand(raw:unknown):BrowserPanelCommand|null{
   if(typeof raw!=='string'||raw.length>180||/[\r\n"“”\x60<>]/u.test(raw))return null;
   const s=raw.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').trim().replace(/[?!]+$/,'').trim();
   const t=s.replace(/^lutfen\s+/,'').replace(/\s+lutfen$/,'').replace(/\s+/g,' ');
+  if(!raw.includes('?')){
+    if(t==='tarayici devir testini baslat')return {kind:'exercise'};
+    if(t==='kontrolu devral'||t==='ben devam edecegim')return {kind:'take'};
+    if(t==='geri verdim, kaldigin yerden devam et')return {kind:'give'};
+    if(t==='tarayici testini durdur')return {kind:'stopExercise'};
+  }
   const index=/^(?:(\d{1,2})\.?|(\w+)) sekmeye (?:gec|gecer misin|gecebilir misin)$/.exec(t);
   if(index){
     const n=index[1]?Number(index[1]):ORDINALS[index[2]!];

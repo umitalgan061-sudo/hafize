@@ -35,3 +35,13 @@ Eski terminal motorunu Ctrl+C ile durdur. Depo kökünde `./scripts/hafize-local
 
 ### Metin ve tam tarayıcı
 Yerel Chromium görüntüsündeki klavye düğmesi, kullanıcının seçtiği normal alanlara kısa metin yazma ve sınırlı gezinme tuşları sağlar. Bulut motorunda klavye kapalıdır. Parola, OTP, ödeme alanı ve iframe klavyesi engellenir; bu tanı hassas alanların tamamını saptayamaz. Parola veya diğer hassas verileri panelde yazma. Üç nokta menüsündeki Tam tarayıcı (oturum aç) seçeneği cihazın gerçek tarayıcısında açar; oturum, parola yöneticisi, indirme ve site izinleri cihaz tarayıcısında yönetilir. Bu harici pencere Hafize tarafından izlenmez. Arka plan görevi --quiet ile rutin işlem çıktısını üretmez ve terminal kaydı biriktirmez; Windows olay ve görev kayıtlarını silmez.
+
+### Çevrimdışı kontrol devri deneyi (17 Aralık)
+
+1. Node 24 ile aynı bilgisayarda `node browser-worker/local-companion.mjs --handoff-test` çalıştır. Boş tarayıcı panelinde **Yerel motoru bağla** ile eşleştir. Kod sohbete yazılmaz.
+2. **⋯ → Devir testini başlat** veya “Tarayıcı devir testini başlat” komutunu kullan. Ankara gönderilmeden bekler. **Kontrolü devral** ile şehir ve filtreyi düzenle.
+3. **Hafize’ye geri ver** ile düzenlemeyi aynı Chromium formuna uygula. Özeti kontrol et. **Aramayı onayla** yalnız bu çevrimdışı formda bir kez çalışır. **Durdur** yerel oturumu sonlandırır. Bayraksız yeniden başlatmak deneyi kapatır.
+
+#1616 (5d011f8) işçi akışı. Yerel protokol 1 üzerinde isteğe bağlı handoffTest 1. Eski yardımcıda seçenek gizli. Harita, hesap girişi, model erişimi, genel site kontrolü veya telefondan bilgisayar eşleştirmesi sağlamaz. Form değerleri yalnızca örnek şehir olmalı. Görüntü her eylem sonrası alınır. Bağlantı kaybında otomatik tekrar yok. Kesintide yetim sayfa boşta kalma süresi sonunda temizlenir.
+
+Depo kökünden tests/real-browser bağımlılıklarını kurup `node tests/real-browser/run.mjs` çalıştır. Linux Chromium 143, 20 sıcak turda yardımcı HTTP yanıtı p50/p95 ms olarak ilk kare 62/93, devir 28/31, düzenleme 34/38, geri verme 33/36, onay 32/34. Yanıtlar ortalama 170747 bayt/tur. Bu örneklem ekran boyamasını ve bulut süresini kapsamaz. Windows ve Linux motor CI sonuçları #1616 üzerinde ayrı. Fiziksel cihaz ve canlı kabul açık.
