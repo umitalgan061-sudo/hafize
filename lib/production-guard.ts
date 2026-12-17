@@ -414,7 +414,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
             if(!allowed)return send(res,429,{error:'DAILY_CHAT_LIMIT'});
           }catch{return send(res,503,{error:'QUOTA_UNAVAILABLE'});}
         }
-      } else if (!required && (['/api/agent/run','/api/chat','/api/skills/consent'].includes(path) || platformPath(path)) && isLoopback(req)) {
+      } else if (!required && (['/api/agent/run','/api/chat','/api/skills/consent','/api/browser-agent/step'].includes(path) || platformPath(path)) && isLoopback(req)) {
         Object.defineProperty(req, '__hafizePrincipal', {
           value: Object.freeze({ ownerId: config.authSubject, sessionId: localSessionId }),
           configurable: false,
@@ -450,7 +450,7 @@ if (!globalThis.__HAFIZE_PRODUCTION_GUARD__) {
   }
   function protectedPath(path: string): boolean {
     if (platformPath(path) || isSchedulePath(path)) return true;
-    return ['/api/models','/api/agents','/api/chat','/api/agent/run','/api/skills/consent','/api/connectors/canva/status','/api/connectors/gmail/status','/api/github/app/ci','/api/github/workspace','/api/github/workspace/directory','/api/github/workspace/compare','/api/github/workspace/commit','/api/github/workspace/pull','/api/github/workspace/write/approval','/api/github/workspace/write'].includes(path);
+    return ['/api/models','/api/agents','/api/chat','/api/agent/run','/api/browser-agent/step','/api/skills/consent','/api/connectors/canva/status','/api/connectors/gmail/status','/api/github/app/ci','/api/github/workspace','/api/github/workspace/directory','/api/github/workspace/compare','/api/github/workspace/commit','/api/github/workspace/pull','/api/github/workspace/write/approval','/api/github/workspace/write'].includes(path);
   }
   function isLoopback(req: IncomingMessage): boolean {
     const address = String(req.socket?.remoteAddress || '').toLowerCase();

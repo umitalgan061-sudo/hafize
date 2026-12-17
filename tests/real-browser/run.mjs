@@ -280,8 +280,12 @@ await scenario('Ağ koruması yerel adresi engeller (Hafize tarayıcısı)', asy
 
 import {verifyHandoff} from './handoff.mjs';
 await scenario('Aynı sekmede devir ve tek gönderim',()=>verifyHandoff(browser,hafizePage));
+import {verifyAgentTab} from './agent-tab.mjs';
+await scenario('Model döngüsü aynı sekmede: devir, değişikliği anlama, tek gönderim',()=>verifyAgentTab(browser,hafizePage));
 import {verifyPanel} from './panel-handoff.mjs';
 await scenario('Yerel panelde manuel devir',()=>verifyPanel(browser));
+import {verifyPanelAgent} from './panel-agent.mjs';
+await scenario('Panel model kipinde devir ve onaylı gönderim',()=>verifyPanelAgent(browser));
 await browser.close();
 
 const passed = results.filter((r) => r.ok).length;

@@ -1,4 +1,4 @@
-import {showHandoff} from './browser-handoff.ts';
+import {showHandoff,type HandoffAgent} from './browser-handoff.ts';
 import type {BrowserPanelCommand} from './browser-panel-command.ts';
 import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHistory, stepBrowserHistory, MAX_BROWSER_TABS, type BrowserHistory } from './browser-panel-state.ts';
 import { openVisibleBrowser } from './browser-open.ts';
@@ -7,7 +7,7 @@ import { createRemoteViewport,remoteBrowserTarget,type RemoteRequest } from './r
 import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClient} from './local-browser-client.ts';
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
 type Preview = { screenshotData?:string; loadEventObserved?:boolean };
-type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document };
+type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document; decide?:HandoffAgent['decide']; report?:(message:string)=>void };
 const INITIAL_STATUS='Yükleniyor…';
 export function createBrowserPanel(options:Options) {
   const doc=options.document??document;
@@ -22,16 +22,23 @@ export function createBrowserPanel(options:Options) {
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
   let exercise:ReturnType<typeof showHandoff>|undefined,exerciseButton:HTMLButtonElement;
-  function startExercise(){
-    if(!localClient?.canExercise())return 'Yerel motoru --handoff-test ile başlatıp bağla.';
+  function startExercise(goal?:string){
+    if(!localClient?.canExercise())return goal?'Canlı sekme için yerel motor bağlı değil. Yerel motoru --handoff-test ile başlatıp panelden bağla; şimdilik yalnızca çevrimdışı test sayfasında çalışıyorum.':'Yerel motoru --handoff-test ile başlatıp bağla.';
     if(exercise||tabs.length)return 'Önce açık testi veya sekmeleri kapat.';
+    if(goal&&(!options.decide||!options.report))return 'Bu ekranda Hafize’nin modeline bağlanılamıyor.';
     interactionRevision++;
     panel!.dataset.exercise='true';
     exercise=showHandoff(doc,stage,localClient,message=>{
       exercise=undefined;
       if(panel){delete panel.dataset.exercise;update();status.hidden=false;status.textContent=message;}
-    });
-    return 'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
+    },goal?{goal,decide:options.decide!,report:options.report!}:undefined);
+    return goal?'Canlı sekmeyi açıyorum; adımları ben seçeceğim, göndermeden önce onayını isteyeceğim. Panelden izleyebilir, istediğin an kontrolü devralabilirsin.':'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
+  }
+  /** A live-tab task from the chat: opens the panel if needed; the model chooses the steps. */
+  function agentTask(goal:string):string{
+    if(!localClient){mount();return 'Canlı sekme için önce yerel motoru bağlamalısın: panelde “Yerel motoru bağla” ile eşleştir, sonra isteğini tekrar gönder.';}
+    mount();
+    return startExercise(goal);
   }
   let more:HTMLDetailsElement;
   let pairForm:HTMLFormElement,pairInput:HTMLInputElement,pairStatus:HTMLElement,localButton:HTMLButtonElement,cloudButton:HTMLButtonElement,pairSubmit:HTMLButtonElement;
@@ -306,5 +313,5 @@ export function createBrowserPanel(options:Options) {
     }
     return 'Tarayıcı komutu desteklenmiyor.';
   }
-  return Object.freeze({open,openMany,close,execute,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
+  return Object.freeze({open,openMany,close,execute,agentTask,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
 }
