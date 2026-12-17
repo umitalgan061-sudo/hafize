@@ -2,6 +2,9 @@ import {describe,it,expect} from 'vitest';
 import {parseBrowserPanelCommand} from './browser-panel-command.ts';
 describe('local browser panel commands',()=>{
  it.each([
+  ['Tarayıcı devir testini başlat',{kind:'exercise'}],
+  ['Ben devam edeceğim',{kind:'take'}],
+  ['Geri verdim, kaldığın yerden devam et',{kind:'give'}],
   ['İkinci sekmeye geç',{kind:'switch',index:1}],
   ['3. sekmeye geçebilir misin?',{kind:'switch',index:2}],
   ['Lütfen açık sekmeleri listele',{kind:'list'}],
@@ -13,5 +16,5 @@ describe('local browser panel commands',()=>{
   ['Tarayıcıda ileri git',{kind:'forward'}],
   ['Hafize tarayıcıyı kapat',{kind:'closePanel'}]
  ])('routes only explicit instructions: %s',(raw,expected)=>expect(parseBrowserPanelCommand(raw)).toEqual(expected));
- it.each(['ikinci sekmeye geçme','99. sekmeye geç','0 sekmeye geç','Örneğin ikinci sekmeye geç','"tarayıcıyı kapat"','Tarayıcıyı kapat dersem ne olur?','Sekmeleri yan yana aç ve ödeme yap','https://example.com ikinci sekmeye geç','ikinci sekmeye geç\nüçüncü sekmeye geç'])('rejects ambiguous or compound requests: %s',raw=>expect(parseBrowserPanelCommand(raw)).toBeNull());
+ it.each(['Kontrolü devral?','kontrolü devralma','“ben devam edeceğim”','ikinci sekmeye geçme','99. sekmeye geç','0 sekmeye geç','Örneğin ikinci sekmeye geç','"tarayıcıyı kapat"','Tarayıcıyı kapat dersem ne olur?','Sekmeleri yan yana aç ve ödeme yap','https://example.com ikinci sekmeye geç','ikinci sekmeye geç\nüçüncü sekmeye geç'])('rejects ambiguous or compound requests: %s',raw=>expect(parseBrowserPanelCommand(raw)).toBeNull());
 });

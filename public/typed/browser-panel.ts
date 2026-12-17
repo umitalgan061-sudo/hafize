@@ -1,3 +1,4 @@
+import {showHandoff} from './browser-handoff.ts';
 import type {BrowserPanelCommand} from './browser-panel-command.ts';
 import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHistory, stepBrowserHistory, MAX_BROWSER_TABS, type BrowserHistory } from './browser-panel-state.ts';
 import { openVisibleBrowser } from './browser-open.ts';
@@ -20,6 +21,18 @@ export function createBrowserPanel(options:Options) {
   let dockRatio:number|null=null;
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
+  let exercise:ReturnType<typeof showHandoff>|undefined,exerciseButton:HTMLButtonElement;
+  function startExercise(){
+    if(!localClient?.canExercise())return 'Yerel motoru --handoff-test ile başlatıp bağla.';
+    if(exercise||tabs.length)return 'Önce açık testi veya sekmeleri kapat.';
+    interactionRevision++;
+    panel!.dataset.exercise='true';
+    exercise=showHandoff(doc,stage,localClient,message=>{
+      exercise=undefined;
+      if(panel){delete panel.dataset.exercise;update();status.hidden=false;status.textContent=message;}
+    });
+    return 'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
+  }
   let more:HTMLDetailsElement;
   let pairForm:HTMLFormElement,pairInput:HTMLInputElement,pairStatus:HTMLElement,localButton:HTMLButtonElement,cloudButton:HTMLButtonElement,pairSubmit:HTMLButtonElement;
   let back:HTMLButtonElement, forward:HTMLButtonElement, reload:HTMLButtonElement, external:HTMLButtonElement, snapshot:HTMLButtonElement, ask:HTMLButtonElement, add:HTMLButtonElement, closeTab:HTMLButtonElement, expand:HTMLButtonElement;
@@ -115,7 +128,7 @@ export function createBrowserPanel(options:Options) {
     add.disabled=tabs.length>=MAX_BROWSER_TABS;
   }
   function addTab(url:string) {
-    if(tabs.length>=MAX_BROWSER_TABS)return false;
+    if(exercise||tabs.length>=MAX_BROWSER_TABS)return false;
     const tab:Tab={id:++nextId,history:startBrowserHistory(url),frame:element('iframe'),status:INITIAL_STATUS,revision:0};
     const previous=current();if(previous)closeRemote(previous);tabs.push(tab);active=tab.id;navigate(tab);return true;
   }
@@ -130,7 +143,7 @@ export function createBrowserPanel(options:Options) {
   }
   function step(direction:-1|1){interactionRevision++;const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
   function removeTab(){interactionRevision++;const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
-  function releasePairing(){pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
+  function releasePairing(){exercise?.stop();pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
   function close(){interactionRevision++;releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;comparing=false;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
@@ -152,7 +165,7 @@ export function createBrowserPanel(options:Options) {
     }catch(error){if(!abort.signal.aborted&&tabs.includes(tab)&&tab.revision===revision){const code=String((error as {code?:unknown})?.code||'');setStatus(tab,code==='BROWSER_PREVIEW_BUSY'?'Önizleme sunucusu meşgul. Daha sonra elle yeniden dene.':code==='BROWSER_PREVIEW_HOST_NOT_ALLOWED'?'Bu site sunucu önizlemesi için izinli değil. Gömülü görünümü veya harici tarayıcıyı kullan.':'Sunucu önizlemesi alınamadı. Site erişimini veya harici tarayıcıyı kontrol et.');}}
     finally{if(tab.preview===abort)tab.preview=undefined;update();}
   }
-  function syncEngine(){localButton.textContent=localClient?'Yerel ✓':'Yerel motoru bağla';localButton.title=localClient?'Yerel motor bağlı — eşleştirmeyi değiştir':'Yerel motoru bağla';cloudButton.disabled=!localClient;}
+  function syncEngine(){exerciseButton.hidden=!localClient?.canExercise();localButton.textContent=localClient?'Yerel ✓':'Yerel motoru bağla';localButton.title=localClient?'Yerel motor bağlı — eşleştirmeyi değiştir':'Yerel motoru bağla';cloudButton.disabled=!localClient;}
   async function pair(){
     const code=normalizeLocalPairingCode(pairInput.value);pairInput.value='';
     if(!code){pairStatus.textContent='Yardımcı uygulamanın gösterdiği 64 karakterlik eşleştirme kodunu gir.';return;}
@@ -196,7 +209,8 @@ export function createBrowserPanel(options:Options) {
     ask=button('Hafize’ye sor',()=>{const t=current();if(t)options.ask(browserAddress(t.history));});
     localButton=button('Yerel motoru bağla',()=>{pairForm.hidden=!pairForm.hidden;if(!pairForm.hidden)pairInput.focus();});
     cloudButton=button('Bulut motoruna geç',()=>{releasePairing();syncEngine();pairForm.hidden=true;const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);});
-    menu.append(external,snapshot,ask,cloudButton);more.append(menu);menu.addEventListener('click',event=>{if((event.target as HTMLElement).closest('button'))more.open=false;});actions.append(localButton,more);
+    exerciseButton=button('Devir testini başlat',()=>{status.hidden=false;status.textContent=startExercise();});
+    menu.append(exerciseButton,external,snapshot,ask,cloudButton);more.append(menu);menu.addEventListener('click',event=>{if((event.target as HTMLElement).closest('button'))more.open=false;});actions.append(localButton,more);
     pairForm=element('form','hz-browser-pairing');pairForm.hidden=true;
     const help=element('p','hz-browser-note');help.textContent='Terminaldeki kodu yalnızca buraya gir. Sohbette paylaşma.';
     const guide=element('a');guide.href='https://github.com/umitalgan061-sudo/hafize/blob/main/docs/LOCAL_BROWSER_COMPANION.md';guide.textContent='Kurulum talimatı';guide.target='_blank';guide.rel='noopener noreferrer';
@@ -257,9 +271,10 @@ export function createBrowserPanel(options:Options) {
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }
-  function open(url?:string){mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
+  function open(url?:string){if(exercise)return false;mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
   function openMany(raw:readonly string[],sideBySide=false){
     const urls=[...new Set(raw.map(u=>embeddedBrowserUrl(u,doc.location.origin)).filter((u):u is string=>Boolean(u)))].slice(0,MAX_BROWSER_TABS);
+    if(exercise)return {opened:0,existing:0,skipped:urls.length};
     if(!urls.length)return {opened:0,existing:0,skipped:0};
     mount();delete address.dataset.newTab;
     let opened=0,existing=0,skipped=0;
@@ -271,6 +286,10 @@ export function createBrowserPanel(options:Options) {
     if(!panel)return 'Hafize tarayıcısı açık değil. Önce bir sayfa aç.';
     const tab=current();
     if(command.kind==='closePanel'){close();return 'Hafize tarayıcı panelini kapattım.';}
+    if(command.kind==='exercise')return startExercise();
+    if(command.kind==='take')return exercise?.take()?'Devir istendi. Panelde doğrulamayı bekle.':'Devralınabilir test yok.';
+    if(command.kind==='give')return exercise?.give()?'Form yeniden okunuyor. Arama için panelde onay gerekiyor.':'Elle düzenlenen geçerli bir test formu gerekli.';
+    if(command.kind==='stopExercise'){exercise?.stop();return 'Yerel test denetimi kapalı.';}
     if(command.kind==='list')return tabs.length?tabs.map((item,i)=>`${i+1}. ${new URL(browserAddress(item.history)).hostname}${item===tab?' (etkin)':''}`).join('\n'):'Açık sekme yok.';
     if(command.kind==='switch'){const item=tabs[command.index];if(!item)return 'Bu numarada açık sekme yok.';selectTab(item);return `${command.index+1}. sekmeye geçtim.`;}
     if(command.kind==='compare'||command.kind==='single'){
