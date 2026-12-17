@@ -32,7 +32,7 @@ export async function verifyHandoff(browser,adapter,rounds=20){
  const timed=async(list,body)=>{const t=performance.now();const r=await send(body);list.push(performance.now()-t);return r;};
  try{
   const probe=await send({op:'probe'});
-  assert.equal(probe.sharedTab,1,'yardımcı ortak sekme protokolünü bildirmedi');
+  assert.equal(probe.sharedTab,2,'yardımcı ortak sekme protokolünü bildirmedi');
   for(let i=0;i<rounds;i++){
    const opened=await send({op:'open',url:'hafize-test:sehir-arama'});
    assert.equal(opened.mode,'remote-interactive',opened.error);

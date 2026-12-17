@@ -2823,7 +2823,7 @@ async function handleBrowserAgentStep(req, res) {
   try { body = await readJson(req, 32_000); } catch { sendJson(res, 400, { error: 'BROWSER_AGENT_REQUEST_INVALID' }); return; }
   const requestAbort = attachDisconnectAbort(req, 30_000, res);
   try {
-    const result = await decideBrowserStep(body, { complete: (payload, signal) => agentModelCompletion({ ...payload, model: NVIDIA_DEFAULT_MODEL }, signal), signal: requestAbort.signal });
+    const result = await decideBrowserStep(body, { complete: (payload, signal) => agentModelCompletion({ ...payload, model: NVIDIA_DEFAULT_MODEL }, signal), signal: requestAbort.signal, allowWeb: process.env.HAFIZE_BROWSER_GENERAL_WEB !== 'off' });
     sendJson(res, 200, result);
   } catch (error) {
     if (error instanceof StepInputError) { sendJson(res, error.code === 'BROWSER_AGENT_STEP_LIMIT' ? 409 : 400, { error: error.code }); return; }

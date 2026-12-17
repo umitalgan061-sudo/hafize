@@ -28,9 +28,11 @@ describe('shared tab control',()=>{
   expect(code(()=>validateAgent(agent({expires:now+60000}),now))).toBe('BROWSER_REQUEST_INVALID');
   expect(code(()=>validateAgent(agent({revision:null}),now))).toBe('BROWSER_STALE_DOCUMENT');
   expect(code(()=>validateAgent(agent({revision:null,action:{kind:'observe'}}),now))).toBe('ok');
-  for(const action of [{kind:'evaluate',code:'1'},{kind:'click',ref:'#ara'},{kind:'click',ref:'e1',x:5},{kind:'type',ref:'e1',text:'a\nb'},{kind:'navigate',url:'https://x.test'},{kind:'submit',ref:'e1'}])
+  for(const action of [{kind:'evaluate',code:'1'},{kind:'click',ref:'#ara'},{kind:'click',ref:'e1',x:5},{kind:'type',ref:'e1',text:'a\nb'},{kind:'navigate',url:'http://example.com/'},{kind:'navigate',url:'https://127.0.0.1/'},{kind:'navigate',url:'https://localhost/'},{kind:'navigate',url:'https://router.lan/'},{kind:'navigate',url:'https://example.com:8443/'},{kind:'navigate',url:'https://u:p@example.com/'},{kind:'navigate',url:'https://[::1]/'},{kind:'scroll',direction:'left'},{kind:'submit',ref:'e1'}])
    expect(code(()=>validateAgent(agent({action}),now))).toBe('BROWSER_REQUEST_INVALID');
   expect(code(()=>validateAgent({...agent(),selector:'x'},now))).toBe('BROWSER_REQUEST_INVALID');
+  // Shape only: whether a tab may leave its page is decided per session (general web flag).
+  for(const action of [{kind:'navigate',url:'https://example.com/'},{kind:'scroll',direction:'down'},{kind:'back'}])expect(code(()=>validateAgent(agent({action}),now))).toBe('ok');
  });
  it('replays a receipt only for the identical command',()=>{
   const s=shared(),body=agent();
@@ -47,7 +49,7 @@ describe('shared tab in the session manager',()=>{
   const page={
    send:vi.fn(async(m:string)=>m==='Page.captureScreenshot'?{data:'/9j/AAAA'}:{}),
    close:vi.fn(async()=>{}),
-   evaluate:vi.fn(async(e:string)=>e==='location.href'?'about:blank':e.startsWith('(function observePage')?await new Promise(r=>{release=()=>r({title:'t',headings:[],elements:[],sensitive:false,origin:1});}):undefined),
+   evaluate:vi.fn(async(e:string)=>e==='location.href'?'about:blank':e.includes('function observePage')?await new Promise(r=>{release=()=>r({title:'t',headings:[],elements:[],sensitive:false,origin:1});}):undefined),
   };
   return {page,browser:{openPage:vi.fn(async()=>page)},release:()=>release()};
  };

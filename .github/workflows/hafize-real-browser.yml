@@ -1,6 +1,8 @@
 name: Hafize real browser tests
 # Hafize's browsing code against a real Chromium on Linux and Windows. Pages are local test
-# fixtures served by the test itself; no public site is opened. Kept apart from the simulated
+# fixtures served by the test itself, except one general-web scenario that opens example.com,
+# example.org and the page example.com links to, through the companion's own egress proxy, and
+# checks that loopback, LAN and cloud metadata stay blocked. Kept apart from the simulated
 # suite in quality.yml so that a real-browser result is never mixed with a mocked one.
 on:
   pull_request:

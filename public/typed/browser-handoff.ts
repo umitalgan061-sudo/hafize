@@ -1,4 +1,4 @@
-import type {LocalBrowserClient,SharedFrame,SharedView,SharedControl} from './local-browser-client.ts';
+import {sharedWebUrl,type LocalBrowserClient,type SharedFrame,type SharedView,type SharedControl} from './local-browser-client.ts';
 import {imagePoint,type RemoteAction} from './remote-browser-viewport.ts';
 import {runAgent,userChanges,describe,type AgentState,type StepRequest,type StepResponse,type AgentLogEntry} from './browser-agent-driver.ts';
 
@@ -13,21 +13,34 @@ export type HandoffAgent={goal:string;decide:(request:StepRequest,signal:AbortSi
 const STATES={reading:'Sayfayı okuyor…',deciding:'Sonraki adımı seçiyor…',acting:'İşlem yapıyor…',approval:'Onayını bekliyor…'} as const;
 const KEYS:[string,string][]= [['Home','Başa'],['End','Sona'],['Backspace','Sil ←'],['Tab','Tab'],['ArrowUp','↑'],['ArrowDown','↓'],['Enter','Enter'],['Escape','Esc']];
 const CITY=/^[a-zA-ZçğıöşüÇĞİÖŞÜ ]{1,40}$/;
+/** What the owner typed in the address bar, as a public https address, or null. */
+export function addressFromInput(raw:string):string|null{
+ const t=raw.trim();if(!t||t.length>2048||/\s/.test(t))return null;
+ const withScheme=/^[a-z][a-z0-9+.-]*:/i.test(t)?t:'https://'+t;
+ return sharedWebUrl(withScheme)?new URL(withScheme).href:null;
+}
 
 export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserClient,ended:(message:string)=>void,agent?:HandoffAgent){
  const win=doc.defaultView!;
+ const web=Boolean(agent)&&client.canBrowseWeb();
  const root=doc.createElement('section');root.className='hz-handoff';
  const bar=doc.createElement('div');bar.className='hz-handoff-bar';
  const who=doc.createElement('strong');who.setAttribute('role','status');
- const engine=doc.createElement('span');engine.textContent=agent?'Yerel Chromium · canlı sekme · adımları Hafize’nin modeli seçiyor':'Yerel Chromium · canlı sekme · sabit gösterim (model değil)';
+ const engine=doc.createElement('span');engine.textContent=agent?(web?'Yerel Chromium · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor':'Yerel Chromium · canlı sekme · adımları Hafize’nin modeli seçiyor'):'Yerel Chromium · canlı sekme · sabit gösterim (model değil)';
  const status=doc.createElement('p');status.setAttribute('aria-live','polite');
- const image=doc.createElement('img');image.alt='Canlı sekme · şehir araması test sayfası';image.draggable=false;
+ const image=doc.createElement('img');image.alt=web?'Canlı sekme':'Canlı sekme · şehir araması test sayfası';image.draggable=false;
  const manual=doc.createElement('form');manual.className='hz-handoff-manual';manual.hidden=true;
  const text=doc.createElement('input');text.setAttribute('aria-label','Canlı sayfaya yaz');text.maxLength=200;text.autocomplete='off';text.spellcheck=false;text.placeholder='Seçili alana yazılacak metin';
  const write=doc.createElement('button');write.type='submit';write.textContent='Yaz';
  const keys=doc.createElement('div');
  for(const [key,label] of KEYS){const b=doc.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label','Tuş '+key);b.addEventListener('click',()=>user({kind:'key',key}));keys.append(b);}
  manual.append(text,write,keys);
+ // Address line and, while the owner holds control, the address bar with back/forward/reload.
+ const address=doc.createElement('p');address.className='hz-handoff-address';address.hidden=!web;
+ const nav=doc.createElement('form');nav.className='hz-handoff-nav';nav.hidden=true;
+ const urlInput=doc.createElement('input');urlInput.setAttribute('aria-label','Adres');urlInput.maxLength=2048;urlInput.autocomplete='off';urlInput.spellcheck=false;urlInput.placeholder='https://…';
+ const go=doc.createElement('button');go.type='submit';go.textContent='Git';
+ nav.append(button('←',()=>history('back'),'Geri'),button('→',()=>history('forward'),'İleri'),button('⟳',()=>history('reload'),'Yenile'),urlInput,go);
  const card=doc.createElement('div');card.className='hz-handoff-card';card.hidden=true;
  const goal=doc.createElement('p');goal.className='hz-handoff-goal';goal.hidden=!agent;if(agent)goal.textContent='Görev: '+agent.goal;
  const log=doc.createElement('ol');log.className='hz-handoff-log';log.hidden=true;log.setAttribute('aria-label','Hafize’nin adımları');
@@ -36,21 +49,21 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const giveButton=button('Hafize’ye geri ver',()=>{give();});
  controls.append(takeButton,giveButton,button('Durdur',()=>stop()));
  bar.append(who,engine);
- root.append(bar,goal,controls,status,card,log,image,manual);
+ root.append(bar,goal,controls,address,nav,status,card,log,image,manual);
  let id='',frame:SharedFrame|undefined,view:SharedView|undefined,closed=false,inputBusy=false;
  let agentAbort=new AbortController();
  const life=new AbortController();
  const pendingText:RemoteAction[]=[];
- function button(label:string,action:()=>void){const n=doc.createElement('button');n.type='button';n.textContent=label;n.addEventListener('click',action);return n;}
+ function button(label:string,action:()=>void,aria?:string){const n=doc.createElement('button');n.type='button';n.textContent=label;if(aria)n.setAttribute('aria-label',aria);n.addEventListener('click',action);return n;}
  function say(message:string){status.textContent=message;}
  function show(f:SharedFrame|SharedControl){
   // Control replies carry no picture; keep the last picture but always take the new generation.
-  if('image' in f){frame=f;image.src='data:image/jpeg;base64,'+f.image;}
+  if('image' in f){frame=f;image.src='data:image/jpeg;base64,'+f.image;if(web){address.textContent=f.url==='hafize:yeni-sekme'?'Boş sekme':f.url;root.dataset.url=f.url;}}
   else if(frame)frame={...frame,controller:f.controller,generation:f.generation,approval:f.approval};
   const mine=f.controller==='user';
   who.textContent=mine?'Kontrol sende':'Kontrol Hafize’de';
   root.dataset.controller=f.controller;
-  manual.hidden=!mine;takeButton.hidden=mine;giveButton.hidden=!mine;
+  manual.hidden=!mine;nav.hidden=!(mine&&web);takeButton.hidden=mine;giveButton.hidden=!mine;
   image.classList.toggle('hz-handoff-live',mine);
  }
  function stop(message='Canlı sekme kapatıldı.'){
@@ -79,7 +92,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const ref=(name:string)=>view?.elements.find(e=>e.name===name)?.ref;
  const value=(name:string)=>view?.elements.find(e=>e.name===name)?.value??'';
  // ---- The model's side (a goal from the chat).
- const run:AgentState|undefined=agent?{goal:agent.goal,steps:0,history:[]}:undefined;
+ const run:AgentState|undefined=agent?{goal:agent.goal,steps:0,history:[],...(web?{web:true}:{})}:undefined;
  let pendingApproval:{resolve:(v:SharedView|null)=>void;reject:(e:unknown)=>void}|undefined;
  function record(entry:AgentLogEntry){
   const item=doc.createElement('li');
@@ -116,7 +129,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
    if(changes.length)say('Değişikliğini gördüm: '+changes.map(c=>c.name+' “'+c.to+'”').join(', ')+'. Planı buna göre güncelliyorum.');
    const result=await runAgent(run,{
     observe:()=>step({kind:'observe'},signal),
-    act:action=>{root.dataset.lastLabel=describe(action.kind==='type'?{...action,why:''}:action.kind==='select'?{...action,why:''}:{kind:action.kind,ref:action.ref,why:''},view!);return step(action,signal);},
+    act:action=>{root.dataset.lastLabel=describe({...action,why:''} as Parameters<typeof describe>[0],view!);return step(action,signal);},
     approve:(asked,ref)=>confirmSend(asked,ref,signal),
     decide:(request,s)=>agent.decide(request,s),
     state:kind=>{root.dataset.agentState=kind;if(!changes.length||kind!=='reading')say(STATES[kind]);},
@@ -209,6 +222,11 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   }).catch(error=>lost(error,'Kontrol geri verilemedi.'));
   return true;
  }
+ async function history(direction:'back'|'forward'|'reload'){
+  if(closed||!id||frame?.controller!=='user')return;
+  try{show(await client.shared.history(id,direction,life.signal));}
+  catch(error){const c=String((error as {code?:unknown})?.code||'');if(/^BROWSER_(HISTORY_EMPTY|NETWORK_|NAVIGATION_FAILED|TARGET_NOT_ALLOWED)/.test(c)){say(c==='BROWSER_HISTORY_EMPTY'?'Gidilecek sayfa yok.':'Sayfa açılamadı ('+c+').');void refresh();}else lost(error,'');}
+ }
  async function refresh(){try{const f=await client.shared.frame(id,life.signal);if(!closed)show(f);}catch(error){lost(error,'');}}
  function user(action:RemoteAction){
   if(closed||frame?.controller!=='user')return;
@@ -228,6 +246,14 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
    }
   }finally{inputBusy=false;root.dataset.inputIdle='true';}
  }
+ nav.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(closed||!id||frame?.controller!=='user')return;
+  const url=addressFromInput(urlInput.value);
+  if(!url){say('Yalnız herkese açık https adresleri açılır; yerel ve kurum içi adresler kapalı.');return;}
+  say('Açılıyor…');
+  void client.shared.navigate(id,url,life.signal).then(f=>{show(f);say('Kontrol sende.');}).catch(error=>{const c=String((error as {code?:unknown})?.code||'');if(/^BROWSER_(NETWORK_|NAVIGATION_FAILED|TARGET_NOT_ALLOWED)/.test(c)){say('Sayfa açılamadı ('+c+').');void refresh();}else lost(error,'');});
+ });
  manual.addEventListener('submit',event=>{event.preventDefault();const t=text.value;if(!t)return;text.value='';user({kind:'text',text:t});});
  image.addEventListener('click',event=>{
   if(frame?.controller!=='user')return;
@@ -237,7 +263,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  stage.append(root);
  doc.addEventListener('visibilitychange',hide);win.addEventListener('pagehide',hide);
  say('Canlı sekme açılıyor…');
- void client.shared.open(life.signal).then(f=>{
+ void client.shared.open(life.signal,web).then(f=>{
   if(closed){void client.shared.close(f.id).catch(()=>{});return;}
   id=f.id;root.dataset.session=f.id;show(f);void hafizeStart();
  }).catch(error=>lost(error,'Canlı sekme açılamadı.'));

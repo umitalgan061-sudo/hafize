@@ -1,10 +1,10 @@
-import {SHARED_FIXTURE,SHARED_PROTOCOL,installFixture,makeShared,control,controlState,validateAgent,receipt,agentStep} from './shared-tab.mjs';
+import {SHARED_FIXTURE,SHARED_BLANK,SHARED_PROTOCOL,installFixture,makeShared,control,controlState,validateAgent,receipt,agentStep,navigateShared} from './shared-tab.mjs';
 import {randomUUID} from 'node:crypto';
-import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,inputAction,validScope,validId,LOCAL_TEXT_KEYS} from './policy.mjs';
+import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,publicWebUrl,inputAction,validScope,validId,LOCAL_TEXT_KEYS} from './policy.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const DEFAULT_OPERATION_MS=42000;
 function fail(code,status){return Object.assign(new Error(code),{code,status});}
-export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false,allowExercise=false}){
+export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false,allowExercise=false,generalWeb=false}){
  let session=null,operation=null,recovering=false,memoryInterrupted=false;
  const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
  async function dispose(){const old=session;session=null;if(old)await old.page.close().catch(()=>{});}
@@ -18,7 +18,10 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
  async function capture(s,renew=false){
   await ensureMemory();
   const href=await s.page.evaluate('location.href');
-  const url=s.fixture?(href==='about:blank'?SHARED_FIXTURE:null):targetUrl(href);
+  let url=s.fixture?(href==='about:blank'?SHARED_FIXTURE:null):s.web?(href==='about:blank'?SHARED_BLANK:publicWebUrl(href)):targetUrl(href);
+  // On the general web a refused page (private address, error page, non-https)
+  // is replaced by an empty page; the session and its control state stay.
+  if(!url&&s.web){await s.page.send('Page.navigate',{url:'about:blank'}).catch(()=>{});await pause(150);s.revision=null;url=SHARED_BLANK;}
   if(!url){await dispose();throw fail('BROWSER_TARGET_CHANGED',403);}
   const shot=await s.page.send('Page.captureScreenshot',{format:'jpeg',quality:70,captureBeyondViewport:false});
   if(typeof shot.data!=='string'||shot.data.length>2000000||!/^\/9j\/[A-Za-z0-9+/=]+$/.test(shot.data))throw fail('BROWSER_FRAME_INVALID',502);
@@ -56,6 +59,15 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
  async function perform(scope,owner,body){
   const op=body.op;
   if(session&&expired(session)){await dispose();publish('expired');}
+  if(op==='open'&&generalWeb&&body.url===SHARED_BLANK){
+   if(session&&session.owner!==owner)throw fail('BROWSER_OCCUPIED',429);
+   if(session){await dispose();publish('replaced');}
+   await ensureMemory();
+   const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
+   session=makeShared({id:randomUUID(),owner,scope,page,requestedUrl:SHARED_BLANK,started:now(),last:now(),seq:0},{web:true});
+   try{await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});return await capture(session,true);}
+   catch(error){await dispose();throw error;}
+  }
   if(op==='open'&&allowExercise&&body.url===SHARED_FIXTURE){
    if(session&&session.owner!==owner)throw fail('BROWSER_OCCUPIED',429);
    if(session){await dispose();publish('replaced');}
@@ -100,7 +112,16 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    if(!session.shared)throw fail('BROWSER_AGENT_UNAVAILABLE',403);
    const s=session;
    try{return await agentStep(s,body,{now,pause,alive:()=>session===s&&!recovering&&!memoryInterrupted&&!expired(s),capture:x=>capture(x,true)});}
-   catch(error){if(session===s&&!/^BROWSER_(CONTROL_CHANGED|STALE_DOCUMENT|COMMAND_EXPIRED|APPROVAL_[A-Z]+|TARGET_MISSING|PRIVATE_INPUT_REQUIRED|ACTION_OUTCOME_UNKNOWN)$/.test(error?.code))await dispose();throw error;}
+   catch(error){if(session===s&&!/^BROWSER_(CONTROL_CHANGED|STALE_DOCUMENT|COMMAND_EXPIRED|APPROVAL_[A-Z]+|TARGET_MISSING|TARGET_NOT_ALLOWED|PRIVATE_INPUT_REQUIRED|ACTION_OUTCOME_UNKNOWN|HISTORY_EMPTY|NAVIGATION_FAILED|NETWORK_[A-Z]+)$/.test(error?.code))await dispose();throw error;}
+  }
+  if(op==='navigate'||op==='history'){
+   // The owner's address bar and back/forward/reload on a general-web tab.
+   if(!session.shared||!session.web)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
+   if(session.controller!=='user')throw fail('BROWSER_CONTROL_CHANGED',409);
+   const url=op==='navigate'?publicWebUrl(body.url):null;
+   if(op==='navigate'&&!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
+   await navigateShared(session,op==='navigate'?{url}:{direction:body.direction},pause);
+   return await capture(session,true);
   }
   if(op==='input'){
    if(!inputAction(body.action,allowKeyboard))throw fail('BROWSER_INPUT_INVALID',400);
@@ -129,9 +150,11 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    if(!mine(session)||!session.shared)throw fail('BROWSER_SESSION_EXPIRED',404);
    const replay=receipt(session,body);if(replay)return replay;
   }else{
-  const expected=op==='open'?['op','url']:op==='input'?['op','id','action']:['op','id'];
+  const expected=op==='open'||op==='navigate'?(op==='open'?['op','url']:['op','id','url']):op==='input'?['op','id','action']:op==='history'?['op','id','direction']:['op','id'];
   const optional=op==='open'?['fresh']:op==='frame'?['active']:[];
-  if(!['open','frame','input','close'].includes(op)||expected.some(k=>!Object.hasOwn(body,k))||keys.some(k=>!expected.includes(k)&&!optional.includes(k))||optional.some(k=>Object.hasOwn(body,k)&&typeof body[k]!=='boolean'))throw fail('BROWSER_REQUEST_INVALID',400);
+  if(op==='history'&&!['back','forward','reload'].includes(body.direction))throw fail('BROWSER_REQUEST_INVALID',400);
+  if(op==='navigate'&&typeof body.url!=='string')throw fail('BROWSER_REQUEST_INVALID',400);
+  if(!['open','frame','input','close','navigate','history'].includes(op)||expected.some(k=>!Object.hasOwn(body,k))||keys.some(k=>!expected.includes(k)&&!optional.includes(k))||optional.some(k=>Object.hasOwn(body,k)&&typeof body[k]!=='boolean'))throw fail('BROWSER_REQUEST_INVALID',400);
   if(op!=='open'&&!validId(body.id))throw fail('BROWSER_REQUEST_INVALID',400);
   }
   if(recovering)throw fail('BROWSER_RECOVERING',503);
@@ -146,5 +169,5 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   }catch(error){if(memoryInterrupted){session=null;error=fail('BROWSER_MEMORY_PRESSURE',503);}publish('operation',{op,ok:false,code:typeof error?.code==='string'&&/^BROWSER_[A-Z_]+$/.test(error.code)?error.code:'BROWSER_WORKER_FAILED',ms:Math.max(0,now()-began)});throw error;}
   finally{clearTimeout(timer);if(operation===current){operation=null;memoryInterrupted=false;}}
  }
- return {allowExercise,sharedProtocol:SHARED_PROTOCOL,execute,reap,dispose,snapshot,interruptMemory};
+ return {allowExercise,generalWeb,sharedProtocol:SHARED_PROTOCOL,execute,reap,dispose,snapshot,interruptMemory};
 }
