@@ -1,5 +1,9 @@
 # Hafize yayın durumu
 
+## 17 Aralık 2026 · Son kanıt
+
+#1614 de498cf ana dal CI 50041549982 başarılı, #1615 3ff3a7c PR CI 50041773769 (2544/2544) başarılı ve merge. Son Render 556df39, dep-dchohi1ksfps739ud4vg. Korumalı workflow dispatch bağlantıda yok; doğrudan deploy yapılmadı. Word takip paketi CI ayrı, canlı değil.
+
 ## 17 Aralık 2026 · Üretkenlik kesiti
 
 - #1609, #1610, #1611 ve #1612 merge edildi; son main `382b330`, #1612 PR CI 50020479540 (341 dosya/2534 test, dört zorunlu kontrol). #1613 CI ve merge ayrıca doğrulanmalı.
