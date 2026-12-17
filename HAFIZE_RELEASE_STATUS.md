@@ -4,7 +4,7 @@
 
 - #1591 `e4fbe75`, #1592 `6880581`, #1593 `5b3e37d` main'e zorunlu dört kontrolden sonra birleşti. [5b3e37d ana dal CI](https://github.com/umitalgan061-sudo/hafize/actions/runs/49981823967): 339 dosya, 2499/2499 test. #1590'ın kodu #1593'te aynen taşındı; eski PR kapatıldı.
 - Render API son live: `52c8784fcac4adfe9c347b9c2ce3b570e2f65481`, dep-dchhsdhksfps73966isg. [Korumalı yayın koşusu](https://github.com/umitalgan061-sudo/hafize/actions/runs/49931411904) başarılı olarak kayıtlı. Yeni main henüz Render'da doğrulanmadı; /release.json ve /api/health/live doğrudan sorguları bu oturumda erişilemedi.
-- Yayın, yalnız mevcut gated workflow ile yapılır; Render doğrudan tetiklenmedi. #1594 yalnız yeniden başlatma test fixture düzeltmesidir, uygulama yayını sayılmaz.
+- Yayın, yalnız mevcut gated workflow ile yapılır; Render doğrudan tetiklenmedi. #1594 dört zorunlu kontrolden sonra 9aa4dc0 ile birleşti; yalnız yeniden başlatma test fixture düzeltmesidir, uygulama yayını sayılmaz.
 - Fiziksel cihaz sesi ve NVIDIA model kalitesi ölçülmedi.
 
 

@@ -9,7 +9,7 @@ K = kod var, T = otomatik/sentetik test kanıtı, M = main'e birleşti, L = canl
 | Bölüm | K | T | M | L | G | Açık kabul ve öncelik |
 |---|---|---|---|---|---|---|
 | 1 Merkezi geliştirme | + | ~ | + | — | — | Bu matris ve kalıcı belgeler; her yeni pakette kanıt/SHA güncelle. |
-| 2 CI ve yayın | + | + | + | ~ | ? | P0 #1591–1593 birleşti; #1594 atomik test fixture PR'ı açık; Windows CDP zaman aşımı kök nedeni açık; korumalı yayın ve SHA doğrulama. |
+| 2 CI ve yayın | + | + | + | ~ | ? | P0 #1591–1593 birleşti; #1594 atomik test fixture düzeltmesi birleşti (9aa4dc0); Windows CDP zaman aşımı kök nedeni açık; korumalı yayın ve SHA doğrulama. |
 | 3 Unified Intelligence Core | ~ | ~ | ~ | ~ | ? | P1 mevcut niyet, hafıza, router ve araç bütçesini ortak karar/kanıt akışında test et; yeni paralel motor yazma. |
 | 4 Türkçe genelleme | + | ~ | + | ~ | ? | 497 senaryo, son belgeli bağımsız 68/80 (%85); yeni ölçüm, 1000 senaryo hedefi, yanlış araç/mutasyon oranı ve %95 bağımsız hedef açık. |
 | 5 Otonom görev yürütme | ~ | ~ | ~ | ~ | ? | P1 orchestrator/checkpoint mevcut; gerçek uzun görev, idempotency ve kesintide kalıcı grafik kabulü açık. |
@@ -30,6 +30,8 @@ K = kod var, T = otomatik/sentetik test kanıtı, M = main'e birleşti, L = canl
 | 20 Intelligence Benchmark | + | ~ | + | ~ | ? | 19 alan Benchmark 2.0 tarihsel kanıtı; yeni bağımsız görev ve fiziksel/gerçek model katmanları, 4.0 hedefi açık. |
 | 21 Bağımsız eksiklik keşfi | + | ~ | ~ | — | — | Kök nedeni doğrulanan küçük güvenli paketler, ör. #1594; yapay satır/özellik hacmi yok. |
 | 22 Uygulama/yayın | + | + | + | ~ | ? | Her PR dört zorunlu kontrol; Render yalnız korumalı workflow. Son canlı commit ile fark kapanmadı. |
+
+Takip: #1594 dört zorunlu PR kontrolü başarılı (CI 49981940231, 2499/2499), 9aa4dc0 ile merge edildi; bu kesit yalnız test dosyası değişikliğidir.
 
 Bağımsız ilerlemeyi durdurmayan kullanıcı müdahalesi: NVIDIA laboratuvarı (sorun 38), izinli Hey Hafize ses verisi ve fiziksel cihaz (sorun 39). Gerçek performans/veri ölçülmeden sonuç veya sağlayıcı sırası değiştirilmez.
 

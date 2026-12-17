@@ -2,7 +2,7 @@
 
 ## 2026-12-17
 
-- #1593, #1590'ın çakışan çalışmasını güncel main üzerinde koruyarak dört zorunlu kontrolle 5b3e37d'ye birleşti; eski PR kapatıldı. Ana dal CI 49981823967: 339 dosya, 2499 test. #1594'te sahte GitHub JSON dosyası atomik rename ile yayımlanır; parent'ın yarım JSON okuma yarışı giderilir, CI ayrı. Windows geçmiş hata 49840338214/153571921197: BROWSER_CONNECT_TIMEOUT, sandbox korunuyor; derin neden henüz belirlenmedi. Birleşik kabul matrisi HAFIZE_TEST_MATRIX.md üst bölümünde. Son Render live kaydı 52c8784, yeni canlı işlev doğrulaması yok.
+- #1593, #1590'ın çakışan çalışmasını güncel main üzerinde koruyarak dört zorunlu kontrolle 5b3e37d'ye birleşti; eski PR kapatıldı. Ana dal CI 49981823967: 339 dosya, 2499 test. #1594'te sahte GitHub JSON dosyası atomik rename ile yayımlanır; parent'ın yarım JSON okuma yarışı giderilir, dört zorunlu kontrol başarılı (49981940231), 9aa4dc0 ile merge edildi. Windows geçmiş hata 49840338214/153571921197: BROWSER_CONNECT_TIMEOUT, sandbox korunuyor; derin neden henüz belirlenmedi. Birleşik kabul matrisi HAFIZE_TEST_MATRIX.md üst bölümünde. Son Render live kaydı 52c8784, yeni canlı işlev doğrulaması yok.
 
 - #1592 dört zorunlu kalite kontrolünden geçti ([CI](https://github.com/umitalgan061-sudo/hafize/actions/runs/49979249021)) ve 6880581 ile birleşti. #1590 eski ana dalla çakıştığından üç kod/test dosyasının eski ve yeni main blob SHA değerleri karşılaştırıldı; değişmedikleri doğrulandı. İncelenmiş değişiklikler yeni main tabanlı ayrı dala taşındı; ses değişiklikleri korundu. Alt ajan kimliği, onay ve delegasyon callback sınırları ile zorunlu nested simülasyon korunuyor. Yeni CI ve canlı yayın ayrı doğrulanmalı.
 

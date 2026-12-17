@@ -46,7 +46,7 @@
 | 40 | P2 | Ajanlar | `scripts/test-nested-delegation.mjs` simülasyonu başarısız (DELEGATED_AGENT_FAILED) | Çözüldü (merge), canlı doğrulama bekliyor | #1593 `5b3e37d`, zorunlu offline nested regresyon ve dört kalite kontrolü başarılı, ana dal 2499/2499; eski #1590 çakışmadan sonra aynı kodla taşındı. Gerçek model kalitesi ayrı açık. |
 
 | 41 | P1 | CI | Windows Chromium CDP bağlantısı aralıklı zaman aşımı | Açık | 49840338214/153571921197 BROWSER_CONNECT_TIMEOUT; sonraki #1593 Windows kontrolü başarılı. Daha derin neden doğrulanmadı, sandbox kapatılmadı. |
-| 42 | P1 | CI | Restart test mock JSON yazarken parent okuyor | PR'da | #1594 atomik aynı dizin rename; gerçek yedek davranışı değiştirilmedi, CI bekliyor. |
+| 42 | P1 | CI | Restart test mock JSON yazarken parent okuyor | Çözüldü (merge, test fixture) | #1594 atomik aynı dizin rename; gerçek yedek davranışı değiştirilmedi; dört zorunlu kontrol başarılı, 9aa4dc0. |
 
 ## Devirde bulunan ek sorunlar
 

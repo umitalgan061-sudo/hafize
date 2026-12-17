@@ -2,7 +2,7 @@
 
 ## 17 Aralık 2026 · Güncel devir
 
-#1591–1593 main'e birleşti; 5b3e37d ana dal kalitesi 2499/2499. #1590'ın kodu #1593 içinde korunarak eski PR kapatıldı. #1594 test fixture PR'ı açık. Render live kaydı 52c8784; yeni yayını korumalı workflow ile doğrula. [Birleşik kabul matrisi](HAFIZE_TEST_MATRIX.md) güncel iş sırasını ve kanıt ayrımını içeriyor. Fiziksel cihaz ve NVIDIA laboratuvarı hâlâ kullanıcı müdahalesi bekliyor.
+#1591–1593 main'e birleşti; 5b3e37d ana dal kalitesi 2499/2499. #1590'ın kodu #1593 içinde korunarak eski PR kapatıldı. #1594 test fixture düzeltmesi dört zorunlu kontrolden sonra 9aa4dc0 ile birleşti. Render live kaydı 52c8784; yeni yayını korumalı workflow ile doğrula. [Birleşik kabul matrisi](HAFIZE_TEST_MATRIX.md) güncel iş sırasını ve kanıt ayrımını içeriyor. Fiziksel cihaz ve NVIDIA laboratuvarı hâlâ kullanıcı müdahalesi bekliyor.
 
 ## 16 Aralık 2026 · Claude Duet için başlangıç
 
