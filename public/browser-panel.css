@@ -108,5 +108,8 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
 .hz-handoff-manual:not([hidden]){display:flex;flex-direction:column;gap:8px}
 .hz-handoff img.hz-handoff-live{cursor:crosshair;outline:2px solid var(--accent)}
 .hz-handoff-goal{margin:0;font-weight:600}
+.hz-handoff-address{margin:0;font-size:.85em;opacity:.8;overflow-wrap:anywhere}
+.hz-handoff-nav:not([hidden]){display:flex;gap:6px;align-items:center}
+.hz-handoff-nav input{flex:1;min-width:0}
 .hz-handoff-log:not([hidden]){margin:0;padding-left:20px;font-size:13px;line-height:1.5;max-height:160px;overflow:auto}
 .hz-handoff-log li[data-kind="fail"],.hz-handoff-log li[data-kind="ask"]{font-weight:600}

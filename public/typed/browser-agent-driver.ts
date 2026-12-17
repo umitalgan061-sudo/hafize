@@ -6,6 +6,7 @@ import type {SharedView,SharedElement} from './local-browser-client.ts';
 // revision again) → keep the worker's fresh reading for the next round.
 // A send always waits for the owner's yes; a taken control aborts the round.
 export const MAX_AGENT_STEPS=8;
+export const MAX_WEB_AGENT_STEPS=20;
 export type StepChange={name:string;from:string;to:string};
 export type StepHistory={action:string;result:string};
 export type StepDecision=
@@ -13,16 +14,21 @@ export type StepDecision=
   |{kind:'select';ref:string;option:string;why:string}
   |{kind:'click';ref:string;why:string}
   |{kind:'submit';ref:string;why:string}
+  |{kind:'navigate';url:string;why:string}
+  |{kind:'scroll';direction:'down'|'up';why:string}
+  |{kind:'back';why:string}
   |{kind:'done'|'ask'|'fail';message:string;why:string;code?:string};
-export type StepRequest={goal:string;step:number;page:{title:string;headings:string[];elements:ModelElement[]};changes:StepChange[];history:StepHistory[]};
+export type ModelPage={title:string;headings:string[];elements:ModelElement[];url?:string;text?:string;scroll?:{y:number;max:number}};
+export type StepRequest={goal:string;step:number;web?:boolean;page:ModelPage;changes:StepChange[];history:StepHistory[]};
 export type StepResponse={decision:StepDecision;modelMs:number;model:string;step:number};
 type ModelElement={ref:string;role:string;name:string;disabled?:boolean;value?:string;options?:string[];checked?:boolean;submits?:boolean};
 export type AgentLogEntry={step:number;decision:StepDecision;modelMs:number;roundMs:number;result:string};
 export type AgentOutcome={outcome:'done'|'ask'|'fail'|'limit'|'private'|'denied';message:string};
-export type AgentState={goal:string;steps:number;history:StepHistory[];last?:SharedView};
+export type AgentState={goal:string;steps:number;history:StepHistory[];last?:SharedView;web?:boolean};
+export type AgentAction={kind:'type';ref:string;text:string}|{kind:'select';ref:string;option:string}|{kind:'click';ref:string}|{kind:'submit';ref:string;approval:null}|{kind:'navigate';url:string}|{kind:'scroll';direction:'down'|'up'}|{kind:'back'};
 export type AgentDeps={
   observe():Promise<SharedView>;
-  act(action:{kind:'type';ref:string;text:string}|{kind:'select';ref:string;option:string}|{kind:'click';ref:string}|{kind:'submit';ref:string;approval:null}):Promise<SharedView>;
+  act(action:AgentAction):Promise<SharedView>;
   /** Shows the owner the exact send and, on yes, runs it once. null when the owner said no. */
   approve(view:SharedView,ref:string):Promise<SharedView|null>;
   decide(request:StepRequest,signal:AbortSignal):Promise<StepResponse>;
@@ -35,7 +41,7 @@ const ROLES=new Set(['textbox','searchbox','combobox','listbox','button','link',
 export const PRIVATE_MESSAGE='Bu sayfa parola, kod, kart veya kimlik bilgisi istiyor. Bu adımı kendin tamamla; Hafize bu alanlara yazmaz ve sayfayı modele göndermez.';
 
 /** What the model may see: roles, names and values of ordinary fields. Never a sensitive page. */
-export function pageForModel(view:SharedView):StepRequest['page']{
+export function pageForModel(view:SharedView,web=false):ModelPage{
   if(view.sensitive||view.elements.some(e=>e.sensitive))throw Object.assign(Error('BROWSER_PRIVATE_INPUT_REQUIRED'),{code:'BROWSER_PRIVATE_INPUT_REQUIRED'});
   const elements=view.elements.filter(e=>ROLES.has(e.role)).slice(0,60).map(e=>{
     const item:ModelElement={ref:e.ref,role:e.role,name:e.name.slice(0,120)};
@@ -46,7 +52,9 @@ export function pageForModel(view:SharedView):StepRequest['page']{
     if(e.submits)item.submits=true;
     return item;
   });
-  return {title:view.title.slice(0,200),headings:view.headings.slice(0,8).map(h=>h.slice(0,160)),elements};
+  const page:ModelPage={title:view.title.slice(0,200),headings:view.headings.slice(0,8).map(h=>h.slice(0,160)),elements};
+  if(web){page.url=view.url;if(typeof view.text==='string')page.text=view.text.slice(0,1500);if(view.scroll)page.scroll={y:view.scroll.y,max:view.scroll.max};}
+  return page;
 }
 const shown=(e:SharedElement)=>typeof e.checked==='boolean'?(e.checked?'işaretli':'işaretsiz'):e.value??'';
 /** Fields the owner changed while holding control, by their visible name. */
@@ -67,9 +75,13 @@ export function describe(decision:StepDecision,view:SharedView){
   if(decision.kind==='select')return `Seç · ${name} ← ${decision.option}`;
   if(decision.kind==='click')return `Tıkla · ${name}`;
   if(decision.kind==='submit')return `Gönder · ${name} (onayınla)`;
+  if(decision.kind==='navigate'){let host=decision.url;try{host=new URL(decision.url).hostname;}catch{}return `Git · ${host}`;}
+  if(decision.kind==='scroll')return `Kaydır · ${decision.direction==='down'?'aşağı':'yukarı'}`;
+  if(decision.kind==='back')return 'Geri git';
   return decision.kind==='done'?'Bitti':decision.kind==='ask'?'Soru':'Durdu';
 }
 const code=(error:unknown)=>String((error as {code?:unknown})?.code||'');
+const NAV_REFUSED=/^BROWSER_(?:NETWORK_[A-Z]+|NAVIGATION_FAILED|TARGET_NOT_ALLOWED|HISTORY_EMPTY)$/;
 
 /** Runs until the model says done/ask/fail, the owner says no, or the step budget ends. Throws on control loss. */
 export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChange[]=[]):Promise<AgentOutcome>{
@@ -78,12 +90,13 @@ export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChang
   let view=await deps.observe();state.last=view;
   for(;;){
     deps.signal.throwIfAborted();
-    if(state.steps>=MAX_AGENT_STEPS)return {outcome:'limit',message:`Adım sınırına (${MAX_AGENT_STEPS}) ulaşıldı; Hafize durdu. Sayfayı kontrol edip yeni bir istek verebilirsin.`};
+    const limit=state.web?MAX_WEB_AGENT_STEPS:MAX_AGENT_STEPS;
+    if(state.steps>=limit)return {outcome:'limit',message:`Adım sınırına (${limit}) ulaşıldı; Hafize durdu. Sayfayı kontrol edip yeni bir istek verebilirsin.`};
     let page;
-    try{page=pageForModel(view);}catch{return {outcome:'private',message:PRIVATE_MESSAGE};}
+    try{page=pageForModel(view,state.web===true);}catch{return {outcome:'private',message:PRIVATE_MESSAGE};}
     deps.state('deciding');
     const started=now();
-    const response=await deps.decide({goal:state.goal,step:state.steps,page,changes,history:state.history.slice(-12)},deps.signal);
+    const response=await deps.decide({goal:state.goal,step:state.steps,...(state.web?{web:true}:{}),page,changes,history:state.history.slice(-12)},deps.signal);
     deps.signal.throwIfAborted();
     state.steps++;
     const {decision}=response;
@@ -92,6 +105,24 @@ export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChang
     if(decision.kind==='done'||decision.kind==='ask'||decision.kind==='fail'){
       finish(decision.message);
       return {outcome:decision.kind,message:decision.message};
+    }
+    if(decision.kind==='navigate'||decision.kind==='scroll'||decision.kind==='back'){
+      if(!state.web){finish('genel web kapalı');return {outcome:'fail',message:'Bu sekmede başka sayfaya geçilemez.'};}
+      deps.state('acting');
+      const action:AgentAction=decision.kind==='navigate'?{kind:'navigate',url:decision.url}:decision.kind==='scroll'?{kind:'scroll',direction:decision.direction}:{kind:'back'};
+      const what=(decision.kind==='navigate'?'navigate '+decision.url:label).slice(0,240);
+      try{
+        view=await deps.act(action);state.last=view;
+        const result=decision.kind==='scroll'?(view.changed?'kaydırıldı':'sayfa kaymadı'):('açıldı: '+(view.title||view.url)).slice(0,120);
+        state.history.push({action:what,result});finish(result);
+      }catch(error){
+        const c=code(error);
+        if(!NAV_REFUSED.test(c)&&c!=='BROWSER_STALE_DOCUMENT')throw error;
+        const result=c==='BROWSER_NETWORK_BLOCKED'||c==='BROWSER_TARGET_NOT_ALLOWED'?'açılamadı: güvenlik engeli':c==='BROWSER_STALE_DOCUMENT'?'sayfa değişmişti, yapılmadı':'açılamadı: '+c.replace(/^BROWSER_/,'').toLowerCase();
+        state.history.push({action:what,result});finish(result);
+        deps.state('reading');view=await deps.observe();state.last=view;
+      }
+      continue;
     }
     // The server checked the step against this same page; check again before it runs.
     const ref=(decision as Extract<StepDecision,{ref:string}>).ref;

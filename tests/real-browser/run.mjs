@@ -286,6 +286,8 @@ import {verifyPanel} from './panel-handoff.mjs';
 await scenario('Yerel panelde manuel devir',()=>verifyPanel(browser));
 import {verifyPanelAgent} from './panel-agent.mjs';
 await scenario('Panel model kipinde devir ve onaylı gönderim',()=>verifyPanelAgent(browser));
+import {verifyGeneralWeb} from './general-web.mjs';
+await scenario('Genel web: gerçek site, bağlantı, geri, yerel ağ ve meta veri engeli',()=>verifyGeneralWeb());
 await browser.close();
 
 const passed = results.filter((r) => r.ok).length;

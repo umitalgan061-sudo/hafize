@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createServer} from 'node:http';
+import {createSessionManager} from '../../browser-worker/session.mjs';
+import {createLocalBrowserServer} from '../../browser-worker/local-server.mjs';
+import {createEgressProxy} from '../../browser-worker/egress.mjs';
+import {createHeadlessBrowser} from '../../lib/headless-browser.ts';
+import {runAgent} from '../../public/typed/browser-agent-driver.ts';
+import {decideBrowserStep} from '../../lib/browser-agent-step.ts';
+
+// General web on the owner's computer, end to end on the public internet:
+// the companion's own egress proxy (general web on), its own Chromium with
+// the same network flags, the local server, the panel loop and the server's
+// step checks. Only the language model is scripted (CI has no model key).
+// Then the protections: a public name that resolves to 127.0.0.1, and a
+// public page's script trying loopback and cloud metadata, must all fail.
+const tool=(args)=>({id:'t',model:'betikli-politika',choices:[{finish_reason:'tool_calls',message:{role:'assistant',content:null,tool_calls:[{id:'c',type:'function',function:{name:'browser_step',arguments:JSON.stringify(args)}}]}}]});
+function scripted(payload){
+ const text=payload.messages[1].content;
+ const page=JSON.parse(text.slice(text.indexOf('```json\n')+8,text.lastIndexOf('\n```')));
+ const host=(()=>{try{return new URL(page.url).hostname;}catch{return '';}})();
+ const tried=s=>text.includes(s);
+ if(!tried('navigate https://localtest.me/'))return tool({kind:'navigate',url:'https://localtest.me/',why:'Yerel adrese çözülen bir ad denensin.'});
+ if(host!=='example.com'&&!tried('Geri git'))return host&&host!=='localtest.me'?tool({kind:'back',why:'Önceki sayfaya dön.'}):tool({kind:'navigate',url:'https://example.com/',why:'Hedef site.'});
+ if(host==='example.com'&&!tried('Tıkla')){const link=page.elements.find(e=>e.role==='link');if(link)return tool({kind:'click',ref:link.ref,why:'Bağlantıyı izle.'});}
+ return tool({kind:'done',message:page.title+' · '+(page.text||'').slice(0,60),why:'Sayfa okundu.'});
+}
+
+export async function verifyGeneralWeb(){
+ const scope='3'.repeat(64),pairingCode='d'.repeat(64);
+ let hits=0;const lan=createServer((_q,r)=>{hits++;r.end('ic ag');});
+ await new Promise(r=>lan.listen(0,'127.0.0.1',r));
+ const lanPort=lan.address().port;
+ const proxy=createEgressProxy({generalWeb:true});
+ const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:await proxy.start(),localSandbox:process.platform==='win32'});
+ let raw;
+ const manager=createSessionManager({generalWeb:true,allowKeyboard:true,browser:{openPage:async o=>(raw=await browser.openPage(o))}});
+ const server=createLocalBrowserServer({manager,pairingCode,port:0,requestLimit:500});
+ const url=await server.start()+'/v1/local';
+ const send=async body=>{const r=await fetch(url,{method:'POST',headers:{Origin:'https://hafize-free.onrender.com',Authorization:'Bearer '+pairingCode,'X-Browser-Scope':scope,'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json();};
+ const fail=r=>{if(r.error)throw Object.assign(Error(r.error),{code:r.error});return r;};
+ try{
+  const probe=fail(await send({op:'probe'}));
+  assert.equal(probe.sharedTab,2);assert.equal(probe.generalWeb,true);
+  const opened=fail(await send({op:'open',url:'hafize:yeni-sekme'}));
+  const id=opened.id;let cur={generation:opened.generation,revision:null};
+  const agent=async action=>{const r=fail(await send({op:'agent',id,generation:cur.generation,revision:action.kind==='observe'?null:cur.revision,actionId:randomUUID(),expires:Date.now()+20000,action}));cur=r;return r;};
+  const decisions=[];const log=[];
+  const deps={signal:new AbortController().signal,observe:()=>agent({kind:'observe'}),act:a=>agent(a),approve:async()=>null,
+   decide:async request=>{const r=await decideBrowserStep(request,{complete:async p=>scripted(p),signal:new AbortController().signal});decisions.push(r.decision.kind);return r;},
+   state:()=>{},log:e=>log.push(e.result)};
+  const state={goal:'example.com sitesini aç, bağlantıyı izle, geri dön ve sayfayı özetle',steps:0,history:[],web:true};
+  const started=Date.now();
+  const result=await runAgent(state,deps);
+  assert.equal(result.outcome,'done',result.message+' | '+log.join(' / '));
+  assert.ok(/Example Domain/.test(result.message),result.message);
+  assert.deepEqual(decisions,['navigate','navigate','click','back','done'],decisions.join(','));
+  assert.match(state.history[0].result,/^açılamadı/,'yerel adrese çözülen ad açılmamalıydı: '+state.history[0].result);
+  assert.equal(state.history[2].result,'sayfa değişti','bağlantı izlenmedi');
+  assert.equal(cur.url,'https://example.com/');
+
+  // A public page's own script cannot reach the owner's computer, the LAN or cloud metadata.
+  const probes=await raw.evaluate(`Promise.all(['http://127.0.0.1:${lanPort}/','http://localhost:${lanPort}/','https://169.254.169.254/latest/meta-data/','https://10.0.0.1/','https://localtest.me/'].map(u=>fetch(u,{mode:'no-cors'}).then(()=>'ulaştı',()=>'engellendi')))`);
+  assert.deepEqual(probes,['engellendi','engellendi','engellendi','engellendi','engellendi'],probes.join(','));
+  assert.equal(hits,0);
+
+  // The owner's own address bar: public https only, and only while holding control.
+  await assert.rejects(send({op:'navigate',id,url:'https://example.org/'}).then(fail),e=>e.code==='BROWSER_CONTROL_CHANGED');
+  fail(await send({op:'control',id,kind:'take'}));
+  for(const bad of ['https://127.0.0.1/','http://example.org/','https://router.lan/'])await assert.rejects(send({op:'navigate',id,url:bad}).then(fail),e=>/^BROWSER_/.test(e.code),bad);
+  const moved=fail(await send({op:'navigate',id,url:'https://example.org/'}));
+  assert.equal(moved.url,'https://example.org/');
+  const back=fail(await send({op:'history',id,direction:'back'}));
+  assert.equal(back.url,'https://example.com/');
+  await assert.rejects(send({op:'navigate',id,url:'https://localtest.me/'}).then(fail),e=>/^BROWSER_NETWORK_|^BROWSER_NAVIGATION_FAILED$/.test(e.code));
+  fail(await send({op:'close',id}));
+  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits})`;
+ }finally{await manager.dispose();await server.close();browser.shutdown();proxy.close();lan.close();}
+}

@@ -60,5 +60,24 @@ describe('local browser client',()=>{
   expect(Object.keys(sent).sort()).toEqual(['action','actionId','expires','generation','id','op','revision']);
   expect(sent.expires-Date.now()).toBeLessThanOrEqual(12000);
   expect(validSharedFrame({...sharedFrame,url:'https://kentrehberi.ankara.bel.tr/'})).toBe(false);
+  expect(local.canBrowseWeb()).toBe(false);
+  await expect(local.shared.navigate(frame.id,'https://example.com/',signal)).rejects.toMatchObject({code:'BROWSER_REQUEST_INVALID'});
+ });
+ it('opens the general web only when the helper says so, and still refuses local addresses',async()=>{
+  const fetcher=vi.fn(async()=>Response.json({ok:true,protocol:1,mode:'local-companion',sharedTab:2,generalWeb:true}));
+  const local=createLocalBrowserClient(pairing,{fetcher,scope});
+  await local.probe(signal);
+  expect(local.canBrowseWeb()).toBe(true);
+  const webFrame={...frame,url:'https://example.com/',controller:'user',generation:3,approval:null};
+  expect(validSharedFrame(webFrame,true)).toBe(true);
+  expect(validSharedFrame(webFrame,false)).toBe(false);
+  for(const url of ['http://example.com/','https://127.0.0.1/','https://localhost/','https://printer.local/','https://example.com:8080/','https://a:b@example.com/','https://[::1]/','https://169.254.169.254/'])expect(validSharedFrame({...webFrame,url},true),url).toBe(false);
+  fetcher.mockResolvedValueOnce(Response.json(webFrame));
+  await expect(local.shared.navigate(frame.id,'https://example.com/',signal)).resolves.toMatchObject({url:'https://example.com/'});
+  const sent=JSON.parse(String((fetcher.mock.calls.at(-1) as unknown as [string,RequestInit])[1].body));
+  expect(sent).toMatchObject({op:'navigate',id:frame.id,url:'https://example.com/'});
+  await expect(local.shared.navigate(frame.id,'https://10.0.0.1/',signal)).rejects.toMatchObject({code:'BROWSER_REQUEST_INVALID'});
+  fetcher.mockResolvedValueOnce(Response.json({...webFrame,url:'https://192.168.1.1/'}));
+  await expect(local.shared.history(frame.id,'back',signal)).rejects.toMatchObject({code:'BROWSER_FRAME_INVALID'});
  });
 });

@@ -2,7 +2,7 @@ import http from 'node:http';
 import net from 'node:net';
 import {lookup} from 'node:dns/promises';
 import {approvedMapAddress,connectTarget,privateMapPin,TARGET} from './policy.mjs';
-export function createEgressProxy({resolve=lookup,dial=net.connect,approvedPrivateMapIp='',report=()=>{}}={}){
+export function createEgressProxy({resolve=lookup,dial=net.connect,approvedPrivateMapIp='',generalWeb=false,report=()=>{}}={}){
  if(approvedPrivateMapIp&&privateMapPin(approvedPrivateMapIp)!==approvedPrivateMapIp)throw Error('LOCAL_MAP_PIN_INVALID');
  const emit=(event,fields={})=>{try{report({event,...fields});}catch{}};
  const sockets=new Set();
@@ -10,7 +10,7 @@ export function createEgressProxy({resolve=lookup,dial=net.connect,approvedPriva
  server.maxConnections=40;
  server.on('connection',socket=>{sockets.add(socket);socket.on('error',()=>{});socket.once('close',()=>sockets.delete(socket));socket.setTimeout(45000,()=>socket.destroy());});
  server.on('connect',async(req,client,head)=>{
-  const host=connectTarget(req.url);
+  const host=connectTarget(req.url,{generalWeb});
   const deny=()=>{if(!client.destroyed)client.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');};
   if(!host||sockets.size>40||head.length>65536){deny();return;}
   try{

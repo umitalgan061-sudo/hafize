@@ -33,9 +33,21 @@ export function targetUrl(value){
  if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f\\]/.test(value))return null;
  try{const u=new URL(value);return u.protocol==='https:'&&u.hostname===TARGET&&!u.port&&!u.username&&!u.password?u.href:null;}catch{return null;}
 }
-export function connectTarget(value){
+// General web (local companion only, behind its own flag): any DNS name
+// that is not an IP literal or a local/intranet suffix. The proxy still pins
+// each connection to a resolved public IPv4 address, so a name that resolves
+// to a private, loopback, link-local or metadata address is refused.
+const LOCAL_SUFFIX=/(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|home\.arpa|localdomain)$/;
+export function publicWebHost(value){
+ return typeof value==='string'&&value.length<=253&&/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/.test(value)&&!net.isIP(value)&&!LOCAL_SUFFIX.test(value);
+}
+export function publicWebUrl(value){
+ if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f\\]/.test(value))return null;
+ try{const u=new URL(value);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&publicWebHost(u.hostname)?u.href:null;}catch{return null;}
+}
+export function connectTarget(value,{generalWeb=false}={}){
  if(typeof value!=='string'||!value.endsWith(':443'))return null;
- const host=value.slice(0,-4).toLowerCase();return allowedHost(host)?host:null;
+ const host=value.slice(0,-4).toLowerCase();return allowedHost(host)||generalWeb&&publicWebHost(host)?host:null;
 }
 const exact=(o,keys)=>Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 export const LOCAL_TEXT_KEYS=Object.freeze({Tab:9,Enter:13,Backspace:8,Delete:46,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Home:36,End:35,Escape:27});

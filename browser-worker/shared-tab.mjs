@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {validId} from './policy.mjs';
+import {validId,publicWebUrl} from './policy.mjs';
 
 // One real page shared by the person and Hafize. The panel's frames, the
 // person's mouse and keyboard ("input") and Hafize's structured actions
@@ -12,7 +12,9 @@ import {validId} from './policy.mjs';
 // short expiry; anything stale is refused before the page is touched.
 
 export const SHARED_FIXTURE='hafize-test:sehir-arama';
-export const SHARED_PROTOCOL=1;
+export const SHARED_PROTOCOL=2;
+// Empty shared tab for the general web (local companion with its flag on).
+export const SHARED_BLANK='hafize:yeni-sekme';
 const MAX_TEXT=200, MAX_RECEIPTS=64, APPROVAL_MS=30000, COMMAND_MS=15000;
 const TEXT=/^[^\u0000-\u001f\u007f]{1,200}$/;
 
@@ -39,11 +41,28 @@ export function installFixture(){
  };
 }
 
+// Fixed in-page walk shared by the reader and the locator, so a ref always
+// means the same element in both. Visible interactive elements in document
+// order; on a long page those near the viewport are kept first, at most 60.
+function walkPage(){
+ const SEL='input,select,textarea,button,a[href],[role=button],[role=link],[role=textbox],[role=combobox],[role=searchbox],[contenteditable="true"]';
+ const all=[];
+ const visit=root=>{for(const e of root.querySelectorAll('*')){if(all.length>=400)return;if(e.shadowRoot)visit(e.shadowRoot);if(!e.matches(SEL)||e.tagName==='IFRAME')continue;const b=e.getBoundingClientRect();if(!b.width||!b.height||getComputedStyle(e).visibility==='hidden')continue;all.push(e);}};
+ visit(document);
+ if(all.length<=60)return all;
+ const h=innerHeight,near=e=>{const b=e.getBoundingClientRect();return b.bottom>-h*0.5&&b.top<h*1.5;};
+ const keep=new Set(all.filter(near).slice(0,60));
+ for(const e of all){if(keep.size>=60)break;keep.add(e);}
+ return all.filter(e=>keep.has(e));
+}
+
 // Fixed in-page reader. Returns roles, accessible names, values and headings.
 // Sensitive fields report no value and mark the whole page as private.
-function observePage(){
- const SEL='input,select,textarea,button,a[href],[role=button],[role=link],[role=textbox],[role=combobox],[contenteditable="true"]';
+// On the general web (web=true) a link or GET form only navigates, so it is
+// not treated as a submission unless its name reads as a state change.
+function observePage(walk,web){
  const out=[];let sensitive=false;
+ const RISKY=/\b(?:sil|silin|delete|remove|kaldır|satın|öde|ödeme|pay|buy|checkout|sepet|cart|sipariş|order|rezerv|book|gönder|send|onayla|confirm|abone|subscribe|unsubscribe|çıkış|logout|log out|sign out|kaydol|sign up|register|hesap oluştur|yayınla|publish|paylaş|share|transfer|bağış|donate)/i;
  const secret=e=>{
   const hint=[e.getAttribute('autocomplete'),e.getAttribute('name'),e.getAttribute('id'),e.getAttribute('aria-label'),e.getAttribute('placeholder')].join(' ').toLowerCase();
   return e.tagName==='INPUT'&&['password','hidden','file'].includes(e.type)||/password|parola|şifre|passcode|one-time-code|otp|cc-|credit.card|kart numara|cvc|cvv|pin.code|secret|captcha|tc kimlik|kimlik no/.test(hint);
@@ -54,46 +73,40 @@ function observePage(){
   return String(label).replace(/\s+/g,' ').trim().slice(0,80);
  };
  const role=e=>{
-  const r=e.getAttribute('role');if(r)return r;
+  const r=e.getAttribute('role');if(r)return r==='searchbox'?'textbox':r;
   if(e.tagName==='A')return 'link';
   if(e.tagName==='BUTTON'||e.tagName==='INPUT'&&['submit','button','reset'].includes(e.type))return 'button';
   if(e.tagName==='SELECT')return 'combobox';
   if(e.tagName==='INPUT'&&['checkbox','radio'].includes(e.type))return e.type;
   return 'textbox';
  };
- const visit=root=>{
-  for(const e of root.querySelectorAll('*')){
-   if(e.shadowRoot)visit(e.shadowRoot);
-   if(!e.matches(SEL))continue;
-   const box=e.getBoundingClientRect();
-   if(!box.width||!box.height||getComputedStyle(e).visibility==='hidden')continue;
-   if(e.tagName==='IFRAME')continue;
-   const hidden=secret(e);if(hidden)sensitive=true;
-   const r=role(e);
-   const item={role:r,name:name(e),disabled:Boolean(e.disabled)};
-   if(hidden)item.sensitive=true;
-   else if(r==='combobox'&&e.tagName==='SELECT'){item.value=e.options[e.selectedIndex]?.text??'';item.options=[...e.options].slice(0,20).map(o=>o.text.trim().slice(0,60));}
-   else if(r==='textbox')item.value=String(e.value??e.innerText??'').slice(0,200);
-   else if(r==='checkbox'||r==='radio')item.checked=Boolean(e.checked);
-   if(r==='button'&&e.form&&(e.type==='submit'||e.tagName==='BUTTON'&&!e.getAttribute('type')))item.submits=true;
-   if(r==='link')item.submits=true;
-   out.push(item);
-   if(out.length>=60)return;
-  }
- };
- visit(document);
+ for(const e of walk()){
+  const hidden=secret(e);if(hidden)sensitive=true;
+  const r=role(e);
+  const item={role:r,name:name(e),disabled:Boolean(e.disabled)};
+  if(hidden)item.sensitive=true;
+  else if(r==='combobox'&&e.tagName==='SELECT'){item.value=e.options[e.selectedIndex]?.text??'';item.options=[...e.options].slice(0,20).map(o=>o.text.trim().slice(0,60));}
+  else if(r==='textbox')item.value=String(e.value??e.innerText??'').slice(0,200);
+  else if(r==='checkbox'||r==='radio')item.checked=Boolean(e.checked);
+  const formSubmit=r==='button'&&e.form&&(e.type==='submit'||e.tagName==='BUTTON'&&!e.getAttribute('type'));
+  if(!web){if(formSubmit||r==='link')item.submits=true;}
+  else if(RISKY.test(item.name)||formSubmit&&(String(e.form.method).toLowerCase()!=='get'||[...e.form.elements].some(secret)))item.submits=true;
+  out.push(item);
+ }
  const headings=[...document.querySelectorAll('h1,h2')].slice(0,6).map(h=>h.innerText.replace(/\s+/g,' ').trim().slice(0,120));
- return {title:document.title.slice(0,120),headings,elements:out,sensitive,origin:performance.timeOrigin};
+ const result={title:document.title.slice(0,120),headings,elements:out,sensitive,origin:performance.timeOrigin};
+ if(web){
+  const main=document.querySelector('main,[role=main],article')||document.body;
+  result.text=String(main?main.innerText:'').replace(/\s+/g,' ').trim().slice(0,1500);
+  result.scroll={y:Math.round(scrollY),max:Math.max(0,Math.round(document.documentElement.scrollHeight-innerHeight))};
+ }
+ return result;
 }
 
 // Finds the n-th element of the same walk and checks it still has the role
 // and name that the caller saw. Returns false when it changed.
-function locate(index,role,name,act){
- const SEL='input,select,textarea,button,a[href],[role=button],[role=link],[role=textbox],[role=combobox],[contenteditable="true"]';
- const found=[];
- const visit=root=>{for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);if(!e.matches(SEL)||e.tagName==='IFRAME')continue;const b=e.getBoundingClientRect();if(!b.width||!b.height||getComputedStyle(e).visibility==='hidden')continue;found.push(e);if(found.length>60)return;}};
- visit(document);
- const e=found[index];if(!e)return false;
+function locate(walk,index,name,act){
+ const e=walk()[index];if(!e)return false;
  const label=String(e.getAttribute('aria-label')||(e.labels&&e.labels[0]&&e.labels[0].innerText)||e.getAttribute('placeholder')||e.getAttribute('title')||(e.tagName==='INPUT'&&['submit','button'].includes(e.type)?e.value:'')||e.innerText||'').replace(/\s+/g,' ').trim().slice(0,80);
  if(label!==name)return false;
  e.scrollIntoView({block:'center',inline:'center'});
@@ -104,19 +117,20 @@ function locate(index,role,name,act){
  }
  const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
 }
+const inPage=(fn,...args)=>'(()=>{const walk='+walkPage+';return ('+fn+')(walk'+args.map(a=>','+JSON.stringify(a)).join('')+');})()';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0,24);
 
-export function makeShared(session,{fixture=false}={}){
- Object.assign(session,{shared:true,fixture,controller:'agent',generation:1,revision:null,approval:null,receipts:new Map()});
+export function makeShared(session,{fixture=false,web=false}={}){
+ Object.assign(session,{shared:true,fixture,web,controller:'agent',generation:1,revision:null,approval:null,receipts:new Map()});
  return session;
 }
 
 export async function readShared(s){
- const raw=await s.page.evaluate('('+observePage+')()');
+ const raw=await s.page.evaluate(inPage(observePage,s.web===true));
  if(!raw||!Array.isArray(raw.elements))deny('BROWSER_FRAME_INVALID',502);
  const elements=raw.elements.map((e,i)=>({ref:'e'+i,...e}));
- const view={title:raw.title,headings:raw.headings,elements,sensitive:raw.sensitive===true};
+ const view={title:raw.title,headings:raw.headings,elements,sensitive:raw.sensitive===true,...(s.web?{text:typeof raw.text==='string'?raw.text.slice(0,1500):'',scroll:raw.scroll&&Number.isFinite(raw.scroll.y)&&Number.isFinite(raw.scroll.max)?{y:raw.scroll.y,max:raw.scroll.max}:{y:0,max:0}}:{})};
  s.revision=digest({o:raw.origin,v:view});
  return {...view,revision:s.revision};
 }
@@ -150,8 +164,10 @@ export function validateAgent(b,now){
  const a=b.action;
  if(!a||typeof a!=='object'||Array.isArray(a))deny('BROWSER_REQUEST_INVALID',400);
  const ref=typeof a.ref==='string'&&/^e\d{1,2}$/.test(a.ref);
- const shape={observe:['kind'],type:['kind','ref','text'],select:['kind','ref','option'],click:['kind','ref'],submit:['kind','ref','approval']}[a.kind];
- if(!shape||Object.keys(a).length!==shape.length||shape.some(k=>!Object.hasOwn(a,k))||a.kind!=='observe'&&!ref||
+ const shape={observe:['kind'],type:['kind','ref','text'],select:['kind','ref','option'],click:['kind','ref'],submit:['kind','ref','approval'],navigate:['kind','url'],scroll:['kind','direction'],back:['kind']}[a.kind];
+ const free=a.kind==='observe'||a.kind==='navigate'||a.kind==='scroll'||a.kind==='back';
+ if(!shape||Object.keys(a).length!==shape.length||shape.some(k=>!Object.hasOwn(a,k))||!free&&!ref||
+    a.kind==='navigate'&&!publicWebUrl(a.url)||a.kind==='scroll'&&a.direction!=='down'&&a.direction!=='up'||
     a.kind==='type'&&(typeof a.text!=='string'||!TEXT.test(a.text)||a.text.length>MAX_TEXT)||
     a.kind==='select'&&(typeof a.option!=='string'||!TEXT.test(a.option)||a.option.length>60)||
     a.kind==='submit'&&!(a.approval===null||validId(a.approval)))deny('BROWSER_REQUEST_INVALID',400);
@@ -170,6 +186,29 @@ function remember(s,b,result){
  while(s.receipts.size>MAX_RECEIPTS)s.receipts.delete(s.receipts.keys().next().value);
 }
 
+// Navigates the shared page. A refused or failed load leaves an empty page
+// (never the error page) and reports why; the session itself stays.
+const NAV_CODES={'net::ERR_BLOCKED_BY_CLIENT':'BROWSER_NETWORK_BLOCKED','net::ERR_TUNNEL_CONNECTION_FAILED':'BROWSER_NETWORK_BLOCKED','net::ERR_NAME_NOT_RESOLVED':'BROWSER_NETWORK_DNS'};
+export async function navigateShared(s,how,pause){
+ const load=s.page.waitForLoad(12000);
+ let error='';
+ if(how.url){const nav=await s.page.send('Page.navigate',{url:how.url});error=String(nav?.errorText||'');}
+ else if(how.direction==='reload')await s.page.send('Page.reload',{ignoreCache:false});
+ else{
+  const h=await s.page.send('Page.getNavigationHistory');
+  const i=Number(h?.currentIndex)+(how.direction==='back'?-1:1),entry=Array.isArray(h?.entries)?h.entries[i]:null;
+  if(!entry||!Number.isSafeInteger(entry.id))deny('BROWSER_HISTORY_EMPTY');
+  if(!publicWebUrl(entry.url))deny('BROWSER_TARGET_NOT_ALLOWED',403);
+  await s.page.send('Page.navigateToHistoryEntry',{entryId:entry.id});
+ }
+ if(error){
+  await s.page.send('Page.navigate',{url:'about:blank'}).catch(()=>{});
+  deny(NAV_CODES[error]||(error.startsWith('net::ERR_CERT_')?'BROWSER_NETWORK_CERTIFICATE':'BROWSER_NAVIGATION_FAILED'),502);
+ }
+ await load;await pause(400);
+ s.revision=null;
+}
+
 export async function agentStep(s,b,{now,alive,pause,capture}){
  const gen=b.generation;
  const guard=()=>{
@@ -181,12 +220,16 @@ export async function agentStep(s,b,{now,alive,pause,capture}){
  const a=b.action;
  const before=await readShared(s);guard();
  if(a.kind!=='observe'&&before.revision!==b.revision)deny('BROWSER_STALE_DOCUMENT');
- if(before.sensitive&&a.kind!=='observe')deny('BROWSER_PRIVATE_INPUT_REQUIRED');
+ if((a.kind==='navigate'||a.kind==='scroll'||a.kind==='back')&&!s.web)deny('BROWSER_TARGET_NOT_ALLOWED',403);
+ // Leaving a private page or moving on it is safe; acting inside it is not.
+ if(before.sensitive&&a.kind!=='observe'&&a.kind!=='navigate'&&a.kind!=='back')deny('BROWSER_PRIVATE_INPUT_REQUIRED');
  let outcome='observed';
- if(a.kind!=='observe'){
+ if(a.kind==='navigate'||a.kind==='back'){await navigateShared(s,a.kind==='back'?{direction:'back'}:{url:a.url},pause);guard();outcome='navigated';}
+ else if(a.kind==='scroll'){await s.page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:550,y:400,deltaX:0,deltaY:a.direction==='down'?600:-600});await pause(350);outcome='scrolled';}
+ else if(a.kind!=='observe'){
   const index=Number(a.ref.slice(1)), el=before.elements[index];
   if(!el||el.disabled)deny('BROWSER_TARGET_MISSING');
-  const at=(act)=>s.page.evaluate('('+locate+')('+index+','+JSON.stringify(el.role)+','+JSON.stringify(el.name)+','+JSON.stringify(act)+')');
+  const at=(act)=>s.page.evaluate(inPage(locate,index,el.name,act));
   if(a.kind==='type'){
    if(el.role!=='textbox'||el.sensitive)deny('BROWSER_TARGET_MISSING');
    if(await at('focus')!==true)deny('BROWSER_STALE_DOCUMENT');guard();
@@ -205,7 +248,7 @@ export async function agentStep(s,b,{now,alive,pause,capture}){
      // Ask the owner. The model never receives a way to grant it.
      s.approval={id:randomUUID(),ref:a.ref,name:el.name,revision:before.revision,generation:gen,until:now()+APPROVAL_MS,granted:false,
       target:{role:el.role,name:el.name,fields:before.elements.filter(e=>e.role==='textbox'&&!e.sensitive||e.role==='combobox').slice(0,8).map(e=>({name:e.name,value:e.value}))}};
-     const result={...(await capture(s)),...controlState(s),status:'approval_required',changed:false,revision:before.revision,title:before.title,headings:before.headings,elements:before.elements,sensitive:false};
+     const result={...(await capture(s)),...controlState(s),status:'approval_required',changed:false,revision:before.revision,title:before.title,headings:before.headings,elements:before.elements,sensitive:false,...(s.web?{text:before.text,scroll:before.scroll}:{})};
      remember(s,b,result);
      return result;
     }
@@ -224,9 +267,13 @@ export async function agentStep(s,b,{now,alive,pause,capture}){
   await pause(250);
  }
  let after;
- try{after=await readShared(s);}catch(e){if(outcome==='submitted'||outcome==='clicked')deny('BROWSER_ACTION_OUTCOME_UNKNOWN');throw e;}
+ // A click on the general web may start a navigation; read again once it settles.
+ for(let tries=s.web?4:1;;){
+  try{after=await readShared(s);break;}
+  catch(e){if(--tries>0&&e?.code!=='BROWSER_FRAME_INVALID'){await pause(600);continue;}if(outcome==='submitted'||outcome==='clicked')deny('BROWSER_ACTION_OUTCOME_UNKNOWN');throw e;}
+ }
  const frame=await capture(s);
- const result={...frame,...controlState(s),status:outcome,changed:after.revision!==before.revision,revision:after.revision,title:after.title,headings:after.headings,elements:after.elements,sensitive:after.sensitive};
+ const result={...frame,...controlState(s),status:outcome,changed:after.revision!==before.revision,revision:after.revision,title:after.title,headings:after.headings,elements:after.elements,sensitive:after.sensitive,...(s.web?{text:after.text,scroll:after.scroll}:{})};
  remember(s,b,result);
  return result;
 }

@@ -23,7 +23,7 @@ export function createBrowserPanel(options:Options) {
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
   let exercise:ReturnType<typeof showHandoff>|undefined,exerciseButton:HTMLButtonElement;
   function startExercise(goal?:string){
-    if(!localClient?.canExercise())return goal?'Canlı sekme için yerel motor bağlı değil. Yerel motoru --handoff-test ile başlatıp panelden bağla; şimdilik yalnızca çevrimdışı test sayfasında çalışıyorum.':'Yerel motoru --handoff-test ile başlatıp bağla.';
+    if(!localClient?.canExercise())return goal?'Canlı sekme için yerel motorun güncel sürümü bağlı değil. Yerel motoru güncelleyip başlat, panelden bağla ve isteğini tekrar gönder.':'Yerel motoru --handoff-test ile başlatıp bağla.';
     if(exercise||tabs.length)return 'Önce açık testi veya sekmeleri kapat.';
     if(goal&&(!options.decide||!options.report))return 'Bu ekranda Hafize’nin modeline bağlanılamıyor.';
     interactionRevision++;
@@ -32,7 +32,7 @@ export function createBrowserPanel(options:Options) {
       exercise=undefined;
       if(panel){delete panel.dataset.exercise;update();status.hidden=false;status.textContent=message;}
     },goal?{goal,decide:options.decide!,report:options.report!}:undefined);
-    return goal?'Canlı sekmeyi açıyorum; adımları ben seçeceğim, göndermeden önce onayını isteyeceğim. Panelden izleyebilir, istediğin an kontrolü devralabilirsin.':'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
+    return goal?(localClient.canBrowseWeb()?'Canlı sekmeyi açıyorum; gerekli herkese açık sitelere ben gideceğim ve adımları ben seçeceğim. Gönderim, satın alma veya giriş gerekirse sana soracağım; istediğin an kontrolü devralabilirsin.':'Canlı sekmeyi açıyorum; adımları ben seçeceğim, göndermeden önce onayını isteyeceğim. Panelden izleyebilir, istediğin an kontrolü devralabilirsin.'):'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
   }
   /** A live-tab task from the chat: opens the panel if needed; the model chooses the steps. */
   function agentTask(goal:string):string{
