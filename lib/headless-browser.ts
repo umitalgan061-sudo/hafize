@@ -99,6 +99,13 @@ async function hostIsPublic(hostname: string): Promise<boolean> {
   } catch { return false; }
 }
 
+/** The owner's computer gets one fresh start after a startup timeout; the server never retries (memory). */
+export function retryableStart(error:unknown,localSandbox:boolean):boolean{
+  if(!localSandbox)return false;
+  const code=String((error as {code?:unknown})?.code||(error as Error)?.message||'');
+  return code==='BROWSER_START_TIMEOUT'||code==='BROWSER_CONNECT_TIMEOUT';
+}
+
 export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSandbox = false, approvedPrivateMapOrigin, headroom = () => containerMemoryHeadroom(), minFreeBytes = browserStartMinFreeBytes(process.env.HAFIZE_BROWSER_MIN_FREE_MB) }: { readonly idleMs?: number; readonly isolatedProxy?: string; readonly localSandbox?: boolean; readonly approvedPrivateMapOrigin?: 'https://kentrehberi.ankara.bel.tr'; readonly headroom?: () => MemoryHeadroom | null; readonly minFreeBytes?: number } = {}) {
   if(approvedPrivateMapOrigin&&(!localSandbox||!isolatedProxy||approvedPrivateMapOrigin!=='https://kentrehberi.ankara.bel.tr'))throw Error('LOCAL_MAP_ORIGIN_INVALID');
   if(localSandbox&&!isolatedProxy)throw Error('LOCAL_BROWSER_PROXY_REQUIRED');
@@ -138,7 +145,7 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
     // A disconnected CDP socket does not mean the previous Chrome process died.
     // Never start a second process while retaining the first profile/process.
     if(child||socket||profile)shutdown();
-    starting = (async () => {
+    const launch = async () => {
       // A memory-limited container (Render Free: 512 MB for everything) must keep the API alive:
       // refuse to start Chromium when there is not enough room instead of being killed with it.
       if (!localSandbox) {
@@ -185,6 +192,17 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
       // they would run without the page's network guard and out of sight.
       // Discovery lets each page close its own popups at once (see openPage).
       await rawSend('Target.setDiscoverTargets', { discover: true }).catch(() => {});
+    };
+    starting = (async () => {
+      try { await launch(); }
+      catch (error) {
+        if (!retryableStart(error, localSandbox)) throw error;
+        // A cold sandboxed Chromium on the owner's computer sometimes never
+        // announces DevTools (seen on Windows runners). One fresh try with a
+        // new profile; the old process is killed first.
+        shutdown();
+        await launch();
+      }
     })();
     try { await starting; } catch (error) { shutdown(); throw error; } finally { starting = null; }
   }
