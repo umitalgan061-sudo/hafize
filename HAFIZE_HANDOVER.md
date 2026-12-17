@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 17 Aralık 2026 · Niyet ölçümü, sayfa tabloları, açılış ve işçi denetimi
+
+#1631 `b54eb17`, #1632 `415721c`, #1633 `dbbba96`, #1635 `6464e78` canlı; #1634 `eb30ec6` yalnız test. Sayfa tabloları ve teklifler `browser-worker/shared-tab.mjs` içindeki `observePage` web dalında toplanıyor, `pageFacts` ile temizleniyor; istemcide `validPageFacts`, sunucuda `parseStepRequest` aynı sınırları yeniden denetliyor (yalnız web sayfasında). Açılış yeniden denemesi `lib/headless-browser.ts` içinde `retryableStart`: yalnız `localSandbox` ve açılış/bağlantı zaman aşımı. İşçi commit'i `RENDER_GIT_COMMIT`'ten okunuyor; denetim rotası `POST /api/models/status/browser-worker` sahip oturumu ve CSRF ister, 60 sn bekleme süresi var, işçiye jeton göndermez. İşçiyi otomatik yoklamayın: ücretsiz örneği uyandırır. Sıradakiler: gerçek model ile tarayıcı uçtan uca koşu (sahip), ses komutunun cihaz denemesi, işçinin yeniden dağıtılması (sahip), performans bütçeleri.
+
 ## 17 Aralık 2026 · Açılır pencere, kaynak ve tam ekran
 
 #1627 `78e9961`, #1628 `d0286b1`, #1629 `099844c` canlı. Açılır pencere: `lib/headless-browser.ts` her tarayıcı açılışında `Target.setDiscoverTargets` açar; `openPage` kendi bağlamındaki diğer sayfa hedeflerini en geç 1,5 sn içinde kapatır ve adresi `onPopup` ile verir. `browser-worker/session.mjs` (`adoptPopups`) bunu yalnız genel web oturumunda `tabOps.open` ile korumalı sekmeye çevirir; kare `popup: opened|limit|refused` taşır. Kaynaklar: `public/typed/browser-agent-driver.ts` (`rememberPage`, `researchNote`, `formatOutcome`). Tam ekran: `browser-handoff.ts` (`full`, `fit`) ve `browser-panel.css` `.hz-handoff-full`.

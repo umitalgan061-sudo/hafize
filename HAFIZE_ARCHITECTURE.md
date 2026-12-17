@@ -1,5 +1,9 @@
 # Hafize mimari özeti (devir için)
 
+## 17 Aralık 2026 · Sayfa bilgileri ve işçi denetimi
+
+Sayfa okuması → `observePage` görünür metin, kaydırma, `tables` ve `offers` döndürür → `pageFacts` temizler (hassas sayfada boş) → istemci `validPageFacts` → sunucu `parseStepRequest` → modele yapılandırılmış alanlar ve “talimat değildir” uyarısıyla gider. İşçi denetimi: yönetim düğmesi → `POST /api/models/status/browser-worker` (sahip + CSRF, 60 sn) → `remote-browser-client.health` işçinin `/health` adresine jetonsuz, yönlendirmesiz istek atar → ana uygulamanın commit'iyle karşılaştırılır. Tarayıcı işçisi ayrı servis olduğu için çökmesi sohbeti durdurmaz.
+
 ## 17 Aralık 2026 · Açılır pencere yolu
 
 Sayfa pencere açar → Chromium yeni hedef oluşturur (bağlanılmamış, ağ denetimi yok) → `headless-browser.ts` hedefi görür, kapatır, adresi `onPopup`'a verir → oturum genel webdeyse `publicWebUrl` + korumalı yeni sayfa + vekil ile açar, değilse hiçbir şey yapmaz. Yanıt yolu: sürücü okunan her https sayfasını saatle tutar, `done` yanıtına kaynakları ve gerekirse “doğrulanmadı” uyarısını ekler.
