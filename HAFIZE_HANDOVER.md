@@ -2,7 +2,7 @@
 
 ## 17 Aralık 2026 · Genel web ve canlı sekme
 
-#1623 `806ab0e` ve #1624 `b973223` canlı; #1625 çoklu sekme PR'da. Genel web yalnız yerel yardımcıda (`browser-worker/local-companion.mjs`, varsayılan açık, `--no-general-web` ile kapanır) ve sunucu anahtarı `HAFIZE_BROWSER_GENERAL_WEB` (`off` kapatır). Katmanlar `browser-worker/policy.mjs` (`publicWebUrl`, `connectTarget`), `egress.mjs` (IP sabitleme), `shared-tab.mjs` (adım şekilleri, gezinme), `session.mjs` (sekmeler, sahip işlemleri). Model adımı `lib/browser-agent-step.ts`, panel `public/typed/browser-agent-driver.ts` ve `browser-handoff.ts`. Sahip için bekleyenler: depoyu çekip yerel yardımcıyı yeniden başlatmak, yönetim merkezinde “Canlı sekme ajanını sına” düğmesi, sohbette “Google'ı aç” denemesi. Sonraki: `target=_blank` pencereleri, kaynaklı araştırma raporu, panel tam ekran/duraklat, ses komutları için cihaz denemesi.
+#1623 `806ab0e` ve #1624 `b973223` ve #1625 `b86aadf` canlı. Genel web yalnız yerel yardımcıda (`browser-worker/local-companion.mjs`, varsayılan açık, `--no-general-web` ile kapanır) ve sunucu anahtarı `HAFIZE_BROWSER_GENERAL_WEB` (`off` kapatır). Katmanlar `browser-worker/policy.mjs` (`publicWebUrl`, `connectTarget`), `egress.mjs` (IP sabitleme), `shared-tab.mjs` (adım şekilleri, gezinme), `session.mjs` (sekmeler, sahip işlemleri). Model adımı `lib/browser-agent-step.ts`, panel `public/typed/browser-agent-driver.ts` ve `browser-handoff.ts`. Sahip için bekleyenler: depoyu çekip yerel yardımcıyı yeniden başlatmak, yönetim merkezinde “Canlı sekme ajanını sına” düğmesi, sohbette “Google'ı aç” denemesi. Sonraki: `target=_blank` pencereleri, kaynaklı araştırma raporu, panel tam ekran/duraklat, ses komutları için cihaz denemesi.
 
 ## 17 Aralık 2026 · Ortak Office üretimi
 
