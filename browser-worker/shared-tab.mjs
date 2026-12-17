@@ -232,7 +232,10 @@ export async function agentStep(s,b,{now,alive,pause,capture}){
  guard();
  const a=b.action;
  const before=await readShared(s);guard();
- if(a.kind!=='observe'&&before.revision!==b.revision)deny('BROWSER_STALE_DOCUMENT');
+ // Moving (navigate, back, scroll) does not act on what the page shows, so a page that
+ // redirected or updated itself after the last look does not make it stale.
+ const free=a.kind==='observe'||a.kind==='navigate'||a.kind==='back'||a.kind==='scroll';
+ if(!free&&before.revision!==b.revision)deny('BROWSER_STALE_DOCUMENT');
  if((a.kind==='navigate'||a.kind==='scroll'||a.kind==='back')&&!s.web)deny('BROWSER_TARGET_NOT_ALLOWED',403);
  // Leaving a private page or moving on it is safe; acting inside it is not.
  if(before.sensitive&&a.kind!=='observe'&&a.kind!=='navigate'&&a.kind!=='back')deny('BROWSER_PRIVATE_INPUT_REQUIRED');
