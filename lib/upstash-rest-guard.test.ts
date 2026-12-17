@@ -1,4 +1,8 @@
 import {it,expect,vi} from 'vitest';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openUpstashUsageLedger} from './upstash-usage-ledger.ts';
 import {createUpstashRestGuard,readUpstashReply} from './upstash-rest-guard.ts';
 import {createUpstashAgentJournal} from './upstash-agent-journal.ts';
 import {createConversationSyncStore} from './conversation-sync-store.ts';
@@ -33,4 +37,32 @@ it('meters commands per UTC day by key source and stops only background work at 
 it('ignores an invalid budget and keeps the default',()=>{
  expect(createUpstashRestGuard({env:{HAFIZE_UPSTASH_DAILY_BUDGET:'5'}}).status().daily.budget).toBe(12000);
  expect(createUpstashRestGuard({env:{}}).status().daily.budget).toBe(12000);
+});
+
+it('preserves dispatch counts across process-like restart and shares same-disk ledgers without additional provider calls',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'hafize-quota-'));const path=join(dir,'usage.sqlite');
+ let first=openUpstashUsageLedger(path),second:ReturnType<typeof openUpstashUsageLedger>|undefined;
+ let clock=Date.parse('2026-12-30T12:00:00Z');const fetchImpl=vi.fn(async()=>Response.json({result:'OK'}));
+ const make=(ledger:ReturnType<typeof openUpstashUsageLedger>)=>createUpstashRestGuard({ledger,now:()=>clock,fetchImpl,log:vi.fn(),env:{HAFIZE_UPSTASH_DAILY_BUDGET:'100'}});
+ try{
+   const a=make(first);first.record('2026-12-30','avatar',99);
+   await a.transport(env.UPSTASH_REDIS_REST_URL,{method:'POST',body:JSON.stringify(['GET','hafize:avatar:private-id'])});
+   expect(a.backgroundAllowed()).toBe(false);first.close();
+   second=openUpstashUsageLedger(path);const b=make(second);
+   expect(b.status().daily).toMatchObject({commands:100,persistence:'same-disk',bySource:{avatar:100}});
+   expect(b.backgroundAllowed()).toBe(false);
+   clock=Date.parse('2026-12-31T00:00:00Z');
+   expect(b.status().daily.commands).toBe(0);expect(b.status().monthly.commands).toBe(100);
+   second.record('2026-12-31','unexpected-private-prefix',379900);
+   expect(b.status().monthly).toMatchObject({commands:380000,overBudget:true});expect(b.backgroundAllowed()).toBe(false);
+   clock=Date.parse('2027-01-01T00:00:00Z');expect(b.status().monthly.commands).toBe(0);expect(b.backgroundAllowed()).toBe(true);
+   expect(fetchImpl).toHaveBeenCalledTimes(1);
+ }finally{try{first.close();}catch{}second?.close();rmSync(dir,{recursive:true,force:true});}
+});
+it('pauses background on a broken ledger while foreground remains subject to actual provider pressure',async()=>{
+ const fetchImpl=vi.fn(async()=>Response.json({result:'OK'}));
+ const g=createUpstashRestGuard({fetchImpl,ledger:{record(){throw Error('disk');},read(){return {commands:0,monthCommands:0,bySource:{}};}}});
+ await g.transport(env.UPSTASH_REDIS_REST_URL,{method:'POST',body:'["GET","x"]'});
+ expect(g.status().daily).toMatchObject({persistence:'unavailable',overBudget:true});
+ expect(g.backgroundAllowed()).toBe(false);expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
