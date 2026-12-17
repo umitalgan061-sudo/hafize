@@ -57,7 +57,7 @@ export async function verifyGeneralWeb(){
   assert.deepEqual(decisions,['navigate','navigate','click','back','done'],decisions.join(','));
   assert.match(state.history[0].result,/^açılamadı/,'yerel adrese çözülen ad açılmamalıydı: '+state.history[0].result);
   assert.equal(state.history[2].result,'sayfa değişti','bağlantı izlenmedi');
-  assert.equal(cur.url,'https://example.com/');
+  assert.equal(cur.url,'https://example.com/',state.history.map(h=>h.action+' → '+h.result).join(' / '));
 
   // A public page's own script cannot reach the owner's computer, the LAN or cloud metadata.
   const probes=await raw.evaluate(`Promise.all(['http://127.0.0.1:${lanPort}/','http://localhost:${lanPort}/','https://169.254.169.254/latest/meta-data/','https://10.0.0.1/','https://localtest.me/'].map(u=>fetch(u,{mode:'no-cors'}).then(()=>'ulaştı',()=>'engellendi')))`);
