@@ -102,9 +102,48 @@ function observePage(walk,web){
   const main=document.querySelector('main,[role=main],article')||document.body;
   result.text=String(main?main.innerText:'').replace(/\s+/g,' ').trim().slice(0,1500);
   result.scroll={y:Math.round(scrollY),max:Math.max(0,Math.round(document.documentElement.scrollHeight-innerHeight))};
+  // Data tables the reader can see, and the site's own schema.org offers.
+  // Both are page content: trimmed here, checked again by the worker.
+  const clip=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
+  const cells=r=>[...r.cells].slice(0,6).map(c=>clip(c.innerText,40));
+  result.tables=[...document.querySelectorAll('table')].slice(0,40).filter(t=>{
+   if(t.querySelector('table,input,select,textarea,[contenteditable]'))return false;
+   const b=t.getBoundingClientRect();return b.width>0&&b.height>0&&getComputedStyle(t).visibility!=='hidden';
+  }).map(t=>{
+   const first=t.rows[0];
+   const head=t.tHead&&t.tHead.rows[0]||(first&&first.cells.length&&[...first.cells].every(c=>c.tagName==='TH')?first:null);
+   const rows=[...t.rows].filter(r=>r!==head&&!(t.tHead&&t.tHead.contains(r))).map(cells).filter(r=>r.some(Boolean));
+   return {caption:clip(t.caption&&t.caption.innerText,80),headers:head?cells(head):[],rows:rows.slice(0,8)};
+  }).filter(t=>t.rows.length>=2&&t.rows.some(r=>r.length>=2)).slice(0,2);
+  const offers=[],AV={InStock:'in_stock',OnlineOnly:'in_stock',InStoreOnly:'in_stock',LimitedAvailability:'limited',PreOrder:'preorder',BackOrder:'preorder',OutOfStock:'out_of_stock',SoldOut:'out_of_stock',Discontinued:'out_of_stock'};
+  const visit=(n,name,depth)=>{
+   if(depth>6||offers.length>=6||!n||typeof n!=='object')return;
+   if(Array.isArray(n)){for(const x of n.slice(0,50))visit(x,name,depth+1);return;}
+   const types=[].concat(n['@type']||[]).map(String);
+   const own=typeof n.name==='string'?n.name:name;
+   if(types.some(t=>/Offer$/.test(t))){
+    const spec=n.priceSpecification&&typeof n.priceSpecification==='object'?n.priceSpecification:{};
+    const price=String(n.price??n.lowPrice??spec.price??'').trim(),currency=String(n.priceCurrency??spec.priceCurrency??'');
+    if(/^\d[\d.,]{0,15}$/.test(price))offers.push({name:clip(own,120),price,currency:/^[A-Z]{3}$/.test(currency)?currency:'',availability:AV[String(n.availability||'').split('/').pop()]||'unknown'});
+   }
+   for(const k of ['@graph','offers','itemListElement','item','mainEntity'])if(n[k])visit(n[k],own,depth+1);
+  };
+  for(const el of [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0,8)){try{visit(JSON.parse(String(el.textContent).slice(0,200000)),'',0);}catch{}}
+  result.offers=offers;
  }
  return result;
 }
+
+// Checks what the page returned; anything outside the shape is dropped.
+const AVAILABILITY=new Set(['in_stock','limited','preorder','out_of_stock','unknown']);
+const str=(v,n)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,n):'';
+const list=(v,n)=>Array.isArray(v)?v.slice(0,n):[];
+export function pageFacts(raw){
+ const tables=list(raw?.tables,2).filter(t=>t&&typeof t==='object').map(t=>({caption:str(t.caption,80),headers:list(t.headers,6).map(x=>str(x,40)),rows:list(t.rows,8).map(r=>list(r,6).map(x=>str(x,40))).filter(r=>r.some(Boolean))})).filter(t=>t.rows.length);
+ const offers=list(raw?.offers,6).filter(o=>o&&typeof o==='object'&&typeof o.price==='string'&&/^\d[\d.,]{0,15}$/.test(o.price)).map(o=>({name:str(o.name,120),price:o.price,currency:typeof o.currency==='string'&&/^[A-Z]{3}$/.test(o.currency)?o.currency:'',availability:AVAILABILITY.has(o.availability)?o.availability:'unknown'}));
+ return {tables,offers};
+}
+const webPart=v=>({text:v.text,scroll:v.scroll,tables:v.tables,offers:v.offers});
 
 // Finds the n-th element of the same walk and checks it still has the role
 // and name that the caller saw. Returns false when it changed.
@@ -133,7 +172,7 @@ export async function readShared(s){
  const raw=await s.page.evaluate(inPage(observePage,s.web===true));
  if(!raw||!Array.isArray(raw.elements))deny('BROWSER_FRAME_INVALID',502);
  const elements=raw.elements.map((e,i)=>({ref:'e'+i,...e}));
- const view={title:raw.title,headings:raw.headings,elements,sensitive:raw.sensitive===true,...(s.web?{text:typeof raw.text==='string'?raw.text.slice(0,1500):'',scroll:raw.scroll&&Number.isFinite(raw.scroll.y)&&Number.isFinite(raw.scroll.max)?{y:raw.scroll.y,max:raw.scroll.max}:{y:0,max:0}}:{})};
+ const view={title:raw.title,headings:raw.headings,elements,sensitive:raw.sensitive===true,...(s.web?{text:typeof raw.text==='string'?raw.text.slice(0,1500):'',scroll:raw.scroll&&Number.isFinite(raw.scroll.y)&&Number.isFinite(raw.scroll.max)?{y:raw.scroll.y,max:raw.scroll.max}:{y:0,max:0},...(raw.sensitive===true?{tables:[],offers:[]}:pageFacts(raw))}:{})};
  s.revision=digest({o:raw.origin,v:view});
  return {...view,revision:s.revision};
 }
@@ -275,7 +314,7 @@ export async function agentStep(s,b,{now,alive,pause,capture,tabs,popups}){
      // Ask the owner. The model never receives a way to grant it.
      s.approval={id:randomUUID(),ref:a.ref,name:el.name,revision:before.revision,generation:gen,until:now()+APPROVAL_MS,granted:false,
       target:{role:el.role,name:el.name,fields:before.elements.filter(e=>e.role==='textbox'&&!e.sensitive||e.role==='combobox').slice(0,8).map(e=>({name:e.name,value:e.value}))}};
-     const result={...(await capture(s)),...controlState(s),status:'approval_required',changed:false,revision:before.revision,title:before.title,headings:before.headings,elements:before.elements,sensitive:false,...(s.web?{text:before.text,scroll:before.scroll}:{})};
+     const result={...(await capture(s)),...controlState(s),status:'approval_required',changed:false,revision:before.revision,title:before.title,headings:before.headings,elements:before.elements,sensitive:false,...(s.web?webPart(before):{})};
      remember(s,b,result);
      return result;
     }
@@ -302,7 +341,7 @@ export async function agentStep(s,b,{now,alive,pause,capture,tabs,popups}){
   catch(e){if(--tries>0&&e?.code!=='BROWSER_FRAME_INVALID'){await pause(600);continue;}if(outcome==='submitted'||outcome==='clicked')deny('BROWSER_ACTION_OUTCOME_UNKNOWN');throw e;}
  }
  const frame=await capture(s);
- const result={...frame,...controlState(s),status:outcome,changed:after.revision!==before.revision,revision:after.revision,title:after.title,headings:after.headings,elements:after.elements,sensitive:after.sensitive,...(s.web?{text:after.text,scroll:after.scroll}:{})};
+ const result={...frame,...controlState(s),status:outcome,changed:after.revision!==before.revision,revision:after.revision,title:after.title,headings:after.headings,elements:after.elements,sensitive:after.sensitive,...(s.web?webPart(after):{})};
  remember(s,b,result);
  return result;
 }
