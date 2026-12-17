@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { loadAgentRegistry } from './agent-runtime.ts';
 import { createAgentDelegator, independentTeamAgent } from './agent-delegation.ts';
 import { createAgentRunLedger } from './agent-run-ledger.ts';
@@ -264,3 +266,9 @@ describe('adaptive tool-free review and fallback',()=>{
   it.each(['PROVIDER_RATE_LIMITED','AGENT_NVIDIA_CALL_BUDGET_EXHAUSTED','TEAM_SYNTHESIS_TOOL_FORBIDDEN','DELEGATION_CANCELLED'])('does not retry %s',async(error)=>{const f=await reviewFixture('adaptive-no-retry-'+error);const seen:string[]=[];const d=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async({agent})=>{seen.push(agent.id);return agent.id===f.reviewer.id?{ok:false,error}:{ok:true,content:'Rapor'};}});expect(await d.delegateBatch([{agentId:f.source.id,task:'Kaynak'},{agentId:f.reviewer.id,task:'Sentez',dependsOn:[f.source.id],useDependencyReports:true,fallbackAgentId:f.fallback.id}])).toMatchObject({ok:true,value:{completed:1,results:[{ok:true},{ok:false,error}]}});expect(seen).toEqual([f.source.id,f.reviewer.id]);});
   it('rejects missing model evidence before starting review and rejects ambiguous reservations before any dispatch',async()=>{const f=await reviewFixture('adaptive-validation');let calls=0;const d=createAgentDelegator({registry:f.registry,traceId:f.traceId,parentAgent:f.root,parentTaskId:f.ledger.rootTaskId,runLedger:f.ledger,executeAgent:async()=>{calls++;return{ok:true,content:'Rapor'};}});const source={agentId:f.source.id,task:'Kaynak'},review={agentId:f.reviewer.id,task:'Sentez',dependsOn:[f.source.id],useDependencyReports:true,fallbackAgentId:f.fallback.id};expect(await d.delegateBatch([source,{...review,useDependencyReports:false}])).toMatchObject({ok:false,error:'TEAM_INVALID_FALLBACK'});expect(await d.delegateBatch([source,review,{agentId:f.fallback.id,task:'Başka görev'}])).toMatchObject({ok:false,error:'TEAM_INVALID_FALLBACK'});expect(await d.delegateBatch([source,{...review,requireDistinctModels:'true'}])).toMatchObject({ok:false,error:'TEAM_INVALID_REVIEW_MODE'});expect(calls).toBe(0);expect(await d.delegateBatch([source,{...review,requireDistinctModels:true}])).toMatchObject({ok:true,value:{completed:1,results:[{ok:true},{ok:false,error:'TEAM_MODEL_EVIDENCE_MISSING'}]}});expect(calls).toBe(1);});
 });
+
+
+it('runs the nested-delegation integration script as a required offline regression',()=>{
+  const output=execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/test-nested-delegation.mjs',import.meta.url))],{encoding:'utf8',timeout:30000});
+  expect(output).toContain('nested delegation tests passed');
+},35000);

@@ -168,6 +168,9 @@ export async function runDelegatedAgent({
   // Experts get their own tools wired in (web, research, sandbox...) through toolContext; the
   // agent's tool policy still decides which of them it may call.
   const baseContext = {
+    // Shared service wiring is not a delegation identity or permission grant.
+    // Re-establish all run-owned fields after spreading the optional context.
+    ...(toolContext || {}),
     traceId: safeTraceId,
     agent,
     registry,
@@ -175,12 +178,12 @@ export async function runDelegatedAgent({
     githubReadConfigured: Boolean(githubReadConfigured),
     githubReadFile: typeof githubReadFile === 'function' ? githubReadFile as (args: unknown) => Promise<unknown> : undefined,
     delegateAgent,
+    delegateTeam: undefined,
     approvalGranted: false,
     skillsRuntime: skillsRuntime as { readonly resolveForAgent: (args: unknown) => unknown } | undefined,
     ownerId,
     sessionId,
     signal,
-    ...(toolContext || {}),
     runtimeBudget: () => ({ maxToolRounds: rounds, roundsStarted, toolCallsCompleted: completedCalls, timeoutMs: null, elapsedMs: Date.now() - startedAt, expertMaxRounds: rounds, maxCallsPerRound: MAX_EXPERT_CALLS_PER_ROUND })
   };
   const tools = synthesisOnly ? [] : getAllowedNvidiaTools(agent, baseContext);
