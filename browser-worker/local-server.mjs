@@ -38,7 +38,7 @@ export function createLocalBrowserServer({manager,pairingCode,available=()=>true
    const chunks=[];let bytes=0;
    for await(const chunk of req){bytes+=chunk.length;if(bytes>4096){json(res,413,{error:'BROWSER_REQUEST_INVALID'});return;}chunks.push(chunk);}
    let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{json(res,400,{error:'BROWSER_REQUEST_INVALID'});return;}
-   if(data&&typeof data==='object'&&!Array.isArray(data)&&data.op==='probe'&&Object.keys(data).length===1){json(res,200,{ok:available(),protocol:1,mode:'local-companion'});return;}
+   if(data&&typeof data==='object'&&!Array.isArray(data)&&data.op==='probe'&&Object.keys(data).length===1){json(res,200,{ok:available(),protocol:1,mode:'local-companion',...(manager.allowExercise?{handoffTest:1}:{})});return;}
    if(!available()){json(res,503,{error:'LOCAL_CHROMIUM_MISSING'});return;}
    const result=await manager.execute(scope,data,owner);json(res,200,result);
   }catch(error){const code=typeof error?.code==='string'&&ERRORS.test(error.code)?error.code:'BROWSER_WORKER_FAILED';const status=Number(error?.status);json(res,Number.isInteger(status)&&status>=400&&status<600?status:502,{error:code});}
