@@ -219,7 +219,12 @@ const MIGRATIONS: readonly string[] = [
   `CREATE TABLE emergency_stop_latch (
     id INTEGER PRIMARY KEY CHECK(id=1),
     engaged_at INTEGER
-  );`
+  );`,
+  `CREATE TABLE generated_artifacts (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK(size>0), sha256 TEXT NOT NULL, content_enc TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX generated_artifacts_owner ON generated_artifacts(owner_id);`
 ];
 
 /** Applies each pending migration in its own transaction. A failing step is rolled back whole and
