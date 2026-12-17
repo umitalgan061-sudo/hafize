@@ -1,5 +1,11 @@
 # Hafize ilerleme kaydı
 
+## 17 Aralık 2026 · Kaynak bütçesi ve kısa ses komutları
+
+- **#1637 `6a2eab5` (canlı):** Üstteki durum göstergesi `/api/health`'i dakikada bir soruyordu, sekme arka plandayken de. Artık yalnız sekme görünürken soruyor, geri dönünce son sorgu bir dakikadan eskiyse hemen yeniliyor. Unutulan bir arka plan sekmesi ücretsiz Render örneğini uyanık tutmuyor (görev bildirimleri bilerek arka planda sorulmaya devam ediyor). `public/typed/resource-budget.ts` tek bütçe tablosu: sorgu aralıkları, 3 sekme, 8/20 adım, işçi boşta 120 sn ve oturum 600 sn, 512 MB. `lib/resource-budgets.test.ts` sayfa, sunucu ve işçideki sayılar bu tablodan ayrılırsa başarısız oluyor.
+- **#1638 `f297e1d` (canlı):** “Biraz aşağı kaydır”, “yukarı kaydır”, “diğer / sonraki / önceki sekmeye geç”, “üçüncü sekmeye geç” canlı sekmede model çağrılmadan çalışıyor ve tek gidiş dönüşte yanıt veriyor. Yalnız genel web sekmesinde, yeni görevde ve devirden hemen sonra değil; belirsiz komut (üç sekmede “diğer sekme”) veya reddedilen adım modele gidiyor. Panel komutları sesin eklediği noktayı ve baştaki “Hafize,” sözünü kabul ediyor.
+- **Ayrı tutulan sonuçlar:** #1638 gerçek Chromium'da (Linux ve Windows) gerçek internette, model çağrısı yapılırsa hata veren bir karar işleviyle doğrulandı. Ses tanımanın kendisi cihazda denenmedi; sesli komut yazılı komutla aynı yoldan geçiyor.
+
 ## 17 Aralık 2026 · Niyet ölçümü, sayfa tabloları, açılış, devir ve işçi denetimi
 
 - **#1631 `b54eb17` (canlı):** Tarayıcı niyetini ölçen üç ayrı Türkçe küme. Geliştirme kümesinde %96,4, görmeden yazılan ikinci kör kümede %96,0, ilk kör kümede %95,1; hiçbirinde yanlışlıkla tarayıcı açılmadı. Kör kümeler kurallara bakılarak düzeltilmedi.

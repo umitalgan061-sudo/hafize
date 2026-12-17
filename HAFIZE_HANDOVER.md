@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 17 Aralık 2026 · Kaynak bütçesi ve kısa ses komutları
+
+#1637 `6a2eab5` ve #1638 `f297e1d` canlı. Yeni bir sınır eklerken veya değiştirirken `public/typed/resource-budget.ts` tablosunu da güncelleyin; `lib/resource-budgets.test.ts` farkı yakalar. Kısa komutlar `browser-agent-driver.ts` içindeki `quickMove`: yalnız `state.web`, `steps===0` ve devir değişikliği yokken; reddedilen adımda modele düşer. Yeni kalıp eklemek için önce `browser-quick-move.test.ts`'e belirsiz örnek ekleyin.
+
 ## 17 Aralık 2026 · Niyet ölçümü, sayfa tabloları, açılış ve işçi denetimi
 
 #1631 `b54eb17`, #1632 `415721c`, #1633 `dbbba96`, #1635 `6464e78` canlı; #1634 `eb30ec6` yalnız test. Sayfa tabloları ve teklifler `browser-worker/shared-tab.mjs` içindeki `observePage` web dalında toplanıyor, `pageFacts` ile temizleniyor; istemcide `validPageFacts`, sunucuda `parseStepRequest` aynı sınırları yeniden denetliyor (yalnız web sayfasında). Açılış yeniden denemesi `lib/headless-browser.ts` içinde `retryableStart`: yalnız `localSandbox` ve açılış/bağlantı zaman aşımı. İşçi commit'i `RENDER_GIT_COMMIT`'ten okunuyor; denetim rotası `POST /api/models/status/browser-worker` sahip oturumu ve CSRF ister, 60 sn bekleme süresi var, işçiye jeton göndermez. İşçiyi otomatik yoklamayın: ücretsiz örneği uyandırır. Sıradakiler: gerçek model ile tarayıcı uçtan uca koşu (sahip), ses komutunun cihaz denemesi, işçinin yeniden dağıtılması (sahip), performans bütçeleri.

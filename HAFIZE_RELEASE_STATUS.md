@@ -1,5 +1,10 @@
 # Hafize yayın durumu
 
+## 17 Aralık 2026 · Kaynak bütçesi ve kısa ses komutları yayınları
+
+- `6a2eab5` (#1637): Render'a çıktı; açılış 8,4 sn, bellek 116 MB / 512 MB, şifreli yedek geri okundu, ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Geri dönüş: `6464e78`.
+- `f297e1d` (#1638): Render'a çıktı; açılış 7,2 sn, bellek 145 MB / 512 MB, şifreli yedek geri okundu, üç işlev denetimi geçti. Geri dönüş: `6a2eab5`. Yerel yardımcıda değişiklik yok; kısa komutlar sayfa tarafında çalışıyor.
+
 ## 17 Aralık 2026 · Niyet, sayfa tabloları, açılış ve işçi denetimi yayınları
 
 - `b54eb17` (#1631): Render'a çıktı; açılış 6,5 sn, bellek 127 MB / 512 MB, şifreli yedek geri okundu. Geri dönüş: `099844c`.
