@@ -48,6 +48,13 @@
 | 41 | P1 | CI | Windows Chromium CDP bağlantısı aralıklı zaman aşımı | Açık | 49840338214/153571921197 BROWSER_CONNECT_TIMEOUT; sonraki #1593 Windows kontrolü başarılı. Daha derin neden doğrulanmadı, sandbox kapatılmadı. |
 | 42 | P1 | CI | Restart test mock JSON yazarken parent okuyor | Çözüldü (merge, test fixture) | #1594 atomik aynı dizin rename; gerçek yedek davranışı değiştirilmedi; dört zorunlu kontrol başarılı, 9aa4dc0. |
 
+## Ortak canlı tarayıcı (17 Aralık, #1619 sonrası)
+
+- Sohbetteki model ortak sekmeyi henüz süremiyor. Sunucudaki ajan ile kullanıcının bilgisayarındaki yerel yardımcı arasında güvenli bir aktarım yok; paneldeki Hafize adımları çevrimdışı test sayfasında sabit bir gösterim.
+- Ortak sekme yalnız `--handoff-test` ile başlatılan yerel yardımcıda ve yalnız `hafize-test:sehir-arama` sayfasında açılıyor. Genel web, giriş ekranları ve sekmeler bu sürümde yok; korumalı alan doğrulanmadan genel web açılmayacak.
+- Bulut işçisi (hafize-browser-worker, ayrı Render servisi) bu değişikliği almadı; canlı sürümü protokol 2'de. Ana uygulamanın sürüm iş akışı işçiyi güncellemiyor ve bu oturumun Render erişimi yok; işçi güncellemesi sahibin Render panelinden yapılmalı.
+- Fiziksel Windows bilgisayarda, PWA'da ve Android'de deneme yapılmadı; kanıt GitHub Actions'taki gerçek Chromium (Linux ve Windows).
+
 ## Devirde bulunan ek sorunlar
 
 - `main` 14 Aralık 08:02 UTC'den (#1408) PR #1409'a kadar kırmızıydı; bu yüzden #1392–#1408 canlıya çıkamadı.
