@@ -1,6 +1,6 @@
 import {sharedWebUrl,type LocalBrowserClient,type SharedFrame,type SharedView,type SharedControl} from './local-browser-client.ts';
 import {imagePoint,type RemoteAction} from './remote-browser-viewport.ts';
-import {runAgent,userChanges,describe,type AgentState,type StepRequest,type StepResponse,type AgentLogEntry} from './browser-agent-driver.ts';
+import {runAgent,userChanges,describe,formatOutcome,type AgentState,type StepRequest,type StepResponse,type AgentLogEntry} from './browser-agent-driver.ts';
 
 // The shared tab, as the owner sees it. One real page in the local Chromium:
 // Hafize acts on it through structured steps (read, type, submit with
@@ -175,8 +175,8 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
    },changes);
    root.dataset.agentState=result.outcome;
    const prefix=result.outcome==='done'?'Tamamlandı: ':result.outcome==='ask'?'Hafize soruyor: ':result.outcome==='fail'||result.outcome==='private'?'Durdu: ':'';
-   say(prefix+result.message);
-   agent.report(prefix+result.message);
+   say(prefix+result.message+(result.caution?' '+result.caution:''));
+   agent.report(formatOutcome(prefix,result));
   }catch(error){
    const c=String((error as {code?:unknown})?.code||'');
    // A taken control aborts the round (the model request too); the owner now holds the tab.

@@ -54,6 +54,8 @@ export async function verifyGeneralWeb(){
   const result=await runAgent(state,deps);
   assert.equal(result.outcome,'done',result.message+' | '+log.join(' / '));
   assert.ok(/Example Domain/.test(result.message),result.message);
+  assert.ok(result.sources?.some(s=>s.url==='https://example.com/'&&Number.isFinite(s.at)),'kaynak listesi: '+JSON.stringify(result.sources));
+  assert.equal(result.caution,undefined,'fiyatsız yanıta uyarı eklenmemeliydi');
   assert.deepEqual(decisions,['navigate','navigate','click','back','done'],decisions.join(','));
   assert.match(state.history[0].result,/^açılamadı/,'yerel adrese çözülen ad açılmamalıydı: '+state.history[0].result);
   assert.equal(state.history[2].result,'sayfa değişti','bağlantı izlenmedi');
