@@ -111,5 +111,9 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
 .hz-handoff-address{margin:0;font-size:.85em;opacity:.8;overflow-wrap:anywhere}
 .hz-handoff-nav:not([hidden]){display:flex;gap:6px;align-items:center}
 .hz-handoff-nav input{flex:1;min-width:0}
+.hz-handoff-tabs:not([hidden]){display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.hz-handoff-tab{display:inline-flex;align-items:center;gap:2px;max-width:220px}
+.hz-handoff-tab button[role=tab]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.hz-handoff-tab button[aria-selected=true]{font-weight:600;outline:2px solid currentColor;outline-offset:-2px}
 .hz-handoff-log:not([hidden]){margin:0;padding-left:20px;font-size:13px;line-height:1.5;max-height:160px;overflow:auto}
 .hz-handoff-log li[data-kind="fail"],.hz-handoff-log li[data-kind="ask"]{font-weight:600}

@@ -81,7 +81,11 @@ const OPEN=/(?:^| )(?:ac|acar misin|acabilir misin|acsana|acar mısın|git|gir|b
 const KNOWLEDGE=/(?:^| )(?:nedir|kimdir|ne demek|ne demektir|neden|nicin|nasil yapilir|ne zaman|kac yasinda|anlami ne)$/;
 const RESEARCH=/(?:^| )(?:ara(?:stir|str|tir|sitir)|karsilastir|karsilastr|incele|fiyatlar(?:in|ina|ini)? bak|fiyatina bak|fiyatlarina bak|bul|listele)(?:ir misin|abilir misin| lutfen)?$/;
 const FRESH=/(?:otel|pansiyon|ucak|ucus|bilet|kiralik|satilik|ilan|fiyat|urun|restoran|rezervasyon|kampanya|indirim|tatil|konaklama|arac kirala|etkinlik|konser)/;
-const WEBWORD=/(?:internette|internetten|webde|web de|sitelerde|sitelerden|kaynak|kaynaktan|kaynaklardan|tarayicida|online)/;
+const WEBWORD=/(?:internette|internetten|webde|web de|sitelerde|sitelerden|kaynak|kaynag|tarayicida|online)/;
+// “iki sitede”, “üç farklı kaynağı”: several sources, so the open page alone is not enough.
+const MANY=/(?:^| )(?:iki|uc|dort|bes|farkli|birkac|baska|diger|cesitli|birden fazla) (?:farkli )?(?:site|sitede|siteden|sitelerde|kaynak|kaynag|kaynakta|sayfa)/;
+// Tab commands for an open live tab: “ikinci sekmeye geç”, “bu sekmeyi kapat”.
+const TAB=/(?:^| )sekme(?:ye|yi|si|sine|sini)? (?:gec|don|kapat)(?: lutfen)?$/;
 const PAGE=/(?:^| )(?:bu|su|acik|aktif) (?:sayfa|site|sekme|internet sitesi|web sitesi)|(?:^| )(?:sayfada|sayfanin|sitede|sitenin|sekmede|sekmenin)(?: |$)/;
 const SCROLL=/^(?:biraz |birazcik |hafif |az )?(?:asagi|yukari) (?:kaydir|in|cik)(?: lutfen)?$|^sayfayi (?:asagi|yukari) kaydir$/;
 export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
@@ -93,14 +97,14 @@ export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
  if(t.length<3)return null;
  const asked=/\?\s*$/.test(goal);
  if(KNOWLEDGE.test(t))return null;
- if(SCROLL.test(t))return {goal,scope:'page'};
+ if(SCROLL.test(t)||TAB.test(t))return {goal,scope:'page'};
  const words=t.split(' ');
  const page=PAGE.test(t)&&/(?:incele|bak|oku|anlat|ozetle|kaydir|tikla|bul|karsilastir|fiyat|listele|goster|ne yaziyor|ne var)/.test(t);
- if(page&&!urls.length&&!siteIn(words))return {goal,scope:'page'};
+ if(page&&!urls.length&&!siteIn(words)&&!MANY.test(t))return {goal,scope:'page'};
  const site=urls.length?'adres':siteIn(words);
  if(site&&(OPEN.test(t)||RESEARCH.test(t)||/(?:^| )(?:ara|arat|bak|bul|listele)$/.test(t)||/(?:sitesini|sayfasini|adresini|depomu|hesabimi|profilimi) (?:ac|incele|goster)/.test(t)||/(?:de|da|te|ta) (?:ara|arat|bak|bul)$/.test(t)))return {goal,scope:'site'};
  if(asked&&!RESEARCH.test(t))return null;
- if(RESEARCH.test(t)&&(FRESH.test(t)||WEBWORD.test(t)))return {goal,scope:'web'};
+ if(RESEARCH.test(t)&&(FRESH.test(t)||WEBWORD.test(t)||MANY.test(t)))return {goal,scope:'web'};
  if(/^(?:internette|webde|google ?da|googleda) (?:ara|arat|bak)\b/.test(t)||/ (?:internette|webde) (?:ara|arat|bak)$/.test(t))return {goal,scope:'web'};
  return null;
 }

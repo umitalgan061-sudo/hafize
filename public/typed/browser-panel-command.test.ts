@@ -35,7 +35,8 @@ describe('natural-language browser intent',()=>{
   ['Google\'ı aç','site'],['google aç','site'],['Gogle\'ı açar mısın?','site'],['Hafize, Google\'ı aç','site'],['youtbe aç','site'],['GitHub depomu aç','site'],['githuba git','site'],
   ['booking.com\'da Eskişehir otellerine bak','site'],['sahibindende kiralık daire ara','site'],['https://example.com sitesini incele','site'],['trendyolda kulaklık fiyatlarına bak','site'],
   ['Eskişehir\'deki otelleri araştır','web'],['Eskişehirdeki otelleri arastir','web'],['Ankara İstanbul uçak bileti fiyatlarını karşılaştır','web'],['Üç farklı kaynağı internette karşılaştır','web'],['internette ara: en ucuz kulaklık','web'],['Kapadokya tatil fiyatlarına bak','web'],
-  ['Bu internet sitesini incele','page'],['Şu sayfanın fiyatlarına bak','page'],['Bu sayfada aşağı kaydır','page'],['Biraz aşağı kaydır','page'],['Bu sayfayı bana anlat','page'],['sayfada ne yazıyor bak','page']
+  ['Bu internet sitesini incele','page'],['Şu sayfanın fiyatlarına bak','page'],['Bu sayfada aşağı kaydır','page'],['Biraz aşağı kaydır','page'],['Bu sayfayı bana anlat','page'],['sayfada ne yazıyor bak','page'],
+  ['İkinci sekmeye geç','page'],['ikinci sekmeye gec','page'],['Bu sekmeyi kapat','page'],['önceki sekmeye dön','page'],['Üç farklı kaynağı karşılaştır','web'],['Eskişehir otel fiyatlarını iki sitede karşılaştır','web']
  ])('opens the browser for %s',(raw,scope)=>expect(parseBrowserIntent(raw)?.scope).toBe(scope));
  it.each([
   'Google nedir?','GitHub kimdir','Yapay zekayı araştır','Eskişehir nerede?','Ankara\'nın nüfusu kaç?','Otel nedir?','Bana bir şiir yaz','Python\'da liste nasıl sıralanır?','Booking iyi bir şirket mi?',

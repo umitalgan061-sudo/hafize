@@ -15,6 +15,9 @@ export const SHARED_FIXTURE='hafize-test:sehir-arama';
 export const SHARED_PROTOCOL=2;
 // Empty shared tab for the general web (local companion with its flag on).
 export const SHARED_BLANK='hafize:yeni-sekme';
+// Tabs of one general-web session (each is its own guarded page).
+export const MAX_TABS=3;
+const TAB_KINDS=new Set(['newtab','tab','closetab']);
 const MAX_TEXT=200, MAX_RECEIPTS=64, APPROVAL_MS=30000, COMMAND_MS=15000;
 const TEXT=/^[^\u0000-\u001f\u007f]{1,200}$/;
 
@@ -164,10 +167,10 @@ export function validateAgent(b,now){
  const a=b.action;
  if(!a||typeof a!=='object'||Array.isArray(a))deny('BROWSER_REQUEST_INVALID',400);
  const ref=typeof a.ref==='string'&&/^e\d{1,2}$/.test(a.ref);
- const shape={observe:['kind'],type:['kind','ref','text'],select:['kind','ref','option'],click:['kind','ref'],submit:['kind','ref','approval'],navigate:['kind','url'],scroll:['kind','direction'],back:['kind']}[a.kind];
- const free=a.kind==='observe'||a.kind==='navigate'||a.kind==='scroll'||a.kind==='back';
+ const shape={observe:['kind'],type:['kind','ref','text'],select:['kind','ref','option'],click:['kind','ref'],submit:['kind','ref','approval'],navigate:['kind','url'],scroll:['kind','direction'],back:['kind'],newtab:['kind','url'],tab:['kind','index'],closetab:['kind','index']}[a.kind];
+ const free=a.kind==='observe'||a.kind==='navigate'||a.kind==='scroll'||a.kind==='back'||TAB_KINDS.has(a.kind);
  if(!shape||Object.keys(a).length!==shape.length||shape.some(k=>!Object.hasOwn(a,k))||!free&&!ref||
-    a.kind==='navigate'&&!publicWebUrl(a.url)||a.kind==='scroll'&&a.direction!=='down'&&a.direction!=='up'||
+    (a.kind==='navigate'||a.kind==='newtab')&&!publicWebUrl(a.url)||(a.kind==='tab'||a.kind==='closetab')&&!(Number.isSafeInteger(a.index)&&a.index>=0&&a.index<MAX_TABS)||a.kind==='scroll'&&a.direction!=='down'&&a.direction!=='up'||
     a.kind==='type'&&(typeof a.text!=='string'||!TEXT.test(a.text)||a.text.length>MAX_TEXT)||
     a.kind==='select'&&(typeof a.option!=='string'||!TEXT.test(a.option)||a.option.length>60)||
     a.kind==='submit'&&!(a.approval===null||validId(a.approval)))deny('BROWSER_REQUEST_INVALID',400);
@@ -222,7 +225,7 @@ export async function navigateShared(s,how,pause){
  s.revision=null;
 }
 
-export async function agentStep(s,b,{now,alive,pause,capture}){
+export async function agentStep(s,b,{now,alive,pause,capture,tabs}){
  const gen=b.generation;
  const guard=()=>{
   if(!alive())deny('BROWSER_SESSION_EXPIRED',404);
@@ -234,13 +237,21 @@ export async function agentStep(s,b,{now,alive,pause,capture}){
  const before=await readShared(s);guard();
  // Moving (navigate, back, scroll) does not act on what the page shows, so a page that
  // redirected or updated itself after the last look does not make it stale.
- const free=a.kind==='observe'||a.kind==='navigate'||a.kind==='back'||a.kind==='scroll';
+ const tab=TAB_KINDS.has(a.kind);
+ const free=a.kind==='observe'||a.kind==='navigate'||a.kind==='back'||a.kind==='scroll'||tab;
  if(!free&&before.revision!==b.revision)deny('BROWSER_STALE_DOCUMENT');
- if((a.kind==='navigate'||a.kind==='scroll'||a.kind==='back')&&!s.web)deny('BROWSER_TARGET_NOT_ALLOWED',403);
+ if((a.kind==='navigate'||a.kind==='scroll'||a.kind==='back'||tab)&&!s.web)deny('BROWSER_TARGET_NOT_ALLOWED',403);
  // Leaving a private page or moving on it is safe; acting inside it is not.
- if(before.sensitive&&a.kind!=='observe'&&a.kind!=='navigate'&&a.kind!=='back')deny('BROWSER_PRIVATE_INPUT_REQUIRED');
+ if(before.sensitive&&a.kind!=='observe'&&a.kind!=='navigate'&&a.kind!=='back'&&!tab)deny('BROWSER_PRIVATE_INPUT_REQUIRED');
  let outcome='observed';
- if(a.kind==='navigate'||a.kind==='back'){await navigateShared(s,a.kind==='back'?{direction:'back'}:{url:a.url},pause);guard();outcome='navigated';}
+ if(tab){
+  if(!tabs)deny('BROWSER_TARGET_NOT_ALLOWED',403);
+  if(a.kind==='newtab'){await tabs.open(a.url);outcome='tab_opened';}
+  else if(a.kind==='tab'){tabs.switch(a.index);outcome='tab_switched';}
+  else{await tabs.close(a.index);outcome='tab_closed';}
+  guard();
+ }
+ else if(a.kind==='navigate'||a.kind==='back'){await navigateShared(s,a.kind==='back'?{direction:'back'}:{url:a.url},pause);guard();outcome='navigated';}
  else if(a.kind==='scroll'){await s.page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:550,y:400,deltaX:0,deltaY:a.direction==='down'?600:-600});await pause(350);outcome='scrolled';}
  else if(a.kind!=='observe'){
   const index=Number(a.ref.slice(1)), el=before.elements[index];
