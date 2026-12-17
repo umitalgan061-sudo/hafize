@@ -1,3 +1,4 @@
+import {createArtifactStore} from './artifact-store.ts';
 import {selectDocumentContext} from './document-context.ts';
 // Platform layer: builds every server-side capability once (database, encryption, telemetry,
 // model services, memory, research, orchestrator, experts, sandbox, media, local tools, skills,
@@ -162,6 +163,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
   const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,kind:'document'});
   const documents = createDocumentRepository(createDocumentStore({ db }),durableDocuments);
+  const artifacts=createArtifactStore(db);
   const nimSpecialists = createNimSpecialists({env});
   const media = createMediaTools({ models, images, browser });
   const screenWatch = createScreenWatch({ vision: models.vision });
@@ -428,6 +430,13 @@ export function createHafizePlatform(deps: PlatformDeps) {
         const result = await media.generateImage({ ownerId: owner(context), prompt: args.prompt, width: args.width, height: args.height, seed: args.seed, traceId: context.traceId, signal: context.signal, onPhase: phase => emit?.('hafize-image-phase', { phase }) });
         const actionId = recordAction(context, 'image_generate', `Görsel oluşturuldu: ${String(args.prompt).slice(0, 80)}`, { type: 'image.delete', payload: { id: result.id } });
         return { ...result, ...(actionId ? { actionId } : {}) };
+      },
+      artifactCreate: async (args,context)=>{
+        const ownerId=owner(context);
+        if(context.workbookRequested!==true||context.agent.id!==primaryAgent.id||ownerId.startsWith('connector:'))throw new HttpRuntimeError('ARTIFACT_OWNER_REQUIRED',403);
+        const receipt=artifacts.create(ownerId,args,crypto.forOwner(ownerId),context.signal);
+        context.onArtifact?.(receipt);
+        return receipt;
       },
       diagramRender: async (args, context) => media.renderDiagram({ ownerId: owner(context), kind: args.kind, source: args.source }),
       webRender: async (args, context) => media.renderPage({ ownerId: owner(context), url: args.url, screenshot: args.screenshot, dom: args.dom, network: args.network, viewport: args.viewport, audit: args.audit }),
@@ -775,7 +784,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
   let videoFrameAnalysisActive=false;
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname;
-    if (!/^\/api\/(preferences|conversations|memory|images|documents|uploads|approvals|actions|orchestrator|experts|observability|feedback|learning|benchmark|backup|emergency-stop|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
+    if (!/^\/api\/(preferences|conversations|memory|images|documents|files|uploads|approvals|actions|orchestrator|experts|observability|feedback|learning|benchmark|backup|emergency-stop|task-results|localhost|screen|skills\/(catalog|bundles|updates)|capabilities|prompts|nim-specialists)(\/|$)/.test(path)) return false;
     const principal = (req as { __hafizePrincipal?: Principal }).__hafizePrincipal;
     if (!principal?.ownerId) { sendJson(res, 401, { error: 'AUTH_REQUIRED' }); return true; }
     const ownerId = principal.ownerId;
@@ -1117,6 +1126,15 @@ export function createHafizePlatform(deps: PlatformDeps) {
         return true;
       }
 
+      if(segments[0]==='files'){
+        if(ownerId.startsWith('connector:')){sendJson(res,403,{error:'OWNER_ONLY'});return true;}
+        if(method!=='GET'){sendJson(res,405,{error:'METHOD_NOT_ALLOWED'});return true;}
+        const file=segments.length===2?artifacts.read(segments[1]!,ownerId,crypto.forOwner(ownerId)):null;
+        if(!file){sendJson(res,404,{error:'NOT_FOUND'});return true;}
+        setSecurityHeaders(res);
+        res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`attachment; filename="hafize.xlsx"; filename*=UTF-8''${encodeURIComponent(file.name)}`});
+        res.end(file.bytes);return true;
+      }
       // Text/code documents are stored encrypted; the client only keeps a reference in the composer.
       if (segments[0] === 'uploads' && segments[1] === 'document' && method === 'POST') {
         // The body is JSON-wrapped content, so the cap is the file cap plus headroom for the envelope.

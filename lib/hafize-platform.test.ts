@@ -223,3 +223,30 @@ it('requires an owner and refuses unavailable isolated browser session routes',a
 
 
 it('requires an authenticated explicit migration confirmation and rejects an unavailable provider without writes',async()=>{const path='/api/memory/embedding-migration';expect((await call(path,{owner:''})).status).toBe(401);expect((await call(path,{owner:'connector:example'})).status).toBe(403);expect(await (await call(path)).json()).toMatchObject({configured:false,targetModel:null,busy:false});expect((await call(path,{method:'DELETE'})).status).toBe(405);expect((await call(path,{method:'PATCH',body:'{}'})).status).toBe(405);expect((await call(path,{method:'POST',body:'{}'})).status).toBe(400);expect((await call(path,{method:'POST',body:JSON.stringify({confirm:true,targetModel:'unconfigured'})})).status).toBe(503);});
+
+it('creates a real workbook through the authorized tool and serves only the owner verified bytes',async()=>{
+ const registry=await loadAgentRegistry(),agent=registry.agents.find(a=>a.id===registry.defaultAgent)!;
+ const signal=new AbortController().signal;
+ const run=platform.createRunContext({principal:{ownerId:'artifact-u',sessionId:'s'},traceId:'artifact-http',conversationId:'c1',emit:null,signal});
+ const context={agent,traceId:'artifact-http',ownerId:'artifact-u',sessionId:'s',services:run.services,signal,workbookRequested:true};
+ const tool={id:'artifact-test',function:{name:'artifact_create',arguments:JSON.stringify({name:'Çalışma.xlsx',workbookJson:JSON.stringify([{name:'Özet',rows:[['Adet'],[2]]}])})}};
+ expect(getAllowedNvidiaTools(agent,context).some(t=>t.function.name==='artifact_create')).toBe(true);
+ expect(getAllowedNvidiaTools(agent,{...context,workbookRequested:false}).some(t=>t.function.name==='artifact_create')).toBe(false);
+ expect((await executeNvidiaToolCall(agent,tool,{...context,workbookRequested:false})).ok).toBe(false);
+ const result=await executeNvidiaToolCall(agent,tool,context);
+ expect(result.ok).toBe(true);
+ if(!result.ok)throw Error(result.error);
+ const receipt=result.value as {url:string;size:number;sha256:string;storage:string;verified:boolean};
+ expect(receipt).toMatchObject({storage:'temporary-server',verified:true});
+ expect(receipt.url).toMatch(/^\/api\/files\/file_[a-f0-9]{20}$/);
+ const download=await call(receipt.url,{owner:'artifact-u'});
+ expect(download.status).toBe(200);expect(download.headers.get('content-type')).toContain('spreadsheetml.sheet');
+ expect(download.headers.get('content-disposition')).toContain('attachment');
+ expect(download.headers.get('cache-control')).toBe('private, no-store');
+ const bytes=Buffer.from(await download.arrayBuffer());
+ expect(bytes.length).toBe(receipt.size);expect(bytes.readUInt32LE(0)).toBe(0x04034b50);
+ expect((await call(receipt.url,{owner:'u2'})).status).toBe(404);
+ expect((await call(receipt.url,{owner:''})).status).toBe(401);
+ expect((await call(receipt.url,{owner:'connector:x'})).status).toBe(403);
+ expect((await call(receipt.url,{owner:'artifact-u',method:'POST'})).status).toBe(405);
+});
