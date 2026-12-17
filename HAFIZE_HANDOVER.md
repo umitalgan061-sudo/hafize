@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 17 Aralık 2026 · Açılır pencere, kaynak ve tam ekran
+
+#1627 `78e9961`, #1628 `d0286b1`, #1629 `099844c` canlı. Açılır pencere: `lib/headless-browser.ts` her tarayıcı açılışında `Target.setDiscoverTargets` açar; `openPage` kendi bağlamındaki diğer sayfa hedeflerini en geç 1,5 sn içinde kapatır ve adresi `onPopup` ile verir. `browser-worker/session.mjs` (`adoptPopups`) bunu yalnız genel web oturumunda `tabOps.open` ile korumalı sekmeye çevirir; kare `popup: opened|limit|refused` taşır. Kaynaklar: `public/typed/browser-agent-driver.ts` (`rememberPage`, `researchNote`, `formatOutcome`). Tam ekran: `browser-handoff.ts` (`full`, `fit`) ve `browser-panel.css` `.hz-handoff-full`.
+
 ## 17 Aralık 2026 · Genel web ve canlı sekme
 
 #1623 `806ab0e`, #1624 `b973223` ve #1625 `b86aadf` canlı. Genel web yalnız yerel yardımcıda (`browser-worker/local-companion.mjs`, varsayılan açık, `--no-general-web` ile kapanır) ve sunucu anahtarı `HAFIZE_BROWSER_GENERAL_WEB` (`off` kapatır). Katmanlar `browser-worker/policy.mjs` (`publicWebUrl`, `connectTarget`), `egress.mjs` (IP sabitleme), `shared-tab.mjs` (adım şekilleri, gezinme), `session.mjs` (sekmeler, sahip işlemleri). Model adımı `lib/browser-agent-step.ts`, panel `public/typed/browser-agent-driver.ts` ve `browser-handoff.ts`. Sahip için bekleyenler: depoyu çekip yerel yardımcıyı yeniden başlatmak, yönetim merkezinde “Canlı sekme ajanını sına” düğmesi, sohbette “Google'ı aç” denemesi. Sonraki: `target=_blank` pencereleri, kaynaklı araştırma raporu, panel tam ekran/duraklat, ses komutları için cihaz denemesi.

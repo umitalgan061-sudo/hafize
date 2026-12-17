@@ -1,5 +1,9 @@
 # Hafize mimari özeti (devir için)
 
+## 17 Aralık 2026 · Açılır pencere yolu
+
+Sayfa pencere açar → Chromium yeni hedef oluşturur (bağlanılmamış, ağ denetimi yok) → `headless-browser.ts` hedefi görür, kapatır, adresi `onPopup`'a verir → oturum genel webdeyse `publicWebUrl` + korumalı yeni sayfa + vekil ile açar, değilse hiçbir şey yapmaz. Yanıt yolu: sürücü okunan her https sayfasını saatle tutar, `done` yanıtına kaynakları ve gerekirse “doğrulanmadı” uyarısını ekler.
+
 ## 17 Aralık 2026 · Canlı sekme ve genel web
 
 Sohbet → panel (`browser-panel.ts`, niyet `browser-panel-command.ts`) → sahip cihazındaki yerel yardımcı (127.0.0.1:18787) → Chromium. Model kararı sunucuda (`/api/browser-agent/step`, sahibe özel, dakikada 24, tek eşzamanlı; Groq sonra NVIDIA). Ağ yolu: Chromium çözümleyici kuralı her adı reddeder → yalnız vekil (CONNECT 443) → vekil adı bir kez çözer, tüm adresler herkese açık olmalı, çözülen IPv4'e bağlanır. Her sekme kendi korumalı sayfası, en fazla üç. Bulut işçisi yalnız Kent Rehberi haritasını açar.

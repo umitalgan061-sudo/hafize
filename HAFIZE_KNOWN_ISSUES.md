@@ -69,7 +69,8 @@
 
 ## 17 Aralık 2026 · Canlı sekme açık konuları
 
-- Bir sitenin `target=_blank` ile açtığı pencere sekme şeridine eklenmiyor; ağ korumaları o pencerede de geçerli (Chromium genel çözümleyici kuralı ve vekil), ama görünmüyor. Sonraki pakette yakalanıp sekmeye dönüştürülecek veya kapatılacak.
+- Açılır pencereler #1627 ile korumalı sekmeye dönüşüyor veya kapatılıyor. Kalan: pencere adresini 1,5 sn içinde bildirmeyen bir açılır pencere adressiz kapatılıyor ve açılmıyor; `window.open` ile boş pencereye sonradan yazan sayfalar desteklenmiyor.
 - Gerçek model ile gerçek tarayıcı uçtan uca deneme henüz yapılmadı; sahibin oturumu gerekiyor.
 - Windows CI koşucusunda yerel Chromium bazen geç bağlanıyordu (`BROWSER_CONNECT_TIMEOUT`); #1625 bekleme süresini yerel yardımcı için 20 sn yaptı, izlenmeye devam.
-- Fiyat ve müsaitlik: model yalnız sayfada gördüğünü ve hangi sitede gördüğünü yazmakla sınırlı; çapraz kaynak doğrulaması ve tarih damgası sonraki araştırma paketinde.
+- Fiyat ve müsaitlik: #1628 ile yanıt kaynak ve saat taşıyor, okunan sayfalarda olmayan tutar “doğrulanmadı” diye işaretleniyor. Sınır: karşılaştırma okunan metnin ilk 1500 karakteriyle yapılıyor; sayfanın aşağısındaki bir fiyat, kaydırılıp okunmadıysa doğrulanmamış görünür (yanlış “doğrulandı” değil, fazla temkin). Stok ifadesi anlam olarak doğrulanmıyor, yalnız saatle veriliyor.
+- Tam ekran Android web görünümünde henüz cihazda denenmedi.

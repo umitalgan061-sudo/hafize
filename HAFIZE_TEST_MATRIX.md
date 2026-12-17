@@ -1,5 +1,13 @@
 # Hafize test matrisi
 
+## 17 Aralık 2026 · Açılır pencere, kaynak ve tam ekran kabulü
+
+| Alan | Kanıt | Tür | Açık kabul |
+|---|---|---|---|
+| Açılır pencere | `lib/browser-popups.test.ts` 9 test; `general-web.mjs`: yerel sunucuya açılan pencere açılmadı (ulaşan 0), example.org penceresi korumalı ikinci sekme oldu, o sekmede 127.0.0.1 ve meta veri istekleri engellendi | birim + gerçek Chromium + gerçek internet (Linux, Windows) | Sahibin cihazında deneme |
+| Kaynaklı yanıt | `lib/browser-research-note.test.ts` 10 test (TR ve EN sayı biçimi, görülmeyen tutar, sayfa okunmadan fiyat); `general-web.mjs` kaynak listesini doğruluyor | birim + gerçek Chromium | Gerçek modelle fiyat araştırması |
+| Tam ekran | `panel-handoff.mjs`: 1360×900 pencereyi kaplıyor, 1100×800 oranı ve pencere içinde, Esc oturumu kapatmıyor | gerçek Chromium (Linux, Windows) | Android web görünümünde deneme |
+
 ## 17 Aralık 2026 · Genel web ve canlı sekme kabulü
 
 | Alan | Kanıt | Tür | Açık kabul |

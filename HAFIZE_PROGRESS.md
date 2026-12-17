@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 17 Aralık 2026 · Açılır pencere, kaynaklı yanıt ve tam ekran
+
+- **#1627 `78e9961` (canlı):** Bir sitenin kendi açtığı pencere (`target=_blank`, `window.open`) artık korumasız ve görünmez bir hedef olarak kalmıyor: tarayıcı katmanı onu hemen kapatıyor, yalnız adresini iletiyor. Genel webde izin verilen adres korumalı yeni sekme olarak açılıyor (üç sekme sınırı korunuyor); izinsiz adres açılmıyor. Panel ve Hafize'nin adım geçmişi ne olduğunu yazıyor. Bulut işçisinde ve test sayfasında açılır pencereler yalnız kapatılıyor.
+- **#1628 `d0286b1` (canlı):** Genel web görevinin yanıtı okunan sayfaları başlık, okuma saati ve adresle listeliyor. Yanıttaki bir tutar okunan sayfaların metninde yoksa “Okunan sayfalarda bulunamadı, doğrulanmadı” deniyor; görülen fiyat ve stok saatle ve “değişebilir” notuyla veriliyor.
+- **#1629 `099844c` (canlı):** Canlı sekme paneline “Tam ekran” düğmesi. Resim oranını koruyor ve kontrollerin altına sığıyor, tıklamalar aynı noktaya gidiyor; Esc veya “Küçült” ile çıkılıyor, Esc artık paneli ve oturumu kapatmıyor.
+- **Ayrı tutulan sonuçlar:** üçü de gerçek Chromium'da (Linux ve Windows) betikli politika ile doğrulandı, LLM değil. Gerçek model ile uçtan uca deneme hâlâ sahibin oturumunu bekliyor.
+
 ## 17 Aralık 2026 · Genel web, doğal dil ve çoklu sekme
 
 - **#1623 `806ab0e` (canlı):** Canlı sekme, sahibin yerel yardımcısında herkese açık https sitelerini açabiliyor. Katmanlar: Chromium'un kendi DNS'i kapalı (yalnız vekil), sayfa isteklerinde ağ denetimi, vekilde tek DNS çözümü ve tüm adreslerin herkese açık olması şartı, çözülen IP'ye sabit bağlantı (DNS rebinding'e karşı), IPv6 kapalı, yalnız 443. Yerel ağ, 127.0.0.1, 169.254.169.254, CGNAT, `.lan/.local/.corp` adları ve port/kimlik içeren adresler reddediliyor. Kapatma: sunucuda `HAFIZE_BROWSER_GENERAL_WEB=off`, yardımcıda `--no-general-web`. Yönlendirme yapan sayfadan “geri” artık zıplamayan önceki kayda dönüyor.
