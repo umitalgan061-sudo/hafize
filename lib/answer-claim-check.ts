@@ -68,6 +68,17 @@ function githubClaimStages(receipts: readonly GitHubReceipt[]): ReadonlySet<stri
   return stages;
 }
 
+/** Every explicitly requested repository needs its own evidence. A successful
+ * action in a different project cannot satisfy this task's completion gate.
+ * Existing PR/merge receipts can establish state, but not a new action claim. */
+export function githubTargetsHaveStage(receipts: readonly GitHubReceipt[], targets: readonly string[], kinds: readonly GitHubReceipt['kind'][]): boolean {
+  const has = (rows: readonly GitHubReceipt[]) => rows.some(r => kinds.includes(r.kind) && Boolean(r.repository) &&
+    (r.kind !== 'pull' && r.kind !== 'merge' || (Number.isSafeInteger(r.number) && r.number! > 0)) &&
+    (r.kind !== 'merge' || Boolean(r.commitSha && /^[a-f0-9]{40}$/i.test(r.commitSha))));
+  const unique = [...new Set(targets.map(x=>x.toLowerCase()))];
+  return unique.length ? unique.every(repo=>has(receipts.filter(r=>r.repository?.toLowerCase()===repo))) : has(receipts);
+}
+
 function githubClaimStage(phrase: string): string {
   if (phrase.startsWith('commit')) return 'commit';
   if (phrase.startsWith('pr ') || phrase.startsWith('pull request')) return 'pull';
@@ -76,7 +87,7 @@ function githubClaimStage(phrase: string): string {
 }
 
 /** Claims in the answer that no successful operation evidence backs in this turn. */
-export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[], githubReceipts: readonly GitHubReceipt[] = []): UnbackedClaim[] {
+export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[], githubReceipts: readonly GitHubReceipt[] = [], githubTargets: readonly string[] = []): UnbackedClaim[] {
   if (typeof answer !== 'string' || !answer.trim()) return [];
   const text = assertedText(answer.slice(0, 40_000));
   const out: UnbackedClaim[] = [];
@@ -89,13 +100,14 @@ export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[], g
     const matching = tools.filter((t) => category.tools(t.name));
     const last = matching.at(-1);
     if (category.id === 'github') {
-      const proven = githubClaimStages(githubReceipts);
+      const targets = [...new Set(githubTargets.map(repo=>repo.toLowerCase()))];
+      const proven = targets.length ? targets.map(repo=>githubClaimStages(githubReceipts.filter(r=>r.repository?.toLowerCase()===repo))) : [githubClaimStages(githubReceipts)];
       const reported = new Set<string>();
       for (const match of matches) {
         const stage = githubClaimStage(match[0]);
         if (reported.has(stage)) continue;
         reported.add(stage);
-        if (!proven.has(stage)) out.push({ category: category.id, action: category.action, phrase: match[0], failed: matching.length > 0 });
+        if (!proven.every(stages=>stages.has(stage))) out.push({ category: category.id, action: category.action, phrase: match[0], failed: matching.length > 0 });
       }
       continue;
     }
@@ -123,21 +135,26 @@ export function unbackedClaims(answer: unknown, tools: readonly ToolOutcome[], g
     if (last?.ok) continue;
     out.push({ category: category.id, action: category.action, phrase: matches[0]![0], failed: matching.length > 0 });
   }
-  const verify = VERIFY_CLAIM.exec(text);
-  if (verify && !tools.some((t) => t.ok)) out.push({ category: 'verify', action: 'doğrulama', phrase: verify[0], failed: tools.length > 0 });
+  // Mutating a record, generating an image or dispatching a release is not
+  // independent readback. Keep this conservative read-evidence check separate
+  // from stage-specific proof; a read call still does not prove every assertion.
+  const verify = [...text.matchAll(new RegExp(VERIFY_CLAIM,'gu'))].find(m=>!/^\s*m[iıuü](?!\p{L})/u.test(text.slice(m.index+m[0].length)));
+  const readTools = new Set(['memory_search','rule_list','schedule_list','web_search','web_page_read','web_page_render','wikipedia_lookup','news_search','exchange_rates','research_run','github_inspect','github_read_file','test_read_result','runtime_status','localhost_list']);
+  const readback = tools.some((t)=>t.ok&&readTools.has(t.name)) || githubReceipts.some(r=>r.liveVerified===true||r.kind==='checks'&&r.checksGreen===true);
+  if (verify && !readback) out.push({ category: 'verify', action: 'doğrulama', phrase: verify[0], failed: tools.length > 0 });
   return out;
 }
 
 /** One short correction for the owner, or null when every claim is backed. */
-export function claimCorrection(answer: unknown, tools: readonly ToolOutcome[], githubReceipts: readonly GitHubReceipt[] = []): string | null {
-  const claims = unbackedClaims(answer, tools, githubReceipts).slice(0, 3);
+export function claimCorrection(answer: unknown, tools: readonly ToolOutcome[], githubReceipts: readonly GitHubReceipt[] = [], githubTargets: readonly string[] = []): string | null {
+  const claims = unbackedClaims(answer, tools, githubReceipts, githubTargets).slice(0, 3);
   if (!claims.length) return null;
   const lines = claims.map((c) => c.category === 'browser_action'
     ? `"${c.phrase}" ifadesi için tamamlanmış tarayıcı adımı doğrulanamadı. İşlemi tekrarlamadan önce sayfayı kontrol et.`
     : c.category === 'github'
     ? `"${c.phrase}" ifadesi için o işlem aşamasına ait doğrulanmış yeni kanıt yok; başarılı araç çağrısı veya yayın isteği tek başına yeterli değil.`
     : c.category === 'verify'
-    ? `"${c.phrase}" ifadesi bu turda bir araç sonucuyla desteklenmiyor; bilgi doğrulanmış sayılmamalı.`
+    ? `"${c.phrase}" ifadesi bu turda bağımsız okuma veya geri okuma kanıtıyla desteklenmiyor; bilgi doğrulanmış sayılmamalı.`
     : `"${c.phrase}" deniyor, ancak bu turda ${c.action} ${c.failed ? 'denendi ve başarısız oldu' : 'yapılmadı'}; işlem tamamlanmış sayılmamalı.`);
   return 'Doğrulama notu: ' + lines.join(' ');
 }
