@@ -326,7 +326,7 @@ function buildPanel(): HTMLElement {
     }));
   }));
   panel.append(section('Acil durdurma', 'Hafize\'nin kendi başına yürüttüğü her işi şimdi durdurur ve otomasyonları sen devam ettirene kadar bekletir.', async (body) => {
-    const labels: Record<string, string> = { agentTurns: 'görev', orchestratorRuns: 'çok adımlı çalışma', browser: 'tarayıcı', schedules: 'zamanlayıcı döngüsü' };
+    const labels: Record<string, string> = { agentTurns: 'görev', orchestratorRuns: 'çok adımlı çalışma', browser: 'tarayıcı', schedules: 'zamanlayıcı döngüsü', storage: 'durdurma kaydı' };
     const summary = (state: Json) => {
       const parts = Object.entries(state.stopped || {}).map(([name, count]) => `${count} ${labels[name] ?? name}`);
       const failed = (state.failed || []).map((name: string) => labels[name] ?? name);
@@ -335,7 +335,7 @@ function buildPanel(): HTMLElement {
     const status = el('p', 'platform-kpis');
     const render = (state: Json) => {
       status.textContent = state.active
-        ? `Durduruldu (${date(state.engagedAt)}). Zamanlanmış görevler, kurallar, izlemeler ve günlük iyileştirme bekliyor. Sohbet ve şifreli yedek çalışmaya devam ediyor. Sunucu yeniden başlarsa otomasyonlar yeniden çalışır.`
+        ? `Durduruldu (${date(state.engagedAt)}). Zamanlanmış görevler, kurallar, izlemeler ve günlük iyileştirme bekliyor. Sohbet ve şifreli yedek çalışmaya devam ediyor. Aynı yerel veritabanı korunursa durdurma yeniden başlatmada sürer. Render diski kaybolursa bu kayıt henüz korunmaz.${(state.failed || []).includes('storage') ? ' Durdurma kaydı doğrulanamadı; sunucu yeniden başlatılmamalı.' : ''}`
         : 'Çalışıyor. Durdurma, şu an çalışan görevleri, çok adımlı çalışmaları ve tarayıcıyı keser; zamanlanmış işleri bekletir.';
     };
     render(await hafizeApi.platform<Json>('/api/emergency-stop'));
@@ -345,7 +345,7 @@ function buildPanel(): HTMLElement {
       try { const state = await hafizeApi.platform<Json>('/api/emergency-stop', 'POST', {}); render(state); toast(summary(state)); } catch { toast('Durdurma isteği sunucuya ulaşmadı.'); }
     }));
     body.append(button('Devam et', async () => {
-      try { render(await hafizeApi.platform<Json>('/api/emergency-stop', 'DELETE')); toast('Otomasyonlar yeniden açıldı.'); } catch { toast('Devam isteği sunucuya ulaşmadı.'); }
+      try { const state = await hafizeApi.platform<Json>('/api/emergency-stop', 'DELETE'); render(state); toast(state.active ? 'Otomasyonlar hâlâ durdurulmuş durumda; sürdürme doğrulanamadı.' : 'Otomasyonlar yeniden açıldı.'); } catch { toast('Devam isteği sunucuya ulaşmadı.'); }
     }));
   }));
   return panel;
