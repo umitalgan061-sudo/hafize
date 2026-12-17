@@ -120,3 +120,11 @@ it('exposes server-verified broad-plan counts for non-worker tasks',()=>{
  down=false;clock+=3540000;await worker.tick();expect(run).toHaveBeenCalledTimes(1);expect(worker.status().failures).toBe(0);expect(report).toHaveBeenCalledWith('load_recovered',{code:'AGENT_JOURNAL_QUOTA',retryInMs:0,failures:1});
  });
  it('reduces idle polling to one read per two minutes',async()=>{let clock=1000;const load=vi.fn(async()=>[]);const worker=createScopedWorker({load,run:async()=>{},available:()=>true,now:()=>clock});await worker.tick();clock+=30000;await worker.tick();expect(load).toHaveBeenCalledTimes(1);clock+=90000;await worker.tick();expect(load).toHaveBeenCalledTimes(2);});
+
+it('rechecks admission after an asynchronous queue read before starting a job',async()=>{
+ let active=false;let loaded!:(rows:number[])=>void;
+ const run=vi.fn(async()=>{});
+ const worker=createScopedWorker({load:()=>new Promise<number[]>(r=>{loaded=r;}),run,available:()=>!active});
+ const pending=worker.tick();await Promise.resolve();active=true;loaded([1]);await pending;
+ expect(run).not.toHaveBeenCalled();
+});

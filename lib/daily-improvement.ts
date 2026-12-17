@@ -99,5 +99,5 @@ export function createDailyImprovement({db,lab,expertHealth,expertReadiness=()=>
   }
   function tick(){if(inFlight)return inFlight;inFlight=execute().finally(()=>{inFlight=null;});return inFlight;}
   function stop(){stopped=true;controller?.abort();return inFlight?.then(()=>undefined)??Promise.resolve();}
-  return {tick,status,stop};
+  return {tick,status,stop,resume(){stopped=false;}};
 }

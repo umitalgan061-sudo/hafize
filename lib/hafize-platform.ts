@@ -1139,7 +1139,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
       if (segments[0] === 'orchestrator' && segments[1] === 'runs') {
         if(!segments[2]&&method==='POST'){
           if(ownerId.startsWith('connector:'))throw new HttpRuntimeError('AUTH_REQUIRED',403);
+          if(emergency.active){sendJson(res,503,{error:'EMERGENCY_STOP_ACTIVE'});return true;}
           const body=await readJson(req,16384);
+          if(emergency.active){sendJson(res,503,{error:'EMERGENCY_STOP_ACTIVE'});return true;}
           if(Object.keys(body).some(key=>key!=='goal')||typeof body.goal!=='string'||!body.goal.trim()||body.goal.length>1000)throw new HttpRuntimeError('INVALID_GOAL',400);
           const context={...systemContext(ownerId),webTools:deps.webTools};
           const hooks=orchestratorHooks(context);

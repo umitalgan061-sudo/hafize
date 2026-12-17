@@ -99,6 +99,10 @@ describe('platform HTTP API', () => {
     expect(engaged).toMatchObject({ active: true, failed: [] });
     expect(engaged.stopped).toMatchObject({ agentTurns: 0, orchestratorRuns: 0, browser: 0, testLoop: 1 });
     expect(platform.emergency.active).toBe(true);
+    const blocked = await call('/api/orchestrator/runs', { method:'POST', body:JSON.stringify({goal:'araştır'}) });
+    expect(blocked.status).toBe(503);
+    expect(await blocked.json()).toMatchObject({error:'EMERGENCY_STOP_ACTIVE'});
+    expect(await (await call('/api/orchestrator/runs')).json()).toHaveProperty('runs');
     expect(await (await call('/api/emergency-stop', { method: 'DELETE' })).json()).toMatchObject({ active: false });
     expect(calls).toEqual(['pause', 'resume']);
     expect((await call('/api/emergency-stop', { method: 'PUT', body: '{}' })).status).toBe(405);
