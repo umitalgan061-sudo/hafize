@@ -16,7 +16,7 @@ const dir=await mkdtemp(join(tmpdir(),'hafize-restart-restore-'));
 const stateFile=join(dir,'fake-github.json'),preload=join(dir,'fake-github.mjs');
 const REPO='backup-owner/hafize-yedek-test',TOKEN='github_pat_restart_test_'+randomBytes(8).toString('hex');
 await writeFile(preload,`
-import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const file=${JSON.stringify(stateFile)};
 const load=()=>existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{blobs:{},trees:{},commits:{},refs:{}};
@@ -26,7 +26,7 @@ globalThis.fetch=async(input,init={})=>{
   const url=String(input instanceof Request?input.url:input);
   if(!url.startsWith('https://api.github.com/repos/${REPO}'))throw new TypeError('network blocked in test');
   if(init.headers?.Authorization!=='Bearer ${TOKEN}')return Response.json({},{status:401});
-  const db=load(),save=()=>writeFileSync(file,JSON.stringify(db));
+  // Publish complete snapshots atomically: the parent polls this file while the\n  // child writes it. Never expose a truncated JSON document to the reader.\n  const db=load(),save=()=>{const temporary=file+'.'+process.pid+'.tmp';writeFileSync(temporary,JSON.stringify(db));renameSync(temporary,file);};
   const path=new URL(url).pathname.replace('/repos/${REPO}',''),method=init.method??'GET',body=init.body?JSON.parse(String(init.body)):null;
   if(method==='GET'&&path==='')return Response.json({private:true,visibility:'private',full_name:'${REPO}',permissions:{admin:true,push:true,pull:true}});
   if(method==='POST'&&path==='/git/blobs'){const s=sha(body.content);db.blobs[s]=body.content;save();return Response.json({sha:s},{status:201});}
