@@ -38,7 +38,9 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  function button(label:string,action:()=>void){const n=doc.createElement('button');n.type='button';n.textContent=label;n.addEventListener('click',action);return n;}
  function say(message:string){status.textContent=message;}
  function show(f:SharedFrame|SharedControl){
+  // Control replies carry no picture; keep the last picture but always take the new generation.
   if('image' in f){frame=f;image.src='data:image/jpeg;base64,'+f.image;}
+  else if(frame)frame={...frame,controller:f.controller,generation:f.generation,approval:f.approval};
   const mine=f.controller==='user';
   who.textContent=mine?'Kontrol sende':'Kontrol Hafize’de';
   root.dataset.controller=f.controller;
@@ -56,7 +58,8 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  function lost(error:unknown,what:string){
   if(closed)return;
   const code=String((error as {code?:unknown})?.code||'');
-  if(code==='BROWSER_CONTROL_CHANGED'||(error as {name?:string})?.name==='AbortError')return;
+  if((error as {name?:string})?.name==='AbortError')return;
+  if(code==='BROWSER_CONTROL_CHANGED'){if(frame?.controller!=='user')say('Kontrol değişti; Hafize bu adımı yapmadı.');return;}
   if(code==='BROWSER_ACTION_OUTCOME_UNKNOWN'){say('İşlemin sonucu bilinmiyor. Tekrar gönderilmedi; sayfayı okuyup kontrol et.');return;}
   stop(what+' Yerel bağlantı veya oturum kesildi.');
  }

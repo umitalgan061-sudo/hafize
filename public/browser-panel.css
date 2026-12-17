@@ -98,12 +98,12 @@ html{--hz-browser-width:var(--hz-browser-user-width,clamp(340px,44vw,840px));--h
 .hz-browser-panel[data-exercise=true]>:not(.hz-browser-heading,.hz-browser-stage,.hz-browser-resize-handle),.hz-browser-menu button[hidden]{display:none}
 .hz-handoff{display:flex;flex-direction:column;gap:12px;padding:12px;font-size:14px}
 .hz-handoff img{width:100%;height:auto;border-radius:10px}
-.hz-handoff div{display:flex;flex-wrap:wrap;gap:8px}
+.hz-handoff div:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}
 .hz-handoff :is(input,select,button){font:inherit;min-height:42px;max-width:100%;padding:6px 10px;border:1px solid currentColor;border-radius:8px;color:inherit;background:var(--card)}
 .hz-handoff select:focus-visible{outline:2px solid currentColor}
 .hz-handoff-bar{position:sticky;top:0;z-index:1;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:10px;background:var(--panel)}
 .hz-handoff[data-controller="user"] .hz-handoff-bar{outline:2px solid var(--accent)}
 .hz-handoff-bar span{opacity:.75;font-size:12px}
-.hz-handoff-card{flex-direction:column;padding:10px;border:1px solid var(--line);border-radius:10px}
-.hz-handoff-manual{display:flex;flex-direction:column;gap:8px}
+.hz-handoff-card:not([hidden]){flex-direction:column;padding:10px;border:1px solid var(--line);border-radius:10px}
+.hz-handoff-manual:not([hidden]){display:flex;flex-direction:column;gap:8px}
 .hz-handoff img.hz-handoff-live{cursor:crosshair;outline:2px solid var(--accent)}
