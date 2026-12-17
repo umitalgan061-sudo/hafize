@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 17 Aralık 2026 · Zekâ ve çalışma motoru
+
+#1606, #1607 ve #1608 birleşti. Son #1608 CI 50003533318, 340 dosya/2524 test; ana dal 377a7f8. #1607 ölçümler ses ayarlarında oturum içi; ham ses/metin yok, fiziksel duyulma ölçülmedi. Bu takip paketi planlayıcı iptali ve korunan token/süre muhasebesi. Tam disk kaybı bulut kontrolü kodu merge, gerçek özel depo kabulü ve ayrı süreç koordinasyonu açık. Son Render 556df39. Sonraki: gerçek ses ve uzun görev kabulü, bütçe kesintileri, Türkçe genelleme ve artifact.
+
 
 ## 17 Aralık 2026 · Bulut durdurma devamı
 
