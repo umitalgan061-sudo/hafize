@@ -326,7 +326,7 @@ function buildPanel(): HTMLElement {
     }));
   }));
   panel.append(section('Acil durdurma', 'Hafize\'nin kendi başına yürüttüğü her işi şimdi durdurur ve otomasyonları sen devam ettirene kadar bekletir.', async (body) => {
-    const labels: Record<string, string> = { agentTurns: 'görev', orchestratorRuns: 'çok adımlı çalışma', browser: 'tarayıcı', schedules: 'zamanlayıcı döngüsü', storage: 'durdurma kaydı' };
+    const labels: Record<string, string> = { agentTurns: 'görev', orchestratorRuns: 'çok adımlı çalışma', browser: 'tarayıcı', schedules: 'zamanlayıcı döngüsü', storage: 'durdurma kaydı', cloud: 'bulut durdurma kaydı' };
     const summary = (state: Json) => {
       const parts = Object.entries(state.stopped || {}).map(([name, count]) => `${count} ${labels[name] ?? name}`);
       const failed = (state.failed || []).map((name: string) => labels[name] ?? name);
@@ -334,9 +334,10 @@ function buildPanel(): HTMLElement {
     };
     const status = el('p', 'platform-kpis');
     const render = (state: Json) => {
-      status.textContent = state.active
-        ? `Durduruldu (${date(state.engagedAt)}). Zamanlanmış görevler, kurallar, izlemeler ve günlük iyileştirme bekliyor. Sohbet ve şifreli yedek çalışmaya devam ediyor. Aynı yerel veritabanı korunursa durdurma yeniden başlatmada sürer. Render diski kaybolursa bu kayıt henüz korunmaz.${(state.failed || []).includes('storage') ? ' Durdurma kaydı doğrulanamadı; sunucu yeniden başlatılmamalı.' : ''}`
-        : 'Çalışıyor. Durdurma, şu an çalışan görevleri, çok adımlı çalışmaları ve tarayıcıyı keser; zamanlanmış işleri bekletir.';
+      const cloud = state.cloud === 'checking' ? ' Bulut durdurma kaydı kontrol ediliyor.' : state.cloud === 'missing' ? ' İlk bulut kaydı henüz yok; otomasyonları açmak için Devam et düğmesiyle onay ver.' : state.cloud === 'unavailable' ? ' Bulut durdurma kaydı doğrulanamadı; otomasyonlar bekliyor.' : state.cloud === 'ready' ? ' Özel depodaki şifreli kontrol kaydı doğrulandı.' : ' Yalnız yerel kayıt var; disk kaybında korunmaz.';
+      status.textContent = (state.active
+        ? `Otomasyonlar bekliyor${state.engagedAt ? ` (${date(state.engagedAt)})` : ''}. Sohbet ve şifreli yedek sürer.${(state.failed || []).includes('storage') ? ' Yerel kayıt doğrulanamadı; sunucu yeniden başlatılmamalı.' : ''}`
+        : 'Çalışıyor. Durdurma, şu an çalışan görevleri, çok adımlı çalışmaları ve tarayıcıyı keser; zamanlanmış işleri bekletir.') + cloud;
     };
     render(await hafizeApi.platform<Json>('/api/emergency-stop'));
     body.append(status);
