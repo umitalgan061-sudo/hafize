@@ -1,5 +1,10 @@
 # Hafize devir notu
 
+
+## 17 Aralık 2026 · Son devralma
+
+#1596, #1598 ve #1600 main'e birleşti (768e148, 64e7746, 24e948f). #1597'nin tam içeriği #1598'de korundu. Kabul edilen yeni kullanıcı talimatı checkpoint'e hemen yazılır; eski yürütme kopyası bunu silemez. Otomatik mutasyon tekrarına izin verilmedi. #1602 ikincil yedek kurtarma ve 20 talimatlı görev geri yükleme paketidir; CI ve canlı yayın ayrı kanıtlanmalı. Sonraki: görev kesintisi uçtan uca kabulü, bağımsız doğrulama ve ses aşama ölçümü.
+
 ## 17 Aralık 2026 · Güncel devir
 
 #1591–1593 main'e birleşti; 5b3e37d ana dal kalitesi 2499/2499. #1590'ın kodu #1593 içinde korunarak eski PR kapatıldı. #1594 test fixture düzeltmesi dört zorunlu kontrolden sonra 9aa4dc0 ile birleşti. Render live kaydı 52c8784; yeni yayını korumalı workflow ile doğrula. [Birleşik kabul matrisi](HAFIZE_TEST_MATRIX.md) güncel iş sırasını ve kanıt ayrımını içeriyor. Fiziksel cihaz ve NVIDIA laboratuvarı hâlâ kullanıcı müdahalesi bekliyor.
