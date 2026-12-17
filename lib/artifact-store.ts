@@ -2,6 +2,9 @@ import {createHash,randomBytes} from 'node:crypto';
 import type {DatabaseSync} from 'node:sqlite';
 import type {OwnerCipher} from './envelope-crypto.ts';
 import {buildXlsx,XLSX_MIME,type XlsxCell,type XlsxSheet} from '../public/typed/xlsx-write.ts';
+import {buildDocx,DOCX_MIME,parseWordDocument} from '../public/typed/docx-write.ts';
+export type ArtifactFormat='xlsx'|'docx';
+const mimeFor=(format:ArtifactFormat)=>format==='docx'?DOCX_MIME:XLSX_MIME;
 export type ArtifactReceipt={id:string;name:string;mime:string;size:number;sha256:string;url:string;storage:'temporary-server';verified:true;markdown:string};
 export class ArtifactError extends Error {
  readonly code:string;
@@ -13,10 +16,10 @@ const FILE_ID=/^file_[a-f0-9]{20}$/;
 const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 function fail(code:string,status=400):never{throw new ArtifactError(code,status);}
 function validOwner(ownerId:string){return typeof ownerId==='string'&&ownerId.length>0&&!ownerId.startsWith('connector:');}
-function fileName(value:unknown){
+function fileName(value:unknown,format:ArtifactFormat){
  if(typeof value!=='string'||value.length>120)fail('ARTIFACT_NAME_INVALID');
- const stem=value.replace(/\.xlsx$/i,'').replace(/[^\p{L}\p{N} _-]/gu,'_').trim().slice(0,80);
- return (stem||'hafize')+'.xlsx';
+ const stem=value.replace(/\.(?:xlsx|docx)$/i,'').replace(/[^\p{L}\p{N} _-]/gu,'_').trim().slice(0,80);
+ return (stem||'hafize')+'.'+format;
 }
 export function parseWorkbook(value:unknown):XlsxSheet[]{
  if(typeof value!=='string'||!value.length||value.length>12000)fail('ARTIFACT_WORKBOOK_INVALID');
@@ -40,31 +43,32 @@ export function parseWorkbook(value:unknown):XlsxSheet[]{
 export function createArtifactStore(db:DatabaseSync,now=()=>Date.now()){
  function read(id:string,ownerId:string,cipher:OwnerCipher){
   if(!FILE_ID.test(id)||!validOwner(ownerId))return null;
-  const row=db.prepare('SELECT name,size,sha256,content_enc FROM generated_artifacts WHERE id=? AND owner_id=?').get(id,ownerId) as {name:string;size:number;sha256:string;content_enc:string}|undefined;
-  if(!row)return null;
+  const row=db.prepare('SELECT name,size,sha256,content_enc,format FROM generated_artifacts WHERE id=? AND owner_id=?').get(id,ownerId) as {name:string;size:number;sha256:string;content_enc:string;format:ArtifactFormat}|undefined;
+  if(!row||!['xlsx','docx'].includes(row.format)||!row.name.endsWith('.'+row.format))return null;
   try{
    if(!Number.isSafeInteger(row.size)||row.size<1||row.size>MAX_FILE_BYTES||row.content_enc.length>MAX_FILE_BYTES*4)return null;
    const bytes=Buffer.from(cipher.decrypt(row.content_enc),'base64');
    if(bytes.length!==row.size||hash(bytes)!==row.sha256)return null;
-   return {name:row.name,size:row.size,sha256:row.sha256,mime:XLSX_MIME,bytes};
+   return {name:row.name,size:row.size,sha256:row.sha256,mime:mimeFor(row.format),format:row.format,bytes};
   }catch{return null;}
  }
- function create(ownerId:string,args:Record<string,unknown>,cipher:OwnerCipher,signal?:AbortSignal):ArtifactReceipt{
+ function create(ownerId:string,args:Record<string,unknown>,cipher:OwnerCipher,signal?:AbortSignal,format:ArtifactFormat='xlsx'):ArtifactReceipt{
   if(!validOwner(ownerId))fail('ARTIFACT_OWNER_REQUIRED',403);
   if(Object.keys(args).some(k=>!['name','workbookJson'].includes(k)))fail('ARTIFACT_ARGUMENT_INVALID');
-  const name=fileName(args.name),sheets=parseWorkbook(args.workbookJson);
+  if(format!=='xlsx'&&format!=='docx')fail('ARTIFACT_FORMAT_INVALID');
+  const name=fileName(args.name,format);
   signal?.throwIfAborted();
-  let bytes:Uint8Array;try{bytes=buildXlsx(sheets);}catch{fail('ARTIFACT_WORKBOOK_INVALID');}
+  let bytes:Uint8Array;try{bytes=format==='docx'?buildDocx(parseWordDocument(args.workbookJson)):buildXlsx(parseWorkbook(args.workbookJson));}catch{fail(format==='docx'?'ARTIFACT_DOCUMENT_INVALID':'ARTIFACT_WORKBOOK_INVALID');}
   if(!bytes.length||bytes.length>MAX_FILE_BYTES)fail('ARTIFACT_TOO_LARGE',413);
   const id='file_'+randomBytes(10).toString('hex'),sha256=hash(bytes);
   const encrypted=cipher.encrypt(Buffer.from(bytes).toString('base64'));
   signal?.throwIfAborted();
-  const result=db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM generated_artifacts WHERE owner_id=?)<? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts WHERE owner_id=?)+?<=? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts)+?<=?').run(id,ownerId,name,bytes.length,sha256,encrypted,now(),ownerId,MAX_OWNER_FILES,ownerId,bytes.length,MAX_OWNER_BYTES,bytes.length,MAX_TOTAL_BYTES);
+  const result=db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at,format) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM generated_artifacts WHERE owner_id=?)<? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts WHERE owner_id=?)+?<=? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts)+?<=?').run(id,ownerId,name,bytes.length,sha256,encrypted,now(),format,ownerId,MAX_OWNER_FILES,ownerId,bytes.length,MAX_OWNER_BYTES,bytes.length,MAX_TOTAL_BYTES);
   if(!result.changes)fail('ARTIFACT_CAPACITY',507);
   const verified=read(id,ownerId,cipher);
   if(!verified||verified.sha256!==sha256)fail('ARTIFACT_READBACK_FAILED',503);
   const url='/api/files/'+id;
-  return {id,name,mime:XLSX_MIME,size:bytes.length,sha256,url,storage:'temporary-server',verified:true,markdown:'['+name+' ('+bytes.length+' bayt, geçici sunucu dosyası)]('+url+')'};
+  return {id,name,mime:mimeFor(format),size:bytes.length,sha256,url,storage:'temporary-server',verified:true,markdown:'['+name+' ('+bytes.length+' bayt, geçici sunucu dosyası)]('+url+')'};
  }
  return {create,read};
 }

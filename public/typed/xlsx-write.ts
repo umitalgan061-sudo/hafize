@@ -3,8 +3,8 @@
 export type XlsxCell=string|number|boolean|null|{readonly ratio:true;readonly cached:number};
 export type XlsxSheet={readonly name:string;readonly rows:readonly (readonly XlsxCell[])[]};
 export const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const MAX_BYTES=8*1024*1024,MAX_CELLS=20000;
-const encoder=new TextEncoder();
+import {packOfficeParts} from './office-zip.ts';
+const MAX_CELLS=20000;
 const XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const MAIN='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -16,21 +16,6 @@ function xml(s:string){
   return clean.replace(/_x[0-9a-f]{4}_/gi,m=>'_x005F_'+m.slice(1)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/\r/g,'&#13;');
 }
 function column(index:number){let n=index+1,out='';while(n){n--;out=String.fromCharCode(65+n%26)+out;n=Math.floor(n/26);}return out;}
-function crc32(bytes:Uint8Array){let c=0xffffffff;for(const byte of bytes){c^=byte;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
-function zip(files:readonly [string,string][]):Uint8Array<ArrayBuffer>{
-  const local:Uint8Array[]=[],central:Uint8Array[]=[];let offset=0,dirSize=0;
-  for(const [name,source] of files){
-    const n=encoder.encode(name),data=encoder.encode(source),crc=crc32(data);
-    const head=new Uint8Array(30),h=new DataView(head.buffer);
-    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(12,33,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,n.length,true);
-    const entry=new Uint8Array(46),e=new DataView(entry.buffer);
-    e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x800,true);e.setUint16(14,33,true);e.setUint32(16,crc,true);e.setUint32(20,data.length,true);e.setUint32(24,data.length,true);e.setUint16(28,n.length,true);e.setUint32(42,offset,true);
-    local.push(head,n,data);central.push(entry,n);offset+=head.length+n.length+data.length;dirSize+=entry.length+n.length;
-    if(offset+dirSize+22>MAX_BYTES)throw Error('Excel çıktı boyutu 8 MB sınırını aşıyor.');
-  }
-  const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,dirSize,true);v.setUint32(16,offset,true);
-  const out=new Uint8Array(offset+dirSize+22);let pos=0;for(const part of [...local,...central,end]){out.set(part,pos);pos+=part.length;}return out;
-}
 export function buildXlsx(sheets:readonly XlsxSheet[]):Uint8Array<ArrayBuffer>{
   if(!sheets.length||sheets.length>8)throw Error('Excel için 1–8 çalışma sayfası gerekli.');
   const seen=new Set<string>();let cells=0,chars=0;
@@ -61,5 +46,5 @@ export function buildXlsx(sheets:readonly XlsxSheet[]):Uint8Array<ArrayBuffer>{
     }).join('')+'</row>').join('');
     files.push(['xl/worksheets/sheet'+(i+1)+'.xml',XML+'<worksheet xmlns="'+MAIN+'"><sheetData>'+rows+'</sheetData></worksheet>']);
   }
-  return zip(files);
+  return packOfficeParts(files);
 }

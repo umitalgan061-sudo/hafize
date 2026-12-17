@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- #1614 de498cf ana dal CI 50041549982 dört kontrol başarılı; #1615 3ff3a7c 2544/2544 ve CI 50041773769 ile birleşti. Günlük/aylık kota aynı okuma anı; uzak sayaç kurtarma açık. Bu takip paketi ortak Office ZIP üreticisi, açık Word isteği, gerçek DOCX, şifreli formatlı kayıt ve indirme; CI ayrı. Render son canlı 556df39, üretim kabulü ayrı.
+
 - #1614 `de498cf` sohbetten açık Excel isteği için gerçek XLSX oluşturma, şifreli geçici saklama, sahip kapsamlı indirme ve SHA-256 geri okuma ile dört zorunlu PR kontrolünden geçti (50035763849) ve birleşti. Ana dal CI/yayın ayrı; fiziksel Excel, genel dosya biçimleri ve disk kaybı sonrası dosya kurtarma açık. Takip: Upstash günlük/aylık aynı SQLite okuma anı, geçersiz toplamda kapalı arka plan ve tek okuma; yeni CI ayrı. Bu paket tam disk kaybı veya farklı host koordinasyonu sağlamaz.
 
 - #1609 `4dd25ca` (2526/2526), #1610 `3fca646` (2529/2529), #1611 `072f609` (tip hatası düzeltilerek, CI 50019822331 dört kontrol başarılı), #1612 `382b330` (341 dosya / 2534 test, CI 50020479540 dört kontrol başarılı) main'e birleşti. Dosya Analizi ekranı gerçek XLSX, iki sayfa, sayısal hücre ve ortalama formülü üretir; yalnız görünen tablo, genel sohbet dosya üretimi değil. #1613 aynı disk SQLite Upstash sayacı, günlük/aylık arka plan sınırı ve sayaç hatasında arka plan durması; CI ayrı. Disk kaybı, uzak süreçler, gerçek sağlayıcı toplamı ve fiziksel Excel kabulü açık. Render son canlı 556df39.

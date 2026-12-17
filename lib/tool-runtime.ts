@@ -108,6 +108,7 @@ export interface ToolRuntimeContext {
   readonly services?: ToolServices;
   /** Current explicit workbook request, set only by trusted server code. */
   readonly workbookRequested?: boolean;
+  readonly artifactFormat?: import('./artifact-store.ts').ArtifactFormat;
   readonly onArtifact?: (receipt: import('./artifact-store.ts').ArtifactReceipt)=>void;
   readonly telemetry?: Telemetry | null;
   /** Asks the user (inline, on the open stream) to approve a risky action. */
@@ -523,8 +524,8 @@ const CATALOG = new Map<string, ToolEntry>([
   }],
   ['artifact_create', {
     permission: 'artifact.create', kind: 'local', timeoutMs: timeout(10000),
-    activity: {running:'Excel dosyası oluşturuluyor',success:'Excel dosyası doğrulandı',failure:'Excel dosyası oluşturulamadı'},
-    definition: strictDefinition('artifact_create','Kullanıcının açık Excel/XLSX üretme isteğinde gerçek düzenlenebilir Excel dosyası oluşturur. name dosya adı, workbookJson JSON dizisi: [{"name":"Sayfa","rows":[["Başlık","Adet"],["Örnek",3]]}]. Yalnız metin, sayı, boolean, null veya güvenli ortalama nesnesi {"ratio":true,"cached":3.5} (D sütunu C/B) kullan. Dış formül veya kod yok. Dönen markdown bağlantısını olduğu gibi sun; geçici sunucu dosyası, kalıcı değil.',{name:{type:'string',maxLength:120},workbookJson:{type:'string',maxLength:12000}},['name','workbookJson']),
+    activity: {running:'Dosya oluşturuluyor',success:'Dosya doğrulandı',failure:'Dosya oluşturulamadı'},
+    definition: strictDefinition('artifact_create','Açık Excel/XLSX veya Word/DOCX isteğinde gerçek düzenlenebilir dosya oluşturur. Kullanıcının istediği formatı değiştirme. name dosya adı, workbookJson formatın JSON içeriği. Excel: [{"name":"Sayfa","rows":[["Başlık","Adet"],["Örnek",3]]}], hücreler metin/sayı/boolean/null veya güvenli ortalama nesnesi {"ratio":true,"cached":3.5} (D sütunu C/B). Word: {"blocks":[{"type":"title","text":"Rapor"},{"type":"heading","text":"Giriş"},{"type":"paragraph","text":"İçerik"},{"type":"bullet","text":"Madde"},{"type":"table","rows":[["Ad","Adet"],["Örnek","3"]]}]}, subheading de desteklenir. Ham XML, dış formül veya kod yok. Dönen markdown bağlantısını olduğu gibi sun; geçici sunucu dosyası, kalıcı değil.',{name:{type:'string',maxLength:120},workbookJson:{type:'string',maxLength:12000}},['name','workbookJson']),
     available: context=>context.workbookRequested===true&&Boolean(context.ownerId&&!context.ownerId.startsWith('connector:'))&&typeof context.services?.artifactCreate==='function',
     execute: async(args,context)=>context.services!.artifactCreate!(args,context)
   }],

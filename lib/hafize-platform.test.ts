@@ -250,3 +250,21 @@ it('creates a real workbook through the authorized tool and serves only the owne
  expect((await call(receipt.url,{owner:'connector:x'})).status).toBe(403);
  expect((await call(receipt.url,{owner:'artifact-u',method:'POST'})).status).toBe(405);
 });
+
+it('serves a real Word artifact with trusted requested format and correct download headers',async()=>{
+ const registry=await loadAgentRegistry(),agent=registry.agents.find(a=>a.id===registry.defaultAgent)!;
+ const signal=new AbortController().signal;
+ const run=platform.createRunContext({principal:{ownerId:'word-u',sessionId:'s'},traceId:'word-http',conversationId:'c1',emit:null,signal});
+ const context={agent,traceId:'word-http',ownerId:'word-u',sessionId:'s',services:run.services,signal,workbookRequested:true,artifactFormat:'docx' as const};
+ const tool={id:'word-test',function:{name:'artifact_create',arguments:JSON.stringify({name:'Örnek Rapor',workbookJson:JSON.stringify({blocks:[{type:'heading',text:'Giriş'},{type:'paragraph',text:'Türkçe rapor'}]})})}};
+ const result=await executeNvidiaToolCall(agent,tool,context);
+ expect(result.ok).toBe(true);if(!result.ok)throw Error(result.error);
+ const receipt=result.value as {url:string;name:string;mime:string};
+ expect(receipt.name).toBe('Örnek Rapor.docx');
+ const download=await call(receipt.url,{owner:'word-u'});
+ expect(download.status).toBe(200);expect(download.headers.get('content-type')).toBe(receipt.mime);
+ expect(download.headers.get('content-disposition')).toContain('filename="hafize.docx"');
+ const {docxToText}=await import('../public/typed/docx-text.ts');
+ expect(await docxToText(new Uint8Array(await download.arrayBuffer()))).toContain('Türkçe rapor');
+ expect((await call(receipt.url,{owner:'u2'})).status).toBe(404);
+});

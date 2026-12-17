@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 17 Aralık 2026 · Ortak Office üretimi
+
+#1614 de498cf (2541 test), #1615 3ff3a7c (2544 test) birleşti. Bu takip paketi mevcut XLSX ZIP paketleyicisini paylaşan gerçek DOCX, sunucu tarafından seçilen format, şifreli geçici teslim ve sahip izolasyonu. Eski XLSX satırları migration varsayılanıyla korunur. PPTX/PDF, kalıcı dosya deposu, gerçek model ve fiziksel Office testleri açık. Render live 556df39.
+
 ## 17 Aralık 2026 · Üretkenlik ve ücretsiz kota
 
 #1611 072f609 ile tip düzeltmesi sonrası, #1612 382b330 ile 2534/2534 ve dört kontrol sonrası birleşti. Gerçek XLSX oluşturucu `public/typed/xlsx-write.ts`; Dosya Analizi ekranında yerel indirme (görünen tablo, grup toplamları sayısal ve ortalama gerçek formül). Sohbetten genel belge üretimi, Word/PPT/PDF, Excel uygulamasında fiziksel kabul ayrı. #1613 aynı disk muhasebesi; yedekten disk kaybı sonrası sayaç geri getirme ve süreçler arası uzak uzlaştırma açık. 380000 yerel aylık arka plan sınırı sağlayıcı faturası değil; yeni Upstash çağrısı yok. Sonraki: yetkili sohbet artifact teslimi ve bağımsız Türkçe değerlendirme, ses fiziksel kabulü. Render live 556df39.
