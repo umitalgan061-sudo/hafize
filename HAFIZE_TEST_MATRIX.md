@@ -191,3 +191,14 @@ Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için i
 ### 16 Aralık 2026 — Araştırmada kopya kanıtı ağırlıklandırma
 
 Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak metni parmak izi geçişli kaynak grupları oluşturur. Grup başına bir ağırlık, güven puanında kopya şişmesini engeller. Çelişkili iki iddianın aynı metne dayanması halinde hüküm verilmez. Atıflar ve bibliyografya korunur, kullanıcıya kopya uyarısı verilir. Kopya grubunda tarih en erken bilinen tarihle sınırlandırılır. Bu yalnız birebir/boşluk normalize edilmiş metin eşleşmesidir; benzer haberlerin köken bağımsızlığını veya olgusal doğruluğu kanıtlamaz. Yeni API çağrısı yok. Çevrimdışı grup, çelişki ve uçtan uca araştırma testleri eklendi. CI ve yayın ayrıca doğrulanmalıdır.
+
+### 17 Aralık 2026 — Canlı sekmede model döngüsü (#1621)
+
+| Katman | Kanıt | Sonuç |
+| --- | --- | --- |
+| Birim (sahte) | `lib/browser-agent-step.test.ts`, `public/typed/browser-agent-driver.test.ts`, `browser-panel-command.test.ts`; tam paket 2565 test | Geçti |
+| Simülasyon + gerçek Chromium | “Model döngüsü aynı sekmede”: betikli politika + gerçek doğrulayıcı + gerçek yardımcı; karar sırasında devir, elle Eskişehir/Müze, 2 değişiklik algılandı, üzerine yazma reddedildi, tek gönderim, aynı sekme | Linux 3,9 sn, Windows 3,6 sn geçti |
+| Simülasyon + gerçek Chromium | “Panel model kipinde devir ve onaylı gönderim”: sohbet görevi paneli açtı, devir, elle düzenleme, onay kartıyla tek gönderim | Linux 11,1 sn, Windows 10,4 sn geçti |
+| Üretim | Render `e43914a` yayında; ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı | Geçti |
+| Üretim, gerçek model | Sahip oturumuyla `/api/browser-agent/step` üzerinden gerçek Groq/NVIDIA kararı | Denenmedi |
+| Fiziksel cihaz | Windows bilgisayar, PWA, Android | Denenmedi |

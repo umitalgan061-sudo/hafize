@@ -124,3 +124,9 @@ Mevcut agent_delegate görev grafiğinde yalnız araçsız rapor sentezi için i
 ### 16 Aralık 2026 — Araştırmada kopya kanıtı ağırlıklandırma
 
 Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak metni parmak izi geçişli kaynak grupları oluşturur. Grup başına bir ağırlık, güven puanında kopya şişmesini engeller. Çelişkili iki iddianın aynı metne dayanması halinde hüküm verilmez. Atıflar ve bibliyografya korunur, kullanıcıya kopya uyarısı verilir. Kopya grubunda tarih en erken bilinen tarihle sınırlandırılır. Bu yalnız birebir/boşluk normalize edilmiş metin eşleşmesidir; benzer haberlerin köken bağımsızlığını veya olgusal doğruluğu kanıtlamaz. Yeni API çağrısı yok. Çevrimdışı grup, çelişki ve uçtan uca araştırma testleri eklendi. CI ve yayın ayrıca doğrulanmalıdır.
+
+## 17 Aralık 2026 — Canlı sekme model döngüsü
+
+- Birleşti ve canlı: #1619 (ortak sekme, `71d0701`), #1620 (belgeler), #1621 (model döngüsü, `e43914a`).
+- Sıradaki adımlar: sahip oturumuyla gerçek model denemesi; genel web için korumalı alan ve SSRF/DNS denetimi; çoklu sekme araştırması; giriş ekranında kullanıcıya devir; Network Inspector ve Kent Rehberi katman denetimi; sesle tarayıcı komutu; ölçülmüş performans hedefleri.
+- Bulut işçisi güncellemesi sahibin Render panelinden yapılır; bu oturumun Render erişimi yok.

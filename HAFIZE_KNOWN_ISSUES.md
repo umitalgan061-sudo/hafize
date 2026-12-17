@@ -50,7 +50,7 @@
 
 ## Ortak canlı tarayıcı (17 Aralık, #1619 sonrası)
 
-- Sohbetteki model ortak sekmeyi henüz süremiyor. Sunucudaki ajan ile kullanıcının bilgisayarındaki yerel yardımcı arasında güvenli bir aktarım yok; paneldeki Hafize adımları çevrimdışı test sayfasında sabit bir gösterim.
+- #1621 (`e43914a`, canlı) ile sohbette “canlı sekmede …” diye başlayan görevlerde adımları Hafize’nin modeli seçiyor: panel sayfayı okuyor, sahibe özel `POST /api/browser-agent/step` ucu tek bir `browser_step` araç çağrısı döndürüyor, çağrı sunucuda ve panelde iki kez denetleniyor. Döngü sahibin cihazındaki panelde çalışıyor; sunucu tarayıcıya doğrudan bağlanmıyor. CI'da model yerine betikli politika kullanıldı; üretimde gerçek modelin (Groq, yedekte NVIDIA) bu ucu doğru kullandığı sahip oturumuyla henüz denenmedi. Komut kalıbı yalnız “canlı sekmede” ile başlayan istekleri yakalıyor; serbest dilde tarama niyeti algılama yok.
 - Ortak sekme yalnız `--handoff-test` ile başlatılan yerel yardımcıda ve yalnız `hafize-test:sehir-arama` sayfasında açılıyor. Genel web, giriş ekranları ve sekmeler bu sürümde yok; korumalı alan doğrulanmadan genel web açılmayacak.
 - Bulut işçisi (hafize-browser-worker, ayrı Render servisi) bu değişikliği almadı; canlı sürümü protokol 2'de. Ana uygulamanın sürüm iş akışı işçiyi güncellemiyor ve bu oturumun Render erişimi yok; işçi güncellemesi sahibin Render panelinden yapılmalı.
 - Fiziksel Windows bilgisayarda, PWA'da ve Android'de deneme yapılmadı; kanıt GitHub Actions'taki gerçek Chromium (Linux ve Windows).
@@ -60,3 +60,9 @@
 - `main` 14 Aralık 08:02 UTC'den (#1408) PR #1409'a kadar kırmızıydı; bu yüzden #1392–#1408 canlıya çıkamadı.
 - `15eba12` (canlı) için de kalite koşusu başarısızdı; sürüm işi "zaten canlı" diye atladı.
 - Açık PR #1390 (Upstash yoklama azaltma, 10 Ara) büyük ölçüde #1396 ile aşılmış görünüyor; kapatılmadan önce farkı kontrol edilmeli.
+
+## Canlı sekme model döngüsü (17 Aralık, #1621 sonrası)
+
+- Modelin adresle sayfa açma (navigate) eylemi yok; ortak sekme hâlâ yalnız çevrimdışı test sayfasında. Genel web için korumalı alan ve SSRF/DNS yeniden bağlama denetimi gerekiyor.
+- Model adım başına en çok 8 adım, dakikada 24 istek ve aynı anda 1 istekle sınırlı. Modelin cevap süresi panel günlüğünde ölçülüyor ama üretimde ölçüm toplanmadı.
+- Çoklu sekme, dosya indirme/yükleme, oturum açma devri, sesle komut ve bilgisayar kullanımı (yerel yardımcıda işletim sistemi denetimi) bu sürümde yok.

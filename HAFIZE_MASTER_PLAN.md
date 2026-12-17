@@ -120,3 +120,12 @@ Program sonlandırılmadı. Dokuz madde ve durumları:
 7. Proaktif Hafize (sohbette tıklanabilir görev önerileri, ilerleme paneli, geçmiş, onay): yapılacak.
 8. Altı paketin tam eksik analizi: ilk tam geçiş `docs/HAFIZE_GAP_ANALYSIS.md` (yedi durum sınıfı, kanıtlı); sonraki uygulama sırası oradadır.
 9. Sürekli geliştirme: rutin, güvenli, geri alınabilir kararlar sorulmadan; ücret, veri kaybı, güvenlik riski ve yeni hassas izin Ümit'e soruluyor.
+
+## Canlı tarayıcı ve bilgisayar kullanımı programı (17 Aralık 2026)
+
+Kaynak: Ümit ALGAN'ın 17 Aralık 2026 tarihli 20 bölümlük talebi.
+
+- P0: sohbet modeli + gerçek oturum ✔ (#1621, canlı; gerçek model üretim denemesi açık); aynı sekmede devir sürekliliği ✔ (#1619, #1621); güvenlik ve işlem doğrulaması ✔ (iki aşamalı doğrulama, onaylı tek gönderim, hassas sayfa engeli).
+- P1: çoklu sekme araştırması; yerel + bulut motor seçimi; form, dosya ve giriş devri; Browser Intelligence ve Network Inspector.
+- P2: sesle tarayıcı komutları; PWA/Android; ölçülmüş performans ve üretim denetimi.
+- Değişmez kurallar: ek ücret yok, ücretli kaynak yok, kota aşımı yok, kullanıcı verisi silinmez, güvenlik politikaları zayıflatılmaz, site korumaları aşılmaz, sahte araç sonucu yok.
