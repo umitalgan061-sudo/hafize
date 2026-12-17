@@ -1,5 +1,13 @@
 # Hafize test matrisi
 
+## 17 Aralık 2026 · Kaynak bütçesi ve kısa ses komutları kabulü
+
+| Alan | Kanıt | Tür | Açık kabul |
+|---|---|---|---|
+| Gizli sekmede durum sorgusu | `lib/resource-budgets.test.ts` (görünürlük kuralı) | sim | Tarayıcıda arka plan sekmesiyle Render uyku gözlemi |
+| Bütçe tablosu | aynı dosya: sekme, adım, sorgu ve işçi süreleri sayfa/sunucu/işçide aynı | sim | — |
+| Kısa ses komutları | `public/typed/browser-quick-move.test.ts` 8 test; `general-web.mjs` kaydırma ve sekme geçişi, model çağrısı yasak | sim + Chromium (Linux, Windows) | Cihazda sesle deneme (senaryo 11) |
+
 ## 17 Aralık 2026 · Genel web programı: 20 kabul senaryosu
 
 Tür sütunu: **sim** = simülasyon/birim, **mock** = betikli politika veya sahte model, **gerçek model**, **Chromium** = CI'da gerçek Chromium (Linux ve Windows), **cihaz** = fiziksel telefon, **üretim** = canlı Render.
@@ -16,7 +24,7 @@ Tür sütunu: **sim** = simülasyon/birim, **mock** = betikli politika veya saht
 | 8 | Kullanıcıya devir | `general-web.mjs` görev ortasında devir (#1634), `panel-handoff.mjs` | Chromium + mock | Geçti |
 | 9 | Kontrolü geri alma | aynı test, `userChanges` doğrulaması | Chromium + mock | Geçti |
 | 10 | Aynı oturumda devam | aynı test, `performance.timeOrigin` değişmedi | Chromium + mock | Geçti |
-| 11 | Ses kontrolü | ses niyeti birim testleri | sim | Açık: cihazda deneme |
+| 11 | Ses kontrolü | ses niyeti birim testleri; kısa komutlar modelsiz (#1638) gerçek Chromium'da | sim + Chromium | Açık: cihazda sesle deneme |
 | 12 | Yerel yardımcı bağlantı kopması | istemci zaman aşımı ve hata testleri | sim | Gerçek kopma denemesi yok |
 | 13 | Bulut işçisi çökmesi | `remote-browser-client.test.ts` (#1635), sohbetin işçiden bağımsızlığı | sim | Üretimde çökme denenmedi (bilerek) |
 | 14 | Eski komutların reddi | `BROWSER_CONTROL_CHANGED` (#1634) | Chromium + mock | Geçti |

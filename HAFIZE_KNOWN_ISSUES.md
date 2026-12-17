@@ -79,5 +79,6 @@
 
 - Bulut tarayıcı işçisi hâlâ eski sürümde olabilir: #1627 açılır pencere sertleştirmesi ve #1635 commit bildirimi işçi yeniden dağıtılınca gelir. Yönetimdeki “Bulut tarayıcı işçisini denetle” düğmesi eski işçide “Sürüm bildirmiyor (eski dağıtım)” gösterir.
 - Gerçek model ile gerçek tarayıcı uçtan uca koşu yapılmadı; bütün tarayıcı testleri betikli politika ile.
-- Ses komutları cihazda denenmedi.
+- Ses komutları cihazda denenmedi. #1638 ile kısa kaydırma ve sekme komutları modelsiz çalışıyor; ses tanımanın Türkçe noktalama ve “Hafize,” ön ekiyle davranışı cihazda gözlenmeli.
+- Görev bildirimleri arka plan sekmesinde dakikada bir sorulmaya devam ediyor (arka plan bildirimi için); açık bir sekme Render'ı yine uyanık tutabilir. Anlık bildirim açıkken bu sorgunun seyreltilmesi ayrı değerlendirilecek.
 - Tablo okuyucu en çok 2 tablo, 8 satır, 6 hücre alıyor; daha büyük tablolar kısaltılıyor. Yapılandırılmış teklif yalnız sayfanın JSON-LD verisinden; sayfa yanlış veri yayımlarsa model görünür metinle karşılaştırmak zorunda.
