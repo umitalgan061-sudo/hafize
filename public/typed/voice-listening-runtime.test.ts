@@ -281,3 +281,31 @@ it('keeps finalized speech queued when an ongoing task declines implicit interru
  expect(p.composer.sent).toBe(2);expect(p.input.value).toBe('Başka bir şey soracağım');
  p.controller.destroy();
 });
+
+describe('adaptive Turkish endpoint fallback',()=>{
+ it.each(['Bugün işe gittim ama...', 'Bir şey söyleyeceğim…', 'Sana soracağım çünkü:', 'Öncelikle mesela;'])('allows a longer pause for %s',text=>{
+  expect(voiceEndOfTurnDelay(text,false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
+  expect(voiceEndOfTurnDelay(text,true)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',true));
+ });
+ it.each(['Windows Chrome','Android Chrome'])('does not shorten a conjunction pause on %s',async ua=>{
+  const p=page(ua);p.controller.open();const rec=p.recognizers[0];
+  rec.onresult?.({results:result('Bugün işe gittim ama...',true)});
+  rec.onspeechstart?.();rec.onspeechend?.();
+  await vi.advanceTimersByTimeAsync(1000);expect(rec.stopCalls).toBe(0);
+  rec.onresult?.({results:result('Bugün işe gittim ama çok yoruldum',true)});
+  await vi.advanceTimersByTimeAsync(600);expect(rec.stopCalls).toBe(1);
+  rec.onend?.();expect(p.composer.sent).toBe(1);
+  expect(p.input.value).toBe('Bugün işe gittim ama çok yoruldum');
+  p.controller.destroy();
+ });
+ it('gives provisional words extra time to finalize after speechend',async()=>{
+  const p=page('Android Chrome');p.controller.open();const rec=p.recognizers[0];
+  rec.onresult?.({results:[...result('Bana',true),...result('bir şey anlat',false)]});
+  rec.onspeechend?.();
+  await vi.advanceTimersByTimeAsync(1000);expect(rec.stopCalls).toBe(0);
+  rec.onresult?.({results:result('Bana bir şey anlat',true)});
+  await vi.advanceTimersByTimeAsync(600);expect(rec.stopCalls).toBe(1);
+  rec.onend?.();expect(p.composer.sent).toBe(1);
+  expect(p.input.value).toBe('Bana bir şey anlat');p.controller.destroy();
+ });
+});
