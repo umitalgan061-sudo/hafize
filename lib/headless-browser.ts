@@ -158,7 +158,9 @@ export function createHeadlessBrowser({ idleMs = 60_000, isolatedProxy, localSan
       const connection = new WebSocket(wsUrl);
       socket = connection;
       await new Promise<void>((resolve, reject) => {
-        const timer=setTimeout(()=>reject(new Error('BROWSER_CONNECT_TIMEOUT')),5000);
+        // A cold Windows sandboxed Chromium can take well over 5 s to accept the DevTools socket
+        // after it printed the endpoint (seen on CI runners); the server keeps its short limit.
+        const timer=setTimeout(()=>reject(new Error('BROWSER_CONNECT_TIMEOUT')),localSandbox?20000:5000);
         const finish=(error?:Error)=>{clearTimeout(timer);error?reject(error):resolve();};
         connection.addEventListener('open', () => finish(), { once: true });
         connection.addEventListener('error', () => finish(new Error('BROWSER_CONNECT_FAILED')), { once: true });
