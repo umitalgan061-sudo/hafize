@@ -60,11 +60,22 @@ let web,p;try{
  if(shared!==first||sample.nonce!==nonce||sample.count!==1)throw Error('aynı sekme veya tek gönderim doğrulanamadı');
  if(await p.locator('.hz-handoff').getAttribute('data-session')!==session)throw Error('oturum değişti');
  const takeMs=await p.locator('.hz-handoff').getAttribute('data-take-ms');
+ // Full view fills the window; the picture keeps its 1100×800 proportions and stays inside it.
+ await click('Tam ekran');
+ await p.locator('.hz-handoff.hz-handoff-full').waitFor();
+ const whole=await p.locator('.hz-handoff').boundingBox(),pic=await p.locator('.hz-handoff img').boundingBox();
+ if(Math.abs(whole.width-1360)>2||Math.abs(whole.height-900)>2)throw Error('tam ekran pencereyi kaplamadı: '+JSON.stringify(whole));
+ if(Math.abs(pic.width/pic.height-1100/800)>0.02||pic.y+pic.height>900.5)throw Error('tam ekranda resim oranı veya yeri bozuk: '+JSON.stringify(pic));
+ // Focus is on the button inside the panel: Esc leaves the full view, not the panel or the session.
+ await p.keyboard.press('Escape');
+ await p.locator('.hz-handoff:not(.hz-handoff-full)').waitFor();
+ if(await p.locator('.hz-handoff').getAttribute('data-session')!==session)throw Error('Esc oturumu kapattı');
+ if(await p.getByRole('button',{name:'Tam ekran',exact:true}).getAttribute('aria-pressed')!=='false')throw Error('Esc tam ekrandan çıkmadı');
  await click('Durdur');
  await p.locator('.hz-handoff').waitFor({state:'detached'});
  await shared.waitForEvent('close',{timeout:5000}).catch(()=>{});
  if(!shared.isClosed())throw Error('Durdur sekmeyi kapatmadı');
- return 'Panelde aynı canlı sekme: Hafize Ankara yazdı, elle Eskişehir/Otel, geri verince yeniden okundu, onayla tek arama; devir onayı '+takeMs+' ms';
+ return 'Panelde aynı canlı sekme: Hafize Ankara yazdı, elle Eskişehir/Otel, geri verince yeniden okundu, onayla tek arama; tam ekran açıldı, oran korundu, Esc ile kapandı; devir onayı '+takeMs+' ms';
 }catch(error){
  const screen=p?await p.locator('body').innerText().catch(()=>''):'';
  throw Error(String(error?.message||error).split('\n')[0]+' · panel: '+screen.replace(/\s+/g,' ').slice(0,400));

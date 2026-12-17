@@ -49,7 +49,24 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const controls=doc.createElement('div');controls.className='hz-handoff-controls';
  const takeButton=button('Kontrolü devral',()=>{take();});
  const giveButton=button('Hafize’ye geri ver',()=>{give();});
- controls.append(takeButton,giveButton,button('Durdur',()=>stop()));
+ // Full view: the same panel fills the window (no browser fullscreen API, so it works in the
+ // Android web view too). The picture keeps its proportions, so clicks map to the same points.
+ const fullButton=button('Tam ekran',()=>full(!root.classList.contains('hz-handoff-full')));fullButton.setAttribute('aria-pressed','false');
+ function full(on:boolean){
+  root.classList.toggle('hz-handoff-full',on);root.dataset.full=String(on);fullButton.textContent=on?'Küçült':'Tam ekran';fullButton.setAttribute('aria-pressed',String(on));
+  if(on){doc.addEventListener('keydown',escape);win.addEventListener('resize',fit);}else{doc.removeEventListener('keydown',escape);win.removeEventListener('resize',fit);}
+  fit();
+ }
+ // In the full view the picture takes the height left under the controls, so the whole page shows at once.
+ function fit(){
+  if(!root.classList.contains('hz-handoff-full')){image.style.maxHeight='';return;}
+  const top=image.getBoundingClientRect().top-root.getBoundingClientRect().top+root.scrollTop;
+  image.style.maxHeight=Math.max(240,Math.floor(root.clientHeight-top-12))+'px';
+ }
+ function escape(event:KeyboardEvent){if(event.key==='Escape'&&!event.defaultPrevented)full(false);}
+ // Inside the panel, Esc first leaves the full view instead of closing the panel and its session.
+ root.addEventListener('keydown',event=>{if(event.key==='Escape'&&root.classList.contains('hz-handoff-full')){event.preventDefault();event.stopPropagation();full(false);}});
+ controls.append(takeButton,giveButton,fullButton,button('Durdur',()=>stop()));
  bar.append(who,engine);
  root.append(bar,goal,controls,tabStrip,address,nav,status,card,log,image,manual);
  let id='',frame:SharedFrame|undefined,view:SharedView|undefined,closed=false,inputBusy=false;
@@ -63,6 +80,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   // Control replies carry no picture; keep the last picture but always take the new generation.
   if('image' in f){frame=f;image.src='data:image/jpeg;base64,'+f.image;if(web){address.textContent=f.url==='hafize:yeni-sekme'?'Boş sekme':f.url;root.dataset.url=f.url;}}
   if(web)drawTabs(f.controller==='user');
+  fit();
   if('image' in f&&f.popup)say(POPUP_NOTE[f.popup]);
   else if(frame)frame={...frame,controller:f.controller,generation:f.generation,approval:f.approval};
   const mine=f.controller==='user';
@@ -107,6 +125,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  function stop(message='Canlı sekme kapatıldı.'){
   if(closed)return;
   closed=true;agentAbort.abort();life.abort();
+  doc.removeEventListener('keydown',escape);win.removeEventListener('resize',fit);
   doc.removeEventListener('visibilitychange',hide);win.removeEventListener('pagehide',hide);
   if(id)void client.shared.close(id).catch(()=>{});
   image.removeAttribute('src');root.remove();ended(message);
