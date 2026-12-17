@@ -67,14 +67,19 @@ export const ORCHESTRATOR_DEFAULTS = Object.freeze({ maxSteps: 100, maxWallMs: O
 export function createOrchestrator({ db, models, now = () => Date.now() }: { readonly db: DatabaseSync; readonly models: Pick<ModelServices, 'chatJson' | 'chatText'>; readonly now?: () => number }) {
   const insertEvent = db.prepare('INSERT INTO orchestrator_events (run_id, ts, type, payload) VALUES (?, ?, ?, ?)');
   const live = new Map<string, AbortController>();
-  // Instructions the user adds while a run is executing. The loop folds them into
-  // the run's constraints at its next round, so the critic and planner see them.
+  // Accepted instructions are immediately persisted with the checkpoint. This map
+  // only defers their application to the executing loop's next safe boundary.
   const queued = new Map<string, string[]>();
 
   function save(state: RunState): void {
+    // A stale executing copy must not erase a user instruction accepted between steps.
+    // Keep pending instructions in the serialized checkpoint, without applying them
+    // to an in-flight tool call or mutating the execution loop's local constraints.
+    const waiting = (queued.get(state.runId) ?? []).filter(instruction => !state.constraints.includes(instruction));
+    const persisted = waiting.length ? { ...state, constraints: [...state.constraints, ...waiting].slice(0, MAX_RUN_INSTRUCTIONS) } : state;
     db.prepare(`INSERT INTO orchestrator_runs (id, owner_id, trace_id, goal, status, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET status = excluded.status, state = excluded.state, updated_at = excluded.updated_at`)
-      .run(state.runId, state.ownerId, state.traceId, state.goal.slice(0, 500), state.status, JSON.stringify(state), state.usage.startedAt, now());
+      .run(state.runId, state.ownerId, state.traceId, state.goal.slice(0, 500), state.status, JSON.stringify(persisted), state.usage.startedAt, now());
   }
 
   function load(runId: string, ownerId: string): RunState {
@@ -494,15 +499,16 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     if (state.status === 'succeeded' || state.status === 'failed') throw new OrchestratorError('RUN_FINISHED', 409);
     if (state.restoredHistoryOnly) throw new OrchestratorError('RESTORED_MUTATION_HISTORY_ONLY', 409);
     const waiting = queued.get(runId) ?? [];
-    if (state.constraints.includes(instruction) || waiting.includes(instruction)) return { status: 'duplicate', constraints: state.constraints.length + waiting.length };
-    if (state.constraints.length + waiting.length >= MAX_RUN_INSTRUCTIONS) throw new OrchestratorError('INSTRUCTIONS_FULL', 409);
+    if (state.constraints.includes(instruction) || waiting.includes(instruction)) return { status: 'duplicate', constraints: state.constraints.length };
+    if (state.constraints.length >= MAX_RUN_INSTRUCTIONS) throw new OrchestratorError('INSTRUCTIONS_FULL', 409);
+    state.constraints.push(instruction);
+    // Persist before acknowledging: process loss must not lose an accepted instruction.
+    save(state);
     if (live.has(runId)) {
       queued.set(runId, [...waiting, instruction]);
       insertEvent.run(runId, now(), 'run.instruction_queued', JSON.stringify({ instruction }));
-      return { status: 'queued', constraints: state.constraints.length + waiting.length + 1 };
+      return { status: 'queued', constraints: state.constraints.length };
     }
-    state.constraints.push(instruction);
-    save(state);
     insertEvent.run(runId, now(), 'run.instruction_added', JSON.stringify({ instruction }));
     return { status: 'saved', constraints: state.constraints.length };
   }
