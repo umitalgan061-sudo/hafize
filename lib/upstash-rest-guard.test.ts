@@ -66,3 +66,30 @@ it('pauses background on a broken ledger while foreground remains subject to act
  expect(g.status().daily).toMatchObject({persistence:'unavailable',overBudget:true});
  expect(g.backgroundAllowed()).toBe(false);expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
+
+it('uses one quota snapshot for both windows and one read per background decision',()=>{
+ const read=vi.fn()
+   .mockReturnValueOnce({commands:90,monthCommands:379999,bySource:{avatar:90}})
+   .mockReturnValueOnce({commands:100,monthCommands:380000,bySource:{avatar:100}});
+ const g=createUpstashRestGuard({now:()=>Date.parse('2026-12-31T23:59:59Z'),env:{HAFIZE_UPSTASH_DAILY_BUDGET:'100'},ledger:{record:vi.fn(),read}});
+ expect(g.status()).toMatchObject({daily:{day:'2026-12-31',commands:90,overBudget:false},monthly:{month:'2026-12',commands:379999,overBudget:false}});
+ expect(read).toHaveBeenCalledTimes(1);
+ expect(g.backgroundAllowed()).toBe(false);
+ expect(read).toHaveBeenCalledTimes(2);
+});
+it('fails closed for inconsistent or unsafe persisted totals',()=>{
+ for(const totals of [{commands:100,monthCommands:99},{commands:-1,monthCommands:0},{commands:1,monthCommands:Number.MAX_SAFE_INTEGER+1}]){
+   const g=createUpstashRestGuard({ledger:{record:vi.fn(),read:()=>({...totals,bySource:{}})}});
+   expect(g.status()).toMatchObject({daily:{persistence:'unavailable',overBudget:true},monthly:{persistence:'unavailable',overBudget:true}});
+   expect(g.backgroundAllowed()).toBe(false);
+ }
+});
+it('keeps previous-day sources out of daily breakdown while retaining their monthly counts',()=>{
+ const ledger=openUpstashUsageLedger(':memory:');
+ try{
+   ledger.record('2026-12-30','avatar',50);ledger.record('2026-12-31','chat',2);
+   ledger.record('2027-01-01','agent',4);
+   expect(ledger.read('2026-12-31')).toEqual({commands:2,monthCommands:52,bySource:{chat:2}});
+   expect(ledger.read('2027-01-01')).toEqual({commands:4,monthCommands:4,bySource:{agent:4}});
+ }finally{ledger.close();}
+});
