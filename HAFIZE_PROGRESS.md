@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- #1592 dört zorunlu kalite kontrolünden geçti ([CI](https://github.com/umitalgan061-sudo/hafize/actions/runs/49979249021)) ve 6880581 ile birleşti. #1590 eski ana dalla çakıştığından üç kod/test dosyasının eski ve yeni main blob SHA değerleri karşılaştırıldı; değişmedikleri doğrulandı. İncelenmiş değişiklikler yeni main tabanlı ayrı dala taşındı; ses değişiklikleri korundu. Alt ajan kimliği, onay ve delegasyon callback sınırları ile zorunlu nested simülasyon korunuyor. Yeni CI ve canlı yayın ayrı doğrulanmalı.
+
 - #1591 dört zorunlu PR kontrolünü geçti ve e4fbe75 ile birleştirildi. Ana dal CI ve Render yayını ayrı doğrulanmalı. Fiziksel iPhone gecikmesi ölçülmedi.
 - Sesli konuşma devam paketi: Türkçe üç nokta ve bağlaç sonrası duraklamalar tanınır; masaüstü/Android speechend yedek zamanlayıcısı bu beklemeyi kısaltmaz, geçici ASR sözcüklerine 1800 ms kesinleşme fırsatı verir. Yedi sentetik regresyon örneği eklendi; CI henüz doğrulanmadı. Safari'nin doğal oturum sonu davranışı, gerçek ses/cihaz ölçümü, model sıralaması ve dış görev güvenlik kuralları değişmedi. NVIDIA laboratuvarı ve Hey Hafize fiziksel cihaz kabulü bekliyor; diğer program işleri açık.
 
