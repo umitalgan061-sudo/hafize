@@ -106,7 +106,7 @@ await scenario('Erişilebilirlik ağacı', async () => {
   const { context, session } = await openStart();
   const tree = await session.send('Accessibility.getFullAXTree');
   await context.close();
-  const nodes = (tree.nodes || []).map((n) => ({ role: n.role?.value, name: n.name?.value }));
+  const nodes = (tree.nodes || []).map((n) => ({ role: n.role?.value, name: n.name?.value?.trim() }));
   check(nodes.some((n) => n.role === 'button' && n.name === 'Sayacı artır'), 'düğme ağaçta yok');
   check(nodes.some((n) => n.role === 'textbox' && n.name === 'Ad'), 'metin kutusu ağaçta yok');
   check(nodes.some((n) => n.role === 'combobox' && n.name === 'Şehir'), 'açılır liste ağaçta yok');
@@ -278,6 +278,8 @@ await scenario('Ağ koruması yerel adresi engeller (Hafize tarayıcısı)', asy
   } finally { own.shutdown(); server.close(); }
 });
 
+import {verifyHandoff} from './handoff.mjs';
+await scenario('Aynı sekmede devir ve tek gönderim',()=>verifyHandoff(browser,hafizePage));
 await browser.close();
 
 const passed = results.filter((r) => r.ok).length;

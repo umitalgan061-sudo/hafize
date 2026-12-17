@@ -1,9 +1,10 @@
+import {validateExercise,checkExercise,exercise} from './handoff.mjs';
 import {randomUUID} from 'node:crypto';
 import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,inputAction,validScope,validId,LOCAL_TEXT_KEYS} from './policy.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const DEFAULT_OPERATION_MS=42000;
 function fail(code,status){return Object.assign(new Error(code),{code,status});}
-export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false}){
+export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false,allowExercise=false}){
  let session=null,operation=null,recovering=false,memoryInterrupted=false;
  const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
  async function dispose(){const old=session;session=null;if(old)await old.page.close().catch(()=>{});}
@@ -53,6 +54,29 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
  async function perform(scope,owner,body){
   const op=body.op;
   if(session&&expired(session)){await dispose();publish('expired');}
+  if(op==='exercise'){
+   if(begins(body)){
+    if(session)throw fail('BROWSER_OCCUPIED',429);
+    await ensureMemory();
+    const page=await browser.openPage({guardNetwork:true,width:WIDTH,height:HEIGHT});
+    session={exercise:true,id:randomUUID(),owner,scope,page,started:now(),last:now(),revision:0,generation:1};
+   }
+   const s=session;
+   if(!s?.exercise||s.scope!==scope||s.owner!==owner)throw fail('BROWSER_SESSION_EXPIRED',404);
+   if(!begins(body))checkExercise(s,body);
+   try{
+    await ensureMemory();
+    const result=await exercise(s,body,now,()=>session===s&&!recovering&&!memoryInterrupted&&!expired(s));
+    await ensureMemory();
+    s.receipt={key:JSON.stringify(body),result};
+    return result;
+   }catch(error){
+    if(session===s)await dispose();
+    if(body.kind==='approve')throw fail('BROWSER_ACTION_OUTCOME_UNKNOWN',409);
+    throw error;
+   }
+  }
+  if(session?.exercise)throw fail('BROWSER_OCCUPIED',429);
   if(op==='open'){
    const url=targetUrl(body.url);if(!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
    if(session&&session.owner!==owner)throw fail('BROWSER_OCCUPIED',429);
@@ -94,15 +118,31 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   try{return await capture(session,body.active===true);}
   catch(error){await dispose();throw error;}
  }
+ const used=new Map();
+ const begins=body=>body.kind==='start';
  async function execute(scope,body,owner=scope){
   if(!validScope(scope)||!validScope(owner)||!body||typeof body!=='object'||Array.isArray(body))throw fail('BROWSER_REQUEST_INVALID',400);
   const op=body.op,keys=Object.keys(body);
+  if(op==='exercise'&&allowExercise){
+   validateExercise(body,now());
+   if(session?.exercise&&session.owner===owner&&session.scope===scope){
+    if(body.kind==='stop'&&body.id===session.id){await dispose();return {closed:true};}
+    if(!operation&&!memoryCheck().pressure&&!expired(session)&&session.receipt?.key===JSON.stringify(body))return session.receipt.result;
+   }
+   if(body.kind==='stop')throw fail('BROWSER_SESSION_EXPIRED',404);
+  }else{
   const expected=op==='open'?['op','url']:op==='input'?['op','id','action']:['op','id'];
   const optional=op==='open'?['fresh']:op==='frame'?['active']:[];
   if(!['open','frame','input','close'].includes(op)||expected.some(k=>!Object.hasOwn(body,k))||keys.some(k=>!expected.includes(k)&&!optional.includes(k))||optional.some(k=>Object.hasOwn(body,k)&&typeof body[k]!=='boolean'))throw fail('BROWSER_REQUEST_INVALID',400);
   if(op!=='open'&&!validId(body.id))throw fail('BROWSER_REQUEST_INVALID',400);
+  }
   if(recovering)throw fail('BROWSER_RECOVERING',503);
   if(operation)throw fail(operation.owner!==owner?'BROWSER_OCCUPIED':operation.op==='open'?'BROWSER_STARTING':'BROWSER_BUSY',429);
+  if(op==='exercise'){
+   for(const [key,until] of used)if(until<=now())used.delete(key);
+   if(used.has(body.actionId))throw fail('BROWSER_CONTROL_CHANGED',409);
+   used.set(body.actionId,body.expires);
+  }
   const current={op,owner};
   memoryInterrupted=false;operation=current;const began=now();let timer;
   try{
@@ -113,5 +153,5 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   }catch(error){if(memoryInterrupted){session=null;error=fail('BROWSER_MEMORY_PRESSURE',503);}publish('operation',{op,ok:false,code:typeof error?.code==='string'&&/^BROWSER_[A-Z_]+$/.test(error.code)?error.code:'BROWSER_WORKER_FAILED',ms:Math.max(0,now()-began)});throw error;}
   finally{clearTimeout(timer);if(operation===current){operation=null;memoryInterrupted=false;}}
  }
- return {execute,reap,dispose,snapshot,interruptMemory};
+ return {allowExercise,execute,reap,dispose,snapshot,interruptMemory};
 }
