@@ -1761,9 +1761,9 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       if (!alreadyWritten) content = quality.text;
       if (quality.flags.mojibake || quality.flags.repeated || quality.flags.englishDrift) console.info(JSON.stringify({ event: 'hafize.answer.quality', ...quality.flags }));
       // An action the answer claims as done must be backed by a successful call of that kind this turn.
-      const correction = claimCorrection(alreadyWritten ? answerText : content, toolSummary);
+      const correction = claimCorrection(alreadyWritten ? answerText : content, toolSummary, githubReceipts);
       if (correction) {
-        console.info(JSON.stringify({ event: 'hafize.answer.unbacked_claim', categories: unbackedClaims(alreadyWritten ? answerText : content, toolSummary).map((c) => c.category) }));
+        console.info(JSON.stringify({ event: 'hafize.answer.unbacked_claim', categories: unbackedClaims(alreadyWritten ? answerText : content, toolSummary, githubReceipts).map((c) => c.category) }));
         unresolved = true;
       }
       const extra = [quality.note, correction].filter(Boolean).join('\n\n');
