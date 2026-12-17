@@ -70,7 +70,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
  const card=documentRef.querySelector<HTMLElement>('.voice-card'),composer=documentRef.querySelector<HTMLFormElement>('#composer'),input=documentRef.querySelector<HTMLTextAreaElement>('#messageInput'),messages=documentRef.querySelector<HTMLElement>('#messages'),mic=documentRef.querySelector<HTMLButtonElement>('#micBtn'),toast=documentRef.querySelector<HTMLElement>('#toast');if(!toggles.length)return null;
  const synth=root.speechSynthesis,Utterance=root.SpeechSynthesisUtterance,supported=Boolean(synth&&typeof synth.speak==='function'&&Utterance),storage=root.localStorage;
  let timingTurn:number|null=null,timingEngine:'browser'|'piper'|'nim'='browser';
- const timingEvent=(stage:'ttsRequested'|'playback'|'stopReturned')=>{if(timingTurn===null||origin!=='voice-mode')return;const Custom=root.CustomEvent;if(typeof Custom==='function')documentRef.dispatchEvent(new Custom('hafize:voice-stage-timing',{detail:{origin,turn:timingTurn,engine:timingEngine,stage}}));};
+ const timingEvent=(stage:'ttsRequested'|'playback'|'stopReturned'|'ttsError'|'ttsTimeout'|'noPlayback')=>{if(timingTurn===null||origin!=='voice-mode')return;const Custom=root.CustomEvent;if(typeof Custom==='function')documentRef.dispatchEvent(new Custom('hafize:voice-stage-timing',{detail:{origin,turn:timingTurn,engine:timingEngine,stage}}));};
  let enabled=supported&&readEnabled(storage),speaking=false,thinking=false,queue:string[]=[],generation=0,reported='',forced=false,origin='',voiceOverride:string|null=null,speakerOverride:number|null=null,piperHandle:SpeakHandle|null=null,toastTimer:ReturnType<typeof setTimeout>|null=null,speechUnlocked=false;
  const isIcon=(toggle:HTMLButtonElement)=>toggle.id==='voiceOutputBtn';
  const publish=()=>{const key=`${speaking}|${speaking?origin:''}`;if(reported===key)return;reported=key;const Custom=(root as typeof globalThis).CustomEvent;if(typeof Custom!=='function'||typeof documentRef.dispatchEvent!=='function')return;documentRef.dispatchEvent(new Custom(VOICE_OUTPUT_STATE_EVENT,{detail:{source:'voice-output',speaking,origin:speaking?origin:''}}));};
@@ -87,7 +87,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
   timingEngine=chosen===NIM_TTS_VOICE?'nim':isPiperVoice(chosen)?'piper':'browser';timingEvent('ttsRequested');
   if(chosen===NIM_TTS_VOICE){
    let settled=false;let watchdog:ReturnType<typeof setTimeout>;
-   const finish=(error?:Error)=>{if(token!==generation||settled)return;settled=true;clearTimeout(watchdog);piperHandle?.stop();piperHandle=null;if(error){queue=[];speaking=false;forced=false;render();announce('NVIDIA Türkçe sesi kullanılamadı; Ayarlar bölümünden başka bir ses seçebilirsin.');}else next(token);};
+   const finish=(error?:Error)=>{if(token!==generation||settled)return;settled=true;clearTimeout(watchdog);piperHandle?.stop();piperHandle=null;if(error){timingEvent(error.message==='NIM_TTS_TIMEOUT'?'ttsTimeout':'ttsError');queue=[];speaking=false;forced=false;render();announce('NVIDIA Türkçe sesi kullanılamadı; Ayarlar bölümünden başka bir ses seçebilirsin.');}else next(token);};
    speaking=true;thinking=false;render();watchdog=setTimeout(()=>finish(Error('NIM_TTS_TIMEOUT')),65000);
    piperHandle=nimSpeakChunk(root,text,readRate(storage),{onstart:()=>progress(-1,0),onword:progress,onend:()=>finish(),onerror:finish});return;
   }
@@ -98,6 +98,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
    const fail=(error:Error)=>{
      if(token!==generation||settled)return;
      settled=true;if(watchdog)clearTimeout(watchdog);
+     timingEvent(/TIMEOUT|STALL/.test(error.message)?'ttsTimeout':'ttsError');
      piperHandle?.stop();
      console.warn('[hafize] İndirilen ses başlatılamadı:',error);
      piperHandle=null;queue=[];speaking=false;forced=false;render();
@@ -112,18 +113,18 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
     if(queue[0])synthesize(piper,speaker,queue[0],rate).catch(()=>undefined);}).catch(fail);
    return;
   }
-  const selected=voice();if(chosen&&selected?.voiceURI!==chosen){queue=[];speaking=false;forced=false;render();announce('Seçili ses bu cihazda bulunamadı. Ses ayarlarından hazır bir ses seç.');return;}const utterance=new Utterance(text);utterance.lang=selected?.lang||'tr-TR';utterance.rate=readRate(storage);utterance.pitch=1;if(selected)utterance.voice=selected;
+  const selected=voice();if(chosen&&selected?.voiceURI!==chosen){timingEvent('ttsError');queue=[];speaking=false;forced=false;render();announce('Seçili ses bu cihazda bulunamadı. Ses ayarlarından hazır bir ses seç.');return;}const utterance=new Utterance(text);utterance.lang=selected?.lang||'tr-TR';utterance.rate=readRate(storage);utterance.pitch=1;if(selected)utterance.voice=selected;
   let started=false,finished=false;
   utterance.onstart=()=>{if(token!==generation||finished)return;started=true;progress(-1,0);};
   utterance.onboundary=(event:{name?:string;charIndex?:number;charLength?:number})=>{if(token!==generation||finished)return;if(event?.name&&event.name!=='word')return;const index=Number(event?.charIndex);if(!Number.isFinite(index)||index<0)return;const length=Number(event?.charLength)>0?Number(event.charLength):(text.slice(index).match(/^\S+/)?.[0].length||0);progress(index,length);};
-  utterance.onend=()=>{if(token!==generation||finished)return;finished=true;started=true;next(token);};
-  utterance.onerror=(event:{error?:string})=>{if(token!==generation||finished)return;finished=true;started=true;generation+=1;queue=[];speaking=false;render();announce(event?.error==='interrupted'||event?.error==='canceled'?'Sesli yanıt kesildi. Konuşmaya devam edebilirsin.':'Sesli yanıt tamamlanamadı.');};
+  utterance.onend=()=>{if(token!==generation||finished)return;finished=true;if(!started)timingEvent('noPlayback');started=true;next(token);};
+  utterance.onerror=(event:{error?:string})=>{if(token!==generation||finished)return;finished=true;started=true;timingEvent('ttsError');generation+=1;queue=[];speaking=false;render();announce(event?.error==='interrupted'||event?.error==='canceled'?'Sesli yanıt kesildi. Konuşmaya devam edebilirsin.':'Sesli yanıt tamamlanamadı.');};
   speaking=true;thinking=false;render();
   // Chrome can leave the engine paused after a tab switch; speak() then queues forever.
-  try{if(synth.paused)synth.resume();synth.speak(utterance);}catch{finished=true;queue=[];speaking=false;render();announce('Sesli yanıt tamamlanamadı.');return;}
-  setTimeout(()=>{if(token!==generation||started||finished||!speaking)return;finished=true;generation+=1;queue=[];speaking=false;try{synth.cancel();}catch{}render();announce(NOT_STARTED);},START_TIMEOUT_MS);
+  try{if(synth.paused)synth.resume();synth.speak(utterance);}catch{finished=true;timingEvent('ttsError');queue=[];speaking=false;render();announce('Sesli yanıt tamamlanamadı.');return;}
+  setTimeout(()=>{if(token!==generation||started||finished||!speaking)return;finished=true;timingEvent('ttsTimeout');generation+=1;queue=[];speaking=false;try{synth.cancel();}catch{}render();announce(NOT_STARTED);},START_TIMEOUT_MS);
   // onstart without onend/onerror also happens on phones; never hold the microphone forever.
-  setTimeout(()=>{if(token!==generation||finished||!speaking)return;finished=true;generation+=1;queue=[];speaking=false;try{synth.cancel();}catch{}render();announce('Sesli yanıt duraksadı. Tekrar konuşabilirsin.');},MAX_UTTERANCE_MS);};
+  setTimeout(()=>{if(token!==generation||finished||!speaking)return;finished=true;timingEvent('ttsTimeout');generation+=1;queue=[];speaking=false;try{synth.cancel();}catch{}render();announce('Sesli yanıt duraksadı. Tekrar konuşabilirsin.');},MAX_UTTERANCE_MS);};
  // Inside the first touch or key press: opens audio for later answers (iPhone allows sound only after one).
  const unlock=()=>{unlockAudio();if(speechUnlocked||!supported)return;speechUnlocked=true;try{const silent=new Utterance(' ');silent.volume=0;synth.speak(silent);}catch{}};
  const onVoicesChanged=()=>{render();};synth?.addEventListener?.('voiceschanged',onVoicesChanged);

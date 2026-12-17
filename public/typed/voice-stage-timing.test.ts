@@ -26,3 +26,21 @@ describe('voice turn stage timings',()=>{
   expect(meter.summary()[0]?.turns).toBe(100);
  });
 });
+
+it('retains failed and interrupted attempts without pretending playback occurred',()=>{
+ let t=0;const meter=createVoiceTiming(()=>++t);
+ const a=meter.begin();meter.fail(a,'submitTimeout');
+ const b=meter.begin();meter.mark(b,'ttsRequested','piper');meter.fail(b,'ttsTimeout');
+ const c=meter.begin();meter.mark(c,'playback','browser');meter.fail(c,'ttsError');
+ const d=meter.begin();meter.mark(d,'stopRequested');meter.mark(d,'stopReturned','nim');
+ const f=meter.begin();meter.fail(a,'ttsError');
+ expect(meter.outcomes()).toEqual({submitted:5,played:1,failed:3,interrupted:1,pending:1,failures:{submitTimeout:1,ttsTimeout:1,ttsError:1,interrupted:1}});
+ meter.invalidate();expect(meter.outcomes().pending).toBe(0);expect(meter.outcomes().interrupted).toBe(2);
+ expect(meter.summary().find(r=>r.engine==='browser')?.turns).toBe(1);
+ meter.reset();expect(meter.outcomes().submitted).toBe(0);
+});
+it('does not reuse a mic callback that preceded interruption',()=>{
+ let t=0;const meter=createVoiceTiming(()=>++t);const id=meter.begin();
+ meter.mark(id,'micRearmed');meter.mark(id,'playback','browser');meter.mark(id,'stopRequested');meter.mark(id,'stopReturned','browser');meter.mark(id,'micRearmed');
+ expect(meter.summary()[0]?.metrics.rearm?.p50).toBe(1);
+});

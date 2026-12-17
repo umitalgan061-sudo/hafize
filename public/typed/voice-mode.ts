@@ -11,7 +11,7 @@ import { createVoiceFigure, readVoiceLook, type VoiceLook } from './voice-figure
 import { PIPER_PREFIX, SPEAKER_KEY, downloadedKeys, loadCatalog, findVoice, isPiperVoice, synthesize, downloadVoice, formatSize, type PiperVoice } from './voice-library.ts';
 import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
-import {createVoiceTiming,type VoiceMarks,type VoiceEngine} from './voice-stage-timing.ts';
+import {createVoiceTiming,type VoiceMarks,type VoiceEngine,type VoiceFailure} from './voice-stage-timing.ts';
 
 /** A streaming reply is read as short, *complete* phrases to minimize time to first sound.
  * The cursor uses character offsets in the raw model response (not normalized speech).
@@ -30,6 +30,12 @@ export function nextSpeakable(text: string, from: number, done = false): { piece
   if (sentence) {
     const end = sentence.index + sentence[0].length;
     return { piece: pending.slice(0, end), end: offset + end };
+  }
+  // Start the first spoken chunk at a safe, already visible clause boundary.
+  // Do not split markdown links/code or numeric punctuation; keep subsequent chunks longer.
+  if(offset===0&&!/[`\[\]<>]|https?:\/\//i.test(pending)){
+    const pause=[...pending.matchAll(/(?<!\d)[,;:—]\s+/gu)].find(m=>m.index!>=40);
+    if(pause){const end=pause.index!+pause[0].length;return {piece:pending.slice(0,end),end};}
   }
   // When the model writes a very long unpunctuated sentence, read a natural pause
   // instead of remaining in "thinking" until the entire response arrives.
@@ -273,7 +279,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const now = () => root.performance?.now?.() ?? Date.now();
   const timing=createVoiceTiming(now);
   const timingEl=screen.querySelector<HTMLElement>('.vm-timing');
-  const renderTiming=()=>{if(!timingEl)return;const rows=timing.summary();timingEl.textContent=rows.length?rows.map(row=>{const m=row.metrics;const fmt=(v:typeof m[string])=>v?`${v.count} örnek; p50 ${v.p50} ms, p95 ${v.p95} ms, en kötü ${v.worst} ms`:'ölçülmedi';return `${row.engine}: istek → oynatma olayı ${fmt(m.submitted)}; konuşma sonu → oynatma ${fmt(m.response)}; TTS isteği → oynatma ${fmt(m.synthesis)}; iptal komutu ${fmt(m.interruption)}`;}).join(' | ')+' · Fiziksel duyulma ölçümü değildir.':'Henüz ölçüm yok.';};
+  const renderTiming=()=>{if(!timingEl)return;const rows=timing.summary();const counts=timing.outcomes();const headline=`Son ${counts.submitted} gönderim: ${counts.played} oynatma olayı, ${counts.failed} hata/zaman aşımı, ${counts.interrupted} kesilen, ${counts.pending} bekleyen. Sayılar çakışabilir. `;timingEl.textContent=headline+(rows.length?rows.map(row=>{const m=row.metrics;const fmt=(v:typeof m[string])=>v?`${v.count} örnek; p50 ${v.p50} ms, p95 ${v.p95} ms, en kötü ${v.worst} ms`:'ölçülmedi';return `${row.engine}: istek → oynatma olayı ${fmt(m.submitted)}; konuşma sonu → oynatma ${fmt(m.response)}; TTS isteği → oynatma ${fmt(m.synthesis)}; iptal komutu ${fmt(m.interruption)}`;}).join(' | ')+' · Fiziksel duyulma ölçümü değildir.':'Henüz oynatma süresi ölçülmedi.');};
   let queuedMarks:VoiceMarks={};
   const speechProfile = recognitionProfile(root.navigator?.userAgent);
   let nimStatus:NimVoiceStatus={asrLanguage:null,ttsLanguage:null};let nimStatusAbort:AbortController|null=null;
@@ -480,7 +486,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     nodeBeforeSend = latestMessage()?.dataset.messageId ?? null;
     setState('thinking', 'Yanıt hazırlanıyor…');
     responseNoticeTimer = setTimeout(() => { if(awaitingReply && !streamStarted && state==='thinking') statusEl.textContent='Bağlantı yanıtı bekleniyor · durdurmak için küreye dokun'; }, 6000);
-    timing.begin(marks);
+    timing.begin(marks);renderTiming();
     composer.requestSubmit();
     if(!muted&&nimSelected())listen();
     stopFeeding();
@@ -489,6 +495,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       sendTimer = null;
       if (awaitingReply && !sawBusy && !input.disabled) {
         awaitingReply = false;
+        timing.fail(timing.current,'submitTimeout');renderTiming();
         stopFeeding();
         setState('idle', 'Mesaj gönderilemedi. Tekrar söyleyebilirsin.');
         if (!muted) resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'idle') listen(); }, 500);
@@ -617,7 +624,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       recognizedSomething = Boolean(final || interim);
       if (recognizedSomething) {
         marks.firstAsr??=now();
-        if(final)marks.finalAsr=now();
+        if(final&&!interim)marks.finalAsr=now();
         silentRetries = 0;
         if (recognitionNoResultTimer) clearTimeout(recognitionNoResultTimer);
         recognitionNoResultTimer = null;
@@ -916,7 +923,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       // Arm before dispatch: a synchronous playback-start event must be able to cancel it.
       resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'thinking') listen(); }, 1500);
       documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: reply, origin: ORIGIN, timingTurn:timing.current } }));
-    } else listen();
+    } else {timing.fail(timing.current,'emptyReply');renderTiming();listen();}
   };
   const onOutputState = (event: Event) => {
     const detail = (event as CustomEvent).detail;
@@ -931,7 +938,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'idle' && !muted) listen(); }, speechProfile.resumeAfterSpeechMs);
     }
   };
-  const onTiming=(event:Event)=>{const d=(event as CustomEvent).detail;if(state==='closed'||d?.origin!==ORIGIN||!['browser','piper','nim'].includes(d.engine)||!['ttsRequested','playback','stopReturned'].includes(d.stage))return;timing.mark(d.turn,d.stage,d.engine as VoiceEngine);renderTiming();};
+  const onTiming=(event:Event)=>{const d=(event as CustomEvent).detail;if(state==='closed'||d?.origin!==ORIGIN||!['browser','piper','nim'].includes(d.engine))return;if(['ttsError','ttsTimeout','noPlayback'].includes(d.stage))timing.fail(d.turn,d.stage as VoiceFailure);else if(['ttsRequested','playback','stopReturned'].includes(d.stage))timing.mark(d.turn,d.stage,d.engine as VoiceEngine);else return;renderTiming();};
   const onProgress = (event: Event) => {
     const detail = (event as CustomEvent).detail;
     if (state !== 'speaking' || detail?.source !== 'voice-output'
@@ -962,7 +969,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const onVisibility = () => {
     if (state === 'closed') return;
     if (documentRef.hidden) {
-      clearTimers(); stopFeeding(); awaitingReply = false; pendingUtterance = ''; timing.invalidate();queuedMarks={};
+      clearTimers(); stopFeeding(); awaitingReply = false; pendingUtterance = ''; timing.invalidate();renderTiming();queuedMarks={};
       manualEnd = false; playbackActive=false;interruptedBySpeech=false;echoReference='';echoUntil=0;stopRecognition(true);nimCapture.close(); stopSpeech();
       setState('paused', 'Uygulama arka planda; geri dönünce küreye dokun.');
     } else if (state === 'paused' && !muted) {
