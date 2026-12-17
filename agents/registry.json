@@ -58,6 +58,7 @@
           "agent.discover",
           "vision.analyze",
           "image.generate",
+          "artifact.create",
           "diagram.render",
           "web.render",
           "action.undo",
