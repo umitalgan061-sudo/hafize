@@ -148,3 +148,21 @@ export function modelAccessError(code:unknown):string{
  const map:Record<string,string>={MODEL_LAB_BUDGET:'Test bütçesi doldu; 10 dakika sonra tekrar deneyin.',MODEL_LAB_BUSY:'Başka bir ölçüm sürüyor.',MODEL_LAB_PROVIDER_PAUSED:'NVIDIA şu an sınır bildirdi; ölçüm ertelendi.',MODEL_LAB_FOREGROUND_BUSY:'Hafize şu an yanıt üretiyor; biraz sonra deneyin.',MODEL_LAB_OWNER_REQUIRED:'Bu işlem yalnız sahip hesabıyla yapılabilir.',MODEL_LAB_UNAVAILABLE:'Model laboratuvarı bu sunucuda yapılandırılmamış.'};
  return typeof code==='string'&&Object.hasOwn(map,code)?map[code]!:'Ölçüm tamamlanamadı.';
 }
+
+/** Rows for the owner's cloud browser worker check: reachability and which commit runs there next to the main app. */
+export function browserWorkerRows(body:unknown):{label:string;value:string}[]{
+ const b=(body&&typeof body==='object'?body:{}) as {app?:unknown;worker?:Record<string,unknown>;sameCommit?:unknown};
+ const w=b.worker&&typeof b.worker==='object'?b.worker:{};
+ const short=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{40}$/i.test(v)?v.slice(0,7):'bilinmiyor';
+ const secs=(v:unknown)=>String(Math.round(Number(v)/100)/10).replace('.',',');
+ if(w.configured!==true)return [{label:'Bulut tarayıcı işçisi',value:'Bu sunucuda yapılandırılmamış'}];
+ if(w.reachable!==true)return [{label:'Bulut tarayıcı işçisi',value:'Ulaşılamadı'+(Number.isFinite(w.ms)?' · '+secs(w.ms)+' sn':'')}];
+ const commit=short(w.commit);
+ return [
+  {label:'Bulut tarayıcı işçisi',value:(w.ok===true?'Çalışıyor':'Tarayıcı bulunamadı')+(Number.isFinite(w.ms)?' · '+secs(w.ms)+' sn':'')},
+  {label:'İşçi sürümü',value:commit==='bilinmiyor'?'Sürüm bildirmiyor (eski dağıtım)':commit},
+  {label:'Ana uygulama sürümü',value:short(b.app)},
+  {label:'Karşılaştırma',value:b.sameCommit===true?'Aynı commit':commit==='bilinmiyor'?'İşçi yeniden dağıtılınca sürüm görünür':'Farklı commit; işçi kodu değiştiyse yeniden dağıtım gerekir'},
+  {label:'Protokol',value:Number.isSafeInteger(w.protocol)?String(w.protocol):'bilinmiyor'}
+ ];
+}

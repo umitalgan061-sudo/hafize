@@ -1,5 +1,5 @@
 import {directoryOutageMessage} from './admin-directory-state.ts';
-import {runtimeIntelligenceRows,modelAccessRows,modelAccessError} from './runtime-intelligence-display.ts';
+import {runtimeIntelligenceRows,modelAccessRows,modelAccessError,browserWorkerRows} from './runtime-intelligence-display.ts';
 import {startOwnerDevicePanel,refreshOwnerDevice,currentOwnerDeviceRef,openOwnerDevicePanel} from './owner-device-panel.ts';
 import {isFreshSharedPoint,isDisplayableSharedPoint} from './admin-map-selection.ts';
 import {renderStreetMap,disposeStreetMap} from './street-map.ts';
@@ -353,6 +353,18 @@ el('browser-check-run').onclick=async()=>{const button=el('browser-check-run'),s
   for(const r of Array.isArray(body.results)?body.results:[]){const item=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=String(r.label||'');value.textContent=(r.ok?'Geçti':'Geçmedi')+' · '+String(r.note||'')+(r.modelMs?' · '+r.modelMs+' ms':'');item.append(label,value);rows.append(item);}
   status.textContent='Son sınama: '+date(Date.now())+' · '+body.passed+'/'+body.total+' geçti · model '+String(body.model||'bilinmiyor')+' · gerçek model, tarayıcı yok';
  }catch(error){status.textContent=error instanceof Error&&error.message==='MODEL_LAB_OWNER_REQUIRED'?'Bu sınama yalnız yönetici oturumunda çalışır.':'Sınama şu an yapılamadı. Model erişimini ölçüp tekrar dene.';}
+ finally{button.disabled=false;}};
+/** Owner-started check of the separate cloud browser worker (public health only; may wake a sleeping free worker). */
+el('worker-check-run').onclick=async()=>{const button=el('worker-check-run'),status=el('worker-check-status'),rows=el('worker-check-rows');button.disabled=true;status.textContent='Denetleniyor… (uyuyan işçinin uyanması bir dakikayı bulabilir)';
+ try{const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());if(!session.admin||!session.csrf)throw Error('MODEL_LAB_OWNER_REQUIRED');
+  const response=await fetch('/api/models/status/browser-worker',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:'{}',signal:AbortSignal.timeout(90000)});
+  const body=await response.json().catch(()=>({}));
+  if(response.status===429){status.textContent='Son denetimin üzerinden bir dakika geçmedi.';return;}
+  if(!response.ok)throw Error(typeof body?.error==='string'?body.error:'failed');
+  rows.replaceChildren();
+  for(const r of browserWorkerRows(body)){const item=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');label.textContent=r.label;value.textContent=r.value;item.append(label,value);rows.append(item);}
+  status.textContent='Son denetim: '+date(Date.now());
+ }catch(error){status.textContent=error instanceof Error&&error.message==='MODEL_LAB_OWNER_REQUIRED'?'Bu denetim yalnız yönetici oturumunda çalışır.':'Denetim şu an yapılamadı.';}
  finally{button.disabled=false;}};
 let deleteTarget=null;
 function showDelete(row){

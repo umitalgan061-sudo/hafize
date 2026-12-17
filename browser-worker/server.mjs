@@ -5,6 +5,8 @@ import {createEgressProxy} from './egress.mjs';
 import {createSessionManager} from './session.mjs';
 import {readMemoryPressure} from './memory.mjs';
 const token=process.env.HAFIZE_BROWSER_WORKER_TOKEN||'';
+// The deployed commit, so the owner can see whether this worker is behind the main app.
+const COMMIT=/^[a-f0-9]{40}$/.test(process.env.RENDER_GIT_COMMIT||'')?process.env.RENDER_GIT_COMMIT:null;
 if(!/^[a-f0-9]{64}$/.test(token))throw Error('BROWSER_WORKER_NOT_CONFIGURED');
 const proxy=createEgressProxy();
 const address=await proxy.start();
@@ -18,7 +20,7 @@ async function body(req){
  try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Object.assign(Error('BROWSER_REQUEST_INVALID'),{status:400});}
 }
 const server=http.createServer(async(req,res)=>{
- if(req.method==='GET'&&req.url==='/health'){json(res,200,{ok:browser.available,mode:'isolated-browser-worker',protocol:2});return;}
+ if(req.method==='GET'&&req.url==='/health'){json(res,200,{ok:browser.available,mode:'isolated-browser-worker',protocol:2,commit:COMMIT});return;}
  if(req.method!=='POST'||req.url!=='/v1/session'){json(res,404,{error:'NOT_FOUND'});return;}
  if(!authorized(req)){json(res,401,{error:'AUTH_REQUIRED'});return;}
  try{const data=await body(req);const scope=req.headers['x-browser-scope'];const owner=req.headers['x-browser-owner']??scope;const result=await manager.execute(scope,data,owner);json(res,200,result);}

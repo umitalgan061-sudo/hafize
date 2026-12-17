@@ -159,6 +159,7 @@ import { missingToolInstruction, missingToolIntents, modeRoundBudget, needsTools
 import { createToolRoundBudget, roundBudgetStopNote } from './lib/tool-round-budget.ts';
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
+import { createRemoteBrowserClient } from './lib/remote-browser-client.ts';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = join(ROOT, 'public');
@@ -540,6 +541,7 @@ const AGENT_RATE_LIMITER = createRateLimiter({
   maxEntries: 2_000
 });
 const BROWSER_SELF_CHECK:{last:number;running:boolean;latest:unknown}={last:0,running:false,latest:null};
+const BROWSER_WORKER_CHECK={last:0,running:false,client:createRemoteBrowserClient(process.env)};
 // One model decision per call for the owner's shared live tab; a run is at most eight steps.
 const BROWSER_AGENT_LIMITER = createRateLimiter({
   windowMs: 60_000,
@@ -3364,6 +3366,22 @@ const server = createServer(async (req, res) => {
       const authorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent});
       if(!authorized){sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'});return;}
       sendJson(res,200,{...DAILY_IMPROVEMENT.status(),nativeNightly:NATIVE_NIGHTLY.latest()??null});return;
+    }
+    // Owner-started check of the separate cloud browser worker: is it reachable, and which commit runs there.
+    if (req.method==='POST'&&url.pathname==='/api/models/status/browser-worker') {
+      const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal:req.__hafizePrincipal||null, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
+      if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
+      res.setHeader('Cache-Control','no-store');
+      const wait=BROWSER_WORKER_CHECK.last+60_000-Date.now();
+      if(BROWSER_WORKER_CHECK.running||wait>0){sendJson(res,429,{error:'BROWSER_WORKER_CHECK_COOLDOWN',retryAfterSeconds:Math.max(1,Math.ceil(wait/1000))});return;}
+      BROWSER_WORKER_CHECK.running=true;BROWSER_WORKER_CHECK.last=Date.now();
+      const abort=new AbortController();const close=()=>abort.abort();res.once('close',close);
+      try{
+        const worker=await BROWSER_WORKER_CHECK.client.health(abort.signal);
+        const app=/^[a-f0-9]{40}$/i.test(process.env.RENDER_GIT_COMMIT||'')?String(process.env.RENDER_GIT_COMMIT):null;
+        sendJson(res,200,{app,worker,sameCommit:Boolean(app&&worker.commit&&app===worker.commit),at:new Date().toISOString()});
+      }finally{BROWSER_WORKER_CHECK.running=false;res.off('close',close);}
+      return;
     }
     // Owner-started real-model check of the live-tab step chooser: four model calls, once per 10 minutes.
     if (req.method==='POST'&&url.pathname==='/api/models/status/browser-agent') {

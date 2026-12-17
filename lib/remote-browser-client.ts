@@ -1,6 +1,7 @@
 import {createHmac} from 'node:crypto';
 import {HttpRuntimeError} from './http-runtime.ts';
 type Principal={ownerId:string;sessionId:string};
+export type WorkerHealth={configured:boolean;reachable:boolean;ms?:number;ok?:boolean;protocol?:number|null;commit?:string|null};
 const ALLOWED_ERRORS=new Set(['BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_MEMORY_PRESSURE','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_NAVIGATION_FAILED','BROWSER_NETWORK_BLOCKED','BROWSER_NETWORK_TUNNEL_FAILED','BROWSER_NETWORK_CERTIFICATE','BROWSER_NETWORK_DNS','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED']);
 export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch){
  const origin=String(env.HAFIZE_BROWSER_WORKER_ORIGIN||'');
@@ -32,5 +33,19 @@ export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof f
   if(url.protocol!=='https:'||url.hostname!=='kentrehberi.ankara.bel.tr'||url.port||url.username||url.password)throw new HttpRuntimeError('BROWSER_TARGET_CHANGED',403);
   return {id:result.id,url:url.href,width:result.width,height:result.height,seq:result.seq,image:result.image,mode:result.mode};
  }
- return Object.freeze({configured,execute});
+ // Owner-started check of the separately deployed worker: public /health only,
+ // no token sent. A sleeping free worker may take close to a minute to wake.
+ async function health(signal?:AbortSignal):Promise<WorkerHealth>{
+  if(!configured)return {configured:false,reachable:false};
+  const started=Date.now();
+  let response:Response;
+  try{response=await fetcher(origin+'/health',{method:'GET',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(70000)]):AbortSignal.timeout(70000)});}
+  catch{return {configured:true,reachable:false};}
+  const ms=Date.now()-started;
+  let body:Record<string,unknown>={};
+  try{const text=await response.text();if(text.length<=4096){const parsed=JSON.parse(text);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))body=parsed;}}catch{}
+  if(!response.ok||body.mode!=='isolated-browser-worker')return {configured:true,reachable:false,ms};
+  return {configured:true,reachable:true,ms,ok:body.ok===true,protocol:Number.isSafeInteger(body.protocol)?body.protocol as number:null,commit:typeof body.commit==='string'&&/^[a-f0-9]{40}$/.test(body.commit)?body.commit:null};
+ }
+ return Object.freeze({configured,execute,health});
 }
