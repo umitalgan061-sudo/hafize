@@ -6,10 +6,11 @@ import {
   type RuntimeSeverity,
   type RuntimeSnapshot
 } from './hafize-types.ts';
+import { RESOURCE_BUDGET, runtimeRefreshDue } from './resource-budget.ts';
 
 const STATUS_ID = 'hafizeRuntimeStatus';
 const DETAILS_ID = 'hafizeRuntimeDetails';
-const REFRESH_INTERVAL_MS = 60_000;
+const REFRESH_INTERVAL_MS = RESOURCE_BUDGET.runtimeStatusPollMs;
 const TOAST_ID = 'toast';
 
 interface RuntimeElements {
@@ -205,8 +206,10 @@ export function mountHafizeRuntime(): RuntimeController | null {
   document.addEventListener('keydown', keyboard);
   globalThis.addEventListener('online', online);
   globalThis.addEventListener('offline', offline);
+  const visible = (): void => { if (runtimeRefreshDue(document.hidden, snapshot.checkedAt, Date.now())) void refresh(); };
+  document.addEventListener('visibilitychange', visible);
   void refresh();
-  timer = globalThis.setInterval(() => { void refresh(); }, REFRESH_INTERVAL_MS);
+  timer = globalThis.setInterval(() => { if (!document.hidden) void refresh(); }, REFRESH_INTERVAL_MS);
 
   return Object.freeze({
     snapshot: () => snapshot,
@@ -217,6 +220,7 @@ export function mountHafizeRuntime(): RuntimeController | null {
       elements.status.removeEventListener('click', toggle);
       elements.close.removeEventListener('click', close);
       document.removeEventListener('keydown', keyboard);
+      document.removeEventListener('visibilitychange', visible);
       globalThis.removeEventListener('online', online);
       globalThis.removeEventListener('offline', offline);
       elements.details.remove();
