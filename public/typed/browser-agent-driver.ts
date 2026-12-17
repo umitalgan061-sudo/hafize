@@ -1,4 +1,4 @@
-import type {SharedView,SharedElement} from './local-browser-client.ts';
+import type {SharedView,SharedElement,PageTable,PageOffer} from './local-browser-client.ts';
 
 // Hafize's side of the shared live tab when the model decides. Each round:
 // read the page → ask the model for one browser_step → check it against what
@@ -20,7 +20,7 @@ export type StepDecision=
   |{kind:'newtab';url:string;why:string}
   |{kind:'tab'|'closetab';index:number;why:string}
   |{kind:'done'|'ask'|'fail';message:string;why:string;code?:string};
-export type ModelPage={title:string;headings:string[];elements:ModelElement[];url?:string;text?:string;scroll?:{y:number;max:number};tabs?:{title:string;url:string;active:boolean}[]};
+export type ModelPage={title:string;headings:string[];elements:ModelElement[];url?:string;text?:string;scroll?:{y:number;max:number};tabs?:{title:string;url:string;active:boolean}[];tables?:PageTable[];offers?:PageOffer[]};
 export type StepRequest={goal:string;step:number;web?:boolean;page:ModelPage;changes:StepChange[];history:StepHistory[]};
 export type StepResponse={decision:StepDecision;modelMs:number;model:string;step:number};
 type ModelElement={ref:string;role:string;name:string;disabled?:boolean;value?:string;options?:string[];checked?:boolean;submits?:boolean};
@@ -60,7 +60,7 @@ export function pageForModel(view:SharedView,web=false):ModelPage{
     return item;
   });
   const page:ModelPage={title:view.title.slice(0,200),headings:view.headings.slice(0,8).map(h=>h.slice(0,160)),elements};
-  if(web){page.url=view.url;if(typeof view.text==='string')page.text=view.text.slice(0,1500);if(view.scroll)page.scroll={y:view.scroll.y,max:view.scroll.max};if(view.tabs?.length)page.tabs=view.tabs.map(t=>({title:t.title.slice(0,80),url:t.url,active:t.active}));}
+  if(web){page.url=view.url;if(typeof view.text==='string')page.text=view.text.slice(0,1500);if(view.scroll)page.scroll={y:view.scroll.y,max:view.scroll.max};if(view.tabs?.length)page.tabs=view.tabs.map(t=>({title:t.title.slice(0,80),url:t.url,active:t.active}));if(view.tables?.length)page.tables=view.tables;if(view.offers?.length)page.offers=view.offers;}
   return page;
 }
 const shown=(e:SharedElement)=>typeof e.checked==='boolean'?(e.checked?'işaretli':'işaretsiz'):e.value??'';
@@ -98,7 +98,9 @@ export function rememberPage(state:AgentState,view:SharedView,at:number){
   if(!state.web||!/^https:\/\//.test(view.url))return;
   const seen=state.seen??=[];
   const last=seen[seen.length-1];
-  const text=(view.text||'').slice(0,1500);
+  // Table cells and the site's own offers count as read, so a price shown only there is verified too.
+  const facts=[...(view.tables??[]).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()]),...(view.offers??[]).map(o=>`${o.name} ${o.price} ${o.currency}`)].filter(Boolean).join(' ');
+  const text=((view.text||'').slice(0,1500)+(facts?' '+facts:'')).slice(0,3200);
   if(last&&last.url===view.url&&last.text===text){last.at=at;last.title=view.title.slice(0,120);return;}
   seen.push({url:view.url,title:view.title.slice(0,120),text,at});
   if(seen.length>MAX_SEEN)seen.splice(0,seen.length-MAX_SEEN);

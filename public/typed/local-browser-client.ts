@@ -17,7 +17,9 @@ export type SharedTab={title:string;url:string;active:boolean};
 export type SharedPopup='opened'|'limit'|'refused';
 export type SharedFrame=SharedControl&{id:string;url:string;seq:number;image:string;tabs?:SharedTab[];popup?:SharedPopup};
 export const MAX_SHARED_TABS=3;
-export type SharedView=SharedFrame&{status:'observed'|'field_changed'|'clicked'|'submitted'|'approval_required'|'navigated'|'scrolled'|'tab_opened'|'tab_switched'|'tab_closed';changed:boolean;revision:string;title:string;headings:string[];elements:SharedElement[];sensitive:boolean;text?:string;scroll?:{y:number;max:number}};
+export type SharedView=SharedFrame&{status:'observed'|'field_changed'|'clicked'|'submitted'|'approval_required'|'navigated'|'scrolled'|'tab_opened'|'tab_switched'|'tab_closed';changed:boolean;revision:string;title:string;headings:string[];elements:SharedElement[];sensitive:boolean;text?:string;scroll?:{y:number;max:number};tables?:PageTable[];offers?:PageOffer[]};
+export type PageTable={caption:string;headers:string[];rows:string[][]};
+export type PageOffer={name:string;price:string;currency:string;availability:'in_stock'|'limited'|'preorder'|'out_of_stock'|'unknown'};
 const UUID=/^[a-f0-9-]{36}$/;
 function validControl(v:unknown):v is SharedControl{
  const c=v as SharedControl;
@@ -37,9 +39,17 @@ export function validSharedFrame(v:unknown,web=false):v is SharedFrame{
  const f=v as SharedFrame&{mode?:unknown;width?:unknown;height?:unknown};
  return validTabs(f?.tabs,web,f?.url)&&(f?.popup===undefined||web&&['opened','limit','refused'].includes(f.popup))&&Boolean(f&&typeof f==='object'&&f.mode==='remote-interactive'&&(f.url===SHARED_FIXTURE||web&&(f.url===SHARED_BLANK||sharedWebUrl(f.url)))&&typeof f.id==='string'&&UUID.test(f.id)&&f.width===1100&&f.height===800&&Number.isSafeInteger(f.seq)&&f.seq>0&&typeof f.image==='string'&&f.image.length<=2000000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(f.image)&&validControl(f));
 }
+const short=(v:unknown,n:number)=>typeof v==='string'&&v.length<=n;
+const shortList=(v:unknown,max:number,n:number)=>Array.isArray(v)&&v.length<=max&&v.every(x=>short(x,n));
+export function validPageFacts(r:{tables?:unknown;offers?:unknown},web:boolean){
+ if(r.tables===undefined&&r.offers===undefined)return true;
+ if(!web||!Array.isArray(r.tables)||r.tables.length>2||!Array.isArray(r.offers)||r.offers.length>6)return false;
+ return r.tables.every(t=>t&&typeof t==='object'&&short(t.caption,80)&&shortList(t.headers,6,40)&&Array.isArray(t.rows)&&t.rows.length&&t.rows.length<=8&&t.rows.every((row:unknown)=>shortList(row,6,40)))&&
+  r.offers.every(o=>o&&typeof o==='object'&&short(o.name,120)&&typeof o.price==='string'&&/^\d[\d.,]{0,15}$/.test(o.price)&&typeof o.currency==='string'&&/^(?:[A-Z]{3})?$/.test(o.currency)&&['in_stock','limited','preorder','out_of_stock','unknown'].includes(o.availability));
+}
 function validView(v:unknown,web:boolean):v is SharedView{
  const r=v as SharedView;
- return validSharedFrame(v,web)&&['observed','field_changed','clicked','submitted','approval_required','navigated','scrolled','tab_opened','tab_switched','tab_closed'].includes(r.status)&&(r.text===undefined||typeof r.text==='string'&&r.text.length<=1500)&&typeof r.revision==='string'&&/^[a-f0-9]{24}$/.test(r.revision)&&
+ return validSharedFrame(v,web)&&['observed','field_changed','clicked','submitted','approval_required','navigated','scrolled','tab_opened','tab_switched','tab_closed'].includes(r.status)&&(r.text===undefined||typeof r.text==='string'&&r.text.length<=1500)&&validPageFacts(r,web)&&typeof r.revision==='string'&&/^[a-f0-9]{24}$/.test(r.revision)&&
   Array.isArray(r.headings)&&r.headings.every(h=>typeof h==='string')&&Array.isArray(r.elements)&&r.elements.length<=60&&
   r.elements.every((e,i)=>e&&e.ref==='e'+i&&typeof e.role==='string'&&typeof e.name==='string'&&(e.value===undefined||typeof e.value==='string'));
 }

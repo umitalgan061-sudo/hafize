@@ -119,8 +119,16 @@ export async function verifyGeneralWeb(){
   const popupProbes=await raw.evaluate(`Promise.all(['http://127.0.0.1:${lanPort}/','https://169.254.169.254/latest/meta-data/'].map(u=>fetch(u,{mode:'no-cors'}).then(()=>'ulaştı',()=>'engellendi')))`);
   assert.deepEqual(popupProbes,['engellendi','engellendi'],'açılır pencere sekmesi: '+popupProbes.join(','));
   assert.equal(hits,0);
+  // Page facts: a visible data table and the site's schema.org offer reach Hafize
+  // as structured data; a layout table with a field and a hidden table do not.
+  const factsReturned=fail(await send({op:'control',id,kind:'return'}));
+  cur={generation:factsReturned.generation,revision:null};
+  await raw.evaluate(`(()=>{const m=document.createElement('section');m.innerHTML='<table id="hz-fiyat"><caption>Tarifeler</caption><thead><tr><th>Paket</th><th>Fiyat</th></tr></thead><tbody><tr><td>Temel</td><td>199 TL</td></tr><tr><td>Pro</td><td>349 TL</td></tr></tbody></table><table><tr><td><input value="x"></td><td>form</td></tr><tr><td>a</td><td>b</td></tr></table><table style="display:none"><tr><td>gizli</td><td>1</td></tr><tr><td>gizli</td><td>2</td></tr></table>';document.body.append(m);const j=document.createElement('script');j.type='application/ld+json';j.textContent=JSON.stringify({'@context':'https://schema.org','@type':'Product',name:'Kulaklık',offers:{'@type':'Offer',price:'1299.90',priceCurrency:'TRY',availability:'https://schema.org/InStock'}});document.head.append(j);return true;})()`);
+  const facts=await agent({kind:'observe'});
+  assert.deepEqual(facts.tables,[{caption:'Tarifeler',headers:['Paket','Fiyat'],rows:[['Temel','199 TL'],['Pro','349 TL']]}],JSON.stringify(facts.tables));
+  assert.deepEqual(facts.offers,[{name:'Kulaklık',price:'1299.90',currency:'TRY',availability:'in_stock'}],JSON.stringify(facts.offers));
   fail(await send({op:'close',id}));
-  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı`;
+  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı; sayfadaki görünür tablo ve sitenin ürün verisi yapılandırılmış okundu, form ve gizli tablo alınmadı`;
  }catch(error){
   const trail=events.slice(-6).map(e=>[e.event,e.op,e.code,e.ms].filter(x=>x!==undefined).join(':')).join(' ; ');
   throw Error(String(error?.code==='ERR_ASSERTION'?error.message:error?.code||error?.message||error).split('\n')[0].slice(0,300)+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);
