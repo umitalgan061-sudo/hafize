@@ -5,7 +5,7 @@ import {createSessionManager} from '../../browser-worker/session.mjs';
 import {createLocalBrowserServer} from '../../browser-worker/local-server.mjs';
 import {createEgressProxy} from '../../browser-worker/egress.mjs';
 import {createHeadlessBrowser} from '../../lib/headless-browser.ts';
-import {runAgent} from '../../public/typed/browser-agent-driver.ts';
+import {runAgent,userChanges} from '../../public/typed/browser-agent-driver.ts';
 import {decideBrowserStep} from '../../lib/browser-agent-step.ts';
 
 // General web on the owner's computer, end to end on the public internet:
@@ -127,8 +127,47 @@ export async function verifyGeneralWeb(){
   const facts=await agent({kind:'observe'});
   assert.deepEqual(facts.tables,[{caption:'Tarifeler',headers:['Paket','Fiyat'],rows:[['Temel','199 TL'],['Pro','349 TL']]}],JSON.stringify(facts.tables));
   assert.deepEqual(facts.offers,[{name:'Kulaklık',price:'1299.90',currency:'TRY',availability:'in_stock'}],JSON.stringify(facts.offers));
+  // Handoff on a public site: Hafize is choosing a step → the owner takes control →
+  // the late step is refused → the owner types → gives it back → Hafize reads the
+  // page again, sees the owner's change, leaves it alone and finishes. Same page throughout.
+  await raw.evaluate(`(()=>{const f=document.createElement('form');f.method='get';f.style.cssText='position:fixed;left:0;top:0;z-index:2147483647;background:#fff;padding:12px';f.innerHTML='<label>Not <input id="hz-not" name="not" style="width:320px;height:40px"></label>';f.addEventListener('submit',e=>e.preventDefault());document.body.append(f);return true;})()`);
+  const loadedAt=await raw.evaluate('performance.timeOrigin');
+  const noteValue=()=>raw.evaluate(`document.getElementById('hz-not').value`);
+  let release;const held=new Promise(r=>release=r);
+  const seenChanges=[];
+  const handState={goal:'Not alanına hafize yaz ve sonucu söyle',steps:0,history:[],web:true};
+  const handDeps={...deps,decide:async request=>{
+   const field=request.page.elements.find(e=>e.name==='Not');
+   assert.ok(field,'Not alanı modele gösterilmedi');
+   if(request.step===0){await held;return {decision:{kind:'type',ref:field.ref,text:'hafize',why:'Alanı doldur.'},modelMs:1,model:'betikli-politika',step:0};}
+   seenChanges.push(...request.changes);
+   return {decision:{kind:'done',message:'Not alanında: '+field.value,why:'Kullanıcı alanı doldurdu.'},modelMs:1,model:'betikli-politika',step:request.step};
+  }};
+  const firstRun=runAgent(handState,handDeps).then(r=>({r}),e=>({e}));
+  await new Promise(r=>setTimeout(r,300));
+  const beforeTake=handState.last;
+  fail(await send({op:'control',id,kind:'take'}));
+  release();
+  const late=await firstRun;
+  assert.equal(late.e?.code,'BROWSER_CONTROL_CHANGED','devirden sonra gelen eski adım reddedilmedi: '+JSON.stringify(late.r||String(late.e)));
+  assert.equal(await noteValue(),'','eski model kararı uygulandı');
+  const box=await raw.evaluate(`(()=>{const r=document.getElementById('hz-not').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`);
+  fail(await send({op:'input',id,action:{kind:'click',x:box.x,y:box.y}}));
+  fail(await send({op:'input',id,action:{kind:'text',text:'kullanıcı notu'}}));
+  assert.equal(await noteValue(),'kullanıcı notu');
+  const given=fail(await send({op:'control',id,kind:'return'}));
+  cur={generation:given.generation,revision:null};
+  const reread=await agent({kind:'observe'});
+  const changes=userChanges(beforeTake,reread);
+  assert.deepEqual(changes,[{name:'Not',from:'',to:'kullanıcı notu'}],JSON.stringify(changes));
+  const resumed=await runAgent(handState,handDeps,changes);
+  assert.equal(resumed.outcome,'done',resumed.message);
+  assert.match(resumed.message,/kullanıcı notu/);
+  assert.deepEqual(seenChanges,changes,'model kullanıcının değişikliğini görmedi');
+  assert.equal(await noteValue(),'kullanıcı notu','kullanıcının girişi ezildi');
+  assert.equal(await raw.evaluate('performance.timeOrigin'),loadedAt,'devir sırasında sayfa yenilendi');
   fail(await send({op:'close',id}));
-  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı; sayfadaki görünür tablo ve sitenin ürün verisi yapılandırılmış okundu, form ve gizli tablo alınmadı`;
+  return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı; sayfadaki görünür tablo ve sitenin ürün verisi yapılandırılmış okundu, form ve gizli tablo alınmadı; devirde Hafize'nin geç kalan adımı reddedildi, kullanıcının yazdığı korundu, sayfa yenilenmedi ve görev aynı sayfada tamamlandı`;
  }catch(error){
   const trail=events.slice(-6).map(e=>[e.event,e.op,e.code,e.ms].filter(x=>x!==undefined).join(':')).join(' ; ');
   throw Error(String(error?.code==='ERR_ASSERTION'?error.message:error?.code||error?.message||error).split('\n')[0].slice(0,300)+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);
