@@ -38,7 +38,22 @@ export function createBrowserPanel(options:Options) {
   function agentTask(goal:string):string{
     if(!localClient){mount();return 'Canlı sekme için önce yerel motoru bağlamalısın: panelde “Yerel motoru bağla” ile eşleştir, sonra isteğini tekrar gönder.';}
     mount();
+    if(exercise){
+      const r=exercise.follow(goal);
+      if(r==='started')return 'Aynı canlı sekmede devam ediyorum; adımları panelden izleyebilirsin.';
+      if(r==='user')return 'Kontrol şu an sende. Önce “devam et” yaz ya da panelde “Hafize’ye geri ver”e bas, sonra bu isteği tekrar gönder.';
+      if(r==='busy')return 'Hafize canlı sekmede hâlâ bir adım üzerinde. Bitince ya da “durdur” dediğinde yeni isteğini alırım.';
+    }
     return startExercise(goal);
+  }
+  /** True when the paired companion can open public sites in the live tab. */
+  const liveWeb=()=>Boolean(localClient?.canBrowseWeb());
+  const liveActive=()=>Boolean(exercise)&&exercise!.state()!=='closed';
+  /** Hafize asked a question in the live tab and waits for the owner's answer. */
+  const liveAsking=()=>liveActive()&&exercise!.state()==='ask';
+  function answerLive(text:string):string{
+    if(!exercise)return 'Canlı sekme açık değil.';
+    return agentTask((exercise.goal()+' · Yanıtım: '+text).slice(0,600));
   }
   let more:HTMLDetailsElement;
   let pairForm:HTMLFormElement,pairInput:HTMLInputElement,pairStatus:HTMLElement,localButton:HTMLButtonElement,cloudButton:HTMLButtonElement,pairSubmit:HTMLButtonElement;
@@ -294,8 +309,8 @@ export function createBrowserPanel(options:Options) {
     const tab=current();
     if(command.kind==='closePanel'){close();return 'Hafize tarayıcı panelini kapattım.';}
     if(command.kind==='exercise')return startExercise();
-    if(command.kind==='take')return exercise?.take()?'Devir istendi. Panelde doğrulamayı bekle.':'Devralınabilir test yok.';
-    if(command.kind==='give')return exercise?.give()?'Form yeniden okunuyor. Arama için panelde onay gerekiyor.':'Elle düzenlenen geçerli bir test formu gerekli.';
+    if(command.kind==='take')return exercise?.take()?'Kontrol sende; Hafize bekliyor. Bitince “devam et” yazabilirsin.':'Devralınabilir canlı sekme yok.';
+    if(command.kind==='give'){const agentMode=Boolean(exercise?.goal());return exercise?.give()?(agentMode?'Kontrol Hafize’de. Sayfayı yeniden okuyup senin değişikliklerinle kaldığım yerden devam ediyorum.':'Form yeniden okunuyor. Arama için panelde onay gerekiyor.'):(agentMode?'Kontrol zaten Hafize’de ya da son girişin daha bitmedi.':'Elle düzenlenen geçerli bir test formu gerekli.');}
     if(command.kind==='stopExercise'){exercise?.stop();return 'Yerel test denetimi kapalı.';}
     if(command.kind==='list')return tabs.length?tabs.map((item,i)=>`${i+1}. ${new URL(browserAddress(item.history)).hostname}${item===tab?' (etkin)':''}`).join('\n'):'Açık sekme yok.';
     if(command.kind==='switch'){const item=tabs[command.index];if(!item)return 'Bu numarada açık sekme yok.';selectTab(item);return `${command.index+1}. sekmeye geçtim.`;}
@@ -313,5 +328,5 @@ export function createBrowserPanel(options:Options) {
     }
     return 'Tarayıcı komutu desteklenmiyor.';
   }
-  return Object.freeze({open,openMany,close,execute,agentTask,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
+  return Object.freeze({open,openMany,close,execute,agentTask,liveWeb,liveActive,liveAsking,answerLive,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
 }

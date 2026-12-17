@@ -85,12 +85,21 @@ let web,p;try{
  const sample=await shared.evaluate(()=>window.sample);
  if(shared!==first||sample.nonce!==nonce||sample.count!==1)throw Error('aynı sekme veya tek gönderim doğrulanamadı');
  if(await p.locator('.hz-handoff').getAttribute('data-session')!==session)throw Error('oturum değişti');
+ // A follow-up from the chat continues in the same tab and session; nothing is sent again.
+ if(await p.evaluate(()=>panel.liveActive())!==true)throw Error('canlı sekme etkin görünmüyor');
+ const before=(await p.evaluate(()=>window.reports)).length;
+ const again=await p.evaluate(()=>panel.agentTask('Sonuç başlığını tekrar oku'));
+ if(!/Aynı canlı sekmede devam/.test(again))throw Error('takip görevi başlamadı: '+again);
+ await p.getByText('Görev: Sonuç başlığını tekrar oku').waitFor();
+ await p.waitForFunction(n=>window.reports.length>n&&window.reports.at(-1).startsWith('Tamamlandı:'),before);
+ if(await shared.evaluate(()=>window.sample.count)!==1||shared!==first)throw Error('takip görevi aynı sekmede kalmadı veya yeniden gönderdi');
+ if(await p.locator('.hz-handoff').getAttribute('data-session')!==session)throw Error('takip görevinde oturum değişti');
  const steps=await p.locator('.hz-handoff-log li').count();
  await click('Durdur');
  await p.locator('.hz-handoff').waitFor({state:'detached'});
  await shared.waitForEvent('close',{timeout:5000}).catch(()=>{});
  if(!shared.isClosed())throw Error('Durdur sekmeyi kapatmadı');
- return 'Panel model kipinde (betikli politika, LLM değil): sohbet görevi paneli açtı, karar sırasında devir, elle Eskişehir/Müze, geri verince 2 değişiklik okundu, onay kartıyla tek gönderim; günlükte '+steps+' adım';
+ return 'Panel model kipinde (betikli politika, LLM değil): sohbet görevi paneli açtı, karar sırasında devir, elle Eskişehir/Müze, geri verince 2 değişiklik okundu, onay kartıyla tek gönderim; sohbetten gelen takip görevi aynı sekme ve oturumda sürdü; son görev günlüğünde '+steps+' adım';
 }catch(error){
  const screen=p?await p.locator('body').innerText().catch(()=>''):'';
  throw Error(String(error?.message||error).split('\n')[0]+' · panel: '+screen.replace(/\s+/g,' ').slice(0,400));

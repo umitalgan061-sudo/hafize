@@ -29,3 +29,23 @@ describe('live tab task',()=>{
     expect(parseLiveTabTask('canlı sekmede ara\nsonra gönder')).toBeNull();
   });
 });
+import {parseBrowserIntent,parseLiveTabReply} from './browser-panel-command.ts';
+describe('natural-language browser intent',()=>{
+ it.each([
+  ['Google\'ı aç','site'],['google aç','site'],['Gogle\'ı açar mısın?','site'],['Hafize, Google\'ı aç','site'],['youtbe aç','site'],['GitHub depomu aç','site'],['githuba git','site'],
+  ['booking.com\'da Eskişehir otellerine bak','site'],['sahibindende kiralık daire ara','site'],['https://example.com sitesini incele','site'],['trendyolda kulaklık fiyatlarına bak','site'],
+  ['Eskişehir\'deki otelleri araştır','web'],['Eskişehirdeki otelleri arastir','web'],['Ankara İstanbul uçak bileti fiyatlarını karşılaştır','web'],['Üç farklı kaynağı internette karşılaştır','web'],['internette ara: en ucuz kulaklık','web'],['Kapadokya tatil fiyatlarına bak','web'],
+  ['Bu internet sitesini incele','page'],['Şu sayfanın fiyatlarına bak','page'],['Bu sayfada aşağı kaydır','page'],['Biraz aşağı kaydır','page'],['Bu sayfayı bana anlat','page'],['sayfada ne yazıyor bak','page']
+ ])('opens the browser for %s',(raw,scope)=>expect(parseBrowserIntent(raw)?.scope).toBe(scope));
+ it.each([
+  'Google nedir?','GitHub kimdir','Yapay zekayı araştır','Eskişehir nerede?','Ankara\'nın nüfusu kaç?','Otel nedir?','Bana bir şiir yaz','Python\'da liste nasıl sıralanır?','Booking iyi bir şirket mi?',
+  'Bugün hava nasıl?','Kodumu incele','Bu cümleyi incele','Toplantı notlarımı özetle','http://example.com aç','https://a.com ve https://b.com karşılaştır','canlı sekmede\nsil','aç','Google ile Microsoft\'u karşılaştır, hangisi daha büyük?'
+ ])('keeps %s in the chat',raw=>expect(parseBrowserIntent(raw)).toBeNull());
+ it('keeps the user\'s own words as the goal',()=>{
+  expect(parseBrowserIntent('  Eskişehir\'deki   otelleri araştır ')).toEqual({goal:'Eskişehir\'deki otelleri araştır',scope:'web'});
+ });
+});
+describe('live tab replies',()=>{
+ it.each([['Kontrolü bana ver','take'],['kontrol bende','take'],['Devam et','give'],['Hafize devam et','give'],['Kaldığın yerden devam et','give'],['Durdur','stopExercise'],['vazgeç','stopExercise']])('%s',(raw,kind)=>expect(parseLiveTabReply(raw)).toEqual({kind}));
+ it.each(['devam et ve sonra mail at','Devam etmeli miyim? Bence evet ama emin değilim','kontrolü ona ver'])('ignores %s',raw=>expect(parseLiveTabReply(raw)).toBeNull());
+});

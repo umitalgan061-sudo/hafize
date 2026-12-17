@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { decideBrowserStep, StepInputError } from './lib/browser-agent-step.ts';
+import { runBrowserSelfCheck } from './lib/browser-agent-selfcheck.ts';
 import {explicitArtifactRequest} from './lib/artifact-intent.ts';
 import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './lib/model-ids.ts';
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
@@ -538,6 +539,7 @@ const AGENT_RATE_LIMITER = createRateLimiter({
   maxConcurrent: 2,
   maxEntries: 2_000
 });
+const BROWSER_SELF_CHECK:{last:number;running:boolean;latest:unknown}={last:0,running:false,latest:null};
 // One model decision per call for the owner's shared live tab; a run is at most eight steps.
 const BROWSER_AGENT_LIMITER = createRateLimiter({
   windowMs: 60_000,
@@ -3362,6 +3364,23 @@ const server = createServer(async (req, res) => {
       const authorized=allowSafeGitHubAutonomy({optedIn:true,authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired,principal:req.__hafizePrincipal||null,configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject,agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent});
       if(!authorized){sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'});return;}
       sendJson(res,200,{...DAILY_IMPROVEMENT.status(),nativeNightly:NATIVE_NIGHTLY.latest()??null});return;
+    }
+    // Owner-started real-model check of the live-tab step chooser: four model calls, once per 10 minutes.
+    if (req.method==='POST'&&url.pathname==='/api/models/status/browser-agent') {
+      const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal:req.__hafizePrincipal||null, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
+      if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
+      res.setHeader('Cache-Control','no-store');
+      const wait=BROWSER_SELF_CHECK.last+600_000-Date.now();
+      if(BROWSER_SELF_CHECK.running||wait>0){sendJson(res,429,{error:'BROWSER_SELF_CHECK_COOLDOWN',retryAfterSeconds:Math.max(1,Math.ceil(wait/1000))});return;}
+      BROWSER_SELF_CHECK.running=true;BROWSER_SELF_CHECK.last=Date.now();
+      const abort=new AbortController();const close=()=>abort.abort();res.once('close',close);
+      try{
+        const result=await runBrowserSelfCheck({complete:(payload,signal)=>agentModelCompletion({...payload,model:NVIDIA_DEFAULT_MODEL},signal),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(120_000)])});
+        BROWSER_SELF_CHECK.latest={...result,at:new Date().toISOString()};
+        sendJson(res,200,BROWSER_SELF_CHECK.latest);
+      }catch{if(!res.headersSent&&!res.destroyed)sendJson(res,503,{error:'BROWSER_AGENT_MODEL_UNAVAILABLE'});}
+      finally{BROWSER_SELF_CHECK.running=false;res.off('close',close);}
+      return;
     }
     if (url.pathname === '/api/models/status/lab' && ['GET','POST'].includes(req.method)) {
       const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal:req.__hafizePrincipal||null, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
