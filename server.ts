@@ -1,3 +1,4 @@
+import {explicitWorkbookRequest} from './lib/artifact-intent.ts';
 // @ts-nocheck
 import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './lib/model-ids.ts';
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
@@ -1498,6 +1499,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     durableTurn: Boolean(durableId),
     noUnresolvedWrites: !inheritedPending.length && !recoveryReadOnly
   });
+  const artifactReceipts = new Map<string,import('./lib/artifact-store.ts').ArtifactReceipt>();
+  const workbookRequested=!autoJob&&!internalResume&&!durableId&&!githubWork&&agent.id===AGENT_REGISTRY.defaultAgent&&Boolean(ownerId&&!ownerId.startsWith('connector:'))&&explicitWorkbookRequest(lastUserText);
   const toolContextBase = {
 
     traceId,
@@ -1529,10 +1532,12 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     webTools: WEB_TOOLS,
     memory: memorySession,
     ...runContext.contextExtras,
+    workbookRequested,
+    onArtifact:(receipt:import('./lib/artifact-store.ts').ArtifactReceipt)=>{artifactReceipts.set(receipt.id,receipt);},
     runtimeBudget: () => ({ maxToolRounds: MAX_AGENT_TOOL_ROUNDS, nvidiaCalls: AGENT_CALL_BUDGET.current(), roundsStarted, toolCallsCompleted: completedCalls, timeoutMs: AGENT_TIMEOUT_MS, elapsedMs: Date.now() - runStartedAt, expertMaxRounds: EXPERT_TOOL_ROUNDS, maxCallsPerRound: MAX_ROOT_CALLS_PER_ROUND })
   };
-  const lightTurn = !internalResume && !autoJob && !needsTools(understood);
-  const tools = lightTurn ? [] : getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!boundedResearch||researchReadTool(tool.function.name))&&(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
+  const lightTurn = !internalResume && !autoJob && !needsTools(understood) && !toolContextBase.workbookRequested;
+  const tools = lightTurn ? [] : getAllowedNvidiaTools(agent, toolContextBase).filter(tool=>(!boundedResearch||researchReadTool(tool.function.name)||workbookRequested&&tool.function.name==='artifact_create')&&(!autoJob||['github_read_file','github_develop'].includes(tool.function.name))&&(!admission.blockStandingWrites||!mutationTools.has(tool.function.name))&&(!durableId || (durableGitHubTools.has(tool.function.name) && ((!inheritedPending.length&&!recoveryReadOnly) || !mutationTools.has(tool.function.name)))));
   const toolContext = { ...toolContextBase, advertisedToolNames: tools.map(tool => tool.function.name) };
   if(durableId&&requestedRepository&&requestedBranch){
     console.info(JSON.stringify({event:'hafize.github.file_plan',recognized: Boolean(initialRequestedFileTarget(developmentRequest,new Set())),fileCount:requestedFileList(developmentRequest).length,writerAdvertised:toolContext.advertisedToolNames.includes('github_develop'),readOnly:recoveryReadOnly,pending:inheritedPending.length,automaticJob:Boolean(autoJob)}));
@@ -1774,6 +1779,13 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
         if (alreadyWritten && streamedAnswer) { content = extra; alreadyWritten = false; }
         else content = (content ? content + '\n\n' : '') + extra;
       }
+    }
+    if(workbookRequested){
+      const written=alreadyWritten?answerText:content;
+      const links=[...artifactReceipts.values()].filter(receipt=>!String(written).includes(receipt.markdown)).map(receipt=>receipt.markdown);
+      const note=artifactReceipts.size?(links.length?'Doğrulanmış Excel indirmeleri (sunucu yeniden başlarsa kaybolabilir):\n'+links.join('\n\n'):''):'Excel dosyası bu turda doğrulanmış olarak oluşturulmadı.';
+      if(note){content=alreadyWritten?note:(content?content+'\n\n':'')+note;alreadyWritten=false;}
+      if(!artifactReceipts.size)unresolved=true;
     }
     if(durableId){
       const pending=PLATFORM.agentTurns.get(ownerId,durableId)?.pending??[];
