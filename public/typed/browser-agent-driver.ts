@@ -147,12 +147,55 @@ const code=(error:unknown)=>String((error as {code?:unknown})?.code||'');
 const NAV_REFUSED=/^BROWSER_(?:NETWORK_[A-Z]+|NAVIGATION_FAILED|TARGET_NOT_ALLOWED|HISTORY_EMPTY|TAB_[A-Z]+)$/;
 const MOVES=new Set(['navigate','scroll','back','newtab','tab','closetab']);
 
+const ORDINAL:Readonly<Record<string,number>>=Object.freeze({birinci:1,ilk:1,ikinci:2,ucuncu:3});
+/** Short spoken or typed moves ("biraz aşağı kaydır", "diğer sekmeye geç") run without a model call.
+ * Only the owner's own words reach here, only on the public-web tab, and anything unclear goes to the model. */
+export function quickMove(goal:string,view:Pick<SharedView,'tabs'>):Extract<StepDecision,{kind:'scroll'|'tab'}>|null{
+  if(typeof goal!=='string'||goal.length>80)return null;
+  const t=goal.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').replace(/[.!?,;:…]+/g,' ').replace(/\s+/g,' ').trim()
+    .replace(/^hafize /,'').replace(/^lutfen /,'').replace(/ lutfen$/,'');
+  const scroll=/^(?:(?:biraz|azicik|bir tik|daha) )?(?:sayfayi |sayfada )?(asagi|asagiya|yukari|yukariya) (?:kaydir|in|cik)$/.exec(t);
+  if(scroll){const down=scroll[1]!.startsWith('asagi');if(/ (?:in)$/.test(t)&&!down||/ cik$/.test(t)&&down)return null;return {kind:'scroll',direction:down?'down':'up',why:'kullanıcının kısa komutu'};}
+  const tab=/^(diger|sonraki|onceki|birinci|ilk|ikinci|ucuncu|[1-3])\.? sekmeye gec$/.exec(t);
+  const tabs=view.tabs??[];
+  if(!tab||tabs.length<2)return null;
+  const active=tabs.findIndex(x=>x.active);
+  if(active<0)return null;
+  const w=tab[1]!;let index:number;
+  if(w==='diger'){if(tabs.length!==2)return null;index=1-active;}
+  else if(w==='sonraki')index=(active+1)%tabs.length;
+  else if(w==='onceki')index=(active-1+tabs.length)%tabs.length;
+  else index=(/^\d$/.test(w)?Number(w):ORDINAL[w]!)-1;
+  if(!(index>=0&&index<tabs.length)||index===active)return null;
+  return {kind:'tab',index,why:'kullanıcının kısa komutu'};
+}
+
 /** Runs until the model says done/ask/fail, the owner says no, or the step budget ends. Throws on control loss. */
 export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChange[]=[]):Promise<AgentOutcome>{
   const now=deps.now??(()=>performance.now());
   deps.state('reading');
   let view=await deps.observe();state.last=view;
   const clock=deps.clock??Date.now;
+  const quick=state.web&&state.steps===0&&!changes.length?quickMove(state.goal,view):null;
+  if(quick){
+    deps.signal.throwIfAborted();
+    const started=now();
+    deps.state('acting');
+    const label=describe(quick,view);
+    try{
+      view=await deps.act(quick.kind==='scroll'?{kind:'scroll',direction:quick.direction}:{kind:'tab',index:quick.index});state.last=view;
+      state.steps++;
+      const message=quick.kind==='scroll'?(view.changed?(quick.direction==='down'?'Aşağı kaydırdım.':'Yukarı kaydırdım.'):(quick.direction==='down'?'Sayfa daha aşağı inmiyor; sonundayız.':'Sayfa daha yukarı çıkmıyor; en üstteyiz.')):`${quick.index+1}. sekmeye geçtim: ${(view.title||view.url).slice(0,80)}`;
+      state.history.push({action:label,result:message});
+      deps.log({step:state.steps,decision:quick,modelMs:0,roundMs:Math.round(now()-started),result:message});
+      return {outcome:'done',message};
+    }catch(error){
+      // A tab that closed or a page that moved under the step: nothing ran, so the model takes it from here.
+      const c=code(error);
+      if(!NAV_REFUSED.test(c)&&c!=='BROWSER_STALE_DOCUMENT')throw error;
+      deps.state('reading');view=await deps.observe();state.last=view;
+    }
+  }
   for(;;){
     deps.signal.throwIfAborted();
     rememberPage(state,view,clock());
