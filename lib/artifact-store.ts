@@ -4,7 +4,9 @@ import type {OwnerCipher} from './envelope-crypto.ts';
 import {buildXlsx,XLSX_MIME,type XlsxCell,type XlsxSheet} from '../public/typed/xlsx-write.ts';
 export type ArtifactReceipt={id:string;name:string;mime:string;size:number;sha256:string;url:string;storage:'temporary-server';verified:true;markdown:string};
 export class ArtifactError extends Error {
- constructor(readonly code:string,readonly status=400){super(code);}
+ readonly code:string;
+ readonly status:number;
+ constructor(code:string,status=400){super(code);this.code=code;this.status=status;}
 }
 const MAX_FILE_BYTES=2*1024*1024,MAX_OWNER_BYTES=8*1024*1024,MAX_TOTAL_BYTES=32*1024*1024,MAX_OWNER_FILES=20;
 const FILE_ID=/^file_[a-f0-9]{20}$/;
