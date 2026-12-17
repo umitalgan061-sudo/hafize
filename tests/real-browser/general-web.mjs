@@ -44,7 +44,7 @@ export async function verifyGeneralWeb(){
   assert.equal(probe.sharedTab,2);assert.equal(probe.generalWeb,true);
   const opened=fail(await send({op:'open',url:'hafize:yeni-sekme'}));
   const id=opened.id;let cur={generation:opened.generation,revision:null};
-  const agent=async action=>{const r=fail(await send({op:'agent',id,generation:cur.generation,revision:action.kind==='observe'?null:cur.revision,actionId:randomUUID(),expires:Date.now()+20000,action}));cur=r;return r;};
+  const agent=async action=>{const r=fail(await send({op:'agent',id,generation:cur.generation,revision:action.kind==='observe'?null:cur.revision,actionId:randomUUID(),expires:Date.now()+12000,action}));cur=r;return r;};
   const decisions=[];const log=[];
   const deps={signal:new AbortController().signal,observe:()=>agent({kind:'observe'}),act:a=>agent(a),approve:async()=>null,
    decide:async request=>{const r=await decideBrowserStep(request,{complete:async p=>scripted(p),signal:new AbortController().signal});decisions.push(r.decision.kind);return r;},
