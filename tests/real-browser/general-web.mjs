@@ -33,8 +33,9 @@ export async function verifyGeneralWeb(){
  const lanPort=lan.address().port;
  const proxy=createEgressProxy({generalWeb:true});
  const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:await proxy.start(),localSandbox:process.platform==='win32'});
- let raw;
- const manager=createSessionManager({generalWeb:true,allowKeyboard:true,browser:{openPage:async o=>(raw=await browser.openPage(o))}});
+ let raw,decisions=[],log=[];
+ const events=[];
+ const manager=createSessionManager({generalWeb:true,allowKeyboard:true,report:e=>events.push(e),browser:{openPage:async o=>(raw=await browser.openPage(o))}});
  const server=createLocalBrowserServer({manager,pairingCode,port:0,requestLimit:500});
  const url=await server.start()+'/v1/local';
  const send=async body=>{const r=await fetch(url,{method:'POST',headers:{Origin:'https://hafize-free.onrender.com',Authorization:'Bearer '+pairingCode,'X-Browser-Scope':scope,'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json();};
@@ -45,7 +46,6 @@ export async function verifyGeneralWeb(){
   const opened=fail(await send({op:'open',url:'hafize:yeni-sekme'}));
   const id=opened.id;let cur={generation:opened.generation,revision:null};
   const agent=async action=>{const r=fail(await send({op:'agent',id,generation:cur.generation,revision:action.kind==='observe'?null:cur.revision,actionId:randomUUID(),expires:Date.now()+12000,action}));cur=r;return r;};
-  const decisions=[];const log=[];
   const deps={signal:new AbortController().signal,observe:()=>agent({kind:'observe'}),act:a=>agent(a),approve:async()=>null,
    decide:async request=>{const r=await decideBrowserStep(request,{complete:async p=>scripted(p),signal:new AbortController().signal});decisions.push(r.decision.kind);return r;},
    state:()=>{},log:e=>log.push(e.result)};
@@ -75,5 +75,8 @@ export async function verifyGeneralWeb(){
   await assert.rejects(send({op:'navigate',id,url:'https://localtest.me/'}).then(fail),e=>/^BROWSER_NETWORK_|^BROWSER_NAVIGATION_FAILED$/.test(e.code));
   fail(await send({op:'close',id}));
   return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits})`;
+ }catch(error){
+  const trail=events.slice(-6).map(e=>[e.event,e.op,e.code,e.ms].filter(x=>x!==undefined).join(':')).join(' ; ');
+  throw Error(String(error?.code||error?.message||error).split('\n')[0]+' | adımlar: '+decisions.join(',')+' | sonuçlar: '+log.join(' / ')+' | olaylar: '+trail);
  }finally{await manager.dispose();await server.close();browser.shutdown();proxy.close();lan.close();}
 }
