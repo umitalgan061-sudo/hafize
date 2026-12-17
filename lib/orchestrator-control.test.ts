@@ -111,3 +111,34 @@ describe('planning cancellation and durable budget accounting',()=>{
     db.close();
   });
 });
+
+describe('remaining model completion budget',()=>{
+ it('does not dispatch another reasoning call or synthesis after measured consumption reaches the limit',async()=>{
+  const db=openHafizeDb(':memory:');
+  const calls:Array<{purpose:string;maxTokens:number}>=[];
+  const models={chatJson:async()=>({decision:'continue'}),chatText:async(input:{purpose:string;maxTokens:number})=>{
+    calls.push({purpose:input.purpose,maxTokens:input.maxTokens});
+    db.prepare('INSERT INTO usage(trace_id,model,purpose,prompt_tokens,completion_tokens,created_at) VALUES(?,?,?,?,?,?)').run('tight','fake',input.purpose,100,900,Date.now());
+    return 'kanıt';
+  }};
+  const o=createOrchestrator({db,models:models as never});
+  const state=await o.run({ownerId:'u',traceId:'tight',goal:'iki analiz',tools:[],budget:{maxTokens:1000},initialPlan:[{id:'a',tool:'reason'},{id:'b',tool:'reason'}],executeTool:async()=>({ok:true})});
+  expect(calls).toEqual([{purpose:'orchestrator.reason',maxTokens:1000}]);
+  expect(state).toMatchObject({status:'aborted',abortReason:'budget:maxTokenCost',usage:{tokens:1000}});
+  db.close();
+ });
+ it('caps planner, critic and final synthesis completions at the measured remainder',async()=>{
+  const db=openHafizeDb(':memory:');
+  const calls:Array<[string,number]>=[];
+  const account=(input:{purpose:string;maxTokens:number},amount:number)=>{
+    calls.push([input.purpose,input.maxTokens]);db.prepare('INSERT INTO usage(trace_id,model,purpose,prompt_tokens,completion_tokens,created_at) VALUES(?,?,?,?,?,?)').run('cap','fake',input.purpose,amount,0,Date.now());
+  };
+  const models={chatJson:async(input:{purpose:string;maxTokens:number})=>{account(input,200);return input.purpose==='orchestrator.plan'?{steps:[plan[0]!]}:{decision:'continue'};},chatText:async(input:{purpose:string;maxTokens:number})=>{account(input,100);return 'sonuç';}};
+  const o=createOrchestrator({db,models:models as never});
+  const result=await o.run({ownerId:'u',traceId:'cap',goal:'araştır',tools,budget:{maxTokens:1000},executeTool:async()=>({ok:true,value:'x'})});
+  expect(calls).toEqual([['orchestrator.plan',1000],['orchestrator.critic',800],['orchestrator.synthesize',600]]);
+  expect(result.usage.tokens).toBe(500);
+  expect(result.status).toBe('succeeded');
+  db.close();
+ });
+});
