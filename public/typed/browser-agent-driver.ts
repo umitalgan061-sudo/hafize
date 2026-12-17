@@ -25,8 +25,11 @@ export type StepRequest={goal:string;step:number;web?:boolean;page:ModelPage;cha
 export type StepResponse={decision:StepDecision;modelMs:number;model:string;step:number};
 type ModelElement={ref:string;role:string;name:string;disabled?:boolean;value?:string;options?:string[];checked?:boolean;submits?:boolean};
 export type AgentLogEntry={step:number;decision:StepDecision;modelMs:number;roundMs:number;result:string};
-export type AgentOutcome={outcome:'done'|'ask'|'fail'|'limit'|'private'|'denied';message:string};
-export type AgentState={goal:string;steps:number;history:StepHistory[];last?:SharedView;web?:boolean};
+/** A page Hafize read during a web task, with the wall-clock time it was read. */
+export type SeenPage={url:string;title:string;text:string;at:number};
+export type AgentSource={url:string;title:string;at:number};
+export type AgentOutcome={outcome:'done'|'ask'|'fail'|'limit'|'private'|'denied';message:string;sources?:AgentSource[];caution?:string};
+export type AgentState={goal:string;steps:number;history:StepHistory[];last?:SharedView;web?:boolean;seen?:SeenPage[]};
 export type AgentAction={kind:'type';ref:string;text:string}|{kind:'select';ref:string;option:string}|{kind:'click';ref:string}|{kind:'submit';ref:string;approval:null}|{kind:'navigate';url:string}|{kind:'scroll';direction:'down'|'up'}|{kind:'back'}|{kind:'newtab';url:string}|{kind:'tab'|'closetab';index:number};
 export type AgentDeps={
   observe():Promise<SharedView>;
@@ -38,6 +41,8 @@ export type AgentDeps={
   log(entry:AgentLogEntry):void;
   signal:AbortSignal;
   now?:()=>number;
+  /** Wall clock for the time a page was read (defaults to Date.now). */
+  clock?:()=>number;
 };
 const ROLES=new Set(['textbox','searchbox','combobox','listbox','button','link','checkbox','radio','tab']);
 export const PRIVATE_MESSAGE='Bu sayfa parola, kod, kart veya kimlik bilgisi istiyor. Bu adımı kendin tamamla; Hafize bu alanlara yazmaz ve sayfayı modele göndermez.';
@@ -85,6 +90,57 @@ export function describe(decision:StepDecision,view:SharedView){
   if(decision.kind==='closetab')return `Sekmeyi kapat · ${decision.index+1}`;
   return decision.kind==='done'?'Bitti':decision.kind==='ask'?'Soru':'Durdu';
 }
+// A web answer says where it was read and when. A price in the answer counts
+// as seen only if the same amount appears in the text of a page Hafize read;
+// otherwise the answer says plainly that it was not verified.
+const MAX_SEEN=24;
+export function rememberPage(state:AgentState,view:SharedView,at:number){
+  if(!state.web||!/^https:\/\//.test(view.url))return;
+  const seen=state.seen??=[];
+  const last=seen[seen.length-1];
+  const text=(view.text||'').slice(0,1500);
+  if(last&&last.url===view.url&&last.text===text){last.at=at;last.title=view.title.slice(0,120);return;}
+  seen.push({url:view.url,title:view.title.slice(0,120),text,at});
+  if(seen.length>MAX_SEEN)seen.splice(0,seen.length-MAX_SEEN);
+}
+const MONEY=/(?:₺|\$|€|£)\s?\d[\d.,]*|\d[\d.,]*\s?(?:TL|TRY|₺|USD|EUR|GBP|\$|€|£|lira)(?![a-zçğıöşü])/gi;
+const AVAILABILITY=/\b(?:stok|stokta|müsait|tükendi|satışta|boş oda|yer var|yer yok|kontenjan|mevcut değil)/i;
+/** The amounts one written number could mean (1.299,90 in Turkish and 1,299.90 in English style). */
+function amounts(raw:string):number[]{
+  const t=raw.replace(/[^\d.,]/g,'').replace(/[.,]+$/,'');
+  if(!t)return [];
+  const tr=Number(t.replace(/\./g,'').replace(',','.')),en=Number(t.replace(/,/g,''));
+  return [...new Set([tr,en])].filter(Number.isFinite);
+}
+const hostOf=(u:string)=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch{return u;}};
+const clockTime=(at:number)=>new Date(at).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+export function researchNote(message:string,seen:readonly SeenPage[]):{sources:AgentSource[];caution?:string}{
+  const byUrl=new Map<string,AgentSource>();
+  for(const p of seen){byUrl.delete(p.url);byUrl.set(p.url,{url:p.url,title:p.title,at:p.at});}
+  const sources=[...byUrl.values()].slice(-6);
+  const claims=[...message.matchAll(MONEY)].map(m=>m[0].trim());
+  const pageAmounts=seen.map(p=>({p,values:new Set([...p.text.matchAll(/\d[\d.,]*/g)].flatMap(m=>amounts(m[0])))}));
+  const unverified:string[]=[];let where:SeenPage|undefined;
+  for(const c of claims){
+    const vals=amounts(c);
+    const hit=[...pageAmounts].reverse().find(x=>vals.some(v=>x.values.has(v)));
+    if(hit)where??=hit.p;else unverified.push(c);
+  }
+  if(!sources.length)return claims.length||AVAILABILITY.test(message)?{sources,caution:'Bu fiyat veya stok bilgisi okunan bir sayfaya dayanmıyor; doğrulanmadı, kesin kabul etme.'}:{sources};
+  if(unverified.length)return {sources,caution:`Okunan sayfalarda bulunamadı, doğrulanmadı: ${unverified.slice(0,3).join(', ')}. Bu tutarı kesin kabul etme.`};
+  if(claims.length||AVAILABILITY.test(message)){
+    const p=where??seen[seen.length-1]!;
+    return {sources,caution:`Fiyat ve stok bilgisi ${clockTime(p.at)} itibarıyla ${hostOf(p.url)} sayfasında görüldü; değişebilir, işlem yapmadan önce sayfada kontrol et.`};
+  }
+  return {sources};
+}
+/** The answer as it goes into the chat: the result, the caution, then where and when it was read. */
+export function formatOutcome(prefix:string,o:AgentOutcome):string{
+  let text=prefix+o.message;
+  if(o.caution)text+='\n\n'+o.caution;
+  if(o.sources?.length)text+='\n\nKaynaklar:\n'+o.sources.map(s=>`- ${s.title||hostOf(s.url)} (${clockTime(s.at)}): ${s.url}`).join('\n');
+  return text;
+}
 const code=(error:unknown)=>String((error as {code?:unknown})?.code||'');
 const NAV_REFUSED=/^BROWSER_(?:NETWORK_[A-Z]+|NAVIGATION_FAILED|TARGET_NOT_ALLOWED|HISTORY_EMPTY|TAB_[A-Z]+)$/;
 const MOVES=new Set(['navigate','scroll','back','newtab','tab','closetab']);
@@ -94,8 +150,10 @@ export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChang
   const now=deps.now??(()=>performance.now());
   deps.state('reading');
   let view=await deps.observe();state.last=view;
+  const clock=deps.clock??Date.now;
   for(;;){
     deps.signal.throwIfAborted();
+    rememberPage(state,view,clock());
     const limit=state.web?MAX_WEB_AGENT_STEPS:MAX_AGENT_STEPS;
     if(state.steps>=limit)return {outcome:'limit',message:`Adım sınırına (${limit}) ulaşıldı; Hafize durdu. Sayfayı kontrol edip yeni bir istek verebilirsin.`};
     let page;
@@ -110,6 +168,7 @@ export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChang
     const finish=(result:string)=>deps.log({step:state.steps,decision,modelMs:response.modelMs,roundMs:Math.round(now()-started),result});
     if(decision.kind==='done'||decision.kind==='ask'||decision.kind==='fail'){
       finish(decision.message);
+      if(decision.kind==='done'&&state.web)return {outcome:'done',message:decision.message,...researchNote(decision.message,state.seen??[])};
       return {outcome:decision.kind,message:decision.message};
     }
     if(MOVES.has(decision.kind)){
