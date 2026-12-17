@@ -65,5 +65,8 @@ let web,p;try{
  await shared.waitForEvent('close',{timeout:5000}).catch(()=>{});
  if(!shared.isClosed())throw Error('Durdur sekmeyi kapatmadı');
  return 'Panelde aynı canlı sekme: Hafize Ankara yazdı, elle Eskişehir/Otel, geri verince yeniden okundu, onayla tek arama; devir onayı '+takeMs+' ms';
+}catch(error){
+ const screen=p?await p.locator('body').innerText().catch(()=>''):'';
+ throw Error(String(error?.message||error).split('\n')[0]+' · panel: '+screen.replace(/\s+/g,' ').slice(0,400));
 }finally{web?.close();await p?.close();await manager.dispose();await server.close()}
 }
