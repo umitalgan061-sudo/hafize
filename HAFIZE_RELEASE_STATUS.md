@@ -1,5 +1,11 @@
 # Hafize yayın durumu
 
+
+## 17 Aralık 2026 · Son merge kesiti
+
+- #1596 768e148, #1598 64e7746, #1600 24e948f: dört zorunlu PR kontrolü başarılı ve merge tamam. Ana dal ve canlı yayın kanıtı ayrı tutulur.
+- Render API son doğrulanan live: 52c8784 (dep-dchhsdhksfps73966isg); doğrudan /release.json ve /api/health/live erişimi sağlanamadı. Korumalı workflow manuel dispatch bu bağlantıda yok; doğrudan Render deploy yapılmadı.
+
 ## 17 Aralık 2026 — Bu oturumun kanıt kesiti
 
 - #1591 `e4fbe75`, #1592 `6880581`, #1593 `5b3e37d` main'e zorunlu dört kontrolden sonra birleşti. [5b3e37d ana dal CI](https://github.com/umitalgan061-sudo/hafize/actions/runs/49981823967): 339 dosya, 2499/2499 test. #1590'ın kodu #1593'te aynen taşındı; eski PR kapatıldı.

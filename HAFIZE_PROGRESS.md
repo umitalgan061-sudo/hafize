@@ -2,6 +2,9 @@
 
 ## 2026-12-17
 
+- #1596 dört zorunlu kontrolden sonra 768e148 ile, #1598 (#1597'nin üç dosyası aynen taşındı) 64e7746 ile, #1600 çalışan göreve yeni talimatı kalıcı checkpoint'e yazarak 24e948f ile merge edildi. CI: 49984683336, 49986411511, 49986915943. #1488'in eksik yedekleme işlevleri mevcut karantina/silme izleri korunarak #1602'ye taşındı. #1599'un dört kontrolü başarılı (49986557364); güncel PR CI ve yayın ayrı doğrulanmalı. Render son live 52c8784, fiziksel ses ve NVIDIA laboratuvarı açık.
+
+
 - Ses akışı: aynı origin ile eklenen parçalar etkin ses seçimini değiştirmez; boş metin mevcut oturumun sesini sıfırlamaz. İptal edilen neslin geç gelen Piper ön hazırlığı yeni yanıtın kuyruğunu kullanamaz. İki regresyon eklendi; CI, yayın ve fiziksel cihaz kabulü ayrıca doğrulanmalı. #1595 kabul matrisi dört zorunlu kontrolden geçerek 871574b ile birleşti.
 
 - #1593, #1590'ın çakışan çalışmasını güncel main üzerinde koruyarak dört zorunlu kontrolle 5b3e37d'ye birleşti; eski PR kapatıldı. Ana dal CI 49981823967: 339 dosya, 2499 test. #1594'te sahte GitHub JSON dosyası atomik rename ile yayımlanır; parent'ın yarım JSON okuma yarışı giderilir, dört zorunlu kontrol başarılı (49981940231), 9aa4dc0 ile merge edildi. Windows geçmiş hata 49840338214/153571921197: BROWSER_CONNECT_TIMEOUT, sandbox korunuyor; derin neden henüz belirlenmedi. Birleşik kabul matrisi HAFIZE_TEST_MATRIX.md üst bölümünde. Son Render live kaydı 52c8784, yeni canlı işlev doğrulaması yok.
