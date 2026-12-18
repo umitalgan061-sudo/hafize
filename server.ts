@@ -3415,11 +3415,13 @@ const server = createServer(async (req, res) => {
     }
     // Owner-started real-model + real-Chromium task on the offline test form (no website), once per 30 minutes.
     if (url.pathname==='/api/browser/cloud') {
-      if (req.method!=='POST') { sendJson(res,405,{error:'METHOD_NOT_ALLOWED'}); return; }
+      if (req.method!=='POST'&&req.method!=='GET') { sendJson(res,405,{error:'METHOD_NOT_ALLOWED'}); return; }
       const principal=req.__hafizePrincipal||null;
       const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
       if (!authorized||!principal?.ownerId||!principal?.sessionId) { sendJson(res,403,{error:'CLOUD_BROWSER_OWNER_REQUIRED'}); return; }
       res.setHeader('Cache-Control','no-store');
+      // The panel asks with a GET first: it does not wake the free worker and counts as a read for the audit log.
+      if (req.method==='GET') { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.enabled}); return; }
       let body;
       try { body = await readJson(req, 4096); } catch { sendJson(res,400,{error:'BROWSER_REQUEST_INVALID'}); return; }
       // The panel asks first without waking the free worker.

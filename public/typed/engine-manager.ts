@@ -9,8 +9,8 @@ export type EngineTask='live-web'|'live-form'|'map'|'read';
 export type EngineFacts={
   /** Companion paired and probed in this panel. */
   local:{paired:boolean;exercise:boolean;generalWeb:boolean;version:'current'|'outdated'|'unknown'};
-  /** The separate cloud worker; it only serves the approved city map. */
-  cloud:{configured:boolean;memoryPressure?:boolean};
+  /** The separate cloud worker: the approved city map, and the owner's general-web live tab only when the server turned it on. */
+  cloud:{configured:boolean;memoryPressure?:boolean;generalWeb?:boolean};
   /** A phone or tablet cannot reach the companion on 127.0.0.1 of the computer. */
   device:{mobile:boolean};
 };
@@ -39,7 +39,10 @@ export function chooseEngine(task:EngineTask,facts:EngineFacts):EngineChoice{
     const reason=cloud.configured?'Bulut işçisinde şu an bellek yetersiz.':'Bulut tarayıcı işçisi bu kurulumda tanımlı değil.';
     return choice(null,false,reason,[...(device.mobile?[]:[ALT.pair]),ALT.external]);
   }
-  // Live tab tasks need the companion; a phone cannot reach it.
+  const cloudWeb=Boolean(cloud.generalWeb)&&!cloud.memoryPressure;
+  const cloudLive=()=>choice('cloud',true,'Canlı sekme bulut tarayıcı işçisinde, herkese açık sitelerde açılır; uyuyan ücretsiz işçinin uyanması bir dakikayı bulabilir.',[ALT.external]);
+  // Live tab tasks need the companion (a phone cannot reach it) or the owner's cloud live tab when it is on.
+  if(cloudWeb&&(device.mobile||!local.paired||!local.generalWeb))return cloudLive();
   if(device.mobile)return choice(null,false,'Canlı sekme bu bilgisayardaki yerel motorla çalışır; telefon veya tabletten ona ulaşılamaz. '+CLOUD_WEB_OFF,[ALT.chat,ALT.external]);
   if(!local.paired)return choice(null,false,'Canlı sekme için yerel motor bağlı değil. '+CLOUD_WEB_OFF,[ALT.pair,ALT.chat,ALT.external]);
   if(!local.exercise)return choice(null,false,'Bağlı yerel motor canlı sekme açık başlatılmamış ya da eski bir sürüm.',[ALT.pair,ALT.update]);

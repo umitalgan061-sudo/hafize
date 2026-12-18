@@ -39,7 +39,10 @@ export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fe
     if(!enabled)throw fail('CLOUD_GENERAL_WEB_DISABLED',503);
     if(!principal.ownerId||!principal.sessionId||principal.ownerId.startsWith('connector:'))throw fail('AUTH_REQUIRED',403);
     if(!validCloudRequest(body))throw fail('BROWSER_REQUEST_INVALID',400);
-    const request=()=>executeRequest(principal,body,signal);
+    // The owner's browser clock may differ from the worker's; the worker accepts a command for 15 s, so this server
+    // (same clock source as the worker) restates the deadline.
+    const sent=body.op==='agent'?{...body,expires:Date.now()+12_000}:body;
+    const request=()=>executeRequest(principal,sent,signal);
     return body.op==='open'?admission.open(request,signal):request();
   }
   async function executeRequest(principal:Principal,body:Record<string,unknown>,signal?:AbortSignal):Promise<Record<string,unknown>>{
@@ -60,6 +63,8 @@ export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fe
     if(!response.ok){const code=String(result.error||'');throw fail(ERRORS.has(code)?code:'BROWSER_WORKER_FAILED',response.status>=400&&response.status<=599?response.status:502);}
     const b=body as Record<string,unknown>;
     if(b.op==='close'){if(result.closed!==true)throw fail('BROWSER_WORKER_FAILED',502);return {closed:true};}
+    // A control answer is the control state alone (who holds the tab, generation, approval); it names no session.
+    if(b.op==='control'){if((result.controller!=='agent'&&result.controller!=='user')||!Number.isSafeInteger(result.generation))throw fail('BROWSER_FRAME_INVALID',502);return {controller:result.controller,generation:result.generation,approval:result.approval??null};}
     // A shared-tab answer always names its session; the panel checks the rest of the shape again.
     if(typeof result.id!=='string'||!/^[a-f0-9-]{36}$/.test(result.id)||(b.op!=='open'&&result.id!==b.id))throw fail('BROWSER_FRAME_INVALID',502);
     return result;
