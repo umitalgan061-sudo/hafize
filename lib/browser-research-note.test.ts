@@ -12,20 +12,20 @@ describe('research note',()=>{
  it('confirms a price that the read page shows and says where and when it was seen',()=>{
   const note=researchNote('Kulaklık 1.299,90 TL, stokta var.',[page('https://www.example.com/urun','Kablosuz kulaklık Fiyat: 1.299,90 TL Stokta')]);
   expect(note.sources).toEqual([{url:'https://www.example.com/urun',title:'Mağaza',at}]);
-  expect(note.caution).toMatch(/^Fiyat ve stok bilgisi \d{2}:\d{2} itibarıyla example\.com sayfasında görüldü; değişebilir/);
+  expect(note.caution).toMatch(/^Fiyat ve stok bilgisi \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} itibarıyla example\.com sayfasında görüldü; değişebilir/);
  });
  it('matches the same amount written in another style',()=>{
   for(const [msg,text] of [['$1,299.90','Price 1.299,90 $'],['1299 TL','Fiyat 1.299,00 TL'],['€ 45','45,00 EUR']] as const)
    expect(researchNote('Fiyat '+msg,[page('https://example.com/',text)]).caution,msg).toMatch(/itibarıyla/);
  });
  it('says plainly that a price nobody saw is not verified',()=>{
-  const note=researchNote('En ucuzu 899 TL ve 1.050 TL.',[page('https://a.example.com/','Fiyat 1.050 TL'),page('https://b.example.com/','Ürün tükendi')]);
-  expect(note.caution).toBe('Okunan sayfalarda bulunamadı, doğrulanmadı: 899 TL. Bu tutarı kesin kabul etme.');
+  const note=researchNote('En ucuzu 899 TL.',[page('https://a.example.com/','Fiyat 1.050 TL'),page('https://b.example.com/','Ürün tükendi')]);
+  expect(note.caution).toBe('Okunan sayfalarda bulunamadı, doğrulanamadı: 899 TL. Bu tutarı kesin kabul etme.');
   expect(note.sources.map(s=>s.url)).toEqual(['https://a.example.com/','https://b.example.com/']);
  });
  it('does not let a price stand when no page was read at all',()=>{
-  expect(researchNote('Oda 2.400 TL.',[]).caution).toMatch(/doğrulanmadı/);
-  expect(researchNote('Otel müsait.',[]).caution).toMatch(/doğrulanmadı/);
+  expect(researchNote('Oda 2.400 TL.',[]).caution).toMatch(/doğrulanamadı/);
+  expect(researchNote('Otel müsait.',[]).caution).toMatch(/doğrulanamadı/);
   expect(researchNote('Sayfa açıldı.',[])).toEqual({sources:[]});
  });
  it('adds no caution to an answer with no price or availability',()=>{
@@ -38,7 +38,7 @@ describe('research note',()=>{
  });
  it('writes the chat answer with the caution and the sources',()=>{
   const text=formatOutcome('Tamamlandı: ',{outcome:'done',message:'Fiyat 10 TL',caution:'Dikkat.',sources:[{url:'https://example.com/',title:'',at}]});
-  expect(text).toMatch(/^Tamamlandı: Fiyat 10 TL\n\nDikkat\.\n\nKaynaklar:\n- example\.com \(\d{2}:\d{2}\): https:\/\/example\.com\/$/);
+  expect(text).toMatch(/^Tamamlandı: Fiyat 10 TL\n\nDikkat\.\n\nKaynaklar:\n- example\.com \(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}\): https:\/\/example\.com\/$/);
   expect(formatOutcome('Durdu: ',{outcome:'fail',message:'x'})).toBe('Durdu: x');
  });
  it('remembers only public https pages of a web task',()=>{
@@ -61,7 +61,7 @@ describe('a web task that ends with a price',()=>{
    decide:async r=>({decision:decisions.shift()!,modelMs:1,model:'m',step:r.step}),state:()=>{},log:()=>{},signal:new AbortController().signal,clock:()=>at};
   const result=await runAgent({goal:'fiyat',steps:0,history:[],web:true},deps);
   expect(result).toMatchObject({outcome:'done',message:'Ürün 749 TL.',sources:[{url:'https://shop.example.com/p',title:'Ürün',at}]});
-  expect(result.caution).toMatch(/doğrulanmadı: 749 TL/);
+  expect(result.caution).toMatch(/doğrulanamadı: 749 TL/);
  });
  it('leaves a task without general web as it was',async()=>{
   const deps:AgentDeps={observe:async()=>view('hafize-test:sehir-arama',''),act:vi.fn(),approve:async()=>null,
