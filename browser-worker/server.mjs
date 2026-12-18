@@ -19,7 +19,8 @@ const generalWeb=process.env.HAFIZE_BROWSER_WORKER_GENERAL_WEB==='owner-only';
 const proxy=createEgressProxy({generalWeb});
 const address=await proxy.start();
 const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:address});
-const manager=createSessionManager({browser,memoryCheck:readMemoryPressure,generalWeb,allowKeyboard:generalWeb,report:event=>console.log(JSON.stringify({component:'browser-worker',...event})),onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
+// One live tab: three loaded tabs measured past the 512 MB limit (tests/real-browser/worker-memory.mjs).
+const manager=createSessionManager({browser,memoryCheck:readMemoryPressure,generalWeb,allowKeyboard:generalWeb,oneLiveTab:true,report:event=>console.log(JSON.stringify({component:'browser-worker',...event})),onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
 const json=(res,status,data)=>{if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}};
 const authorized=req=>{const header=req.headers.authorization||'';const expected=Buffer.from('Bearer '+token);if(typeof header!=='string'||header.length!==expected.length)return false;const actual=Buffer.from(header);return actual.length===expected.length&&timingSafeEqual(actual,expected);};
 async function body(req){
