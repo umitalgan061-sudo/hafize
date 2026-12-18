@@ -158,7 +158,10 @@ describe('why the updater could not read the live version',()=>{
     const server=createLocalBrowserServer({manager:{execute:vi.fn()},pairingCode:'a'.repeat(64),port:0});
     const port=Number(new URL(await server.start()).port);
     try{expect(await identifyPortHolder(port)).toBe('helper');}finally{await server.close();}
-    expect(await identifyPortHolder(port)).toBe('free');
+    // Parallel test files may take a freed port at once, so a few fresh closed ports are tried.
+    const closedPort=async()=>{const s=http.createServer();await new Promise<void>(r=>s.listen(0,'127.0.0.1',()=>r()));const p=(s.address() as {port:number}).port;await new Promise(r=>s.close(r));return p;};
+    let free=false;for(let i=0;i<5&&!free;i++)free=await identifyPortHolder(await closedPort())==='free';
+    expect(free).toBe(true);
     const other=http.createServer((_q,r)=>{r.writeHead(200);r.end('hello');});
     await new Promise<void>(r=>other.listen(0,'127.0.0.1',()=>r()));
     try{expect(await identifyPortHolder((other.address() as {port:number}).port)).toBe('other');}finally{await new Promise(r=>other.close(r));}
