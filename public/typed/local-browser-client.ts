@@ -61,7 +61,7 @@ export function normalizeLocalPairingCode(raw:string):string|null{
 export function createLocalBrowserClient(raw:string,{fetcher=fetch,scope=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')}:{fetcher?:typeof fetch;scope?:string}={}){
  const pairing=normalizeLocalPairingCode(raw);
  if(!pairing||!/^[a-f0-9]{64}$/.test(scope))throw fail('LOCAL_PAIRING_INVALID');
- let disposed=false,enabled=false,web=false,maxTabs=1;
+ let disposed=false,enabled=false,web=false,maxTabs=1,source:string|null=null;
  async function exchange(body:Record<string,unknown>,signal:AbortSignal,timeout:number){
   if(disposed)throw fail('LOCAL_PAIRING_REQUIRED');
   if(!(enabled&&(body.op==='agent'||body.op==='control'||web&&(body.op==='navigate'||body.op==='history'||body.op==='tab'&&maxTabs>1)))&&!['probe','open','frame','input','close'].includes(String(body.op)))throw fail('BROWSER_REQUEST_INVALID');
@@ -79,7 +79,7 @@ export function createLocalBrowserClient(raw:string,{fetcher=fetch,scope=Array.f
   let result:Record<string,unknown>;
   try{result=JSON.parse(new TextDecoder().decode(bytes));if(!result||typeof result!=='object'||Array.isArray(result))throw Error('invalid');}catch{throw fail('BROWSER_FRAME_INVALID');}
   if(!response.ok){const code=String(result.error||'');throw fail(LOCAL_CODES.has(code)?code:'BROWSER_WORKER_FAILED');}
-  if(body.op==='probe'){if(result.ok!==true||result.protocol!==1||result.mode!=='local-companion')throw fail('LOCAL_CHROMIUM_MISSING');enabled=result.sharedTab===1||result.sharedTab===2;web=result.sharedTab===2&&result.generalWeb===true;maxTabs=web&&Number.isSafeInteger(result.multiTab)?Math.min(MAX_SHARED_TABS,Math.max(1,Number(result.multiTab))):1;return true;}
+  if(body.op==='probe'){if(result.ok!==true||result.protocol!==1||result.mode!=='local-companion')throw fail('LOCAL_CHROMIUM_MISSING');enabled=result.sharedTab===1||result.sharedTab===2;web=result.sharedTab===2&&result.generalWeb===true;maxTabs=web&&Number.isSafeInteger(result.multiTab)?Math.min(MAX_SHARED_TABS,Math.max(1,Number(result.multiTab))):1;source=typeof result.source==='string'&&/^sha256:[a-f0-9]{16}$/.test(result.source)?result.source:null;return true;}
   if(body.op==='control'){if(!validControl(result))throw fail('BROWSER_FRAME_INVALID');return result;}
   if(body.op==='agent'){if(!validView(result,web)||result.id!==body.id)throw fail('BROWSER_FRAME_INVALID');return result;}
   if(body.op==='close'){if(result.closed!==true)throw fail('BROWSER_WORKER_FAILED');return {closed:true};}
@@ -102,6 +102,6 @@ export function createLocalBrowserClient(raw:string,{fetcher=fetch,scope=Array.f
    exchange({op:'agent',id,generation:seen.generation,revision:seen.revision,actionId:crypto.randomUUID(),expires:Date.now()+12000,action},signal,14000) as Promise<SharedView>,
   close:(id:string)=>exchange({op:'close',id},AbortSignal.timeout(8000),8000),
  });
- return Object.freeze({shared,canExercise:()=>enabled&&!disposed,canBrowseWeb:()=>web&&!disposed,maxTabs:()=>disposed?1:maxTabs,probe:(signal:AbortSignal)=>exchange({op:'probe'},signal,6000),request,dispose(){disposed=true;}});
+ return Object.freeze({source:()=>source,shared,canExercise:()=>enabled&&!disposed,canBrowseWeb:()=>web&&!disposed,maxTabs:()=>disposed?1:maxTabs,probe:(signal:AbortSignal)=>exchange({op:'probe'},signal,6000),request,dispose(){disposed=true;}});
 }
 export type LocalBrowserClient=ReturnType<typeof createLocalBrowserClient>;

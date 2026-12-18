@@ -1,7 +1,7 @@
 import {createHmac} from 'node:crypto';
 import {HttpRuntimeError} from './http-runtime.ts';
 type Principal={ownerId:string;sessionId:string};
-export type WorkerHealth={configured:boolean;reachable:boolean;ms?:number;ok?:boolean;protocol?:number|null;commit?:string|null};
+export type WorkerHealth={configured:boolean;reachable:boolean;ms?:number;ok?:boolean;protocol?:number|null;commit?:string|null;source?:string|null};
 const ALLOWED_ERRORS=new Set(['BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_MEMORY_PRESSURE','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_NAVIGATION_FAILED','BROWSER_NETWORK_BLOCKED','BROWSER_NETWORK_TUNNEL_FAILED','BROWSER_NETWORK_CERTIFICATE','BROWSER_NETWORK_DNS','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED']);
 export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch){
  const origin=String(env.HAFIZE_BROWSER_WORKER_ORIGIN||'');
@@ -45,7 +45,7 @@ export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof f
   let body:Record<string,unknown>={};
   try{const text=await response.text();if(text.length<=4096){const parsed=JSON.parse(text);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))body=parsed;}}catch{}
   if(!response.ok||body.mode!=='isolated-browser-worker')return {configured:true,reachable:false,ms};
-  return {configured:true,reachable:true,ms,ok:body.ok===true,protocol:Number.isSafeInteger(body.protocol)?body.protocol as number:null,commit:typeof body.commit==='string'&&/^[a-f0-9]{40}$/.test(body.commit)?body.commit:null};
+  return {configured:true,reachable:true,ms,ok:body.ok===true,protocol:Number.isSafeInteger(body.protocol)?body.protocol as number:null,commit:typeof body.commit==='string'&&/^[a-f0-9]{40}$/.test(body.commit)?body.commit:null,source:typeof body.source==='string'&&/^sha256:[a-f0-9]{16}$/.test(body.source)?body.source:null};
  }
  return Object.freeze({configured,execute,health});
 }

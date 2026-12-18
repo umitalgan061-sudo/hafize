@@ -132,6 +132,14 @@ describe('browserWorkerRows',()=>{
   const legacy=browserWorkerRows({app,worker:{configured:true,reachable:true,ok:true,protocol:2,commit:null}});
   expect(legacy[1].value).toMatch(/eski dağıtım/);
  });
+ it('goes by the worker code hash when the worker reports one',async()=>{
+  const {browserWorkerRows}=await import('./runtime-intelligence-display.ts');
+  const app='1'.repeat(40),old='2'.repeat(40);
+  const w={configured:true,reachable:true,ok:true,protocol:2,commit:old,source:'sha256:0123456789abcdef'};
+  expect(browserWorkerRows({app,sameCommit:false,sourceMatch:true,worker:w})[3].value).toMatch(/yeniden dağıtım gerekmez/);
+  expect(browserWorkerRows({app,sameCommit:false,sourceMatch:false,worker:w})[3].value).toMatch(/İşçi kodu eski/);
+  expect(browserWorkerRows({app,sameCommit:false,sourceMatch:null,worker:w})[3].value).toMatch(/Farklı commit/);
+ });
  it('says plainly when the worker is missing or unreachable',async()=>{
   const {browserWorkerRows}=await import('./runtime-intelligence-display.ts');
   expect(browserWorkerRows({worker:{configured:false,reachable:false}})).toEqual([{label:'Bulut tarayıcı işçisi',value:'Bu sunucuda yapılandırılmamış'}]);

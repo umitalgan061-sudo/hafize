@@ -151,7 +151,7 @@ export function modelAccessError(code:unknown):string{
 
 /** Rows for the owner's cloud browser worker check: reachability and which commit runs there next to the main app. */
 export function browserWorkerRows(body:unknown):{label:string;value:string}[]{
- const b=(body&&typeof body==='object'?body:{}) as {app?:unknown;worker?:Record<string,unknown>;sameCommit?:unknown};
+ const b=(body&&typeof body==='object'?body:{}) as {app?:unknown;worker?:Record<string,unknown>;sameCommit?:unknown;sourceMatch?:unknown};
  const w=b.worker&&typeof b.worker==='object'?b.worker:{};
  const short=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{40}$/i.test(v)?v.slice(0,7):'bilinmiyor';
  const secs=(v:unknown)=>String(Math.round(Number(v)/100)/10).replace('.',',');
@@ -162,7 +162,8 @@ export function browserWorkerRows(body:unknown):{label:string;value:string}[]{
   {label:'Bulut tarayıcı işçisi',value:(w.ok===true?'Çalışıyor':'Tarayıcı bulunamadı')+(Number.isFinite(w.ms)?' · '+secs(w.ms)+' sn':'')},
   {label:'İşçi sürümü',value:commit==='bilinmiyor'?'Sürüm bildirmiyor (eski dağıtım)':commit},
   {label:'Ana uygulama sürümü',value:short(b.app)},
-  {label:'Karşılaştırma',value:b.sameCommit===true?'Aynı commit':commit==='bilinmiyor'?'İşçi yeniden dağıtılınca sürüm görünür':'Farklı commit; işçi kodu değiştiyse yeniden dağıtım gerekir'},
+  // The file hash decides when the worker reports one: a different commit with the same worker code needs no redeploy.
+  {label:'Karşılaştırma',value:b.sourceMatch===true?(b.sameCommit===true?'Aynı commit':'İşçi kodu güncel; yalnız ana uygulama değişmiş, yeniden dağıtım gerekmez'):b.sourceMatch===false?'İşçi kodu eski; Render panelinden yeniden dağıtım gerekir':b.sameCommit===true?'Aynı commit':commit==='bilinmiyor'?'İşçi yeniden dağıtılınca sürüm görünür':'Farklı commit; işçi kodu değiştiyse yeniden dağıtım gerekir'},
   {label:'Protokol',value:Number.isSafeInteger(w.protocol)?String(w.protocol):'bilinmiyor'}
  ];
 }
