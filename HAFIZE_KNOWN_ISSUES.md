@@ -1,5 +1,10 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 akşam notu
+
+- Bulut canlı sekmesi kodu canlıda (#1652) ama kapalı. Açmak için iki Render anahtarı ve işçinin yeniden dağıtımı gerekiyor; 512 MB işçide bellek gözlemi ilk kullanımda yapılmalı. Kullanıcı müdahalesi bekliyor.
+- Bulut canlı sekmesindeki her etkileşim bir POST isteği olduğu için sahip hesabında Upstash denetim kaydı yazıyor (güvenlik kaydı, bilerek azaltılmadı). Uzun kullanımda kota izlenmeli.
+
 ## 18 Aralık 2026 öğleden sonra notu
 
 - Çözüldü (#1648, canlı): yerel yardımcı bağlıyken panel adres çubuğu Google gibi gömülmeyi reddeden sitelerde boş “Gömülü görünüm” gösteriyordu.

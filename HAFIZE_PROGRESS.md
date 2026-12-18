@@ -1,5 +1,10 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · Bulut canlı sekmesi panelde
+
+- **#1652 `7b39ebb` (Canlıya alındı; varsayılan kapalı):** Yerel yardımcı yokken (örneğin telefondan) panel adres çubuğu, “X'i tarayıcında aç” ve sohbet görevleri bulut işçisindeki sahibe özel canlı sekmeyi kullanabiliyor; etiket “Bulut Chromium”. Genel web açabilen yerel yardımcı varsa her zaman o seçiliyor. Ana uygulamanın kapısı işçinin kontrol yanıtlarını (kimlik içermedikleri için) reddediyordu; düzeltildi. Hafize'nin adım komutunun süresi sunucu saatiyle yeniden yazılıyor. Yeni GET yoklaması işçiyi uyandırmıyor.
+- **Ayrı tutulan sonuçlar:** Yeni gerçek Chromium senaryosu (panel → ana uygulama kapısı → işçi oturum yöneticisi → gerçek Chromium; yalnız iki servis arasındaki HTTP adımı doğrudan çağrı) ubuntu ve windows'ta geçti. Karar betikli, LLM değil. Canlıda iki anahtar kapalı olduğu için bulut canlı sekmesi canlıda denenmedi.
+
 ## 18 Aralık 2026 · Bulutta sahibe özel genel web, adres çubuğu canlı sekmede, modelsiz site açma
 
 - **#1647 `2b8eae4` (Canlıya alındı; varsayılan kapalı):** Bulut tarayıcı işçisinde sahibe özel genel web sekmesi. İki anahtar birlikte açılmadıkça kapalı: işçide `HAFIZE_BROWSER_WORKER_GENERAL_WEB=owner-only`, ana uygulamada `HAFIZE_CLOUD_GENERAL_WEB=owner-only`. Yeni `/api/browser/cloud` yalnız sahibe, oturum ve CSRF korumalı; işçi genel web isteğini yalnız `X-Browser-Purpose: owner-general-web` ile kabul ediyor, harita izleyicisi açamıyor. Her iki anahtar da Render'da henüz açılmadı.
