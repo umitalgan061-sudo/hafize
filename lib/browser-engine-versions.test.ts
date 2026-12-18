@@ -1,7 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {describe,expect,it,vi} from 'vitest';
 import {COMPANION_FILES,FINGERPRINT,WORKER_FILES,fingerprintOf,sourceFingerprint} from '../browser-worker/fingerprint.mjs';
-import {expectedVersions,versionLine} from '../browser-worker/version-check.mjs';
+import {classifyFetchError,expectedVersions,liveFailureMessage,readLiveVersions,versionLine} from '../browser-worker/version-check.mjs';
+import {identifyPortHolder} from '../scripts/companion-port.mjs';
+import http from 'node:http';
 import {createLocalBrowserServer,LOCAL_BROWSER_ORIGINS} from '../browser-worker/local-server.mjs';
 import {planCompanionUpdate} from '../scripts/companion-update-plan.mjs';
 import {companionNote,companionState,parseEngineVersions} from '../public/typed/engine-versions.ts';
@@ -90,5 +92,78 @@ describe('the helper updater',()=>{
     expect(script).toContain("git('merge','--ff-only','--quiet','origin/main')");
     expect(script).toContain("git('reset','--keep',before)");
     expect(script).not.toMatch(/reset['",\s]+--hard|push|--force/);
+  });
+});
+
+describe('why the updater could not read the live version',()=>{
+  const fail=(code:string,message='fetch failed')=>Object.assign(new TypeError(message),{cause:Object.assign(new Error('inner'),{code})});
+  it('names TLS, timeout, DNS, refused connection, HTTP status and redirect apart',async()=>{
+    expect(classifyFetchError(fail('UNABLE_TO_GET_ISSUER_CERT_LOCALLY'))).toEqual({kind:'TLS',code:'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'});
+    expect(classifyFetchError(fail('SELF_SIGNED_CERT_IN_CHAIN')).kind).toBe('TLS');
+    expect(classifyFetchError(new DOMException('The operation was aborted due to timeout','TimeoutError')).kind).toBe('TIMEOUT');
+    expect(classifyFetchError(fail('UND_ERR_CONNECT_TIMEOUT')).kind).toBe('TIMEOUT');
+    expect(classifyFetchError(Object.assign(new Error('Proxy response (403) !== 200 when HTTP Tunneling'),{name:'AbortError',code:'UND_ERR_ABORTED'}))).toEqual({kind:'PROXY',status:403});
+    expect(classifyFetchError(Object.assign(new Error('This operation was aborted'),{name:'AbortError',code:'UND_ERR_ABORTED'})).kind).toBe('NETWORK');
+    expect(classifyFetchError(fail('ENOTFOUND'))).toEqual({kind:'DNS',code:'ENOTFOUND'});
+    expect(classifyFetchError(fail('ECONNREFUSED'))).toEqual({kind:'NETWORK',code:'ECONNREFUSED'});
+    expect(classifyFetchError(new TypeError('fetch failed',{cause:new Error('unexpected redirect')}))).toEqual({kind:'HTTP',code:'REDIRECT'});
+    const thrown=vi.fn(async()=>{throw fail('CERT_HAS_EXPIRED');});
+    expect(await readLiveVersions(thrown as unknown as typeof fetch)).toEqual({versions:null,failure:{kind:'TLS',code:'CERT_HAS_EXPIRED'}});
+    const down=vi.fn(async()=>new Response('no',{status:503}));
+    expect(await readLiveVersions(down as unknown as typeof fetch)).toEqual({versions:null,failure:{kind:'HTTP',status:503}});
+    const odd=vi.fn(async()=>new Response(JSON.stringify({companion:'old'})));
+    expect((await readLiveVersions(odd as unknown as typeof fetch)).failure).toEqual({kind:'BAD_BODY'});
+  });
+  it('gives the Windows certificate store command for a TLS failure and never suggests turning TLS checks off',()=>{
+    const tls={kind:'TLS',code:'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'};
+    const win=liveFailureMessage(tls,{platform:'win32',node:'v24.11.0',systemCa:false});
+    expect(win).toContain('node --use-system-ca scripts/companion-update.mjs');
+    expect(win).toContain('Windows sertifika deposu');
+    expect(liveFailureMessage(tls,{platform:'win32',node:'v24.11.0',systemCa:false,command:'node scripts/companion-update.mjs --check'})).toContain('node --use-system-ca scripts/companion-update.mjs --check');
+    expect(liveFailureMessage(tls,{platform:'win32',node:'v20.11.0',systemCa:false})).toContain('Node 22.15 veya ustune');
+    expect(liveFailureMessage(tls,{platform:'win32',node:'v22.14.0',systemCa:false})).toContain('Node 22.15 veya ustune');
+    expect(liveFailureMessage(tls,{platform:'win32',node:'v22.15.0',systemCa:false})).not.toContain('Node 22.15 veya ustune');
+    const withCa=liveFailureMessage(tls,{platform:'win32',node:'v24.11.0',systemCa:true});
+    expect(withCa).toContain('BT biriminin onayli yontemini');
+    expect(withCa).not.toContain('--use-system-ca');
+    for(const failure of [tls,{kind:'TIMEOUT'},{kind:'DNS',code:'ENOTFOUND'},{kind:'HTTP',status:502},{kind:'HTTP',code:'REDIRECT'},{kind:'PROXY',status:403},{kind:'BAD_BODY'},{kind:'NETWORK',code:'ECONNRESET'}]){
+      const text=liveFailureMessage(failure,{platform:'win32',node:'v24.11.0',systemCa:false});
+      expect(text).toContain('Guncelleme yapilmadi');
+      expect(text).not.toMatch(/NODE_TLS_REJECT_UNAUTHORIZED|rejectUnauthorized|--insecure|strict-ssl/i);
+    }
+    expect(liveFailureMessage({kind:'HTTP',status:502})).toContain('HTTP 502');
+    expect(liveFailureMessage({kind:'TIMEOUT'})).toContain('zamaninda yanit vermedi');
+    expect(versionLine('sha256:1111111111111111',null,{kind:'TIMEOUT'})).toMatch(/^Surum karsilastirilamadi\. .*zamaninda/);
+    expect(versionLine('sha256:1111111111111111',null,{kind:'TIMEOUT'})).not.toContain('Guncelleme yapilmadi');
+  });
+  it('the plan carries the cause, tells a busy port from a running helper and never stops a program',()=>{
+    const base={branch:'main',dirty:false,running:false,local:'sha256:1111111111111111',remote:'sha256:2222222222222222',expected:'sha256:2222222222222222'};
+    const tls=planCompanionUpdate({...base,expected:null,liveFailure:{kind:'TLS',code:'SELF_SIGNED_CERT_IN_CHAIN'},messageOptions:{platform:'win32',node:'v24.11.0',systemCa:false}});
+    expect(tls).toMatchObject({action:'stop',reason:'NO_LIVE_VERSION',cause:'TLS'});
+    expect(tls.message).toContain('--use-system-ca');
+    expect(planCompanionUpdate({...base,expected:null}).cause).toBe('UNKNOWN');
+    expect(planCompanionUpdate({...base,running:true,portHolder:'other'}).reason).toBe('PORT_BUSY');
+    const helper=planCompanionUpdate({...base,running:true,portHolder:'helper'});
+    expect(helper.reason).toBe('RUNNING');
+    expect(helper.message).toContain('Calisan yardimciyi kapatin');
+    expect(helper.message).toContain('kendiliginden kapatilmaz');
+    for(const f of ['../scripts/companion-update.mjs','../scripts/companion-update-plan.mjs','../scripts/companion-port.mjs','../browser-worker/version-check.mjs']){
+      const text=readFileSync(new URL(f,import.meta.url),'utf8');
+      expect(text).not.toMatch(/taskkill|process\.kill|\bkill\(|Stop-Process|pkill/);
+      expect(text).not.toMatch(/rejectUnauthorized|NODE_TLS_REJECT_UNAUTHORIZED/);
+      expect(text).not.toMatch(/pairingCode|Authorization/);
+    }
+  });
+  it('tells a Hafize helper on the port from another program and from a free port, without a pairing code',async()=>{
+    const server=createLocalBrowserServer({manager:{execute:vi.fn()},pairingCode:'a'.repeat(64),port:0});
+    const port=Number(new URL(await server.start()).port);
+    try{expect(await identifyPortHolder(port)).toBe('helper');}finally{await server.close();}
+    // Parallel test files may take a freed port at once, so a few fresh closed ports are tried.
+    const closedPort=async()=>{const s=http.createServer();await new Promise<void>(r=>s.listen(0,'127.0.0.1',()=>r()));const p=(s.address() as {port:number}).port;await new Promise(r=>s.close(r));return p;};
+    let free=false;for(let i=0;i<5&&!free;i++)free=await identifyPortHolder(await closedPort())==='free';
+    expect(free).toBe(true);
+    const other=http.createServer((_q,r)=>{r.writeHead(200);r.end('hello');});
+    await new Promise<void>(r=>other.listen(0,'127.0.0.1',()=>r()));
+    try{expect(await identifyPortHolder((other.address() as {port:number}).port)).toBe('other');}finally{await new Promise(r=>other.close(r));}
   });
 });

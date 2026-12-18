@@ -1,5 +1,10 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 · Yardımcı güncelleyicisi neden okuyamadığını söylüyor
+
+- `node scripts/companion-update.mjs` artık `NO_LIVE_VERSION` yerine nedeni yazıyor: sertifika zinciri (TLS), zaman aşımı, ad çözümleme (DNS), proxy reddi, HTTP durumu, yönlendirme, bağlantı. TLS'de Windows için `node --use-system-ca scripts/companion-update.mjs` önerilir; TLS doğrulaması hiçbir yolda kapatılmaz. Port 18787'yi Hafize yardımcısı mı yoksa başka bir program mı tutuyor, eşleşme kodu gönderilmeden ayırt edilir; güncelleyici hiçbir programı kendisi kapatmaz.
+- Bu değişiklik yardımcı hash'ini (`ff99f2a9`) değiştirmez; çalışan kurulum yeniden kurulmaz. Yeni mesajlar sahibin bilgisayarına bir sonraki yardımcı güncellemesinde ya da `git pull --ff-only` ile gelir.
+
 ## 18 Aralık 2026 · Paket 2 komut listesi
 
 - “Buradaki bilgileri Excel'e aktar.” canlı sekme açıkken de sekmeye gitmiyor; sayfa tablosunu Office dışa aktarımına bağlayan yol yok. Henüz geliştirilmedi.
