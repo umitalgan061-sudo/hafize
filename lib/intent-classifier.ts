@@ -17,7 +17,7 @@ const w = (body: string, weight: number): Rule => [new RegExp(B + '(?:' + body +
 // about, a deadline they fear missing, a fact handed over to keep, a software symptom, a purchase to
 // choose, a screen or wake-up discomfort. Each needs a frame (a question, a time, a symptom verb), so
 // a plain remark ("bugün hava çok güzeldi") stays chat.
-const ASKED = '(?:olacak|olur|olmaz|\\p{L}+(?:ır|ir|ur|ür|ar|er) m[ıiuü]|m[ıiuü](?:yım|yim|yum|yüm|yız|yiz|yuz|yüz)?' + E + '|\\?)';
+const ASKED = '(?:olacak|olur|olmaz|\\p{L}+(?:ır|ir|ur|ür|ar|er) m[ıiuü]|' + B + 'm[ıiuü](?:yım|yim|yum|yüm|yız|yiz|yuz|yüz)?' + E + '|\\?)';
 const TIMED = '(?=.*(?:\\d|yarın|bugün|bu akşam|bu gece|sabah|akşam|öğle|gece|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|haftaya|her gün|her sabah|her akşam|ayın|saat))';
 const situation = (body: string, weight: number): Rule => [new RegExp(body, 'u'), weight];
 
@@ -26,19 +26,21 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     // Concept: a card, invitation or cover to prepare is a picture to make.
     w('(?:kart|davetiye|afiş|kapak|banner|poster)\\p{L}* .{0,20}(?:hazırla|yap|çiz|tasarla|oluştur)', 3),
     w('resim (?:patlat|yap|oluştur)', 1.5),
-    w('(?:resim|resmi|görsel|görseli|görüntü|logo|logosu|illüstrasyon|afiş|poster|kapak görseli|duvar kağıdı)', 2),
+    w('(?:resim|resmi(?! (?:hale|olarak|dil|yazı|tatil|kurum|evrak|belge|yazışma))|görsel|görseli|görüntü|logo|logosu|illüstrasyon|afiş|poster|kapak görseli|duvar kağıdı)', 2),
     w('(?:çiz|çizer|çizebilir|tasarla)', 1.5),
     w('(?:diyagram|akış şeması|şema çiz)', 3)
   ],
   develop: [
     w('(?:github|gitlab|depo(?:ya|da|yu|nun)?|repo(?:ya|da|yu)?|pull request|pr(?:ı|i|u|ü|a|e|da|de|dan|den|lar|ler|ları|leri)?' + E + '|commit|merge|branch|dal(?:ı|a|da)' + E + '|push' + E + ')', 3),
     w('(?:(?<!(?:kapı|posta|indirim|alan|güvenlik|pin|davet|kupon|kapi|guvenlik) )kod(?:u|unu|da|a|lar)?|fonksiyon|typescript|javascript|python|derle|hata ayıkla|bug(?:ı|u|lar|ları)?' + E + '|test(?:leri)? çalıştır|birim test|npm|deploy)', 2.5),
+    // Running tests with words between, scripts, SQL and debugging a connection: "test paketini çalıştır", "script yaz", "hatasını ayıkla".
+    w('test\\p{L}* (?:\\p{L}+ ){0,2}çalıştır\\p{L}*|(?:script|betik|betiğ)\\p{L}*|sql' + E + '|hata\\p{L}* ayıkla\\p{L}*|(?:geodatabase|postgis|arcpy|sde)' + E, 3),
     w('(?:localhost|sunucuyu başlat|terminal|komutu çalıştır)', 2.5),
     // A software symptom: a system that fails ("sunucu 502 veriyor", "build kırıldı", "admin paneli yavaş açılıyor").
     situation(B + '(?:sunucu|server|site|sitemiz|uygulama|app|api|backend|frontend|panel|admin paneli|build|ci|deploy|veritaban|giriş sayfa|login)\\p{L}*.{0,40}' + B + '(?:çök|donuyor|dondu|hata ver|hata alıyor|açılmıyor|yavaş|beyaz ekran|bozuk|kırıl|kırmızı|düzgün görünmüyor|görünmüyor|çalışmıyor|timeout|[45]\\d\\d|giremiyor|patlıyor)', 3.5),
     w('[45]\\d\\d (?:veriyor|dönüyor|hatası|alıyor)\\p{L}*', 3.5),
     // Technical vocabulary: a request that names the stack is development work, even when it says "analiz et".
-    w('(?:regex|docker|kotlin|react|cors|api' + E + '|vitest|jest|typescript|node\\.?js|sqlite|postgre(?:sql)?|migration|oauth|websocket|redis|rate limiter|heap|bileşen(?:i)?|endpoint|keepalive|bellek sızıntısı|index' + E + '|ci' + E + '|foreground service|token bucket|sorgu(?:su)?' + E + '|render(?:da|daki|a|ın|in)?' + E + '|açılış süresi|soğuk başlangıç|cold start|modül\\p{L}*|refactor\\p{L}*|kod taban\\p{L}*)', 3.5)
+    w('(?:regex|docker|kotlin|react|cors|api' + E + '|vitest|jest|typescript|node\\.?js|sqlite|postgre(?:sql)?|migration|oauth|websocket|redis|rate limiter|heap|bileşen(?:i)?|endpoint|keepalive|bellek sızıntısı|index' + E + '|ci' + E + '|foreground service|token bucket|sorgu(?:su|sunu|yu|lar\\p{L}*)?' + E + '|render(?:da|daki|a|ın|in)?' + E + '|açılış süresi|soğuk başlangıç|cold start|modül\\p{L}*|refactor\\p{L}*|kod taban\\p{L}*)', 3.5)
   ],
   memory: [
     // Concept: keeping something in mind or somewhere ("aklında dursun", "bi kenara yaz", "bir yerde tut").
@@ -60,6 +62,7 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:hatırlat|hatırlatıcı|hatırlatma)', 3.5),
     w('(?:her (?:gün|sabah|akşam|gece|hafta|ay|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar)|haftada bir|günde bir)', 2.5),
     w('(?:zamanla|planla|takvim(?:e|ime) ekle|randevu)', 2),
+    w('takvim\\p{L}* .{0,40}ekle\\p{L}*', 3),
     // Indirect asks for a nudge at a time: "bir dürt beni", "unutmayayım", "kaçırmamam lazım".
     w('(?:dürt|unutmayayım|unutmamalıyım|kaçırmamam|kaçırmayayım|önce haber ver|haber ver)', 3),
     // Fear of missing something at a time: "son ödeme günü 20si, kaçırırsam", "işten çıkmayı unuturum".
@@ -78,17 +81,18 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:uyanamaz|uyanamam|uyanmazsam|gözümü açama|kalkamaz|kalkamam)\\p{L}*', 3.5),
     w('(?:ekran|telefon)\\p{L}* .{0,30}(?:parlak|karanlık|loş|göz\\p{L}* al|okuyamıyorum|seçemiyorum|göremiyorum)\\p{L}*|(?:okuyamıyorum|seçemiyorum|göremiyorum).{0,24}(?:karanlık|loş|parlak)', 3.5),
     w('ses\\p{L}* (?:çok )?(?:yüksek|düşük|az geliyor)', 3),
-    w('(?:şarkı|müzik)\\p{L}* .{0,20}(?:aç|çal)\\p{L}*|spotify\\p{L}*', 3)
+    w('(?:şarkı|müzi[kğ])\\p{L}* .{0,20}(?:aç|çal)\\p{L}*|spotify\\p{L}*', 3)
   ],
   browse: [
     w('(?:https?://|www\\.)', 4),
     w('(?:[a-z0-9-]+\\.(?:com\\.tr|com|org|net|gov\\.tr|edu\\.tr|io)(?:\\p{L}{1,4})?' + E + ')', 2.5),
     w('(?:siteye|sitesine|sayfaya|sayfasına|web sitesi|siteyi|sayfayı|sitesini|sayfasını) ?(?:gir|git|aç|bak)?', 2),
     w('(?:tıkla|formu doldur|butona bas|giriş yap)', 1.5),
+    w('(?:aşağı|yukarı)? ?kaydır\\p{L}*|en (?:altına|alta|üstüne|üste|başına) (?:in|çık|git)\\p{L}*|(?:ilk|ikinci|üçüncü|dördüncü|son|\\d\\.?) sonuc\\p{L}* (?:aç|tıkla|gir)\\p{L}*|sekme\\p{L}*|hangi sayfa\\p{L}*|(?:bu|şu|açık|mevcut) (?:sayfa|site)\\p{L}*|(?:google|youtube|wikipedia|vikipedi|chatgpt|twitter|facebook|linkedin|amazon|trendyol|hepsiburada|sahibinden)\\p{L}* (?:aç|git|gir)\\p{L}*', 3.5),
     w('(?:(?:sayfasını|sitesini|adresini|linki|bağlantıyı) (?:aç|ziyaret et|görüntüle)|(?:sekme|sekmeyi|sekmede|sekmeleri|sekmelerde) (?:aç|göster|değiştir|kapat)|tarayıcıda aç)', 4)
   ],
   email: [
-    w('(?:gmail|e-?posta\\p{L}*|mail\\p{L}*|gelen kutu|postalar)', 3.5),
+    w('(?:gmail|e[- ]?posta\\p{L}*|mail\\p{L}*|gelen kutu|postalar)', 3.5),
     // A document someone was to send: "bankadan ekstre gelmiş olmalı", "takip numarasını yollayacaktı".
     w('(?:ekstre|takip numara|teklif|sözleşme|dekont|belge)\\p{L}* .{0,40}(?:yolla|gönder|gel|at)\\p{L}*|(?:ekstre|dekont)\\p{L}*', 3)
   ],
@@ -98,7 +102,7 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('yağmur\\p{L}*', 3),
     w('denize gir\\p{L}*', 3),
     // A weather state asked about, in either order: "soğuk olur mu", "olur mu karla", "donar mıyız".
-    situation(B + '(?:soğuk|sıcak|serin|ılık|bunaltıcı|fırtına|dalga|dalgalı|sis|sisli|bulutlu|güneşli|karla|karlı|don(?:ar|arız)|ıslan|serinle|ısın)\\p{L}*' + '(?=.{0,30}' + ASKED + ')', 3.5),
+    situation(B + '(?:soğuk|sıcak|serin|ılık|bunaltıcı|fırtına|dalga|dalgalı|sis(?!tem)|sisli|bulutlu|güneşli|karla|karlı|don(?:ar|arız)|ıslan|serinle|ısın)\\p{L}*' + '(?=.{0,30}' + ASKED + ')', 3.5),
     situation(B + '(?:olur mu|olacak mı)' + '.{0,20}' + B + '(?:karla|karlı|yağmurla|soğuk|sıcak|fırtına)', 3.5),
     // An outdoor plan asked about: "dışarı assam kurur mu", "balkonda oturulur mu".
     situation(B + '(?:dışarı|dışarıda|balkon|bahçe|açık ?hava)\\p{L}*.{0,30}' + B + '\\p{L}+(?:ur|ür|ır|ir|ar|er|ulur|ilir|ınır|inir) m[ıiuü]' + E, 3),
@@ -106,6 +110,7 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:ince|kalın)\\p{L}* .{0,24}giy\\p{L}*', 3),
     w('(?:piknik|kamp|yürüyüş|gezi|mangal|bisiklet|koşu)\\p{L}* .{0,40}(?:iptal|ertele|olur mu|uygun mu|yapılır mı)', 3),
     w('(?:hava durumu|hava nasıl|havalar nasıl|yağmur (?:yağ|var mı|bekleniyor)|kar yağ|(?:bugün|yarın|bu akşam|bu gece) .{0,40}kar var mı|kaç derece|sıcaklık|nem oranı|rüzgar|yağış|şemsiye|buz tut|don olur|kar yağar)', 4),
+    situation('^(?:bugün|yarın|bu akşam|bu gece|hafta ?sonu|sabah|akşam)\\p{L}* (?:\\p{L}+ )?(?:hava|kar|yağmur|sıcaklık)\\p{L}*$', 4),
     w('(?:mont|ceket|kaban|şemsiye|kazak)(?:ımı|ı|ını)? .{0,12}(?:al|giy)', 3)
   ],
   research: [
@@ -126,7 +131,7 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
 };
 
 const CHAT = new RegExp(B + '(?:merhaba|selam|selamlar|günaydın|iyi geceler|iyi akşamlar|nasılsın|naber|teşekkür|teşekkürler|sağ ol|sağol|eyvallah|harika|süper|tamam|peki|görüşürüz|hoşça kal|kolay gelsin)' + E, 'u');
-const QUESTION = new RegExp(B + '(?:fikir lazım|öner(?:ir misin|i)|tavsiye|ne|nedir|neden|niçin|nasıl|kaç|kim|kimdir|hangi|nerede|nereye|ne zaman|mı|mi|mu|mü|mısın|misin|musun|müsün)' + E + '|\\?\\s*$', 'u');
+const QUESTION = new RegExp(B + '(?:fikir lazım|öner(?:ir misin|i)|tavsiye|ne|nedir|neden|niçin|nasıl|kaç|kim|kimdir|hangi|nerede|nereye|neydi|niye|ne zaman|mı|mi|mu|mü|mısın|misin|musun|müsün)' + E + '|\\?\\s*$', 'u');
 
 const FOLD: Readonly<Record<string, string>> = { 'ı': 'i', 'ş': 's', 'ğ': 'g', 'ç': 'c', 'ö': 'o', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
 /** Turkish letters without their marks, so "hatirlat" and "hatırlat" match the same rule. */
@@ -137,6 +142,17 @@ export function foldTurkish(text: string): string {
 const FOLDED_RULES = Object.fromEntries(Object.entries(RULES).map(([intent, rules]) => [intent, rules.map(([pattern, weight]) => [new RegExp(foldTurkish(pattern.source), pattern.flags), weight] as Rule)])) as unknown as typeof RULES;
 const CHAT_FOLDED = new RegExp(foldTurkish(CHAT.source), CHAT.flags);
 const QUESTION_FOLDED = new RegExp(foldTurkish(QUESTION.source), QUESTION.flags);
+// Doubled letters from fast typing ("havva", "kurr", "unutt") are read once more with every
+// run of a letter cut to one, on both the message and the rules, so the two still line up.
+const collapse = (text: string) => text.replace(/(\p{L})\1+/gu, '$1');
+const COLLAPSED_RULES = Object.fromEntries(Object.entries(FOLDED_RULES).map(([intent, rules]) => [intent, rules.map(([pattern, weight]) => [new RegExp(collapse(pattern.source), pattern.flags), weight] as Rule)])) as unknown as typeof RULES;
+// Work on text the person gives (summarise, translate, correct, shorten) needs the model and no tool.
+// A bare "çevir" names no text, so it stays a request to clarify.
+const TEXT_WORK = new RegExp(B + '(?:özetle|çevir|düzelt|kısalt|gözden geçir|sadeleştir|madde madde|resmi hale|akademik dil|yeniden yaz|daha anlaşılır|redakte)\\p{L}*', 'u');
+const TEXT_WORK_FOLDED = new RegExp(foldTurkish(TEXT_WORK.source), TEXT_WORK.flags);
+// A sum over numbers the person already gave ("%18 KDV dahil 1180 lira ise") is arithmetic, not a price lookup.
+const CALCULATION = new RegExp('(?:yüzde|%) ?\\d+|\\d+ ?(?:lira|tl)\\p{L}* .{0,40}(?:ise|indirimli|zamlı|kdv)|kaç eder|hesapla', 'u');
+const LOOKUP = new RegExp(B + '(?:güncel|bugün|şu an|araştır|kaynak|son durum)', 'u');
 // Common chat shorthand, expanded before matching.
 const SHORTHAND: ReadonlyArray<readonly [RegExp, string]> = [
   [/(?<![\p{L}\p{N}])slm(?![\p{L}\p{N}])/gu, 'selam'], [/(?<![\p{L}\p{N}])nbr(?![\p{L}\p{N}])/gu, 'naber'],
@@ -150,15 +166,18 @@ export function scoreIntents(text: string): ReadonlyArray<{ readonly intent: Int
   const value = normalize(text);
   if (!value) return [];
   const folded = foldTurkish(value);
+  const collapsed = collapse(folded);
   return (Object.keys(RULES) as Array<keyof typeof RULES>).map((intent) => ({
     intent: intent as Intent,
-    score: RULES[intent].reduce((sum, [pattern, weight], index) => sum + (pattern.test(value) || FOLDED_RULES[intent][index][0].test(folded) ? weight : 0), 0)
+    score: RULES[intent].reduce((sum, [pattern, weight], index) => sum + (pattern.test(value) || FOLDED_RULES[intent][index][0].test(folded) || COLLAPSED_RULES[intent][index][0].test(collapsed) ? weight : 0), 0)
   })).filter((row) => row.score > 0).sort((a, b) => b.score - a.score || INTENTS.indexOf(a.intent) - INTENTS.indexOf(b.intent));
 }
 
 function normalize(text: string): string {
   let value = String(text ?? '').normalize('NFKC').toLocaleLowerCase('tr-TR').replace(/[’'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1200);
   for (const [pattern, replacement] of SHORTHAND) value = value.replace(pattern, replacement);
+  // A case ending typed apart when the apostrophe is left out ("google ı aç", "chatgpt yi") joins its word again.
+  value = value.replace(/(\p{L}) (y?[ıiuü])(?=\s|$)/gu, '$1$2');
   return value;
 }
 
@@ -168,13 +187,14 @@ export function classifyIntent(text: string): IntentGuess {
   const folded = foldTurkish(value);
   const scores = scoreIntents(value);
   const top = scores[0], second = scores[1];
+  if (top?.intent === 'research' && CALCULATION.test(value) && !LOOKUP.test(value)) return { intent: 'question', confidence: 0.6 };
   if (top) {
     const confidence = Math.min(0.95, top.score / (top.score + (second?.score ?? 0) + 1));
     return { intent: top.intent, confidence: Math.round(confidence * 100) / 100 };
   }
   const words = value.split(' ').length;
   if ((CHAT.test(value) || CHAT_FOLDED.test(folded)) && words <= 6) return { intent: 'chat', confidence: 0.8 };
-  if (QUESTION.test(value) || QUESTION_FOLDED.test(folded)) return { intent: 'question', confidence: 0.6 };
+  if (QUESTION.test(value) || QUESTION_FOLDED.test(folded) || (words > 1 && (TEXT_WORK.test(value) || TEXT_WORK_FOLDED.test(folded)))) return { intent: 'question', confidence: 0.6 };
   return { intent: 'chat', confidence: words <= 4 ? 0.5 : 0.3 };
 }
 
