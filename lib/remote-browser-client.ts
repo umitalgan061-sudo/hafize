@@ -3,17 +3,37 @@ import {HttpRuntimeError} from './http-runtime.ts';
 type Principal={ownerId:string;sessionId:string};
 export type WorkerHealth={configured:boolean;reachable:boolean;ms?:number;ok?:boolean;protocol?:number|null;commit?:string|null;source?:string|null};
 const ALLOWED_ERRORS=new Set(['BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_MEMORY_PRESSURE','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_NAVIGATION_FAILED','BROWSER_NETWORK_BLOCKED','BROWSER_NETWORK_TUNNEL_FAILED','BROWSER_NETWORK_CERTIFICATE','BROWSER_NETWORK_DNS','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED']);
-export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch){
+export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch,now:()=>number=()=>performance.now()){
  const origin=String(env.HAFIZE_BROWSER_WORKER_ORIGIN||'');
  const token=String(env.HAFIZE_BROWSER_WORKER_TOKEN||'');
  const configured=/^https:\/\/hafize-browser-worker(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)&&/^[a-f0-9]{64}$/.test(token);
+ // One cold start at a time; pressure/failure backoff is process-local and demand-driven.
+ // Existing frame/input/close operations and manual health checks are never blocked by this gate.
+ let opening=false;
+ let openBlockedUntil=0;
+ let openBlockedCode='BROWSER_WORKER_UNREACHABLE';
  async function execute(principal:Principal,body:Record<string,unknown>,signal?:AbortSignal):Promise<unknown>{
   if(!configured)throw new HttpRuntimeError('BROWSER_WORKER_NOT_CONFIGURED',503);
   if(!principal.ownerId||!principal.sessionId||principal.ownerId.startsWith('connector:'))throw new HttpRuntimeError('AUTH_REQUIRED',403);
+  if(!['open','frame','input','close'].includes(String(body.op)))throw new HttpRuntimeError('BROWSER_REQUEST_INVALID',400);
+  if(body.op!=='open')return executeRequest(principal,body,signal);
+  if(signal?.aborted)throw new HttpRuntimeError('BROWSER_WORKER_UNREACHABLE',503);
+  if(opening)throw new HttpRuntimeError('BROWSER_STARTING',429);
+  if(now()<openBlockedUntil)throw new HttpRuntimeError(openBlockedCode,503);
+  opening=true;
+  try{return await executeRequest(principal,body,signal);}
+  catch(error){
+   if(!signal?.aborted&&error instanceof HttpRuntimeError&&['BROWSER_MEMORY_PRESSURE','BROWSER_WORKER_UNREACHABLE'].includes(error.code)){
+    openBlockedCode=error.code;
+    openBlockedUntil=now()+60000;
+   }
+   throw error;
+  }finally{opening=false;}
+ }
+ async function executeRequest(principal:Principal,body:Record<string,unknown>,signal?:AbortSignal):Promise<unknown>{
   // Neither raw owner identifiers nor session credentials are sent to the worker.
   const scope=createHmac('sha256',token).update(JSON.stringify([principal.ownerId,principal.sessionId])).digest('hex');
   const owner=createHmac('sha256',token).update(JSON.stringify(['browser-owner-v2',principal.ownerId])).digest('hex');
-  if(!['open','frame','input','close'].includes(String(body.op)))throw new HttpRuntimeError('BROWSER_REQUEST_INVALID',400);
   let response:Response;
   try{response=await fetcher(origin+'/v1/session',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Browser-Scope':scope,'X-Browser-Owner':owner},body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(50000)]):AbortSignal.timeout(50000)});}
   catch{throw new HttpRuntimeError('BROWSER_WORKER_UNREACHABLE',503);}
