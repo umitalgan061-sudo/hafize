@@ -18,7 +18,8 @@ export type StepDecision=
   |{kind:'scroll';direction:'down'|'up';why:string}
   |{kind:'back';why:string}
   |{kind:'newtab';url:string;why:string}
-  |{kind:'tab'|'closetab';index:number;why:string}
+  |{kind:'tab';index:number;why:string}
+  |{kind:'closetab';index:number;why:string}
   |{kind:'done'|'ask'|'fail';message:string;why:string;code?:string};
 export type ModelPage={title:string;headings:string[];elements:ModelElement[];url?:string;text?:string;scroll?:{y:number;max:number};tabs?:{title:string;url:string;active:boolean}[];tables?:PageTable[];offers?:PageOffer[]};
 export type StepRequest={goal:string;step:number;web?:boolean;page:ModelPage;changes:StepChange[];history:StepHistory[]};

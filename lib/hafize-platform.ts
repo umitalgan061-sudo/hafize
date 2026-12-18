@@ -20,6 +20,8 @@ import { createApprovalGate } from './approval-gate.ts';
 import { createActionJournal } from './action-journal.ts';
 import { createSandboxRunner } from './sandbox-runner.ts';
 import { createHeadlessBrowser } from './headless-browser.ts';
+import { runBrowserE2ECheck } from './browser-e2e-check.ts';
+import type { StepCompletion } from './browser-agent-step.ts';
 import { createBrowserPreview, previewHosts } from './browser-preview.ts';
 import { createRemoteBrowserClient } from './remote-browser-client.ts';
 import { createImageStore, createImageRepository, createMediaTools, MEDIA_LIMITS, sniffImageType } from './media-tools.ts';
@@ -1330,6 +1332,8 @@ export function createHafizePlatform(deps: PlatformDeps) {
     watchBackend:watches?.backend??null,
     watchTick:()=>watches?.tick()??Promise.resolve(),
     nimStatus:()=>nimSpecialists.status(),
+    browserE2EAvailable:()=>browser.available,
+    browserE2E:(complete:StepCompletion,signal:AbortSignal)=>runBrowserE2ECheck({browser,complete,signal}),
     recordTurn: (ownerId: string, conversationId: string, role: 'user' | 'assistant', content: string) => { if (ownerId && CONVERSATION_ID.test(conversationId)) memory.recordTurn({ ownerId, conversationId, role, content }); }
   });
 }

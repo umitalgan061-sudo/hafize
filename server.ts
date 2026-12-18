@@ -542,6 +542,8 @@ const AGENT_RATE_LIMITER = createRateLimiter({
   maxEntries: 2_000
 });
 const BROWSER_SELF_CHECK:{last:number;running:boolean;latest:unknown}={last:0,running:false,latest:null};
+// Real model + real Chromium on the offline test form: about four model calls and one short Chromium tab, at most once per 30 minutes.
+const BROWSER_E2E_CHECK:{last:number;running:boolean;latest:unknown}={last:0,running:false,latest:null};
 const BROWSER_WORKER_CHECK={last:0,running:false,client:createRemoteBrowserClient(process.env)};
 // The browser engine code this release ships. The cloud worker and the Windows helper are deployed
 // apart from the app; they report the same hash of their own files, so a match means they are current.
@@ -3406,6 +3408,24 @@ const server = createServer(async (req, res) => {
         sendJson(res,200,BROWSER_SELF_CHECK.latest);
       }catch{if(!res.headersSent&&!res.destroyed)sendJson(res,503,{error:'BROWSER_AGENT_MODEL_UNAVAILABLE'});}
       finally{BROWSER_SELF_CHECK.running=false;res.off('close',close);}
+      return;
+    }
+    // Owner-started real-model + real-Chromium task on the offline test form (no website), once per 30 minutes.
+    if (req.method==='POST'&&url.pathname==='/api/models/status/browser-e2e') {
+      const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal:req.__hafizePrincipal||null, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
+      if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
+      res.setHeader('Cache-Control','no-store');
+      if(!PLATFORM.browserE2EAvailable()){sendJson(res,503,{error:'BROWSER_UNAVAILABLE'});return;}
+      const wait=BROWSER_E2E_CHECK.last+1_800_000-Date.now();
+      if(BROWSER_E2E_CHECK.running||BROWSER_SELF_CHECK.running||wait>0){sendJson(res,429,{error:'BROWSER_E2E_COOLDOWN',retryAfterSeconds:Math.max(1,Math.ceil(wait/1000))});return;}
+      BROWSER_E2E_CHECK.running=true;BROWSER_E2E_CHECK.last=Date.now();
+      const abort=new AbortController();const close=()=>abort.abort();res.once('close',close);
+      try{
+        const result=await PLATFORM.browserE2E((payload,signal)=>agentModelCompletion({...payload,model:NVIDIA_DEFAULT_MODEL},signal),AbortSignal.any([abort.signal,AbortSignal.timeout(150_000)]));
+        BROWSER_E2E_CHECK.latest={...result,at:new Date().toISOString()};
+        sendJson(res,200,BROWSER_E2E_CHECK.latest);
+      }catch(error){if(!res.headersSent&&!res.destroyed){const code=String(error?.code||error?.message||'');sendJson(res,503,{error:/^BROWSER_[A-Z0-9_]{2,50}$/.test(code)?code:'BROWSER_E2E_FAILED'});}}
+      finally{BROWSER_E2E_CHECK.running=false;res.off('close',close);}
       return;
     }
     if (url.pathname === '/api/models/status/lab' && ['GET','POST'].includes(req.method)) {

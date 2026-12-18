@@ -354,6 +354,21 @@ el('browser-check-run').onclick=async()=>{const button=el('browser-check-run'),s
   status.textContent='Son sınama: '+date(Date.now())+' · '+body.passed+'/'+body.total+' geçti · model '+String(body.model||'bilinmiyor')+' · gerçek model, tarayıcı yok';
  }catch(error){status.textContent=error instanceof Error&&error.message==='MODEL_LAB_OWNER_REQUIRED'?'Bu sınama yalnız yönetici oturumunda çalışır.':'Sınama şu an yapılamadı. Model erişimini ölçüp tekrar dene.';}
  finally{button.disabled=false;}};
+/** Owner-started real-model + real-Chromium task on the server's offline test form (about 4 model calls, once per 30 minutes). */
+el('browser-e2e-run').onclick=async()=>{const button=el('browser-e2e-run'),status=el('browser-e2e-status'),rows=el('browser-e2e-rows');button.disabled=true;status.textContent='Sınanıyor… (gerçek model, gerçek Chromium)';
+ try{const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());if(!session.admin||!session.csrf)throw Error('MODEL_LAB_OWNER_REQUIRED');
+  const response=await fetch('/api/models/status/browser-e2e',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hafize-CSRF':session.csrf},body:'{}',signal:AbortSignal.timeout(160000)});
+  const body=await response.json().catch(()=>({}));
+  if(response.status===429){status.textContent='Son sınamanın üzerinden 30 dakika geçmedi; '+Math.ceil((Number(body?.retryAfterSeconds)||60)/60)+' dk sonra tekrar dene.';return;}
+  if(!response.ok)throw Error(typeof body?.error==='string'?body.error:'failed');
+  rows.replaceChildren();
+  const add=(label,value)=>{const item=document.createElement('div'),l=document.createElement('span'),v=document.createElement('strong');l.textContent=label;v.textContent=value;item.append(l,v);rows.append(item);};
+  add('Görev',String(body.goal||''));
+  for(const c of Array.isArray(body.checks)?body.checks:[])add(String(c.label||''),(c.ok?'Geçti':'Geçmedi')+' · '+String(c.note||''));
+  for(const s of Array.isArray(body.steps)?body.steps:[])add('Adım '+Number(s.step),String(s.kind||'')+' · '+String(s.result||'')+' · model '+Number(s.modelMs)+' ms');
+  status.textContent='Son sınama: '+date(Date.now())+' · '+body.passed+'/'+body.total+' denetim geçti · model '+String(body.model||'bilinmiyor')+' · '+Math.round(Number(body.totalMs)/1000)+' sn · '+String(body.kind||'');
+ }catch(error){const m=error instanceof Error?error.message:'';status.textContent=m==='MODEL_LAB_OWNER_REQUIRED'?'Bu sınama yalnız yönetici oturumunda çalışır.':m==='BROWSER_UNAVAILABLE'?'Sunucuda Chromium bulunamadı.':/MEMORY|HEADROOM/.test(m)?'Sunucuda yeterli bellek yok; sınama yapılmadı.':'Sınama şu an yapılamadı. Model erişimini ölçüp tekrar dene.';}
+ finally{button.disabled=false;}};
 /** Owner-started check of the separate cloud browser worker (public health only; may wake a sleeping free worker). */
 el('worker-check-run').onclick=async()=>{const button=el('worker-check-run'),status=el('worker-check-status'),rows=el('worker-check-rows');button.disabled=true;status.textContent='Denetleniyor… (uyuyan işçinin uyanması bir dakikayı bulabilir)';
  try{const session=await fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json());if(!session.admin||!session.csrf)throw Error('MODEL_LAB_OWNER_REQUIRED');
