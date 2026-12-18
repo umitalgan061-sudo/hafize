@@ -1,5 +1,22 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · Başlangıç matrisi (yeni geliştirme belgesi)
+
+Ana dal `c1175f5`, canlı `d9de717` (`/release.json`), canlı `/api/browser/versions`: yardımcı `sha256:ff99f2a939bb7c3e`, işçi `sha256:953401b93473575b`. Açık PR'lar yalnız sahibin eski PR'ları; ana dalda bekleyen yayın yok.
+
+| Özellik | Kod / PR | CI | Canlı bağımsız kanıt | Sahibin doğrulaması |
+|---|---|---|---|---|
+| Yerel yardımcı (Windows) | #1640–#1662 | Node 24/26, Windows yerel Chromium geçti | Canlının beklediği hash `ff99f2a9` | Ümit: `--use-system-ca` ile güncelledi, Chromium testi ve "Yerel ✓" geçti |
+| Bulut tarayıcı işçisi | #1651, #1660 | Geçti | API `953401b9` bekliyor; canlı işçi 9 Aralık `5a441be` | Yeniden dağıtım ve sahibe özel bayraklar ayrı karar; kendiliğinden açılmaz |
+| Türkçe canlı sekme komutları | #1666 | Gerçek Chromium (Ubuntu, Windows) modelsiz geçti | `d9de717` canlıda | Fiziksel cihazda ölçülmedi; modele bağlı komutlar ölçülmedi |
+| Görev durum etiketleri | #1665 | Geçti | `8e61107` canlıda | Yönetim ekranında görülmedi |
+| Upstash ay sonu tahmini | #1664 | Geçti | `8e61107` canlıda | Yönetim ekranında görülmedi |
+| Türkçe yönlendirme | Model kullanılmadan 504/525 (%96), kilitli set 197/210 (%93,8) | Geçti | Modelsiz ölçüm | Gerçek model ölçümü yok |
+| Otel araştırması (2 kaynak, fiyat ve kaynak) | Sabit test yok | Yok | Yok | Yok: ilk PR'ın konusu |
+| Güncelleyici hata nedeni | `NO_LIVE_VERSION` tek mesaj | Geçti | Yok | Ümit TLS hatasını `--use-system-ca` ile kendi çözdü |
+| DOCX/XLSX rapor indirme | Mevcut boru hattı var | Ayrı biçim/bayt/indirme/süre testi yok | Yok | Yok |
+| Hey Hafize / Android | Ön plan dinleme (#1496), eğitilmiş model yok | Yok | Üretim APK'sı yok | Fiziksel cihaz ölçümü yok |
+
 ## 18 Aralık 2026 · Kaynak tahmini, görev durum etiketleri, Türkçe tarayıcı komutları
 
 - **#1664 `a3172e8` (Canlıya alındı):** Yönetimdeki çalışma zekâsı panelinde “Upstash ay sonu tahmini” (bu ayın ortalamasıyla, 380.000 arka plan sınırına ve 500.000 ücretsiz plana göre) ve “Upstash bugün kaynaklara göre” satırları. Sayaç yalnız süreçteyse tahmin “en az” diye gösteriliyor; kayıt doğrulanamıyorsa tahmin gösterilmiyor. Yeni istek veya Upstash çağrısı yok.
