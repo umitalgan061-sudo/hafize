@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {randomBytes,createHash} from 'node:crypto';
 import {openHafizeDb} from './hafize-db.ts';
 import {createEnvelopeCrypto} from './envelope-crypto.ts';
-import {createArtifactStore,parseWorkbook} from './artifact-store.ts';
+import {ARTIFACT_TTL_MS,createArtifactStore,parseWorkbook} from './artifact-store.ts';
 import {explicitWorkbookRequest,explicitArtifactRequest} from './artifact-intent.ts';
 import {xlsxToText} from '../public/typed/xlsx-text.ts';
 describe('conversational artifact',()=>{
@@ -47,4 +47,40 @@ it('requires one explicit format, preserves existing xlsx, and stores Word using
   expect(store.read(receipt.id,'other',crypto.forOwner('other'))).toBeNull();
   expect(()=>store.create('u',{name:'fake',workbookJson:'[{"name":"A","rows":[[1]]}]'},crypto.forOwner('u'),undefined,'docx')).toThrow('ARTIFACT_DOCUMENT_INVALID');
  }finally{db.close();}
+});
+
+describe('generated file time limit',()=>{
+ const workbook={name:'Rapor',workbookJson:JSON.stringify([{name:'Veri',rows:[['Ad','Adet'],['Örnek',3]]}])};
+ it('serves a file until 24 hours after it was made, then deletes it',()=>{
+  let clock=Date.UTC(2026,11,18,12,0);
+  const db=openHafizeDb(':memory:'),crypto=createEnvelopeCrypto({db,masterKey:randomBytes(32)}),store=createArtifactStore(db,()=>clock);
+  try{
+   const receipt=store.create('u',workbook,crypto.forOwner('u'));
+   expect(receipt.expiresAt).toBe(new Date(Date.UTC(2026,11,19,12,0)).toISOString());
+   expect(receipt.markdown).toBe('[Rapor.xlsx ('+receipt.size+' bayt)](/api/files/'+receipt.id+') · 19.12.2026 15:00 tarihine kadar indirilebilir; sonra silinir. Sunucu yeniden başlarsa daha önce kaybolabilir.');
+   clock+=ARTIFACT_TTL_MS-1;
+   expect(store.read(receipt.id,'u',crypto.forOwner('u'))?.sha256).toBe(receipt.sha256);
+   clock+=1;
+   expect(store.read(receipt.id,'u',crypto.forOwner('u'))).toBeNull();
+   expect(db.prepare('SELECT COUNT(*) AS n FROM generated_artifacts').get()).toEqual({n:0});
+  }finally{db.close();}
+ });
+ it('never serves an expired file even before it is removed, and frees the owner\'s slots when a new file is made',()=>{
+  let clock=Date.UTC(2026,11,18,12,0);
+  const db=openHafizeDb(':memory:'),crypto=createEnvelopeCrypto({db,masterKey:randomBytes(32)}),store=createArtifactStore(db,()=>clock);
+  try{
+   const old=Array.from({length:20},()=>store.create('u',workbook,crypto.forOwner('u')));
+   expect(()=>store.create('u',workbook,crypto.forOwner('u'))).toThrow('ARTIFACT_CAPACITY');
+   const other=store.create('v',workbook,crypto.forOwner('v'));
+   clock+=ARTIFACT_TTL_MS;
+   // A stale row that no purge has reached yet is still refused.
+   db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at,format) SELECT ?,owner_id,name,size,sha256,content_enc,?,format FROM generated_artifacts WHERE id=?').run('file_ffffffffffffffffffff',clock-ARTIFACT_TTL_MS-5,old[0]!.id);
+   const fresh=store.create('u',workbook,crypto.forOwner('u'));
+   expect(store.read(fresh.id,'u',crypto.forOwner('u'))).not.toBeNull();
+   expect(store.read('file_ffffffffffffffffffff','u',crypto.forOwner('u'))).toBeNull();
+   expect(store.read(other.id,'v',crypto.forOwner('v'))).toBeNull();
+   expect(db.prepare('SELECT COUNT(*) AS n FROM generated_artifacts').get()).toEqual({n:1});
+   expect(store.purgeExpired()).toBe(0);
+  }finally{db.close();}
+ });
 });
