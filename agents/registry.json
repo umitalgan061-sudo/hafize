@@ -59,6 +59,7 @@
           "vision.analyze",
           "image.generate",
           "artifact.create",
+          "geo.compute",
           "diagram.render",
           "web.render",
           "action.undo",
