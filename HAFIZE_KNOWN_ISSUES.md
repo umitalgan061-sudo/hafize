@@ -1,5 +1,10 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 · Üretilen dosyalar ve gerçek Chromium testleri
+
+- Kapandı: üretilen Word/Excel dosyaları hiç silinmiyordu; 20 dosyadan sonra yeni dosya `ARTIFACT_CAPACITY` (507) ile reddediliyordu. #1673 ile dosya 24 saat indirilebilir, sonra siliniyor; makbuz son indirme zamanını ve sunucu yeniden başlarsa daha önce kaybolabileceğini söylüyor.
+- #1672'nin ilk koşusunda Chrome'u doğrudan çalıştıran iki hayvan testi paralel grupta `spawnSync ... ETIMEDOUT` verdi. Bu tür altı test dosyası da sıralı gerçek Chromium grubuna alındı; grup bir kez ısınma açılışıyla başlıyor (90 sn sınır, süre yazdırılıyor). Ürünün 15 sn açılış sınırı değişmedi. Bir koşuda ısınmadan önce `page-inspection` üç denemede `BROWSER_START_TIMEOUT` vermişti; ısınmadan sonraki koşular yeşil.
+
 ## 18 Aralık 2026 · BROWSER_CONNECT_TIMEOUT ölçümü
 
 - Ölçülen aşama: Chromium DevTools adresini yazdıktan sonra WebSocket'in açılması (sunucu kipinde 5 sn sınırı). Tam regresyonda (run 50306515370, 1. deneme) `web-browse-session-dom` testi 19,7 sn sürüp bu aşamada düştü; aynı test tek başına ve yeniden koşuda geçti. Neden: 4 çekirdekli CI makinesinde yüzlerce test dosyası aynı anda koşarken soğuk Chromium'a işlemci kalmaması.
