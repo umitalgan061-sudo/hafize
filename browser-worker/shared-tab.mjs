@@ -286,7 +286,7 @@ export async function agentStep(s,b,{now,alive,pause,capture,tabs,popups}){
  if(tab){
   if(!tabs)deny('BROWSER_TARGET_NOT_ALLOWED',403);
   if(a.kind==='newtab'){await tabs.open(a.url);outcome='tab_opened';}
-  else if(a.kind==='tab'){tabs.switch(a.index);outcome='tab_switched';}
+  else if(a.kind==='tab'){await tabs.switch(a.index);outcome='tab_switched';}
   else{await tabs.close(a.index);outcome='tab_closed';}
   guard();
  }

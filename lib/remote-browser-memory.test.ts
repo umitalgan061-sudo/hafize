@@ -7,6 +7,12 @@ describe('worker cgroup memory guard',()=>{
   const read=(p:string)=>String(p.endsWith('memory.current')?503*MIB:512*MIB);
   expect(readMemoryPressure(read)).toEqual({known:true,usedMiB:503,limitMiB:512,pressure:true});
  });
+ it('counts the working set, not page cache the kernel can reclaim',()=>{
+  const files:Record<string,string>={'/sys/fs/cgroup/memory.current':String(485*MIB),'/sys/fs/cgroup/memory.max':String(512*MIB),'/sys/fs/cgroup/memory.stat':'anon '+300*MIB+'\nactive_file '+40*MIB+'\ninactive_file '+145*MIB+'\n'};
+  expect(readMemoryPressure((p:string)=>files[p])).toEqual({known:true,usedMiB:340,limitMiB:512,pressure:false});
+  files['/sys/fs/cgroup/memory.stat']='inactive_file '+5*MIB;
+  expect(readMemoryPressure((p:string)=>files[p])).toMatchObject({usedMiB:480,pressure:true});
+ });
  it('ignores unknown unlimited and nonsensical cgroup values',()=>{
   expect(readMemoryPressure(()=> 'max')).toEqual({known:false,pressure:false});
   expect(readMemoryPressure(()=>{throw Error('not mounted');})).toEqual({known:false,pressure:false});

@@ -57,6 +57,44 @@ describe('multi-tab session',()=>{
   await m.execute(owner,{op:'close',id});
   for(const p of f.pages)expect(p.close).toHaveBeenCalled();
  });
+ it('keeps only the active tab open with oneLiveTab and reopens a tab at its address on switch',async()=>{
+  const f=fakeBrowser(),m=createSessionManager({browser:f.browser,pause:async()=>{},generalWeb:true,oneLiveTab:true});
+  expect(m.oneLiveTab).toBe(true);
+  const {id}=await m.execute(owner,{op:'open',url:'hafize:yeni-sekme'}) as {id:string};
+  await m.execute(owner,{op:'control',id,kind:'take'});
+  await m.execute(owner,{op:'navigate',id,url:'https://example.com/'});
+  const two=await m.execute(owner,{op:'tab',id,action:'open',url:'https://example.org/'}) as {tabs:{url:string;title:string;active:boolean}[]};
+  // The first tab's page closed before the second opened; its address and title stay in the strip.
+  expect(f.pages[0]!.close).toHaveBeenCalled();
+  expect(f.pages[0]!.close.mock.invocationCallOrder[0]).toBeLessThan(f.browser.openPage.mock.invocationCallOrder[1]!);
+  expect(two.tabs).toEqual([{title:'Başlık 0',url:'https://example.com/',active:false},{title:'Başlık 1',url:'https://example.org/',active:true}]);
+  await m.execute(owner,{op:'tab',id,action:'open',url:'https://example.net/'});
+  expect(f.pages.filter(p=>!p.close.mock.calls.length)).toHaveLength(1);
+  const back=await m.execute(owner,{op:'tab',id,action:'switch',index:0}) as {url:string;tabs:{url:string;active:boolean}[]};
+  expect(f.pages).toHaveLength(4);
+  expect(f.pages[3]!.send).toHaveBeenCalledWith('Page.navigate',{url:'https://example.com/'});
+  expect(back.url).toBe('https://example.com/');
+  expect(f.pages.filter(p=>!p.close.mock.calls.length)).toEqual([f.pages[3]]);
+  // Closing the active tab wakes its neighbour; closing a resting tab opens nothing.
+  const closed=await m.execute(owner,{op:'tab',id,action:'close',index:0}) as {url:string;tabs:{url:string}[]};
+  expect(closed.tabs.map(t=>t.url)).toEqual(['https://example.org/','https://example.net/']);
+  expect(f.pages).toHaveLength(5);
+  expect(closed.url).toBe('https://example.org/');
+  await m.execute(owner,{op:'tab',id,action:'close',index:1});
+  expect(f.pages).toHaveLength(5);
+  await m.execute(owner,{op:'close',id});
+  for(const p of f.pages)expect(p.close).toHaveBeenCalled();
+ });
+ it('checks memory before reopening a resting tab',async()=>{
+  const f=fakeBrowser();let pressure=false;
+  const m=createSessionManager({browser:{...f.browser,shutdown:vi.fn()},pause:async()=>{},generalWeb:true,oneLiveTab:true,memoryCheck:()=>({pressure})});
+  const {id}=await m.execute(owner,{op:'open',url:'hafize:yeni-sekme'}) as {id:string};
+  await m.execute(owner,{op:'control',id,kind:'take'});
+  await m.execute(owner,{op:'tab',id,action:'open',url:'https://example.org/'});
+  pressure=true;
+  await expect(m.execute(owner,{op:'tab',id,action:'switch',index:0})).rejects.toMatchObject({code:'BROWSER_MEMORY_PRESSURE'});
+  expect(f.pages).toHaveLength(2);
+ });
  it('refuses malformed tab requests before touching the browser',async()=>{
   const {f,m,id}=await ownerTab();
   await m.execute(owner,{op:'control',id,kind:'take'});

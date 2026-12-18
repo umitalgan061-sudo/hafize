@@ -10,6 +10,14 @@ describe('container memory headroom', () => {
     expect(containerMemoryHeadroom(files({ '/sys/fs/cgroup/memory.max': String(512 * MB), '/sys/fs/cgroup/memory.current': String(400 * MB) })))
       .toEqual({ limitBytes: 512 * MB, usedBytes: 400 * MB, freeBytes: 112 * MB });
   });
+  it('does not count reclaimable page cache as used memory', () => {
+    const stat = 'anon 150000000\nfile 200000000\nactive_file ' + 60 * MB + '\ninactive_file ' + 140 * MB + '\n';
+    expect(containerMemoryHeadroom(files({ '/sys/fs/cgroup/memory.max': String(512 * MB), '/sys/fs/cgroup/memory.current': String(400 * MB), '/sys/fs/cgroup/memory.stat': stat })))
+      .toEqual({ limitBytes: 512 * MB, usedBytes: 260 * MB, freeBytes: 252 * MB });
+    expect(containerMemoryHeadroom(files({ '/sys/fs/cgroup/memory.max': String(512 * MB), '/sys/fs/cgroup/memory.current': String(100 * MB), '/sys/fs/cgroup/memory.stat': 'inactive_file ' + 900 * MB })))
+      .toEqual({ limitBytes: 512 * MB, usedBytes: 0, freeBytes: 512 * MB });
+    expect(containerMemoryHeadroom(files({ '/sys/fs/cgroup/memory.max': 'max', '/sys/fs/cgroup/memory/memory.limit_in_bytes': String(512 * MB), '/sys/fs/cgroup/memory/memory.usage_in_bytes': String(300 * MB), '/sys/fs/cgroup/memory/memory.stat': 'inactive_file 1\ntotal_inactive_file ' + 100 * MB }))?.usedBytes).toBe(200 * MB);
+  });
   it('falls back to cgroup v1 and treats unlimited as unknown', () => {
     expect(containerMemoryHeadroom(files({ '/sys/fs/cgroup/memory.max': 'max', '/sys/fs/cgroup/memory/memory.limit_in_bytes': String(512 * MB), '/sys/fs/cgroup/memory/memory.usage_in_bytes': String(100 * MB) }))?.freeBytes).toBe(412 * MB);
     expect(containerMemoryHeadroom(files({ '/sys/fs/cgroup/memory.max': 'max', '/sys/fs/cgroup/memory.current': '1000' }))).toBeNull();
