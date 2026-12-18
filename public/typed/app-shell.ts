@@ -1780,6 +1780,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
     // goes to the live tab only when the paired companion can open the web; otherwise the chat answers.
     const intent=parseLiveTabTask(clean)?null:parseBrowserIntent(clean);
     const intentGoal=intent&&(intent.scope==='page'?browserPanel.liveActive():browserPanel.liveWeb())?intent.goal:null;
+    // “Google'ı aç”: only opening a known site. With the companion this needs no model step, so it works even when the model is busy.
+    if(intent?.open&&browserPanel.liveWeb()&&(!browserPanel.liveActive()||browserPanel.liveBrowsing())){
+      if(editingMessageId){if(!replaceEditedTurn(editingMessageId,clean))return;}else addMessage('user',clean);
+      const host=new URL(intent.open).hostname;
+      addMessage('assistant',browserPanel.open(intent.open)?host+' yerel canlı sekmede açılıyor; kontrol sende. Hafize’nin sayfada bir şey yapmasını istersen sohbete yaz.':browserPanel.agentTask(intent.goal));
+      ui.messageInput.value='';autoResizeComposer();chatScroll?.follow({force:true});return;
+    }
     const liveTask=parseLiveTabTask(clean)??intentGoal??(browserPanel.liveAsking()&&clean.length<=300&&!parseBrowserPanelCommand(clean)?'__answer__':null);
     if(liveTask==='__answer__'){
       if(editingMessageId){if(!replaceEditedTurn(editingMessageId,clean))return;}else addMessage('user',clean);

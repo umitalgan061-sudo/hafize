@@ -45,11 +45,13 @@ export function parseLiveTabTask(raw:unknown):string|null{
 // Decided locally and conservatively: a plain knowledge question stays in the
 // chat. The caller starts the live tab only when the paired companion can open
 // the general web (or, for “this page”, when a live tab is already open).
-export type BrowserIntent={goal:string;scope:'site'|'web'|'page'};
+/** open: the request is only “open this site”, so the panel can open it at once, with no model step. */
+export type BrowserIntent={goal:string;scope:'site'|'web'|'page';open?:string};
 const SITES:Readonly<Record<string,string>>=Object.freeze({
  google:'google.com',youtube:'youtube.com',github:'github.com',wikipedia:'wikipedia.org',vikipedi:'wikipedia.org',booking:'booking.com',trivago:'trivago.com.tr',airbnb:'airbnb.com',tripadvisor:'tripadvisor.com.tr',
  trendyol:'trendyol.com',hepsiburada:'hepsiburada.com',sahibinden:'sahibinden.com',amazon:'amazon.com.tr',n11:'n11.com',yandex:'yandex.com.tr',bing:'bing.com',duckduckgo:'duckduckgo.com',
  linkedin:'linkedin.com',reddit:'reddit.com',stackoverflow:'stackoverflow.com',instagram:'instagram.com',enuygun:'enuygun.com',obilet:'obilet.com',etstur:'etstur.com',jollytur:'jollytur.com',tatilsepeti:'tatilsepeti.com',
+ chatgpt:'chatgpt.com',facebook:'facebook.com',twitter:'x.com',netflix:'netflix.com',whatsapp:'web.whatsapp.com',gmail:'mail.google.com',spotify:'open.spotify.com',
  eksisozluk:'eksisozluk.com',hurriyet:'hurriyet.com.tr',haberturk:'haberturk.com',ntv:'ntv.com.tr',sozcu:'sozcu.com.tr',akakce:'akakce.com',cimri:'cimri.com',yemeksepeti:'yemeksepeti.com',getir:'getir.com'
 });
 const fold=(s:string)=>s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
@@ -67,18 +69,23 @@ function near(a:string,b:string){
 }
 // Turkish case endings after a name or domain: google'ı, githuba, booking.com'da …
 const SUFFIX=/(?:'|’)?(?:yi|yu|yı|yü|i|ı|u|ü|ya|ye|a|e|da|de|ta|te|dan|den|tan|ten|daki|deki|taki|teki|nin|nın|nun|nün|in|ın|un|ün)$/;
-function siteIn(words:string[]):string|null{
+function siteMatch(words:string[]):{host:string;used:number[]}|null{
  // Two-word names (“ekşi sözlük”, “stack overflow”, “tatil sepeti”) are also tried joined.
- const joined=words.slice(1).map((w,i)=>words[i]+w);
- for(const w of [...words,...joined]){
+ const tries:[string,number[]][]=[...words.map((w,i):[string,number[]]=>[w,[i]]),...words.slice(1).map((w,i):[string,number[]]=>[words[i]+w,[i,i+1]])];
+ for(const [w,used] of tries){
   const bare=w.replace(/['’]/g,'');
   const domain=/^((?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|edu|gov|info|co)(?:\.tr)?|[a-z0-9-]+\.tr)(?:['’][a-z]+)?$/.exec(w);
-  if(domain)return domain[1]!;
-  for(const cand of [bare,w.replace(SUFFIX,'')])for(const [name,host] of Object.entries(SITES))if(near(cand,name))return host;
-  for(const [name,host] of Object.entries(SITES))if(bare.startsWith(name)&&bare.length-name.length<=4&&SUFFIX.test(bare.slice(name.length)))return host;
+  if(domain)return {host:domain[1]!,used};
+  for(const cand of [bare,w.replace(SUFFIX,'')])for(const [name,host] of Object.entries(SITES))if(near(cand,name))return {host,used};
+  for(const [name,host] of Object.entries(SITES))if(bare.startsWith(name)&&bare.length-name.length<=4&&SUFFIX.test(bare.slice(name.length)))return {host,used};
  }
  return null;
 }
+const siteIn=(words:string[])=>siteMatch(words)?.host??null;
+// Words that only say where to open it: “tarayıcında”, “yeni sekmede”, “Hafize'de”.
+// Also a split case ending (“chatgpt yi”) and the domain ending left by dropped dots (“booking com”).
+const BROWSER_WORD=/^(?:tarayicida|tarayicinda|tarayicimda|browserda|browserde|yeni|sekmede|kendi|hafizede|hafize|yi|yu|i|u|ye|ya|a|e|com|net|org|tr)$/;
+const OPEN_ONLY=/^(?:(?:sitesini|sayfasini|adresini|uygulamasini|sitesine|sayfasina|ana sayfasini) )?(?:ac|acar misin|acabilir misin|acsana|git|gir|ziyaret et)$/;
 const OPEN=/(?:^| )(?:ac|acar misin|acabilir misin|acsana|acar mısın|git|gir|bak|goster|ziyaret et)(?: lutfen)?$/;
 const KNOWLEDGE=/(?:^| )(?:nedir|kimdir|ne demek|ne demektir|neden|nicin|nasil yapilir|ne zaman|kac yasinda|anlami ne)$/;
 const RESEARCH=/(?:^| )(?:ara(?:stir|str|tir|sitir)|karsilastir|karsilastr|incele|fiyatlar(?:in|ina|ini)? bak|fiyatina bak|fiyatlarina bak|bul|listele)(?:ir misin|abilir misin| lutfen)?$/;
@@ -107,8 +114,12 @@ export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
  const words=t.split(' ');
  const page=PAGE.test(t)&&/(?:incele|bak|oku|anlat|ozetle|kaydir|tikla|bul|karsilastir|fiyat|listele|goster|ne yaziyor|ne var)/.test(t);
  if(page&&!urls.length&&!siteIn(words)&&!MANY.test(t))return {goal,scope:'page'};
- const site=urls.length?'adres':siteIn(words);
+ const match=urls.length?null:siteMatch(words);
+ const site=urls.length?'adres':match?.host??null;
+ if(match&&OPEN.test(t)&&OPEN_ONLY.test(words.filter((w,i)=>!match.used.includes(i)&&!BROWSER_WORD.test(w)).join(' ')))return {goal,scope:'site',open:'https://'+match.host+'/'};
  if(site&&(OPEN.test(t)||RESEARCH.test(t)||/(?:^| )(?:ara|arat|bak|bul|listele)$/.test(t)||/(?:sitesini|sayfasini|adresini|depomu|hesabimi|profilimi) (?:ac|incele|goster)/.test(t)||/(?:de|da|te|ta) (?:ara|arat|bak|bul)$/.test(t)))return {goal,scope:'site'};
+ // “X'i tarayıcında aç” for a site Hafize does not know by name: the live tab finds it.
+ if(OPEN.test(t)&&words.some(w=>/^(?:tarayicida|tarayicinda|tarayicimda|browserda|browserde)$/.test(w))&&words.length>=3)return {goal,scope:'web'};
  if(asked&&!RESEARCH.test(t))return null;
  if(RESEARCH.test(t)&&(FRESH.test(t)||WEBWORD.test(t)||MANY.test(t)))return {goal,scope:'web'};
  if(WEBSEARCH.test(t)||RESEARCH_THEN.test(t)&&FRESH.test(t))return {goal,scope:'web'};
