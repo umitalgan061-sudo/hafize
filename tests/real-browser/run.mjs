@@ -288,6 +288,8 @@ import {verifyPanelAgent} from './panel-agent.mjs';
 await scenario('Panel model kipinde devir ve onaylı gönderim',()=>verifyPanelAgent(browser));
 import {verifyGeneralWeb} from './general-web.mjs';
 await scenario('Genel web: gerçek site, bağlantı, geri, yerel ağ ve meta veri engeli',()=>verifyGeneralWeb());
+import {verifyPanelBrowse} from './panel-browse.mjs';
+await scenario('Panel adres çubuğu: genel web yerel canlı sekmede, sohbet görevine devir',()=>verifyPanelBrowse(browser));
 await browser.close();
 
 const passed = results.filter((r) => r.ok).length;

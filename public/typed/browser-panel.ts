@@ -40,10 +40,31 @@ export function createBrowserPanel(options:Options) {
     },goal?{goal,decide:options.decide!,report:options.report!}:undefined);
     return goal?(localClient.canBrowseWeb()?'Canlı sekmeyi açıyorum; gerekli herkese açık sitelere ben gideceğim ve adımları ben seçeceğim. Gönderim, satın alma veya giriş gerekirse sana soracağım; istediğin an kontrolü devralabilirsin.':'Canlı sekmeyi açıyorum; adımları ben seçeceğim, göndermeden önce onayını isteyeceğim. Panelden izleyebilir, istediğin an kontrolü devralabilirsin.'):'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
   }
+  /** The owner's own browsing: with a paired general-web companion the address opens in the real local Chromium, not in an embedded frame that many sites refuse. */
+  function browseLive(url:string):'live'|'busy'|'no'{
+    if(!localClient?.canBrowseWeb()||remoteBrowserTarget(url))return 'no';
+    if(exercise)return exercise.browsing()&&exercise.visit(url)?'live':'busy';
+    for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}
+    tabs.length=0;active=0;comparing=false;
+    interactionRevision++;
+    panel!.dataset.exercise='true';
+    exercise=showHandoff(doc,stage,localClient,message=>{
+      exercise=undefined;
+      if(panel){delete panel.dataset.exercise;update();status.hidden=false;status.textContent=message;}
+    },undefined,{url});
+    return 'live';
+  }
   /** A live-tab task from the chat: opens the panel if needed; the model chooses the steps. */
   function agentTask(goal:string):string{
     if(!localClient){mount();return engineMessage(engineFor('live-web'))+' Bağladıktan sonra isteğini tekrar gönder.';}
     mount();
+    if(exercise?.browsing()){
+      if(!options.decide||!options.report)return 'Bu ekranda Hafize’nin modeline bağlanılamıyor.';
+      const at=exercise.url();
+      const task=(goal+(at?' (Şu an açık sayfa: '+at+')':'')).slice(0,600);
+      if(!exercise.beginTask({goal:task,decide:options.decide,report:options.report}))return 'Canlı sekme henüz hazır değil. Son işlemin bitmesini bekle.';
+      return 'Aynı canlı sekmede devam ediyorum; adımları ben seçeceğim.';
+    }
     if(exercise){
       const r=exercise.follow(goal);
       if(r==='started')return 'Aynı canlı sekmede devam ediyorum; adımları panelden izleyebilirsin.';
@@ -162,8 +183,13 @@ export function createBrowserPanel(options:Options) {
   }
   function go(raw:string, fresh=false):boolean{
     interactionRevision++;
-    const url=embeddedBrowserUrl(raw,doc.location.origin);
+    // “google.com” is accepted as https://google.com, as in an ordinary address bar.
+    const typed=raw.trim();
+    const url=embeddedBrowserUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed)||!typed?typed:'https://'+typed,doc.location.origin);
     if(!url){status.textContent='Bu adres gömülü tarayıcı için uygun değil. Herkese açık bir HTTPS alan adı gir.';return false;}
+    const live=browseLive(url);
+    if(live==='live'){address.value=url;status.hidden=false;status.textContent='Yerel Chromium’da canlı sekmede açılıyor; kontrol sende.';return true;}
+    if(live==='busy'){status.hidden=false;status.textContent='Hafize canlı sekmede çalışıyor. Kontrolü devralıp canlı sekmenin adres çubuğunu kullan.';return false;}
     const tab=current();
     if(fresh||!tab){if(!addTab(url)){status.textContent='En fazla üç açık sekme. Önce bir sekmeyi kapat.';return false;}}
     else{tab.history=visitBrowserHistory(tab.history,url);navigate(tab);}
@@ -223,7 +249,7 @@ export function createBrowserPanel(options:Options) {
     const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
     add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
     closeTab=button('×',removeTab,'Etkin sekmeyi kapat');compareButton=button('Yan yana',()=>{interactionRevision++;comparing=!comparing;update();},'Sekmeleri yan yana göster');compareButton.className='hz-browser-compare';tabsRow.append(tabBar,compareButton,add,closeTab);
-    const form=element('form','hz-browser-toolbar');
+    const form=element('form','hz-browser-toolbar');form.noValidate=true;
     back=button('‹',()=>step(-1),'Önceki girilen adres');forward=button('›',()=>step(1),'Sonraki girilen adres');reload=button('↻',()=>{const t=current();if(t)navigate(t);},'Girilen adresi yeniden yükle');
     address=element('input');address.type='url';address.placeholder='https://…';address.autocomplete='off';address.spellcheck=false;address.setAttribute('aria-label','İnternet adresi');
     const submit=element('button');submit.type='submit';submit.textContent='Aç';
@@ -299,7 +325,7 @@ export function createBrowserPanel(options:Options) {
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }
-  function open(url?:string){if(exercise)return false;mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
+  function open(url?:string){if(exercise&&!exercise.browsing())return false;mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
   function openMany(raw:readonly string[],sideBySide=false){
     const urls=[...new Set(raw.map(u=>embeddedBrowserUrl(u,doc.location.origin)).filter((u):u is string=>Boolean(u)))].slice(0,MAX_BROWSER_TABS);
     if(exercise)return {opened:0,existing:0,skipped:urls.length};
