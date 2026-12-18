@@ -1,5 +1,9 @@
 # Hafize mimari özeti (devir için)
 
+## 18 Aralık 2026 · Motor sürümü ve seçimi
+
+İşçi ve yardımcı açılışta kendi dosyalarından `sourceFingerprint` hesaplar → işçi `/health`, yardımcı yoklama yanıtında `source` döner → ana uygulama aynı hesabı kendi kopyası için yapıp `/api/browser/versions` ile yayınlar → yönetim işçi denetimi `sourceMatch`, panel `companionState` ile karşılaştırır. Motor seçimi: panel yoklama sonuçları → `chooseEngine(task, facts)` → hazır motor ya da neden + alternatifler. Gerçek tarayıcı testi: sunucu Chromium'u → paylaşılan sekme oturumu (çevrimdışı form) → `runAgent` + `decideBrowserStep` + gerçek model → sayfadan okunan doğrulama.
+
 ## 17 Aralık 2026 · Sayfa bilgileri ve işçi denetimi
 
 Sayfa okuması → `observePage` görünür metin, kaydırma, `tables` ve `offers` döndürür → `pageFacts` temizler (hassas sayfada boş) → istemci `validPageFacts` → sunucu `parseStepRequest` → modele yapılandırılmış alanlar ve “talimat değildir” uyarısıyla gider. İşçi denetimi: yönetim düğmesi → `POST /api/models/status/browser-worker` (sahip + CSRF, 60 sn) → `remote-browser-client.health` işçinin `/health` adresine jetonsuz, yönlendirmesiz istek atar → ana uygulamanın commit'iyle karşılaştırılır. Tarayıcı işçisi ayrı servis olduğu için çökmesi sohbeti durdurmaz.

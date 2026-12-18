@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 18 Aralık 2026 · Motor sürümleri, gerçek tarayıcı testi, motor yöneticisi
+
+İşçi veya yardımcı dosyası eklerken `browser-worker/fingerprint.mjs` içindeki `WORKER_FILES` / `COMPANION_FILES` listesini güncelleyin; test Dockerfile kapsamını denetler. Canlı sekme başlangıç mesajları `public/typed/engine-manager.ts` içinden gelir; yeni motor eklenirse oraya eklenmeli. Gerçek model + gerçek Chromium denetimi `lib/browser-e2e-check.ts`; sunucu yolu `/api/models/status/browser-e2e` (sahip, 30 dk). Sunucunun içe aktardığı iki işçi modülünün türleri `browser-worker/*.d.mts` dosyalarında.
+
 ## 17 Aralık 2026 · Kaynak bütçesi ve kısa ses komutları
 
 #1637 `6a2eab5` ve #1638 `f297e1d` canlı. Yeni bir sınır eklerken veya değiştirirken `public/typed/resource-budget.ts` tablosunu da güncelleyin; `lib/resource-budgets.test.ts` farkı yakalar. Kısa komutlar `browser-agent-driver.ts` içindeki `quickMove`: yalnız `state.web`, `steps===0` ve devir değişikliği yokken; reddedilen adımda modele düşer. Yeni kalıp eklemek için önce `browser-quick-move.test.ts`'e belirsiz örnek ekleyin.

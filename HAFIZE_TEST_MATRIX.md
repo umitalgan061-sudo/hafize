@@ -1,5 +1,15 @@
 # Hafize test matrisi
 
+## 18 Aralık 2026 · Gizli sekme, motor sürümleri ve gerçek tarayıcı görevi
+
+| Alan | Kanıt | Tür | Açık kabul |
+|---|---|---|---|
+| Gizli sekme yoklaması | `lib/hidden-tab-polling.test.ts` 5 test, `task-notifications.test.ts` gizli sekme bölümü | birim | Render panelinde uyku gözlemi |
+| Motor kod özeti | `lib/browser-engine-versions.test.ts` 9 test (CRLF, sıra, Dockerfile kapsamı, sağlık ve yoklama alanı, güncelleme planı) | birim + canlı (`/api/browser/versions`) | İşçi yeniden dağıtımı, yardımcı güncellemesi |
+| Gerçek model + gerçek Chromium görevi | `lib/browser-e2e-check.test.ts`: doğru politika 6/6, yanlış şehir yalnız alan ve başlık denetiminde düşüyor | gerçek Chromium + betikli politika (LLM değil), CI | Yönetim düğmesiyle gerçek model sonucu |
+| Motor seçimi | `public/typed/engine-manager.test.ts` 8 test | birim | Telefonda ve bilgisayarda panel mesajı gözlemi |
+| Yayın kalite kararı | `scripts/render-release-plan.test.mjs` | birim | — |
+
 ## 17 Aralık 2026 · Kaynak bütçesi ve kısa ses komutları kabulü
 
 | Alan | Kanıt | Tür | Açık kabul |

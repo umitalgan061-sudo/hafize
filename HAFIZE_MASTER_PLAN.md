@@ -1,5 +1,9 @@
 # Hafize ana geliştirme planı
 
+## 18 Aralık 2026 · Üretim özerkliği programı, ilk tur
+
+Tamam: gizli sekme yoklaması (#1640, canlı), motor kod özeti ve güvenli yardımcı güncelleyici (#1641, canlı), gerçek model + gerçek Chromium yönetim testi (#1643, canlı), motor yöneticisi (#1644), yayın kalite kararı düzeltmesi (#1645). Sırada: gerçek model sonucunun alınması (sahip), bulut tarayıcıda ağ yalıtımı testleri ve bellek ölçümü, görev motoru 2.0, araştırma 3.0, Türkçe 3.0 değerlendirmesi, güvenlik denetimi. Kullanıcı müdahalesi bekliyor: bulut işçisinin yeniden dağıtımı, Windows yardımcısının güncellenmesi, fiziksel cihaz ve ses testleri.
+
 ## 17 Aralık 2026 · Genel web programı, üçüncü tur
 
 Tamam: niyet doğruluğu bağımsız kümelerle ölçüldü ve %95'in üstünde (#1631), sayfa tabloları ve yapılandırılmış teklifler (#1632), yerel Chromium açılışında tek yeniden deneme (#1633), herkese açık sitede görev ortası devir testi (#1634), bulut işçisinin sürümünü ana uygulamadan ayrı denetleme (#1635). 20 kabul senaryosu sonuç türüne göre test matrisinde. Sırada: gerçek model ile tarayıcı uçtan uca (sahibin oturumu), ses komutunun cihazda denenmesi, işçinin yeniden dağıtılması (sahip), performans bütçeleri, Android tam ekran cihaz denemesi.

@@ -1,11 +1,17 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 notu
+
+- No 2: görev bildirimi yoklaması artık gizli sekmede seyreliyor ve 10 dakika sonra duruyor (#1640, canlı). Durum: Canlıya alındı; Render uyku gözlemi açık.
+- Yeni: bulut işçisinin ve yerel yardımcının güncel olup olmadığı artık kod özetiyle görülebiliyor (#1641), ama ikisi de henüz güncellenmedi. Kullanıcı müdahalesi bekliyor.
+- Yeni: bulut tarayıcıda genel web kapalı; ağ yalıtımı ve güvenlik testleri tamamlanmadan açılmayacak. Tamamlanmadı.
+
 35 bulgu, 14 Aralık 2026 denetim raporundan (main `f454acb` üzerinde statik inceleme). Durumlar: Açık, Kısmen, PR'da, Çözüldü (merge), Canlıda doğrulandı.
 
 | No | Öncelik | Alan | Sorun (kısa) | Durum | Kanıt |
 |---|---|---|---|---|---|
 | 1 | P0 | Upstash | Her korumalı API isteğinde denetim EVAL'i, devre kesiciyi atlıyor | Çözüldü (canlı doğrulama bekliyor) | #1410 `1042067` |
-| 2 | P0 | Upstash | Avatar 45 sn, cihaz paneli 30 sn, görev bildirimi 60 sn yoklama, gizli sekmede de | Kısmen | Doğrulama: avatar ve cihaz paneli gizli sekmede zaten duruyor; görev bildirimi gizli sekmede masaüstü bildirimi için bilerek sürüyor ve izleme deposu 30 sn önbellekli. Avatar ayarı her yoklamada Upstash GET yapıyordu: 5 dk sunucu önbelleği eklendi (sekme başına günde ~1.900 komut yerine ~290).  Cihaz paneli okumaları üye ve kurulum başına 60 sn önbellekte, her değişiklikte siliniyor (#1446 `dd686e7`). |
+| 2 | P0 | Upstash | Avatar 45 sn, cihaz paneli 30 sn, görev bildirimi 60 sn yoklama, gizli sekmede de | Canlıya alındı (#1640 `0f95f32`; Render uyku gözlemi açık) | Doğrulama: avatar ve cihaz paneli gizli sekmede zaten duruyor; görev bildirimi gizli sekmede masaüstü bildirimi için bilerek sürüyor ve izleme deposu 30 sn önbellekli. Avatar ayarı her yoklamada Upstash GET yapıyordu: 5 dk sunucu önbelleği eklendi (sekme başına günde ~1.900 komut yerine ~290).  Cihaz paneli okumaları üye ve kurulum başına 60 sn önbellekte, her değişiklikte siliniyor (#1446 `dd686e7`). |
 | 3 | P0 | Yönetim merkezi | Kesintide /admin.html sessizce ana sayfaya gidiyor | Çözüldü | #1409, `db41b19` |
 | 4 | P0 | Oturum | Uyku sonrası sahip oturumu yalnız Upstash'ten kurtarılıyor; Upstash hatasında tüm /api 503 | Kısmen (karar) | Upstash'siz imzalı oturum yedeği çıkış (logout) iptalini zayıflatır; kural gereği yapılmadı. Kesintide Google ile yeniden giriş yerel sahip oturumu açıyor. Asıl çözüm: kota tüketimini düşürmek (#1410) ve kalıcı yerel anlık görüntü (bulgu 6). #1446: üye askıya alma/iptal okuması 30 sn önbellekte; askıya alma, iptal ve silme önbelleği hemen temizliyor, güvenlik zayıflamadı. Uyku sonrası kota kesintisinde üye girişi bilerek kapalı kalıyor. |
 | 5 | P0 | Listeler | 5 sn oturum zaman aşımı, tek deneme | Çözüldü (#1416 `a334fa5`; oturum: 20 sn + geri çekilme #1409; model/ajan listesi 5/15/30/60 sn otomatik yeniden deneme ve sekme görünür olunca deneme) | #1409 |

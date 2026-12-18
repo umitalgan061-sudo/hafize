@@ -1,5 +1,13 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · Uyuyabilen Render, motor sürümleri ve gerçek tarayıcı testi yayınları
+
+- `0f95f32` (#1640): Render'a çıktı; açılış 6,1 sn, bellek 143 MB / 512 MB, şifreli yedek geri okundu, üç işlev denetimi geçti. Geri dönüş: `987f2c1`.
+- `dc8cfe6` (#1641): ilk yayın denemesi atlandı (başka dalın iptal edilen kalite koşusu, #1645 ile düzeltildi); `9bf2188` ile birlikte çıktı.
+- `9bf2188` (#1641, #1643): Render'a çıktı; açılış 6,6 sn, bellek 141 MB / 512 MB, şifreli yedek geri okundu, üç işlev denetimi geçti. `/api/browser/versions` canlıda `commit 9bf2188`, işçi `sha256:75358fb2dd199ed6`, yardımcı `sha256:f2a7007ac4d642da` döndürüyor. Geri dönüş: `0f95f32`.
+- `37b505f` (#1644, #1645): Render'a çıktı; açılış 6,6 sn, bellek 143 MB / 512 MB, şifreli yedek geri okundu, üç işlev denetimi geçti. Geri dönüş: `9bf2188`.
+- Bulut tarayıcı işçisi yeniden dağıtılmadı; sahip Render panelinden yeniden dağıtınca yönetimdeki işçi denetimi “işçi kodu güncel” göstermeli.
+
 ## 17 Aralık 2026 · Kaynak bütçesi ve kısa ses komutları yayınları
 
 - `6a2eab5` (#1637): Render'a çıktı; açılış 8,4 sn, bellek 116 MB / 512 MB, şifreli yedek geri okundu, ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Geri dönüş: `6464e78`.
