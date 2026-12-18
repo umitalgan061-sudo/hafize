@@ -37,6 +37,7 @@ export interface ToolServices {
   readonly geoCapabilities?: ToolService;
   readonly geoCapabilitiesBatch?: ToolService;
   readonly geoLayerCheck?: ToolService;
+  readonly geoCompute?: ToolService;
   readonly actionUndo?: ToolService;
   readonly workspaceFiles?: ToolService;
   readonly workspaceSqlite?: ToolService;
@@ -582,6 +583,15 @@ const CATALOG = new Map<string, ToolEntry>([
     definition: strictDefinition('geo_layer_check', "Bir WMS veya WFS servisinin katmanlarını TEK TEK sınar: GetCapabilities'ten katman listesini alır, her katmana Hafize sunucusunun ağından tek, küçük ve salt okunur istek gönderir (WMS: 16x16 GetMap, WFS: tek nesnelik GetFeature) ve her katman için ayrı sonuç döndürür. Kullanıcı bir haritadaki/serviste katmanların çalışıp çalışmadığını kontrol etmeni istediğinde kullan. Bir çağrı en fazla 100 katman dener; nextOffset dönerse kalan katmanlar için aynı URL ile offset vererek yeniden çağır ve tamamı bitmeden 'hepsi denetlendi' deme. Hata alan katman için 'çalışmıyor' deme; 'Hafize sunucusundan erişilemedi' de veya servisin hata metnini aktar.", {"url":{"type":"string","maxLength":4096},"service":{"type":"string","enum":["WMS","WFS"]},"version":{"type":"string","maxLength":12},"offset":{"type":"integer","minimum":0,"maximum":300},"limit":{"type":"integer","minimum":1,"maximum":100}}, ["url"]),
     available: (context) => typeof context.services?.geoLayerCheck === 'function',
     execute: async (args, context) => context.services!.geoLayerCheck!(args, context)
+  }],
+  ['geo_compute', {
+    permission: 'geo.compute',
+    kind: 'local',
+    timeoutMs: timeout(10000, 10000),
+    activity: { running: 'Koordinatlar hesaplanıyor', success: 'Koordinat hesabı tamamlandı', failure: 'Koordinat hesabı yapılamadı' },
+    definition: strictDefinition('geo_compute', "Koordinat dönüşümü, jeodezik mesafe ve poligon alanını Hafize sunucusunda ağ çağrısı olmadan hesaplar. Kullanıcı koordinat dönüştürme (örn. WGS 84 ile TUREF TM30/ITRF96 ya da UTM arası), iki veya daha çok nokta arası mesafe ya da bir parselin/poligonun alanını istediğinde kafadan hesaplama yapma; bu aracı kullan ve sonucu araçtan aktar. action: transform (from, to, points), distance (crs, points: en az 2), area (crs, points: en az 3, halka kapatılmadan da verilebilir). Noktalar [x, y] çiftleridir; EPSG:4326 için sıra [boylam, enlem]. Desteklenen EPSG: 4326, 3857, UTM 32601–32660 ve 32701–32760, TUREF TM27–TM45 (5253–5259). ED50 sistemleri (2319–2325, 23035–23038) bölgesel datum parametresi gerektirdiği için reddedilir; tahmin etme, kurumun onaylı dönüşümünü öner. Dönen note alanı varsa (TUREF ile WGS 84 eşit kabulü) kullanıcıya aktar.", {"action":{"type":"string","enum":["transform","distance","area"]},"from":{"type":"string","maxLength":16},"to":{"type":"string","maxLength":16},"crs":{"type":"string","maxLength":16},"points":{"type":"array","minItems":1,"maxItems":2000,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number"}}}}, ["action","points"]),
+    available: (context) => typeof context.services?.geoCompute === 'function',
+    execute: async (args, context) => context.services!.geoCompute!(args, context)
   }],
   ['action_undo', {
     permission: 'action.undo',

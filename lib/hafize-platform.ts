@@ -66,6 +66,7 @@ import { createEmergencyStop, emergencyStopStore } from './emergency-stop.ts';
 import { latestBenchmark, realUserStats } from './benchmark-report.ts';
 import { createLearningLoop } from './learning-loop.ts';
 import type { WebTools } from './web-tools.ts';
+import { geoCompute } from './geo-compute.ts';
 
 type Json = Record<string, unknown>;
 type Emit = (type: string, payload: unknown) => void;
@@ -446,6 +447,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
       geoCapabilities: async (args) => geoCapabilitiesService.capabilities({ url: args.url, service: args.service, version: args.version }),
       geoCapabilitiesBatch: async (args) => geoCapabilitiesService.batch({ services: args.services }),
       geoLayerCheck: async (args) => geoCapabilitiesService.layerCheck({ url: args.url, service: args.service, version: args.version, offset: args.offset, limit: args.limit }),
+      geoCompute: async (args) => geoCompute(args),
       actionUndo: async (args, context) => {
         const ownerId = owner(context);
         if (!args.actionId) return { recent: journal.list(ownerId, 10).filter((item) => item.status === 'done') };
