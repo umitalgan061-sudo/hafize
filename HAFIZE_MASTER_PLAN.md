@@ -1,5 +1,34 @@
 # Hafize ana geliştirme planı
 
+## 18 Aralık 2026 · İkinci üretim programı (Paket 0–10): plan ve Paket 0 denetimi
+
+Denetim zamanı: 18 Aralık 15.40 (TR), 21.00'de güncellendi. Denetim anında main `a3075a0`, canlı `96458f3`; bu belge yazılırken main ve canlı `0b08703` (#1662). Son main koşularının hepsi başarılı. Açık PR'lar yalnız sahibin eski PR'ları; dokunulmadı. Aşağıdaki sınıflar kod, test, CI ve canlı uçtan okunarak verildi; kodlanmış olan canlıda çalışıyor sayılmadı.
+
+**İstenen commit'ler**
+- `2699875` (#1650, modelsiz site açma): Kodlandı ve test edildi, canlıda yayında. Sahip cihazında elle denenmedi: Kullanıcı cihazında doğrulama bekliyor.
+- `7b39ebb` (#1652, panelde bulut canlı sekmesi): Kodlandı ve gerçek Chromium'da test edildi. Canlıda iki anahtar kapalı: Entegrasyonu eksik (Render ayarı ve işçinin yeniden dağıtımı sahipte).
+- `a84bbe0` (#1654, 512 MB işçide tek canlı sekme): Kodlandı, işçinin kendi görüntüsünde 512 MB sınırında ölçüldü (en çok 346 MiB). Render işçisi yeniden dağıtılmadı: Entegrasyonu eksik.
+- `fec2193` (#1656, acil durdurma yolu): Canlıda yayında, oturumsuz ret canlıda doğrulandı. Sahip oturumuyla düğme denenmedi: Kullanıcı cihazında doğrulama bekliyor.
+- `96458f3` (#1658, Türkçe niyet): Canlıda doğrulandı (yayın sonrası işlev denetimi), yeni sınama setinde %98.
+
+**Paketlere göre durum**
+- Paket 1 bulut tarayıcı: sahibe özel erişim, önce yerel sonra bulut seçimi, sekme sınırı, bellek koruması, oturum yalıtımı, devir ve acil durdurma kodda var ve testli. Sekme değişince kaydırma ve hassas olmayan düz metin taslağı koruma #1660 `e65ec39` ile canlıda (gerçek Chromium testli). Bulutta canlı sekme hâlâ kapalı (iki anahtar ve işçinin yeniden dağıtımı): Entegrasyonu eksik.
+- Paket 2 tarayıcı zekâsı: DOM ve erişilebilirlik okuma, tablo, form, bekleme, açılır pencere, sonuç doğrulama, enjeksiyon koruması kodda ve gerçek Chromium'da testli. Türkçe komut listesinin tamamı tek tek gerçek tarayıcıyla sınanmadı: kısmen Henüz geliştirilmedi (komut bazlı kabul testi).
+- Paket 3 görev çekirdeği: orchestrator `running / awaiting_approval / succeeded / failed / aborted` durumlarını, adım bağımlılığını ve yeniden planlamayı tutuyor. #1661 `ba70f21` ile her koşu tek görev sözlüğüne (`queued … cancelled`) çevriliyor ve ilerleme/liste yanıtında `lifecycle` olarak dönüyor: Kodlandı ve test edildi, canlıda. Arayüz henüz bu alanı göstermiyor; `queued` ve `planning` için ayrı kayıt yok (orchestrator koşuyu doğrudan başlatıyor): Entegrasyonu eksik.
+- Paket 4 değerlendirme: denetimde tarayıcı niyeti kümeleri (209 cümle) ve `evals/intent` altında yedi niyet kümesi (yaklaşık 500 cümle) vardı; 15 kategorili tek havuz yoktu. #1662 `0b08703` ile 525 cümlelik, ayarlama kümeleriyle çakışmayan havuz eklendi (210 cümle ayrık sınama): toplam %96, ilk temiz ayrık ölçüm %92,9. Yalnız yönlendirme ölçülüyor; yanıt doğruluğu ve görev tamamlama gerçek model ister. Model Laboratuvarı kodlu ama gerçek NIM/Groq sonucu alınmadı (anahtar yalnız Render'da): Kullanıcı müdahalesi bekliyor.
+- Paket 5 Hey Hafize: Android ön plan dinleme ve web ses yolu birleştirildi; fiziksel cihazda ölçülmedi: Kullanıcı cihazında doğrulama bekliyor. Eğitilmiş uyandırma modeli yok.
+- Paket 6 hafıza: şifreli kalıcılık, GitHub yedeği, tekrar ipuçlu hafıza inceleme ekranı var; yedek canlıda okundu. Render yeniden başlamasında hangi kayıtların kaldığı uçtan uca sınanmadı.
+- Paket 7 görev çalışma alanı: görev ilerleme ve bildirim parçaları var; istenen birleşik masaüstü/mobil çalışma alanı yok: Henüz geliştirilmedi.
+- Paket 8 gece bakımı: Hafize içinde 04.00 bakımı ve yönetim ekranı var, canlı günlük doğrulandı. Ücretsiz sunucu uyursa telafi ilk uyanışta.
+- Paket 9 kaynak: bellek başlığı, Upstash koruyucu ve geri çekilme, gizli sekme yoklama seyreltmesi var. Yönetimde birleşik kaynak tüketimi ekranı ve aylık tahmin eksik: Entegrasyonu eksik.
+- Paket 10 uçtan uca: 20 kabul senaryosu test matrisinde; bir kısmı yalnız simülasyonla geçiyor, ayrımı TEST_MATRIX'te.
+
+**Hatalı bulunan:** Bu denetimde yeni hata bulunmadı. Bilinen: sahibin Windows yardımcısı #1654'ten beri eski kodda (kurulu `f2a7007ac4d642da`; #1660 sonrası beklenen `sha256:ff99f2a939bb7c3e`).
+
+**Sıra:** #1660 (Paket 1, canlı) → #1661 (Paket 3, canlı) → #1662 (Paket 4, canlı) → Paket 9 kaynak ekranı → Paket 7 → kalanlar. Her adım PR, zorunlu kontroller, merge, yayın ve canlı denetimle.
+
+**Kullanıcı müdahalesi bekliyor:** Render'da `HAFIZE_BROWSER_WORKER_GENERAL_WEB=owner-only` (işçi) ve `HAFIZE_CLOUD_GENERAL_WEB=owner-only` (ana uygulama) ile işçinin yeniden dağıtımı; Windows yardımcısının güncellenmesi; Model Laboratuvarı ölçümü; acil durdurma denemesi; fiziksel cihaz ve ses testleri.
+
 ## 18 Aralık 2026 · Üretim özerkliği programı, ilk tur
 
 Tamam: gizli sekme yoklaması (#1640, canlı), motor kod özeti ve güvenli yardımcı güncelleyici (#1641, canlı), gerçek model + gerçek Chromium yönetim testi (#1643, canlı), motor yöneticisi (#1644), yayın kalite kararı düzeltmesi (#1645). Sırada: gerçek model sonucunun alınması (sahip), bulut tarayıcıda ağ yalıtımı testleri ve bellek ölçümü, görev motoru 2.0, araştırma 3.0, Türkçe 3.0 değerlendirmesi, güvenlik denetimi. Kullanıcı müdahalesi bekliyor: bulut işçisinin yeniden dağıtımı, Windows yardımcısının güncellenmesi, fiziksel cihaz ve ses testleri.

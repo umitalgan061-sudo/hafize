@@ -1,5 +1,10 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · e65ec39, ba70f21, 0b08703 (#1660–#1662)
+
+- `e65ec39` ve `ba70f21`: Render'a çıktı; açılış 7,0 sn, bellek 145 MB / 512 MB, şifreli yedek doğrulandı, üç işlev denetimi geçti. #1660'ın işçi tarafı Render işçisi yeniden dağıtılana kadar etkin değil.
+- `0b08703`: Render'a çıktı; açılış 7,0 sn, bellek 140 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Geri dönüş noktası: `ba70f21`.
+
 ## 18 Aralık 2026 · 96458f3 (#1658)
 
 - Canlıya alındı ve doğrulandı: açılış 7,0 sn, bellek 144 MB / 512 MB, şifreli yedek geri okundu; ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi geçti. Geri dönüş noktası: `8738166`.

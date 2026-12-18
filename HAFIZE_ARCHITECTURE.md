@@ -1,5 +1,9 @@
 # Hafize mimari özeti (devir için)
 
+## 18 Aralık 2026 · Görev durum sözlüğü
+
+`lib/task-lifecycle.ts` orchestrator koşusunun iç durumunu (`running / awaiting_approval / succeeded / failed / aborted` ve `abortReason`) kullanıcıya dönük tek sözlüğe çevirir: `queued, planning, running, waiting_for_user, paused, retrying, completed, failed, cancelled`. Çeviri salt okumadır; koşunun kendisini değiştirmez. Sekme durumu (#1660) yalnız işçi bellekte tutulur, diske veya yedeğe yazılmaz.
+
 ## 18 Aralık 2026 · Motor sürümü ve seçimi
 
 İşçi ve yardımcı açılışta kendi dosyalarından `sourceFingerprint` hesaplar → işçi `/health`, yardımcı yoklama yanıtında `source` döner → ana uygulama aynı hesabı kendi kopyası için yapıp `/api/browser/versions` ile yayınlar → yönetim işçi denetimi `sourceMatch`, panel `companionState` ile karşılaştırır. Motor seçimi: panel yoklama sonuçları → `chooseEngine(task, facts)` → hazır motor ya da neden + alternatifler. Gerçek tarayıcı testi: sunucu Chromium'u → paylaşılan sekme oturumu (çevrimdışı form) → `runAgent` + `decideBrowserStep` + gerçek model → sayfadan okunan doğrulama.
