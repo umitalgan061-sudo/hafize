@@ -1,5 +1,12 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 gece notu
+
+- `lib/web-browse-session-dom.test.ts` ana dal koşusunda bir kez `BROWSER_CONNECT_TIMEOUT` ile düştü, yeniden koşuda geçti (değişmemiş test, kararsız). Tekrarlarsa test zaman aşımı incelenmeli; eşik düşürülmeyecek.
+- Türkçe yönlendirme havuzunun ayrık kümesinde %93,8; %95 hedefinin altında. Kalan hatalar `node scripts/eval-turkish-routing.mjs` çıktısında.
+- Windows yardımcısı eski: kurulu `f2a7007ac4d642da`, beklenen `sha256:ff99f2a939bb7c3e`. Kullanıcı müdahalesi bekliyor.
+- Bulut işçisi #1654 ve #1660 sonrası yeniden dağıtılmadı; iki `owner-only` anahtarı kapalı. Kullanıcı müdahalesi bekliyor.
+
 ## 18 Aralık 2026 güvenlik notu
 
 - Acil durdurma, öğrenme ve ölçüm panelleri #1656 ile canlıda erişilebilir oldu. Acil durdurmanın sahip oturumuyla çalıştığı canlıda denenmedi; deneme otomasyonları durdurup yeniden açmayı gerektiriyor. Kullanıcı müdahalesi bekliyor (isteğe bağlı).

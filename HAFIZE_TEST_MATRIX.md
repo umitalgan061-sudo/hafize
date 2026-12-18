@@ -1,5 +1,13 @@
 # Hafize test matrisi
 
+## 18 Aralık 2026 · Sekme durumu ve Türkçe yönlendirme havuzu
+
+| Alan | Kanıt | Tür | Açık kabul |
+|---|---|---|---|
+| Sekme değişiminde durum koruma | `tests/real-browser/tab-state.mjs` (ubuntu + Windows), `lib/browser-multi-tab.test.ts` 2 durum | gerçek Chromium (Render değil) | Render işçisinde bulut sekmesiyle deneme (sahip) |
+| Görev sözlüğü | `lib/task-lifecycle.test.ts`, `lib/orchestrator-control.test.ts` | birim | Arayüzde gösterim |
+| Türkçe yönlendirme (15 kategori, 525 cümle) | `lib/turkish-routing-eval.test.ts`: toplam ≥%95, ayrık ≥%93, kategori ≥%85; ölçülen %96 / %93,8 | birim (modelsiz) | Gerçek modelle yanıt doğruluğu ve görev tamamlama |
+
 ## 18 Aralık 2026 · Türkçe niyet sınama seti 3
 
 | Alan | Kanıt | Tür | Açık kabul |

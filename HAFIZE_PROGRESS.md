@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · İkinci üretim programı: sekme durumu, görev sözlüğü, Türkçe havuz
+
+- **#1660 `e65ec39` (Canlıya alındı; ana uygulamada doğrulandı, işçide etkisi için yeniden dağıtım gerekiyor):** Bulut sekmesi dinlenmeye alınırken kaydırma konumu ve hassas olmayan düz metin alanları saklanıyor, aynı adrese dönülünce yalnız boş alanlara geri yazılıyor. Parola formları, kart, kimlik, IBAN, e-posta, telefon, adres, tek kullanımlık kod ve benzeri alanlar hiç okunmuyor. Yönlendirme olursa hiçbir şey geri yazılmıyor. Gerçek Chromium senaryosu (`tests/real-browser/tab-state.mjs`) ubuntu ve Windows'ta geçti.
+- **#1661 `ba70f21` (Canlıya alındı):** Orchestrator koşuları tek görev sözlüğüne çevriliyor (`completed`, `failed`, `waiting_for_user`, `paused`, `retrying`, `running`, `cancelled`). İlerleme ve liste yanıtında `lifecycle` alanı var; arayüz henüz göstermiyor.
+- **#1662 `0b08703` (Canlıya alındı):** 15 kategoride 35'er olmak üzere 525 cümlelik Türkçe yönlendirme havuzu (`tests/eval/turkish-routing-pool.json`), ölçüm betiği `scripts/eval-turkish-routing.mjs`. Önce %87,4 (ayrık %88,1). Yalnız geliştirme kümesinin hatalarından yapılan genel düzeltmelerden sonra ilk temiz ayrık ölçüm %92,9, ikinci turdan sonra toplam %96 (504/525), ayrık %93,8 (ayrık hatalar artık görülmüş sayılır). Eski niyet kümeleri ve tarayıcı niyeti kümeleri gerilemedi; sohbette yanlış açma 0.
+- **Ayrı tutulan sonuçlar:** Üç değişikliğin birim testleri (2800) ve CI gerçek; tarayıcı senaryosu gerçek Chromium ama Render işçisi değil. Türkçe ölçüm modelsiz yönlendiricinindir; gerçek modelin yanıt doğruluğu ve görev tamamlama oranı ölçülmedi. Ayrık kümede %95 hedefi tutmadı (%93,8).
+
 ## 18 Aralık 2026 · Türkçe niyet anlama ve kota denetimi
 
 - **#1658 `96458f3` (Canlıya alındı; canlı işlev doğrulandı: ana sayfa, sağlık, oturumsuz ret):** Türkçe tarayıcı niyetinde iki genel boşluk kapatıldı. “En ucuz kablosuz kulaklıkları araştır” gibi ürün araştırmaları alışveriş sözcüğüyle birlikteyse web'e gidiyor; “sayfadaki / sitedeki / sekmedeki …” istekleri açık sayfayı okuyor. Değişiklikten önce yazılan yeni sınama seti (50 cümle, Türkçe harfsiz yazılanlar dahil): önce 42/50 (%84), sonra 49/50 (%98). Geliştirme ve önceki iki sınama seti %100; hiçbir sette sohbet cümlesi tarayıcı açmadı. Kalan tek kaçırma (fiilden sonra üç sözcük) bilerek ayarlanmadı.

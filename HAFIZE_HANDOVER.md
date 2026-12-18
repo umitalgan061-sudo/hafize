@@ -1,5 +1,9 @@
 # Hafize devir notu
 
+## 18 Aralık 2026 · Sekme durumu, görev sözlüğü, Türkçe havuz
+
+Sekme durumu `browser-worker/session.mjs` (`READ_TAB_STATE`, `tabState`, `restoreTabState`); hassas alan listesi aynı ifadede, genişletilirken gerçek tarayıcı senaryosuna örnek ekleyin. Görev durumları `lib/task-lifecycle.ts`; yeni bir `abortReason` eklenirse eşlemeye de ekleyin. Türkçe havuz `tests/eval/turkish-routing-pool.json`: ayarlama yalnız `split: dev` hataları üzerinden yapılmalı, ayrık cümlelere bakarak kural yazılmamalı; havuzu genişletirken `lib/turkish-routing-eval.test.ts` çakışma denetimi koşar.
+
 ## 18 Aralık 2026 · Motor sürümleri, gerçek tarayıcı testi, motor yöneticisi
 
 İşçi veya yardımcı dosyası eklerken `browser-worker/fingerprint.mjs` içindeki `WORKER_FILES` / `COMPANION_FILES` listesini güncelleyin; test Dockerfile kapsamını denetler. Canlı sekme başlangıç mesajları `public/typed/engine-manager.ts` içinden gelir; yeni motor eklenirse oraya eklenmeli. Gerçek model + gerçek Chromium denetimi `lib/browser-e2e-check.ts`; sunucu yolu `/api/models/status/browser-e2e` (sahip, 30 dk). Sunucunun içe aktardığı iki işçi modülünün türleri `browser-worker/*.d.mts` dosyalarında.
