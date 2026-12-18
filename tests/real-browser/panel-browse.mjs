@@ -3,6 +3,8 @@ import {stripTypeScriptTypes} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {createSessionManager} from '../../browser-worker/session.mjs';
 import {createLocalBrowserServer} from '../../browser-worker/local-server.mjs';
+import {createEgressProxy} from '../../browser-worker/egress.mjs';
+import {createHeadlessBrowser} from '../../lib/headless-browser.ts';
 
 // The owner's own browsing with a paired general-web companion: the panel's
 // address bar opens the address in the real (local) Chromium tab with the
@@ -18,10 +20,11 @@ window.panel=createBrowserPanel({decide,report:m=>window.reports.push(m)});panel
 export async function verifyPanelBrowse(browser){
  const origin='http://127.0.0.1:19809';
  const pages=[];
- const manager=createSessionManager({generalWeb:true,allowKeyboard:true,browser:{async openPage(){
-  const p=await browser.newPage({viewport:{width:1100,height:800}});pages.push(p);
-  const c=await p.context().newCDPSession(p);
-  return {evaluate:e=>p.evaluate(e),send:(m,a)=>c.send(m,a),close:()=>p.close(),waitForLoad:ms=>p.waitForLoadState('load',{timeout:ms}).then(()=>true,()=>false)};
+ const proxy=createEgressProxy({generalWeb:true});
+ const worker=createHeadlessBrowser({idleMs:15000,isolatedProxy:await proxy.start(),localSandbox:process.platform==='win32'});
+ const events=[];
+ const manager=createSessionManager({generalWeb:true,allowKeyboard:true,report:e=>events.push(e),browser:{async openPage(options){
+  const p=await worker.openPage(options);pages.push(p);return p;
  }}});
  const server=createLocalBrowserServer({manager,pairingCode:'c'.repeat(64),origins:[origin],port:0});
  const local=await server.start();
@@ -48,7 +51,8 @@ export async function verifyPanelBrowse(browser){
   if(!/senin kontrolünde/.test(await p.locator('.hz-handoff').innerText()))throw Error('motor etiketi yok');
   if(await p.getByText('Hafize’ye geri ver',{exact:true}).isVisible())throw Error('model olmadan geri ver düğmesi görünüyor');
   const shared=pages[0];
-  if(!shared.url().startsWith('https://example.com'))throw Error('gerçek sekme example.com değil: '+shared.url());
+  const actual=await shared.evaluate('location.href');
+  if(!actual.startsWith('https://example.com'))throw Error('gerçek sekme example.com değil: '+actual);
   const session=await p.locator('.hz-handoff').getAttribute('data-session');
   // While the live tab is open, its own address bar takes over from the panel's.
   await p.getByLabel('Adres',{exact:true}).fill('https://www.iana.org/');await click('Git');
@@ -69,6 +73,6 @@ export async function verifyPanelBrowse(browser){
   return 'Adres çubuğu (eşleşmiş yerel motor, genel web): example.com gerçek canlı sekmede kullanıcı kontrolünde açıldı, gömülü çerçeve yok; canlı sekmenin adres çubuğundan ve sohbetten gelen adresler aynı oturumda; sohbet görevi açık sayfayla Hafize’ye geçti (betikli karar, LLM değil)';
  }catch(error){
   const screen=p?await p.locator('body').innerText().catch(()=>''):'';
-  throw Error(String(error?.message||error).split('\n')[0]+' · panel: '+screen.replace(/\s+/g,' ').slice(0,400));
- }finally{web?.close();await p?.close();await manager.dispose();await server.close();}
+  throw Error(String(error?.message||error).split('\n')[0]+' · panel: '+screen.replace(/\s+/g,' ').slice(0,400)+' · worker: '+events.slice(-8).map(e=>[e.event,e.op,e.code].filter(Boolean).join(':')).join(' / '));
+ }finally{web?.close();await p?.close();await manager.dispose();await server.close();worker.shutdown();proxy.close();}
 }
