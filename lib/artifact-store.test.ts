@@ -32,6 +32,26 @@ describe('conversational artifact',()=>{
  });
 });
 
+it('detects one explicit PowerPoint request and stores a real deck with its own MIME',async()=>{
+ const {pptxToText}=await import('../public/typed/docx-text.ts');
+ for(const q of ['Bunu PowerPoint olarak ver','5 slaytlık sunum hazırla','Bana bir sunum hazırlar mısın','Sunumu oluştur','Make a pptx deck'])expect(explicitArtifactRequest(q)).toBe('pptx');
+ expect(explicitArtifactRequest('Sunum için Excel hazırla')).toBe('xlsx');
+ expect(explicitArtifactRequest('Word hazırlar mısın')).toBe('docx');
+ for(const q of ['PowerPoint nasıl kullanılır?','Word ve PowerPoint hazırla','Sunumum güzel geçti','"slayt hazırla" ne demek?'])expect(explicitArtifactRequest(q)).toBeNull();
+ const db=openHafizeDb(':memory:'),crypto=createEnvelopeCrypto({db,masterKey:randomBytes(32)}),store=createArtifactStore(db);
+ try{
+  const args={name:'Çeyrek.pptx',workbookJson:JSON.stringify({slides:[{type:'title',title:'Çeyrek özeti'},{type:'bullets',title:'Durum',bullets:['Canlı']}]})};
+  expect(()=>store.create('u',args,crypto.forOwner('u'),undefined,'docx')).toThrow('ARTIFACT_DOCUMENT_INVALID');
+  expect(()=>store.create('u',{name:'x',workbookJson:'{"slides":[{"type":"video","title":"x"}]}'},crypto.forOwner('u'),undefined,'pptx')).toThrow('ARTIFACT_PRESENTATION_INVALID');
+  const receipt=store.create('u',args,crypto.forOwner('u'),undefined,'pptx');
+  expect(receipt).toMatchObject({name:'Çeyrek.pptx',mime:'application/vnd.openxmlformats-officedocument.presentationml.presentation',verified:true});
+  const found=store.read(receipt.id,'u',crypto.forOwner('u'))!;
+  expect(found.format).toBe('pptx');
+  expect(await pptxToText(found.bytes)).toContain('Çeyrek özeti');
+  expect(store.read(receipt.id,'other',crypto.forOwner('other'))).toBeNull();
+ }finally{db.close();}
+});
+
 it('requires one explicit format, preserves existing xlsx, and stores Word using its true MIME',async()=>{
  const {docxToText}=await import('../public/typed/docx-text.ts');
  for(const q of ['Bunu Word olarak ver','Bana DOCX hazırla','Araştır ve Word raporu oluştur'])expect(explicitArtifactRequest(q)).toBe('docx');

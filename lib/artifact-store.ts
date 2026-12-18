@@ -3,8 +3,10 @@ import type {DatabaseSync} from 'node:sqlite';
 import type {OwnerCipher} from './envelope-crypto.ts';
 import {buildXlsx,XLSX_MIME,type XlsxCell,type XlsxSheet} from '../public/typed/xlsx-write.ts';
 import {buildDocx,DOCX_MIME,parseWordDocument} from '../public/typed/docx-write.ts';
-export type ArtifactFormat='xlsx'|'docx';
-const mimeFor=(format:ArtifactFormat)=>format==='docx'?DOCX_MIME:XLSX_MIME;
+import {buildPptx,parsePresentation,PPTX_MIME} from '../public/typed/pptx-write.ts';
+export type ArtifactFormat='xlsx'|'docx'|'pptx';
+const FORMATS:readonly ArtifactFormat[]=['xlsx','docx','pptx'];
+const mimeFor=(format:ArtifactFormat)=>format==='docx'?DOCX_MIME:format==='pptx'?PPTX_MIME:XLSX_MIME;
 export type ArtifactReceipt={id:string;name:string;mime:string;size:number;sha256:string;url:string;storage:'temporary-server';verified:true;expiresAt:string;markdown:string};
 /** A generated file is deleted 24 hours after it was made (owner's decision, 18 Dec 2026). */
 export const ARTIFACT_TTL_MS=24*60*60*1000;
@@ -20,7 +22,7 @@ function fail(code:string,status=400):never{throw new ArtifactError(code,status)
 function validOwner(ownerId:string){return typeof ownerId==='string'&&ownerId.length>0&&!ownerId.startsWith('connector:');}
 function fileName(value:unknown,format:ArtifactFormat){
  if(typeof value!=='string'||value.length>120)fail('ARTIFACT_NAME_INVALID');
- const stem=value.replace(/\.(?:xlsx|docx)$/i,'').replace(/[^\p{L}\p{N} _-]/gu,'_').trim().slice(0,80);
+ const stem=value.replace(/\.(?:xlsx|docx|pptx)$/i,'').replace(/[^\p{L}\p{N} _-]/gu,'_').trim().slice(0,80);
  return (stem||'hafize')+'.'+format;
 }
 export function parseWorkbook(value:unknown):XlsxSheet[]{
@@ -49,7 +51,7 @@ export function createArtifactStore(db:DatabaseSync,now=()=>Date.now()){
   if(!FILE_ID.test(id)||!validOwner(ownerId))return null;
   purgeExpired();
   const row=db.prepare('SELECT name,size,sha256,content_enc,format FROM generated_artifacts WHERE id=? AND owner_id=? AND created_at>?').get(id,ownerId,now()-ARTIFACT_TTL_MS) as {name:string;size:number;sha256:string;content_enc:string;format:ArtifactFormat}|undefined;
-  if(!row||!['xlsx','docx'].includes(row.format)||!row.name.endsWith('.'+row.format))return null;
+  if(!row||!FORMATS.includes(row.format)||!row.name.endsWith('.'+row.format))return null;
   try{
    if(!Number.isSafeInteger(row.size)||row.size<1||row.size>MAX_FILE_BYTES||row.content_enc.length>MAX_FILE_BYTES*4)return null;
    const bytes=Buffer.from(cipher.decrypt(row.content_enc),'base64');
@@ -60,10 +62,10 @@ export function createArtifactStore(db:DatabaseSync,now=()=>Date.now()){
  function create(ownerId:string,args:Record<string,unknown>,cipher:OwnerCipher,signal?:AbortSignal,format:ArtifactFormat='xlsx'):ArtifactReceipt{
   if(!validOwner(ownerId))fail('ARTIFACT_OWNER_REQUIRED',403);
   if(Object.keys(args).some(k=>!['name','workbookJson'].includes(k)))fail('ARTIFACT_ARGUMENT_INVALID');
-  if(format!=='xlsx'&&format!=='docx')fail('ARTIFACT_FORMAT_INVALID');
+  if(!FORMATS.includes(format))fail('ARTIFACT_FORMAT_INVALID');
   const name=fileName(args.name,format);
   signal?.throwIfAborted();
-  let bytes:Uint8Array;try{bytes=format==='docx'?buildDocx(parseWordDocument(args.workbookJson)):buildXlsx(parseWorkbook(args.workbookJson));}catch{fail(format==='docx'?'ARTIFACT_DOCUMENT_INVALID':'ARTIFACT_WORKBOOK_INVALID');}
+  let bytes:Uint8Array;try{bytes=format==='docx'?buildDocx(parseWordDocument(args.workbookJson)):format==='pptx'?buildPptx(parsePresentation(args.workbookJson)):buildXlsx(parseWorkbook(args.workbookJson));}catch{fail(format==='docx'?'ARTIFACT_DOCUMENT_INVALID':format==='pptx'?'ARTIFACT_PRESENTATION_INVALID':'ARTIFACT_WORKBOOK_INVALID');}
   if(!bytes.length||bytes.length>MAX_FILE_BYTES)fail('ARTIFACT_TOO_LARGE',413);
   const id='file_'+randomBytes(10).toString('hex'),sha256=hash(bytes);
   const encrypted=cipher.encrypt(Buffer.from(bytes).toString('base64'));
