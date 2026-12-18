@@ -121,6 +121,22 @@ it('distinguishes new local daily and monthly estimates from provider billing an
  expect(failure.find(x=>x.label==='Upstash bugün (yerel deneme sayısı)')?.value).toContain('kayıt doğrulanamadı');
 });
 
+it('projects the month-end Upstash count from the month so far and says when it is only a lower bound',async()=>{
+ const {upstashForecast}=await import('./runtime-intelligence-display.ts');
+ expect(upstashForecast({day:'2026-12-10'},{month:'2026-12',commands:100000,budget:380000,persistence:'same-disk'})).toEqual({projected:310000,budget:380000,overBudget:false,lowerBound:false});
+ expect(upstashForecast({day:'2026-02-14'},{month:'2026-02',commands:200000,budget:380000,persistence:'process'})).toEqual({projected:400000,budget:380000,overBudget:true,lowerBound:true});
+ expect(upstashForecast({day:'2026-12-10'},{month:'2026-11',commands:1,budget:380000})).toBeNull();
+ expect(upstashForecast({day:'2026-12-10'},{month:'2026-12',commands:1,budget:380000,persistence:'unavailable'})).toBeNull();
+ expect(upstashForecast({day:'2026-13-40'},{month:'2026-13',commands:1,budget:380000})).toBeNull();
+ const rows=runtimeIntelligenceRows({storagePressure:{daily:{day:'2026-12-10',commands:900,budget:12000,bySource:{accounts:600,schedules:250,'<b>':50}},monthly:{month:'2026-12',commands:300000,budget:380000,persistence:'process'}}});
+ const forecast=rows.find(x=>x.label.startsWith('Upstash ay sonu tahmini'))?.value??'';
+ expect(forecast).toContain('en az');
+ expect(forecast).toContain('ay bitmeden durur');
+ expect(forecast).toContain('500.000');
+ expect(rows.find(x=>x.label==='Upstash bugün kaynaklara göre')?.value).toBe('Hesap ve denetim 600 · Zamanlanmış görevler 250 · Diğer 50');
+ expect(runtimeIntelligenceRows({storagePressure:{daily:{commands:1,budget:10,bySource:{chat:1}}}}).some(x=>x.label==='Upstash bugün kaynaklara göre')).toBe(false);
+});
+
 describe('browserWorkerRows',()=>{
  it('shows both commits and whether they match',async()=>{
   const {browserWorkerRows}=await import('./runtime-intelligence-display.ts');
