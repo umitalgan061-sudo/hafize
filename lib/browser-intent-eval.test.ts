@@ -12,7 +12,7 @@ const scope=(t:string)=>parseBrowserIntent(t)?.scope??'chat';
 
 describe('browser intent evaluation sets',()=>{
  it('has a development set and at least two held-out sets with valid, unique sentences',()=>{
-  expect(sets.map(s=>s.name)).toEqual(expect.arrayContaining(['browser-intent-dev.json','browser-intent-holdout.json','browser-intent-holdout-2.json']));
+  expect(sets.map(s=>s.name)).toEqual(expect.arrayContaining(['browser-intent-dev.json','browser-intent-holdout.json','browser-intent-holdout-2.json','browser-intent-holdout-3.json']));
   const all=sets.flatMap(s=>s.cases);
   for(const [text,label] of all){expect(['site','web','page','chat'],text).toContain(label);expect(text.trim(),text).toBe(text);}
   expect(new Set(all.map(([t])=>t.toLocaleLowerCase('tr-TR'))).size).toBe(all.length);
