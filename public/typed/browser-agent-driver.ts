@@ -1,4 +1,6 @@
 import type {SharedView,SharedElement,PageTable,PageOffer} from './local-browser-client.ts';
+import {displayUrl} from './safe-url.ts';
+export {displayUrl};
 
 // Hafize's side of the shared live tab when the model decides. Each round:
 // read the page → ask the model for one browser_step → check it against what
@@ -120,18 +122,6 @@ function amounts(raw:string):number[]{
 const hostOf=(u:string)=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch{return u;}};
 /** Date and time a page was read, so a later reader knows how old a price is. */
 const readAt=(at:number)=>new Date(at).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-// Query names that can carry a session or sign-in; a result never repeats them. Dates and filters stay.
-const SECRET_PART=/^(?:sess|session|sessionid|sid|token|auth|apikey|key|code|sig|signature|pass|password|pwd|otp|jwt|ticket|cookie|login|email|mail|phone|tel|card)$/;
-const SECRET_WORD=/token|session|passw|secret|auth|cookie|jwt/i;
-const secretParam=(name:string)=>SECRET_WORD.test(name)||name.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).some(x=>SECRET_PART.test(x));
-/** The address as a result shows it: no user info, no fragment, no session or sign-in parameters. */
-export function displayUrl(raw:string):string{
-  try{
-    const u=new URL(raw);u.username='';u.password='';u.hash='';
-    for(const k of [...u.searchParams.keys()])if(secretParam(k))u.searchParams.delete(k);
-    return u.toString();
-  }catch{return '';}
-}
 const currencyOf=(claim:string)=>/₺|TL|TRY|lira/i.test(claim)?'TL':/\$|USD/i.test(claim)?'USD':/€|EUR/i.test(claim)?'EUR':/£|GBP/i.test(claim)?'GBP':'';
 export function researchNote(message:string,seen:readonly SeenPage[]):{sources:AgentSource[];caution?:string}{
   const byUrl=new Map<string,AgentSource>();

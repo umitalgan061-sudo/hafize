@@ -1,7 +1,7 @@
 // "Gelişmiş" section of Settings: what the server-side platform is doing. Every part is a
 // collapsed <details> that loads its data only when opened, so Settings stays light.
 import { hafizeApi } from './hafize-api.ts';
-import { taskStatusLabel } from './task-status.ts';
+import { renderTaskCard, taskCard, type TaskCardAction } from './task-card.ts';
 import { askConfirm } from './theme-polish.ts';
 import { backupHealthRows } from './runtime-intelligence-display.ts';
 
@@ -157,36 +157,27 @@ function buildPanel(): HTMLElement {
     const data = await hafizeApi.platform<Json>('/api/orchestrator/runs');
     if (!(data.runs || []).length) { body.append(el('p', 'platform-empty', 'Henüz çok adımlı görev yok.')); return; }
     const runPath=(run:Json,tail='')=>`/api/orchestrator/runs/${encodeURIComponent(String(run.id))}${tail}`;
-    const stepList=(title:string,steps:Json[]|undefined,describe:(step:Json)=>string=(step)=>String(step.title||step.id))=>{if(!steps?.length)return null;const block=el('div');block.append(el('p','platform-hint',title));const list=el('ul');for(const step of steps){const item=el('li');item.textContent=describe(step);list.append(item);}block.append(list);return block;};
-    const showDetail=async(run:Json)=>{
-      try{
-        const state=await hafizeApi.platform<Json>(runPath(run));const view=state.progress||{};
-        const detail=el('div','platform-task-detail');
-        detail.append(el('p','platform-hint',`${String(state.goal||'')} · ${taskStatusLabel({status:state.status,progress:view})} · ${(view.done||[]).length}/${view.total||0} adım tamamlandı${view.instructions?` · ${view.instructions} ek talimat`:''}`));
-        for(const block of [stepList('Şimdi çalışan',view.current),stepList('Sıradaki',view.next),stepList('Onay bekleyen',view.awaitingApproval),stepList('Başarısız adımlar',view.failed,(step)=>`${String(step.title||step.id)}: ${String(step.error||'')}`),stepList('Tamamlananlar',view.done)])if(block)detail.append(block);
-        if(view.resumeBlockedBy==='BUDGET_EXHAUSTED')detail.append(el('p','platform-hint','Bu görev ayrılan bütçeyi bitirdi; devam etmek için yeni bir görev başlatın.'));
-        if(state.finalAnswer)detail.append(el('p','platform-hint',String(state.finalAnswer)));
-        if((state.constraints||[]).length)detail.append(el('p','platform-hint',`Talimatlar: ${(state.constraints||[]).join(' · ')}`));
-        detail.append(table(['Adım','Durum'],(state.plan||[]).map((step:Json)=>[String(step.title||step.id),String(state.steps?.[step.id]?.status||'—')])));
-        body.querySelector('.platform-task-detail')?.remove();body.append(detail);
-      }catch{toast('Görev ayrıntısı alınamadı.');}
-    };
     const instructionInput=el('input','platform-input') as HTMLInputElement;instructionInput.maxLength=300;instructionInput.placeholder='Örn. Yalnızca 2026 verisini kullan';instructionInput.setAttribute('aria-label','Göreve eklenecek talimat');
-    body.append(el('p','platform-hint','Bir göreve talimat eklemek için önce aşağıya yazın, sonra o görevin satırındaki Talimat ekle düğmesine basın. Çalışan görev talimatı bir sonraki adımda okur; duraklatılmış görev sürdürüldüğünde okur.'),instructionInput);
-    body.append(table(['Hedef', 'Durum', 'İlerleme', 'Güncelleme', ''], (data.runs || []).map((run: Json) => [
-      String(run.goal).slice(0, 90),
-      taskStatusLabel(run),
-      run.progress?`${run.progress.done}/${run.progress.total}${run.progress.awaitingApproval?` · ${run.progress.awaitingApproval} onay`:''}${run.progress.failed?` · ${run.progress.failed} hata`:''}`:'—',
-      date(run.updatedAt),
-      (()=>{const actions=el('div');actions.append(button('Ayrıntı',()=>showDetail(run)));
-        if(run.activeInProcess){
-          actions.append(button('Duraklat',async()=>{try{const result=await hafizeApi.platform<Json>(runPath(run,'/pause'),'POST',{});toast(result.paused?'Görev bir sonraki kayıt noktasında duracak; Sürdür ile devam edebilirsiniz.':'Görev artık çalışmıyor.');}catch{toast('Görev duraklatılamadı.');}}));
-          actions.append(button('İptal et',async()=>{const result=await hafizeApi.platform<Json>(runPath(run,'/cancel'),'POST',{});toast(result.cancelled?'İptal isteği gönderildi.':'Görev artık çalışmıyor.');}));
-        }
-        if(run.progress?.resumable&&!run.activeInProcess)actions.append(button('Sürdür',async()=>{try{await hafizeApi.platform<Json>(runPath(run,'/resume'),'POST',{});toast('Görev kaldığı yerden sürüyor; tamamlanan adımlar yeniden çalışmaz.');}catch{toast('Görev sürdürülemedi.');}}));
-        if(run.status!=='succeeded'&&run.status!=='failed'&&!run.restoredHistoryOnly)actions.append(button('Talimat ekle',async()=>{const text=instructionInput.value.trim();if(!text){toast('Önce talimatı yukarıdaki kutuya yazın.');return;}try{const result=await hafizeApi.platform<Json>(runPath(run,'/instructions'),'POST',{instruction:text});toast(result.status==='duplicate'?'Bu talimat zaten var.':result.status==='queued'?'Talimat bir sonraki adımda okunacak.':'Talimat kaydedildi; görev sürdürüldüğünde okunacak.');instructionInput.value='';}catch{toast('Talimat eklenemedi.');}}));
-        return actions;})()
-    ])));
+    body.append(el('p','platform-hint','Bir göreve talimat eklemek için önce aşağıya yazın, sonra o görevin kartındaki Talimat ekle düğmesine basın. Çalışan görev talimatı bir sonraki adımda okur; duraklatılmış görev sürdürüldüğünde okur.'),instructionInput);
+    const act=(run:Json)=>async(action:TaskCardAction)=>{
+      if(action==='pause'){try{const result=await hafizeApi.platform<Json>(runPath(run,'/pause'),'POST',{});toast(result.paused?'Görev bir sonraki kayıt noktasında duracak; Sürdür ile devam edebilirsiniz.':'Görev artık çalışmıyor.');}catch{toast('Görev duraklatılamadı.');}return;}
+      if(action==='cancel'){if(!await askConfirm('Bu görev iptal edilsin mi? Tamamlanan adımlar silinmez.'))return;try{const result=await hafizeApi.platform<Json>(runPath(run,'/cancel'),'POST',{});toast(result.cancelled?'İptal isteği gönderildi.':'Görev artık çalışmıyor.');}catch{toast('Görev iptal edilemedi.');}return;}
+      if(action==='resume'){try{await hafizeApi.platform<Json>(runPath(run,'/resume'),'POST',{});toast('Görev kaldığı yerden sürüyor; tamamlanan adımlar yeniden çalışmaz.');}catch{toast('Görev sürdürülemedi.');}return;}
+      const text=instructionInput.value.trim();if(!text){toast('Önce talimatı yukarıdaki kutuya yazın.');return;}
+      try{const result=await hafizeApi.platform<Json>(runPath(run,'/instructions'),'POST',{instruction:text});toast(result.status==='duplicate'?'Bu talimat zaten var.':result.status==='queued'?'Talimat bir sonraki adımda okunacak.':'Talimat kaydedildi; görev sürdürüldüğünde okunacak.');instructionInput.value='';}catch{toast('Talimat eklenemedi.');}
+    };
+    const list=el('div','task-card-list');
+    for(const run of (data.runs||[]) as Json[]){
+      const slot=el('div','task-card-slot');
+      const draw=(detail:Json|null)=>{
+        const card=renderTaskCard(taskCard(run,detail),act(run));
+        if(!detail){let bar=card.querySelector('.task-card-actions');if(!bar){bar=el('div','task-card-actions');card.append(bar);}bar.prepend(button('Ayrıntı',async()=>{try{draw(await hafizeApi.platform<Json>(runPath(run)));}catch{toast('Görev ayrıntısı alınamadı.');}}));}
+        else{const steps=el('details','task-card-steps');steps.append(el('summary','','Tüm adımlar'),table(['Adım','Durum'],(detail.plan||[]).map((step:Json)=>[String(step.title||step.id),String(detail.steps?.[step.id]?.status||'—')])));if(detail.finalAnswer)steps.append(el('p','platform-hint',String(detail.finalAnswer)));if((detail.constraints||[]).length)steps.append(el('p','platform-hint',`Talimatlar: ${(detail.constraints||[]).join(' · ')}`));card.append(steps);}
+        slot.replaceChildren(card);
+      };
+      draw(null);list.append(slot);
+    }
+    body.append(list);
   }));
 
   panel.append(section('Zekâ ölçümü (Benchmark 2.0)', 'Sürüm testleri ile gerçek kullanım ayrı gösterilir; tek bir puanda birleştirilmez. Ölçülmeyen alan "ölçülmedi" olarak kalır.', async (body) => {
