@@ -112,7 +112,7 @@ async function init(){
   if(state.admin){location.replace('/');return;}
   csrf=state.csrf;el('workspace').hidden=!state.member;el('logout').hidden=!state.member;
   el('login').hidden=state.member||!state.googleEnabled;
-  memberReady=state.member===true;if(memberReady){await Promise.all([refreshLocationRequest(),refreshDevice()]);requestPoll=setInterval(()=>{void refreshLocationRequest();void refreshDevice();},30000);}
+  memberReady=state.member===true;if(memberReady){await Promise.all([refreshLocationRequest(),refreshDevice()]);requestPoll=setInterval(()=>{if(document.hidden)return;void refreshLocationRequest();void refreshDevice();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&memberReady){void refreshLocationRequest();void refreshDevice();}});}
   el('status').textContent=state.member?'Giriş ve kullanım etkinlikleri yönetici tarafından görülebilir.':state.googleEnabled?'Sohbet etmek için Gmail hesabınla giriş yap.':'Google girişi henüz yapılandırılmadı.';
 }
 function show(role,content){const p=document.createElement('p');const label=document.createElement('strong');label.textContent=role+' · ';p.append(label,content);el('thread').append(p);}

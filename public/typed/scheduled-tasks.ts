@@ -286,7 +286,7 @@ import {summarizeScheduleRuntime} from './schedule-runtime-card.ts';
     if (!panel) return;
     lastFocus = doc().activeElement; panel.hidden = false; selectedStatus = 'all';
     const filter = panel.querySelector('.scheduled-tasks-filter select'); if (filter) filter.value = 'all';
-    refresh(); void refreshRuntime(); void refreshNightly(); clearInterval(refreshTimer); refreshTimer = root.setInterval?.(()=>{if(!listLoading&&loadedIds.size<=100)void refresh();void refreshNightly();}, REFRESH_MS) || 0;
+    refresh(); void refreshRuntime(); void refreshNightly(); clearInterval(refreshTimer); refreshTimer = root.setInterval?.(()=>{if(root.document?.hidden)return;if(!listLoading&&loadedIds.size<=100)void refresh();void refreshNightly();}, REFRESH_MS) || 0;
     panel.querySelector('[data-task-action="close"]')?.focus();
   }
 

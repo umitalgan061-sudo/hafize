@@ -68,6 +68,35 @@ describe('task result notices', () => {
   });
 });
 
+describe('a hidden tab', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  it('asks less and less often, then stops until the tab is shown again', async () => {
+    let calls = 0;
+    const listeners = new Map<string, () => void>();
+    const documentRef = { visibilityState: 'hidden', querySelector: () => null, querySelectorAll: () => [], documentElement: {}, createElement: () => ({}),
+      addEventListener: (type: string, fn: () => void) => { listeners.set(type, fn); }, removeEventListener: () => undefined } as unknown as Document & { visibilityState: string };
+    const root = { localStorage: { getItem: () => '[]', setItem: () => undefined }, fetch: async () => { calls++; return new Response(JSON.stringify({ results: [] })); },
+      dispatchEvent: () => true, setTimeout: () => 0, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as typeof globalThis;
+    const stop = installTaskNotifications(documentRef, root);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const inGrace = calls;
+    expect(inGrace).toBeGreaterThan(1);
+    expect(inGrace).toBeLessThanOrEqual(6);
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(calls).toBe(inGrace);
+    (documentRef as { visibilityState: string }).visibilityState = 'visible';
+    listeners.get('visibilitychange')?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(inGrace + 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toBe(inGrace + 2);
+    stop?.();
+  });
+});
+
 describe('the result list in Settings', () => {
   it('builds rows for the newest results only, however long the log is', async () => {
     vi.useFakeTimers();
