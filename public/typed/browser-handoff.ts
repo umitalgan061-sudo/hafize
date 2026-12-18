@@ -151,7 +151,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  const ref=(name:string)=>view?.elements.find(e=>e.name===name)?.ref;
  const value=(name:string)=>view?.elements.find(e=>e.name===name)?.value??'';
  // ---- The model's side (a goal from the chat).
- const run:AgentState|undefined=agent?{goal:agent.goal,steps:0,history:[],...(web?{web:true}:{})}:undefined;
+ let run:AgentState|undefined=agent?{goal:agent.goal,steps:0,history:[],...(web?{web:true}:{})}:undefined;
  let pendingApproval:{resolve:(v:SharedView|null)=>void;reject:(e:unknown)=>void}|undefined;
  function record(entry:AgentLogEntry){
   const item=doc.createElement('li');
@@ -181,6 +181,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  }
  async function model(changes:ReturnType<typeof userChanges>){
   if(!agent||!run)return;
+  const activeAgent=agent;
   const signal=agentAbort.signal;
   root.dataset.agentState='running';
   try{
@@ -190,22 +191,22 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
     observe:()=>step({kind:'observe'},signal),
     act:action=>{root.dataset.lastLabel=describe({...action,why:''} as Parameters<typeof describe>[0],view!);return step(action,signal);},
     approve:(asked,ref)=>confirmSend(asked,ref,signal),
-    decide:(request,s)=>agent.decide(request,s),
+    decide:(request,s)=>activeAgent.decide(request,s),
     state:kind=>{root.dataset.agentState=kind;if(!changes.length||kind!=='reading')say(STATES[kind]);},
     log:record,signal
    },changes);
    root.dataset.agentState=result.outcome;
    const prefix=result.outcome==='done'?'Tamamlandı: ':result.outcome==='ask'?'Hafize soruyor: ':result.outcome==='fail'||result.outcome==='private'?'Durdu: ':'';
    say(prefix+result.message+(result.caution?' '+result.caution:''));
-   agent.report(formatOutcome(prefix,result));
+   activeAgent.report(formatOutcome(prefix,result));
   }catch(error){
    const c=String((error as {code?:unknown})?.code||'');
    // A taken control aborts the round (the model request too); the owner now holds the tab.
    if(signal.aborted||(error as {name?:string})?.name==='AbortError'||c==='BROWSER_CONTROL_CHANGED')return;
-   if(c&&/^BROWSER_AGENT_|^RATE_LIMITED$|^TIMEOUT$|^NETWORK_ERROR$|MODEL_UNAVAILABLE/.test(c)){root.dataset.agentState='fail';const m='Durdu: Hafize’nin modeli bu adımı şu an veremedi ('+c+'). Sayfada başka işlem yapılmadı.';say(m);agent.report(m);return;}
+   if(c&&/^BROWSER_AGENT_|^RATE_LIMITED$|^TIMEOUT$|^NETWORK_ERROR$|MODEL_UNAVAILABLE/.test(c)){root.dataset.agentState='fail';const m='Durdu: Hafize’nin modeli bu adımı şu an veremedi ('+c+'). Sayfada başka işlem yapılmadı.';say(m);activeAgent.report(m);return;}
    root.dataset.agentState='fail';
    lost(error,'Hafize adımı tamamlayamadı.');
-   agent.report('Durdu: canlı sekmede adım tamamlanamadı.');
+   activeAgent.report('Durdu: canlı sekmede adım tamamlanamadı.');
   }
  }
  async function hafizeStart(){
@@ -343,6 +344,14 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   id=f.id;root.dataset.session=f.id;show(f);void hafizeStart();
  }).catch(error=>lost(error,'Canlı sekme açılamadı.'));
  // A new goal in the same live tab, from the chat: same session, same page.
+ function beginTask(next:HandoffAgent):boolean{
+  if(closed||!browse||!id||frame?.controller!=='user'||inputBusy||pendingText.length)return false;
+  agent=next;browse=undefined;run={goal:next.goal,steps:0,history:[],web:true};
+  goal.hidden=false;goal.textContent='Görev: '+next.goal;
+  engine.textContent='Yerel Chromium · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor';
+  root.dataset.agentState='running';
+  return give();
+ }
  function follow(next:string):'started'|'user'|'busy'|'closed'{
   if(closed||!id||!agent||!run)return 'closed';
   if(frame?.controller==='user')return 'user';
@@ -353,5 +362,5 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   void model([]);
   return 'started';
  }
- return {take,give,stop,follow,goal:()=>run?.goal??'',state:()=>closed?'closed':root.dataset.agentState||'starting',browsing:()=>Boolean(browse)&&!closed,url:()=>root.dataset.url&&root.dataset.url!=='hafize:yeni-sekme'?root.dataset.url:'',visit:(url:string)=>{if(!browse||closed)return false;void visit(url);return true;}};
+ return {take,give,stop,follow,beginTask,goal:()=>run?.goal??'',state:()=>closed?'closed':root.dataset.agentState||'starting',browsing:()=>Boolean(browse)&&!closed,url:()=>root.dataset.url&&root.dataset.url!=='hafize:yeni-sekme'?root.dataset.url:'',visit:(url:string)=>{if(!browse||closed)return false;void visit(url);return true;}};
 }
