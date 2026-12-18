@@ -157,7 +157,7 @@ export function quickMove(goal:string,view:Pick<SharedView,'tabs'>):Extract<Step
     .replace(/^hafize /,'').replace(/^lutfen /,'').replace(/ lutfen$/,'');
   const scroll=/^(?:(?:biraz|azicik|bir tik|daha) )?(?:sayfayi |sayfada )?(asagi|asagiya|yukari|yukariya) (?:kaydir|in|cik)$/.exec(t);
   if(scroll){const down=scroll[1]!.startsWith('asagi');if(/ (?:in)$/.test(t)&&!down||/ cik$/.test(t)&&down)return null;return {kind:'scroll',direction:down?'down':'up',why:'kullanıcının kısa komutu'};}
-  const tab=/^(diger|sonraki|onceki|birinci|ilk|ikinci|ucuncu|[1-3])\.? sekmeye gec$/.exec(t);
+  const tab=/^(diger|sonraki|onceki|birinci|ilk|ikinci|ucuncu|[1-3])\.? sekmeye (?:gec|don|geri don)$/.exec(t);
   const tabs=view.tabs??[];
   if(!tab||tabs.length<2)return null;
   const active=tabs.findIndex(x=>x.active);
