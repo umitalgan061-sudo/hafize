@@ -1,5 +1,10 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · Canlı sekme ve modelsiz site açma yayını
+
+- `2699875` (#1647, #1648, #1649, #1650): Render'a çıktı; açılış 8,9 sn, bellek 143 MB / 512 MB, şifreli yedek geri okundu, üç işlev denetimi geçti. `/api/browser/versions` canlıda `commit 2699875`, işçi `sha256:44270adbf3ad20e3`, yardımcı `sha256:f2a7007ac4d642da`. Geri dönüş: `2b8eae4`.
+- Bulut tarayıcı işçisi yeniden dağıtılmadı; yerel yardımcı değişmedi.
+
 ## 18 Aralık 2026 · Uyuyabilen Render, motor sürümleri ve gerçek tarayıcı testi yayınları
 
 - `0f95f32` (#1640): Render'a çıktı; açılış 6,1 sn, bellek 143 MB / 512 MB, şifreli yedek geri okundu, üç işlev denetimi geçti. Geri dönüş: `987f2c1`.

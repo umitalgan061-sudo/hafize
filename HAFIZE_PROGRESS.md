@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · Bulutta sahibe özel genel web, adres çubuğu canlı sekmede, modelsiz site açma
+
+- **#1647 `2b8eae4` (Canlıya alındı; varsayılan kapalı):** Bulut tarayıcı işçisinde sahibe özel genel web sekmesi. İki anahtar birlikte açılmadıkça kapalı: işçide `HAFIZE_BROWSER_WORKER_GENERAL_WEB=owner-only`, ana uygulamada `HAFIZE_CLOUD_GENERAL_WEB=owner-only`. Yeni `/api/browser/cloud` yalnız sahibe, oturum ve CSRF korumalı; işçi genel web isteğini yalnız `X-Browser-Purpose: owner-general-web` ile kabul ediyor, harita izleyicisi açamıyor. Her iki anahtar da Render'da henüz açılmadı.
+- **#1648 `dcbb4b3` (Canlıya alındı):** Yerel yardımcı genel web açabiliyorsa panel adres çubuğu artık gömülü görünüm yerine yerel Chromium'da canlı sekme açıyor; kontrol sahipte. `example.com` gibi https'siz adres kabul ediliyor. Sahip gezinirken sohbetten görev verilirse aynı oturum ve aynı sayfa üzerinde devam ediliyor (sekmeyi kapatıp yeniden açma yarışını diğer geliştiricinin düzeltmesi giderdi). Gerçek Chromium testi (ubuntu ve windows) geçti.
+- **#1650 `2699875` (Canlıya alındı):** “chatgpt'yi tarayıcında aç”, “Google'ı aç” gibi yalnız site açma istekleri modele gitmeden yerel canlı sekmede açılıyor; model yavaşken de çalışıyor. Açmanın ötesinde bir istek modele gitmeye devam ediyor. Birim testleri geçti; sahibin telefonunda/bilgisayarında elle denenmedi.
+- **Ayrı tutulan sonuçlar:** Yerel yardımcının kod özeti değişmedi (`sha256:f2a7007ac4d642da`), Ümit'in yardımcısı güncel kalıyor. Bulut işçisinin beklenen özeti `sha256:44270adbf3ad20e3` oldu; işçi yeniden dağıtılmadıkça eski kod çalışır.
+
 ## 18 Aralık 2026 · Uyuyabilen Render, motor sürümleri, gerçek model + gerçek Chromium, motor yöneticisi
 
 - **#1640 `0f95f32` (Canlı işlevi doğrulandı):** Arka planda kalan sekme görev sonuçlarını sormayı 2, 4 dakikaya seyreltiyor, 10 dakikadan sonra tamamen bırakıyor; sekmeye dönünce hemen bir kez soruyor. Kurulum, zamanlanmış görev ve üye sohbeti panelleri gizli sekmede sormuyor. Bir gün gizli kalan sekme en çok 6 istek yapıyor (önce saatte 60). Render boşta kalınca uyuyabilir.
