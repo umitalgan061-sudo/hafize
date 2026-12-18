@@ -20,13 +20,15 @@ export function addressFromInput(raw:string):string|null{
  return sharedWebUrl(withScheme)?new URL(withScheme).href:null;
 }
 
-export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserClient,ended:(message:string)=>void,agent?:HandoffAgent){
+/** The owner's own browsing in the live tab (address bar), with no model and no demonstration. */
+export type HandoffBrowse={url:string};
+export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserClient,ended:(message:string)=>void,agent?:HandoffAgent,browse?:HandoffBrowse){
  const win=doc.defaultView!;
- const web=Boolean(agent)&&client.canBrowseWeb();
+ const web=(Boolean(agent)||Boolean(browse))&&client.canBrowseWeb();
  const root=doc.createElement('section');root.className='hz-handoff';
  const bar=doc.createElement('div');bar.className='hz-handoff-bar';
  const who=doc.createElement('strong');who.setAttribute('role','status');
- const engine=doc.createElement('span');engine.textContent=agent?(web?'Yerel Chromium · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor':'Yerel Chromium · canlı sekme · adımları Hafize’nin modeli seçiyor'):'Yerel Chromium · canlı sekme · sabit gösterim (model değil)';
+ const engine=doc.createElement('span');engine.textContent=browse?'Yerel Chromium · canlı sekme · genel web · senin kontrolünde':agent?(web?'Yerel Chromium · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor':'Yerel Chromium · canlı sekme · adımları Hafize’nin modeli seçiyor'):'Yerel Chromium · canlı sekme · sabit gösterim (model değil)';
  const status=doc.createElement('p');status.setAttribute('aria-live','polite');
  const image=doc.createElement('img');image.alt=web?'Canlı sekme':'Canlı sekme · şehir araması test sayfası';image.draggable=false;
  const manual=doc.createElement('form');manual.className='hz-handoff-manual';manual.hidden=true;
@@ -86,7 +88,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   const mine=f.controller==='user';
   who.textContent=mine?'Kontrol sende':'Kontrol Hafize’de';
   root.dataset.controller=f.controller;
-  manual.hidden=!mine;nav.hidden=!(mine&&web);takeButton.hidden=mine;giveButton.hidden=!mine;
+  manual.hidden=!mine;nav.hidden=!(mine&&web);takeButton.hidden=mine;giveButton.hidden=!mine||Boolean(browse);
   image.classList.toggle('hz-handoff-live',mine);
  }
  const host=(u:string)=>{if(u==='hafize:yeni-sekme')return 'Boş sekme';try{return new URL(u).hostname;}catch{return u;}};
@@ -208,6 +210,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
  }
  async function hafizeStart(){
   if(agent){await model([]);return;}
+  if(browse){await visit(browse.url,true);return;}
   const signal=agentAbort.signal;
   try{
    await step({kind:'observe'},signal);
@@ -259,6 +262,21 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   try{show(await client.shared.control(id,'deny',life.signal,approval));say('Arama yapılmadı. Hafize bekliyor.');}catch(error){lost(error,'');}
  }
  // ---- Owner's side.
+ /** Owner browsing: take control (Hafize does nothing here), then open the address. */
+ async function visit(url:string,first=false){
+  if(closed||!id)return false;
+  try{
+   if(frame?.controller!=='user')show(await client.shared.control(id,'take',life.signal));
+   say('Açılıyor…');
+   show(await client.shared.navigate(id,url,life.signal));
+   say(first?'Kontrol sende. Sayfaya tıkla, yaz veya canlı sekmenin adres çubuğunu kullan. Giriş, parola ve ödeme adımlarını sen yaparsın.':'Kontrol sende.');
+   return true;
+  }catch(error){
+   const c=String((error as {code?:unknown})?.code||'');
+   if(/^BROWSER_(NETWORK_|NAVIGATION_FAILED|TARGET_NOT_ALLOWED)/.test(c)){say('Sayfa açılamadı ('+c+'). Yalnız herkese açık https siteleri açılır.');void refresh();return false;}
+   lost(error,'Canlı sekme açılamadı.');return false;
+  }
+ }
  function take(){
   if(closed||!id||frame?.controller==='user')return false;
   // Sent at once, not queued: the worker voids any running or pending Hafize step.
@@ -335,5 +353,5 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   void model([]);
   return 'started';
  }
- return {take,give,stop,follow,goal:()=>run?.goal??'',state:()=>closed?'closed':root.dataset.agentState||'starting'};
+ return {take,give,stop,follow,goal:()=>run?.goal??'',state:()=>closed?'closed':root.dataset.agentState||'starting',browsing:()=>Boolean(browse)&&!closed,url:()=>root.dataset.url&&root.dataset.url!=='hafize:yeni-sekme'?root.dataset.url:'',visit:(url:string)=>{if(!browse||closed)return false;void visit(url);return true;}};
 }
