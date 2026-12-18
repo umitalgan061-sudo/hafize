@@ -1,19 +1,24 @@
+import {defaultBrowserWorkerAdmission} from './browser-worker-admission.ts';
 import {createHmac} from 'node:crypto';
 import {HttpRuntimeError} from './http-runtime.ts';
 type Principal={ownerId:string;sessionId:string};
 export type WorkerHealth={configured:boolean;reachable:boolean;ms?:number;ok?:boolean;protocol?:number|null;commit?:string|null;source?:string|null};
 const ALLOWED_ERRORS=new Set(['BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_MEMORY_PRESSURE','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_NAVIGATION_FAILED','BROWSER_NETWORK_BLOCKED','BROWSER_NETWORK_TUNNEL_FAILED','BROWSER_NETWORK_CERTIFICATE','BROWSER_NETWORK_DNS','BROWSER_FRAME_INVALID','BROWSER_WORKER_FAILED']);
-export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch){
+export function createRemoteBrowserClient(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch,admission=defaultBrowserWorkerAdmission(fetcher)){
  const origin=String(env.HAFIZE_BROWSER_WORKER_ORIGIN||'');
  const token=String(env.HAFIZE_BROWSER_WORKER_TOKEN||'');
  const configured=/^https:\/\/hafize-browser-worker(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)&&/^[a-f0-9]{64}$/.test(token);
  async function execute(principal:Principal,body:Record<string,unknown>,signal?:AbortSignal):Promise<unknown>{
   if(!configured)throw new HttpRuntimeError('BROWSER_WORKER_NOT_CONFIGURED',503);
   if(!principal.ownerId||!principal.sessionId||principal.ownerId.startsWith('connector:'))throw new HttpRuntimeError('AUTH_REQUIRED',403);
+  if(!['open','frame','input','close'].includes(String(body.op)))throw new HttpRuntimeError('BROWSER_REQUEST_INVALID',400);
+  const request=()=>executeRequest(principal,body,signal);
+  return body.op==='open'?admission.open(request,signal):request();
+ }
+ async function executeRequest(principal:Principal,body:Record<string,unknown>,signal?:AbortSignal):Promise<unknown>{
   // Neither raw owner identifiers nor session credentials are sent to the worker.
   const scope=createHmac('sha256',token).update(JSON.stringify([principal.ownerId,principal.sessionId])).digest('hex');
   const owner=createHmac('sha256',token).update(JSON.stringify(['browser-owner-v2',principal.ownerId])).digest('hex');
-  if(!['open','frame','input','close'].includes(String(body.op)))throw new HttpRuntimeError('BROWSER_REQUEST_INVALID',400);
   let response:Response;
   try{response=await fetcher(origin+'/v1/session',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Browser-Scope':scope,'X-Browser-Owner':owner},body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(50000)]):AbortSignal.timeout(50000)});}
   catch{throw new HttpRuntimeError('BROWSER_WORKER_UNREACHABLE',503);}

@@ -1,3 +1,4 @@
+import {defaultBrowserWorkerAdmission} from './browser-worker-admission.ts';
 import {createHmac} from 'node:crypto';
 import {HttpRuntimeError} from './http-runtime.ts';
 import {publicWebUrl} from '../browser-worker/policy.mjs';
@@ -29,7 +30,7 @@ export function validCloudRequest(body:unknown):body is Record<string,unknown>{
 }
 export function cloudGeneralWebEnabled(env:NodeJS.ProcessEnv){return env.HAFIZE_CLOUD_GENERAL_WEB==='owner-only';}
 
-export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch){
+export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch,admission=defaultBrowserWorkerAdmission(fetcher)){
   const origin=String(env.HAFIZE_BROWSER_WORKER_ORIGIN||'');
   const token=String(env.HAFIZE_BROWSER_WORKER_TOKEN||'');
   const configured=/^https:\/\/hafize-browser-worker(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)&&/^[a-f0-9]{64}$/.test(token);
@@ -38,6 +39,10 @@ export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fe
     if(!enabled)throw fail('CLOUD_GENERAL_WEB_DISABLED',503);
     if(!principal.ownerId||!principal.sessionId||principal.ownerId.startsWith('connector:'))throw fail('AUTH_REQUIRED',403);
     if(!validCloudRequest(body))throw fail('BROWSER_REQUEST_INVALID',400);
+    const request=()=>executeRequest(principal,body,signal);
+    return body.op==='open'?admission.open(request,signal):request();
+  }
+  async function executeRequest(principal:Principal,body:Record<string,unknown>,signal?:AbortSignal):Promise<Record<string,unknown>>{
     // Same derivation as the map viewer, so one owner holds one worker slot; raw ids never leave this app.
     const scope=createHmac('sha256',token).update(JSON.stringify([principal.ownerId,principal.sessionId])).digest('hex');
     const owner=createHmac('sha256',token).update(JSON.stringify(['browser-owner-v2',principal.ownerId])).digest('hex');
