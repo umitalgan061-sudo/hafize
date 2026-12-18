@@ -29,7 +29,8 @@ describe('pausing, resuming and following a background task', () => {
     expect(paused.progress).toMatchObject({ total: 3, paused: true, resumable: true, resumeBlockedBy: null, current: [], failed: [] });
     expect(paused.progress.done.map(step => step.title)).toEqual(['Kaynakları bul']);
     expect(paused.progress.next.map(step => step.id)).toEqual(['s2']);
-    expect(orchestrator.list('u1')[0]).toMatchObject({ progress: { done: 1, total: 3, paused: true, resumable: true } });
+    expect(paused.progress.lifecycle).toEqual({ state: 'paused', reason: 'paused', terminal: false });
+    expect(orchestrator.list('u1')[0]).toMatchObject({ progress: { done: 1, total: 3, paused: true, resumable: true, lifecycle: { state: 'paused' } } });
     expect(orchestrator.instruct(runId, 'u1', 'Yalnızca 2026 verisi')).toMatchObject({ status: 'saved' });
 
     // A server restart: a new orchestrator over the same database continues the same run.
@@ -42,7 +43,7 @@ describe('pausing, resuming and following a background task', () => {
     const finished = restarted.get(runId, 'u1');
     expect(finished.status).toBe('succeeded');
     expect(finished.constraints).toEqual(['Yalnızca 2026 verisi']);
-    expect(finished.progress).toMatchObject({ resumable: false, resumeBlockedBy: 'RUN_FINISHED' });
+    expect(finished.progress).toMatchObject({ resumable: false, resumeBlockedBy: 'RUN_FINISHED', lifecycle: { state: 'completed', terminal: true } });
     expect(finished.progress.done).toHaveLength(3);
     expect(calls.filter(query => query === 'a')).toHaveLength(1);
     expect(calls.filter(query => query === 'c')).toHaveLength(1);
