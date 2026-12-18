@@ -160,6 +160,7 @@ import { createToolRoundBudget, roundBudgetStopNote } from './lib/tool-round-bud
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 import { createRemoteBrowserClient } from './lib/remote-browser-client.ts';
+import { createCloudSharedBrowser } from './lib/cloud-shared-browser.ts';
 import { WORKER_FILES, COMPANION_FILES, sourceFingerprint } from './browser-worker/fingerprint.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -545,6 +546,8 @@ const BROWSER_SELF_CHECK:{last:number;running:boolean;latest:unknown}={last:0,ru
 // Real model + real Chromium on the offline test form: about four model calls and one short Chromium tab, at most once per 30 minutes.
 const BROWSER_E2E_CHECK:{last:number;running:boolean;latest:unknown}={last:0,running:false,latest:null};
 const BROWSER_WORKER_CHECK={last:0,running:false,client:createRemoteBrowserClient(process.env)};
+// The owner's general-web tab on the cloud worker: off unless both services opt in (see lib/cloud-shared-browser.ts).
+const CLOUD_SHARED_BROWSER=createCloudSharedBrowser(process.env);
 // The browser engine code this release ships. The cloud worker and the Windows helper are deployed
 // apart from the app; they report the same hash of their own files, so a match means they are current.
 const BROWSER_ENGINE_SOURCES=Object.freeze({worker:sourceFingerprint(ROOT,WORKER_FILES),companion:sourceFingerprint(ROOT,COMPANION_FILES)});
@@ -3411,6 +3414,22 @@ const server = createServer(async (req, res) => {
       return;
     }
     // Owner-started real-model + real-Chromium task on the offline test form (no website), once per 30 minutes.
+    if (url.pathname==='/api/browser/cloud') {
+      if (req.method!=='POST') { sendJson(res,405,{error:'METHOD_NOT_ALLOWED'}); return; }
+      const principal=req.__hafizePrincipal||null;
+      const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
+      if (!authorized||!principal?.ownerId||!principal?.sessionId) { sendJson(res,403,{error:'CLOUD_BROWSER_OWNER_REQUIRED'}); return; }
+      res.setHeader('Cache-Control','no-store');
+      let body;
+      try { body = await readJson(req, 4096); } catch { sendJson(res,400,{error:'BROWSER_REQUEST_INVALID'}); return; }
+      // The panel asks first without waking the free worker.
+      if (body&&typeof body==='object'&&body.op==='probe'&&Object.keys(body).length===1) { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.enabled}); return; }
+      const abort=new AbortController();const close=()=>{if(!res.writableEnded)abort.abort();};res.once('close',close);
+      try { sendJson(res,200,await CLOUD_SHARED_BROWSER.execute({ownerId:principal.ownerId,sessionId:principal.sessionId},body,abort.signal)); }
+      catch (error) { if(!res.headersSent&&!res.destroyed){ const known=error instanceof HttpRuntimeError; sendJson(res,known?error.status:502,{error:known?error.code:'BROWSER_WORKER_FAILED'}); } }
+      finally { res.off('close',close); }
+      return;
+    }
     if (req.method==='POST'&&url.pathname==='/api/models/status/browser-e2e') {
       const authorized = allowSafeGitHubAutonomy({ optedIn:true, authenticatedRuntime:GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal:req.__hafizePrincipal||null, configuredOwnerId:GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId:AGENT_REGISTRY.defaultAgent,primaryAgentId:AGENT_REGISTRY.defaultAgent });
       if (!authorized) { sendJson(res,403,{error:'MODEL_LAB_OWNER_REQUIRED'}); return; }
