@@ -6,6 +6,7 @@ import { browserChatContext } from './browser-chat-context.ts';
 import { createRemoteViewport,remoteBrowserTarget,type RemoteRequest } from './remote-browser-viewport.ts';
 import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClient} from './local-browser-client.ts';
 import {companionNote,companionState,fetchEngineVersions} from './engine-versions.ts';
+import {chooseEngine,engineMessage,isMobileDevice,type EngineFacts,type EngineTask} from './engine-manager.ts';
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
 type Preview = { screenshotData?:string; loadEventObserved?:boolean };
 type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document; decide?:HandoffAgent['decide']; report?:(message:string)=>void };
@@ -23,8 +24,12 @@ export function createBrowserPanel(options:Options) {
   let tabBar:HTMLElement, address:HTMLInputElement, stage:HTMLElement, status:HTMLElement;
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
   let exercise:ReturnType<typeof showHandoff>|undefined,exerciseButton:HTMLButtonElement;
+  let localVersion:EngineFacts['local']['version']='unknown';
+  /** What the panel knows right now: probe results of the paired companion, the cloud map worker and the device. */
+  const engineFacts=():EngineFacts=>({local:{paired:Boolean(localClient),exercise:Boolean(localClient?.canExercise()),generalWeb:Boolean(localClient?.canBrowseWeb()),version:localVersion},cloud:{configured:Boolean(options.remote)},device:{mobile:isMobileDevice(doc.defaultView?.navigator)}});
+  const engineFor=(task:EngineTask)=>chooseEngine(task,engineFacts());
   function startExercise(goal?:string){
-    if(!localClient?.canExercise())return goal?'Canlı sekme için yerel motorun güncel sürümü bağlı değil. Yerel motoru güncelleyip başlat, panelden bağla ve isteğini tekrar gönder.':'Yerel motoru --handoff-test ile başlatıp bağla.';
+    if(!localClient?.canExercise())return goal?engineMessage(engineFor('live-web')):'Yerel motoru --handoff-test ile başlatıp bağla.';
     if(exercise||tabs.length)return 'Önce açık testi veya sekmeleri kapat.';
     if(goal&&(!options.decide||!options.report))return 'Bu ekranda Hafize’nin modeline bağlanılamıyor.';
     interactionRevision++;
@@ -37,7 +42,7 @@ export function createBrowserPanel(options:Options) {
   }
   /** A live-tab task from the chat: opens the panel if needed; the model chooses the steps. */
   function agentTask(goal:string):string{
-    if(!localClient){mount();return 'Canlı sekme için önce yerel motoru bağlamalısın: panelde “Yerel motoru bağla” ile eşleştir, sonra isteğini tekrar gönder.';}
+    if(!localClient){mount();return engineMessage(engineFor('live-web'))+' Bağladıktan sonra isteğini tekrar gönder.';}
     mount();
     if(exercise){
       const r=exercise.follow(goal);
@@ -166,7 +171,7 @@ export function createBrowserPanel(options:Options) {
   }
   function step(direction:-1|1){interactionRevision++;const tab=current();if(!tab)return;const history=stepBrowserHistory(tab.history,direction);if(history!==tab.history){tab.history=history;navigate(tab);address.value=browserAddress(history);}}
   function removeTab(){interactionRevision++;const index=tabs.findIndex(t=>t.id===active);if(index<0)return;const [tab]=tabs.splice(index,1);if(!tab)return;clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();active=tabs[Math.max(0,index-1)]?.id??0;address.value=current()?browserAddress(current()!.history):'';const next=current();if(next&&(localClient||options.remote)&&remoteBrowserTarget(browserAddress(next.history))&&!next.remote&&!next.embeddedFallback)navigate(next);else update();if(!tabs.length){delete address.dataset.newTab;address.focus();}}
-  function releasePairing(){exercise?.stop();pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;if(pairInput)pairInput.value='';}
+  function releasePairing(){exercise?.stop();pairAbort?.abort();pairAbort=undefined;for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=undefined;localVersion='unknown';if(pairInput)pairInput.value='';}
   function close(){interactionRevision++;releaseLayout();releaseLayout=()=>{};for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}releasePairing();tabs.length=0;active=0;comparing=false;panel?.remove();panel=null;syncToggle(false);lastFocus?.focus();lastFocus=null;}
   async function requestPreview(tab=current(),automatic=false){
     if(!tab||tab.preview)return;
@@ -194,7 +199,7 @@ export function createBrowserPanel(options:Options) {
     if(!code){pairStatus.textContent='Yardımcı uygulamanın gösterdiği 64 karakterlik eşleştirme kodunu gir.';return;}
     pairAbort?.abort();const abort=new AbortController();pairAbort=abort;pairSubmit.disabled=true;pairStatus.textContent='Bu bilgisayardaki motor doğrulanıyor…';
     let candidate:LocalBrowserClient|undefined;
-    try{candidate=createLocalBrowserClient(code);await candidate.probe(abort.signal);if(abort.signal.aborted||!panel||pairAbort!==abort){candidate.dispose();return;}for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=candidate;pairStatus.textContent='Yerel motor bağlandı. Kod yalnızca bu panelin belleğinde tutulur.';const paired=candidate;void fetchEngineVersions(fetch,abort.signal).then(expected=>{const note=companionNote(companionState(paired.source(),expected));if(note&&localClient===paired&&panel)pairStatus.textContent='Yerel motor bağlandı. '+note;});pairForm.hidden=true;syncEngine();const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);}
+    try{candidate=createLocalBrowserClient(code);await candidate.probe(abort.signal);if(abort.signal.aborted||!panel||pairAbort!==abort){candidate.dispose();return;}for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=candidate;localVersion='unknown';pairStatus.textContent='Yerel motor bağlandı. Kod yalnızca bu panelin belleğinde tutulur.';const paired=candidate;void fetchEngineVersions(fetch,abort.signal).then(expected=>{const state=companionState(paired.source(),expected);if(localClient===paired)localVersion=state;const note=companionNote(state);if(note&&localClient===paired&&panel)pairStatus.textContent='Yerel motor bağlandı. '+note;});pairForm.hidden=true;syncEngine();const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);}
     catch{candidate?.dispose();if(!abort.signal.aborted&&panel&&pairAbort===abort)pairStatus.textContent='Bağlantı kurulamadı. Yardımcı uygulamayı çalıştır, yeni kodu gir ve tarayıcının yerel ağ iznini kontrol et.';}
     finally{if(pairAbort===abort){pairAbort=undefined;pairSubmit.disabled=false;}}
   }
@@ -329,5 +334,5 @@ export function createBrowserPanel(options:Options) {
     }
     return 'Tarayıcı komutu desteklenmiyor.';
   }
-  return Object.freeze({open,openMany,close,execute,agentTask,liveWeb,liveActive,liveAsking,answerLive,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
+  return Object.freeze({open,openMany,close,execute,agentTask,engineFor,liveWeb,liveActive,liveAsking,answerLive,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
 }
