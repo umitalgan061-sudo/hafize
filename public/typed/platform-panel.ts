@@ -1,6 +1,7 @@
 // "Gelişmiş" section of Settings: what the server-side platform is doing. Every part is a
 // collapsed <details> that loads its data only when opened, so Settings stays light.
 import { hafizeApi } from './hafize-api.ts';
+import { taskStatusLabel } from './task-status.ts';
 import { askConfirm } from './theme-polish.ts';
 import { backupHealthRows } from './runtime-intelligence-display.ts';
 
@@ -154,7 +155,6 @@ function buildPanel(): HTMLElement {
       try{const result=await hafizeApi.platform<Json>('/api/orchestrator/runs','POST',{goal:value});toast(result.accepted?'Görev kabul edildi; durumunu Yenile ile izle.':'Görev kabul edilmedi.');goal.value='';}catch{toast('Araştırma görevi başlatılamadı.');}
     }));
     const data = await hafizeApi.platform<Json>('/api/orchestrator/runs');
-    const labels: Record<string, string> = { running: 'Çalışıyor', awaiting_approval: 'Onay bekliyor', succeeded: 'Tamamlandı', failed: 'Başarısız', aborted: 'Durduruldu' };
     if (!(data.runs || []).length) { body.append(el('p', 'platform-empty', 'Henüz çok adımlı görev yok.')); return; }
     const runPath=(run:Json,tail='')=>`/api/orchestrator/runs/${encodeURIComponent(String(run.id))}${tail}`;
     const stepList=(title:string,steps:Json[]|undefined,describe:(step:Json)=>string=(step)=>String(step.title||step.id))=>{if(!steps?.length)return null;const block=el('div');block.append(el('p','platform-hint',title));const list=el('ul');for(const step of steps){const item=el('li');item.textContent=describe(step);list.append(item);}block.append(list);return block;};
@@ -162,7 +162,7 @@ function buildPanel(): HTMLElement {
       try{
         const state=await hafizeApi.platform<Json>(runPath(run));const view=state.progress||{};
         const detail=el('div','platform-task-detail');
-        detail.append(el('p','platform-hint',`${String(state.goal||'')} · ${(view.done||[]).length}/${view.total||0} adım tamamlandı${view.paused?' · duraklatıldı':view.interrupted?' · kesintiye uğradı':''}${view.instructions?` · ${view.instructions} ek talimat`:''}`));
+        detail.append(el('p','platform-hint',`${String(state.goal||'')} · ${taskStatusLabel({status:state.status,progress:view})} · ${(view.done||[]).length}/${view.total||0} adım tamamlandı${view.instructions?` · ${view.instructions} ek talimat`:''}`));
         for(const block of [stepList('Şimdi çalışan',view.current),stepList('Sıradaki',view.next),stepList('Onay bekleyen',view.awaitingApproval),stepList('Başarısız adımlar',view.failed,(step)=>`${String(step.title||step.id)}: ${String(step.error||'')}`),stepList('Tamamlananlar',view.done)])if(block)detail.append(block);
         if(view.resumeBlockedBy==='BUDGET_EXHAUSTED')detail.append(el('p','platform-hint','Bu görev ayrılan bütçeyi bitirdi; devam etmek için yeni bir görev başlatın.'));
         if(state.finalAnswer)detail.append(el('p','platform-hint',String(state.finalAnswer)));
@@ -175,7 +175,7 @@ function buildPanel(): HTMLElement {
     body.append(el('p','platform-hint','Bir göreve talimat eklemek için önce aşağıya yazın, sonra o görevin satırındaki Talimat ekle düğmesine basın. Çalışan görev talimatı bir sonraki adımda okur; duraklatılmış görev sürdürüldüğünde okur.'),instructionInput);
     body.append(table(['Hedef', 'Durum', 'İlerleme', 'Güncelleme', ''], (data.runs || []).map((run: Json) => [
       String(run.goal).slice(0, 90),
-      run.interrupted?'Kesintiye uğradı':run.restoredHistoryOnly?'Yedekten geçmiş':run.progress?.paused?'Duraklatıldı':labels[run.status] || run.status,
+      taskStatusLabel(run),
       run.progress?`${run.progress.done}/${run.progress.total}${run.progress.awaitingApproval?` · ${run.progress.awaitingApproval} onay`:''}${run.progress.failed?` · ${run.progress.failed} hata`:''}`:'—',
       date(run.updatedAt),
       (()=>{const actions=el('div');actions.append(button('Ayrıntı',()=>showDetail(run)));
