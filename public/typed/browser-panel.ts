@@ -181,7 +181,9 @@ export function createBrowserPanel(options:Options) {
   }
   function go(raw:string, fresh=false):boolean{
     interactionRevision++;
-    const url=embeddedBrowserUrl(raw,doc.location.origin);
+    // “google.com” is accepted as https://google.com, as in an ordinary address bar.
+    const typed=raw.trim();
+    const url=embeddedBrowserUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed)||!typed?typed:'https://'+typed,doc.location.origin);
     if(!url){status.textContent='Bu adres gömülü tarayıcı için uygun değil. Herkese açık bir HTTPS alan adı gir.';return false;}
     const live=browseLive(url);
     if(live==='live'){address.value=url;status.hidden=false;status.textContent='Yerel Chromium’da canlı sekmede açılıyor; kontrol sende.';return true;}
@@ -245,7 +247,7 @@ export function createBrowserPanel(options:Options) {
     const tabsRow=element('div','hz-browser-tabs-row');tabBar=element('div','hz-browser-tabs');tabBar.setAttribute('aria-label','Açık sekmeler');
     add=button('+',()=>{address.value='';address.focus();address.dataset.newTab='true';status.textContent='Yeni sekme için adres gir ve Aç düğmesine bas.';},'Yeni sekme');
     closeTab=button('×',removeTab,'Etkin sekmeyi kapat');compareButton=button('Yan yana',()=>{interactionRevision++;comparing=!comparing;update();},'Sekmeleri yan yana göster');compareButton.className='hz-browser-compare';tabsRow.append(tabBar,compareButton,add,closeTab);
-    const form=element('form','hz-browser-toolbar');
+    const form=element('form','hz-browser-toolbar');form.noValidate=true;
     back=button('‹',()=>step(-1),'Önceki girilen adres');forward=button('›',()=>step(1),'Sonraki girilen adres');reload=button('↻',()=>{const t=current();if(t)navigate(t);},'Girilen adresi yeniden yükle');
     address=element('input');address.type='url';address.placeholder='https://…';address.autocomplete='off';address.spellcheck=false;address.setAttribute('aria-label','İnternet adresi');
     const submit=element('button');submit.type='submit';submit.textContent='Aç';
