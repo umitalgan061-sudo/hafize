@@ -1,5 +1,11 @@
 # Hafize test matrisi
 
+## 18 Aralık 2026 · Türkçe niyet sınama seti 3
+
+| Alan | Kanıt | Tür | Açık kabul |
+|---|---|---|---|
+| Türkçe tarayıcı niyeti | `tests/eval/browser-intent-holdout-3.json` 50 cümle: önce %84, sonra %98; dört sette sohbet cümlesi için yanlış açma 0; `browser-panel-command.test.ts` 9 yeni durum | birim (modelsiz) | Gerçek modelin Türkçe yanıt kalitesi (sahip denemesi) |
+
 ## 18 Aralık 2026 · Gizli sekme, motor sürümleri ve gerçek tarayıcı görevi
 
 | Alan | Kanıt | Tür | Açık kabul |

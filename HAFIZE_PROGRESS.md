@@ -1,5 +1,11 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · Türkçe niyet anlama ve kota denetimi
+
+- **#1658 `96458f3` (Canlıya alındı; canlı işlev doğrulandı: ana sayfa, sağlık, oturumsuz ret):** Türkçe tarayıcı niyetinde iki genel boşluk kapatıldı. “En ucuz kablosuz kulaklıkları araştır” gibi ürün araştırmaları alışveriş sözcüğüyle birlikteyse web'e gidiyor; “sayfadaki / sitedeki / sekmedeki …” istekleri açık sayfayı okuyor. Değişiklikten önce yazılan yeni sınama seti (50 cümle, Türkçe harfsiz yazılanlar dahil): önce 42/50 (%84), sonra 49/50 (%98). Geliştirme ve önceki iki sınama seti %100; hiçbir sette sohbet cümlesi tarayıcı açmadı. Kalan tek kaçırma (fiilden sonra üç sözcük) bilerek ayarlanmadı.
+- **Ayrı tutulan sonuçlar:** Bu ölçüm modelsiz, belirlenimci yönlendiricinin ölçümüdür. Gerçek modelin Türkçe yanıt kalitesi ölçümü hâlâ sahibin NVIDIA Model Laboratuvarı denemesine bağlı (bilinen sorun 38).
+- **Kota ve yoklama denetimi (§17), kod değişikliği gerekmedi:** Oturum okuması önce yereldir, Upstash yalnız uyku sonrası sahip kurtarmasında okunur. Avatar ayarının 45 sn yoklamasının sunucu tarafında 5 dk önbelleği var. Üye ilke okuması 30 sn önbellekli. Sunucu tıkları Upstash koruyucusu ve geri çekilmeyle sınırlı. Ölçülmüş bir kota sorunu bulunmadı.
+
 ## 18 Aralık 2026 · Güvenlik denetimi: acil durdurma canlıda çalışmıyordu
 
 - **#1656 `fec2193` (Canlıya alındı; sahip oturumuyla işlev denetimi bekliyor):** Platform panelindeki “Acil durdurma” düğmesi #1507'den beri canlıda hiç çalışmamış: uygulamanın platform istek listesi `/api/emergency-stop` adresini göndermeden reddediyordu, sunucudaki üretim koruması da bu yolu sahip kimliği eklenen yollar listesine almamıştı (doğrudan istek de 401 alıyordu). Öğrenme ve ölçüm panelleri de aynı istemci listesine takılıyordu. İki liste düzeltildi; yeni test, platform katmanının sunduğu her yolun korumada, uygulamanın çağırdığı her yolun istemci listesinde olduğunu denetliyor ve eski kodda başarısız oluyor. Sahip dışındaki üyeler yine 403, bağlayıcı anahtarları acil durdurmayı yine kullanamıyor. `semver` 7.8.6'ya yükseltildi; `npm audit --omit=dev` açık bildirmiyor.

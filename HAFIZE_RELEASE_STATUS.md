@@ -1,5 +1,10 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · 96458f3 (#1658)
+
+- Canlıya alındı ve doğrulandı: açılış 7,0 sn, bellek 144 MB / 512 MB, şifreli yedek geri okundu; ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi geçti. Geri dönüş noktası: `8738166`.
+- Kapsam: Türkçe tarayıcı niyeti (ürün araştırması, “sayfadaki” istekleri) ve yeni sınama seti. Tarayıcı işçisi ve yerel yardımcı kodu değişmedi.
+
 ## 18 Aralık 2026 · Acil durdurma düzeltmesi yayını
 
 - `fec2193` (#1656): Render'a çıktı; açılış 7,3 sn, bellek 145 MB / 512 MB, şifreli yedek açılışta çözülüp birleştirildi, üç işlev denetimi geçti. Geri alma noktası: `a728472`.
