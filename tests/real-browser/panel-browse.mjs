@@ -66,6 +66,7 @@ export async function verifyPanelBrowse(browser){
   const started=await p.evaluate(()=>panel.agentTask('Sayfanın başlığını söyle'));
   if(!/adımları ben seçeceğim|gerekli herkese açık sitelere/.test(started))throw Error('görev başlamadı: '+started);
   await p.waitForFunction(()=>window.reports.some(m=>m.startsWith('Tamamlandı:')));
+  if(await p.locator('.hz-handoff').getAttribute('data-session')!==session||pages.length!==1)throw Error('sohbet görevi mevcut oturumu korumadı');
   const goal=(await p.evaluate(()=>window.goals))[0]||'';
   if(!goal.includes('Şu an açık sayfa: https://www.iana.org/'))throw Error('açık sayfa göreve geçmedi: '+goal);
   await click('Durdur');
