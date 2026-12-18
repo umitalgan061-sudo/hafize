@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · Kaynak tahmini, görev durum etiketleri, Türkçe tarayıcı komutları
+
+- **#1664 `a3172e8` (Canlıya alındı):** Yönetimdeki çalışma zekâsı panelinde “Upstash ay sonu tahmini” (bu ayın ortalamasıyla, 380.000 arka plan sınırına ve 500.000 ücretsiz plana göre) ve “Upstash bugün kaynaklara göre” satırları. Sayaç yalnız süreçteyse tahmin “en az” diye gösteriliyor; kayıt doğrulanamıyorsa tahmin gösterilmiyor. Yeni istek veya Upstash çağrısı yok.
+- **#1665 `8e61107` (Canlıya alındı; açılış 6,8 sn, 136 MB / 512 MB, şifreli yedek doğrulandı, üç işlev denetimi geçti):** Çok adımlı görev listesi #1661'deki durum sözlüğünü sabit Türkçe etiketlerle gösteriyor (“Seni bekliyor · onayın gerekiyor”, “Duraklatıldı · sunucu kesildi, sürdürülebilir”, “İptal edildi”). İlerleme gerçek adım sayısıdır, yüzde gösterilmez.
+- **#1666 `d9de717` (Canlıya alındı; açılış 6,8 sn, 148 MB / 512 MB, şifreli yedek doğrulandı, üç işlev denetimi geçti):** Sahibin 13 Türkçe komutu tek tek denendi. Dördü canlı sekmeye ulaşmıyordu (“İkinci sonucu aç.”, “Şu an hangi sayfadayız?”, “Formu doldur ama göndermeden önce bana göster.”, “Çalışmayı durdur.”); “Önceki sekmeye dön.” model çağrısı bekliyordu. Hepsi düzeltildi; liste test tablosu oldu. “Önceki sekmeye dön.” gerçek Chromium senaryosunda modelsiz çalışıyor.
+- **Ayrı tutulan sonuçlar:** Yönlendirme ve sabit hareketler gerçek tarayıcıda veya birim testte doğrulandı. Özetleme, karşılaştırma, üç kaynaklı araştırma ve “Excel'e aktar” sonuçlarının kalitesi gerçek model ister; ölçülmedi. “Buradaki bilgileri Excel'e aktar.” canlı sekmeye yönlendirilmiyor, sohbette kalıyor.
+
 ## 18 Aralık 2026 · İkinci üretim programı: sekme durumu, görev sözlüğü, Türkçe havuz
 
 - **#1660 `e65ec39` (Canlıya alındı; ana uygulamada doğrulandı, işçide etkisi için yeniden dağıtım gerekiyor):** Bulut sekmesi dinlenmeye alınırken kaydırma konumu ve hassas olmayan düz metin alanları saklanıyor, aynı adrese dönülünce yalnız boş alanlara geri yazılıyor. Parola formları, kart, kimlik, IBAN, e-posta, telefon, adres, tek kullanımlık kod ve benzeri alanlar hiç okunmuyor. Yönlendirme olursa hiçbir şey geri yazılmıyor. Gerçek Chromium senaryosu (`tests/real-browser/tab-state.mjs`) ubuntu ve Windows'ta geçti.
