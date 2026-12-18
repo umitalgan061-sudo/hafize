@@ -5,7 +5,9 @@ import {buildXlsx,XLSX_MIME,type XlsxCell,type XlsxSheet} from '../public/typed/
 import {buildDocx,DOCX_MIME,parseWordDocument} from '../public/typed/docx-write.ts';
 export type ArtifactFormat='xlsx'|'docx';
 const mimeFor=(format:ArtifactFormat)=>format==='docx'?DOCX_MIME:XLSX_MIME;
-export type ArtifactReceipt={id:string;name:string;mime:string;size:number;sha256:string;url:string;storage:'temporary-server';verified:true;markdown:string};
+export type ArtifactReceipt={id:string;name:string;mime:string;size:number;sha256:string;url:string;storage:'temporary-server';verified:true;expiresAt:string;markdown:string};
+/** A generated file is deleted 24 hours after it was made (owner's decision, 18 Dec 2026). */
+export const ARTIFACT_TTL_MS=24*60*60*1000;
 export class ArtifactError extends Error {
  readonly code:string;
  readonly status:number;
@@ -41,9 +43,12 @@ export function parseWorkbook(value:unknown):XlsxSheet[]{
  });
 }
 export function createArtifactStore(db:DatabaseSync,now=()=>Date.now()){
+ // Removes every file older than the time limit; an expired file is never served, even before this runs.
+ function purgeExpired(){return Number(db.prepare('DELETE FROM generated_artifacts WHERE created_at<=?').run(now()-ARTIFACT_TTL_MS).changes)||0;}
  function read(id:string,ownerId:string,cipher:OwnerCipher){
   if(!FILE_ID.test(id)||!validOwner(ownerId))return null;
-  const row=db.prepare('SELECT name,size,sha256,content_enc,format FROM generated_artifacts WHERE id=? AND owner_id=?').get(id,ownerId) as {name:string;size:number;sha256:string;content_enc:string;format:ArtifactFormat}|undefined;
+  purgeExpired();
+  const row=db.prepare('SELECT name,size,sha256,content_enc,format FROM generated_artifacts WHERE id=? AND owner_id=? AND created_at>?').get(id,ownerId,now()-ARTIFACT_TTL_MS) as {name:string;size:number;sha256:string;content_enc:string;format:ArtifactFormat}|undefined;
   if(!row||!['xlsx','docx'].includes(row.format)||!row.name.endsWith('.'+row.format))return null;
   try{
    if(!Number.isSafeInteger(row.size)||row.size<1||row.size>MAX_FILE_BYTES||row.content_enc.length>MAX_FILE_BYTES*4)return null;
@@ -63,12 +68,16 @@ export function createArtifactStore(db:DatabaseSync,now=()=>Date.now()){
   const id='file_'+randomBytes(10).toString('hex'),sha256=hash(bytes);
   const encrypted=cipher.encrypt(Buffer.from(bytes).toString('base64'));
   signal?.throwIfAborted();
-  const result=db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at,format) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM generated_artifacts WHERE owner_id=?)<? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts WHERE owner_id=?)+?<=? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts)+?<=?').run(id,ownerId,name,bytes.length,sha256,encrypted,now(),format,ownerId,MAX_OWNER_FILES,ownerId,bytes.length,MAX_OWNER_BYTES,bytes.length,MAX_TOTAL_BYTES);
+  purgeExpired();
+  const createdAt=now();
+  const result=db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at,format) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM generated_artifacts WHERE owner_id=?)<? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts WHERE owner_id=?)+?<=? AND (SELECT COALESCE(SUM(size),0) FROM generated_artifacts)+?<=?').run(id,ownerId,name,bytes.length,sha256,encrypted,createdAt,format,ownerId,MAX_OWNER_FILES,ownerId,bytes.length,MAX_OWNER_BYTES,bytes.length,MAX_TOTAL_BYTES);
   if(!result.changes)fail('ARTIFACT_CAPACITY',507);
   const verified=read(id,ownerId,cipher);
   if(!verified||verified.sha256!==sha256)fail('ARTIFACT_READBACK_FAILED',503);
   const url='/api/files/'+id;
-  return {id,name,mime:mimeFor(format),size:bytes.length,sha256,url,storage:'temporary-server',verified:true,markdown:'['+name+' ('+bytes.length+' bayt, geçici sunucu dosyası)]('+url+')'};
+  const expires=new Date(createdAt+ARTIFACT_TTL_MS);
+  const until=new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(expires);
+  return {id,name,mime:mimeFor(format),size:bytes.length,sha256,url,storage:'temporary-server',verified:true,expiresAt:expires.toISOString(),markdown:'['+name+' ('+bytes.length+' bayt)]('+url+') · '+until+' tarihine kadar indirilebilir; sonra silinir. Sunucu yeniden başlarsa daha önce kaybolabilir.'};
  }
- return {create,read};
+ return {create,read,purgeExpired};
 }
