@@ -149,7 +149,7 @@ function start(documentRef: Document, root: typeof globalThis): void {
       }
     };
     void refresh();
-    setInterval(() => { if (panel.isConnected && panel.offsetParent !== null) void refresh(); }, SERVER_POLL_MS);
+    setInterval(() => { if (!document.hidden && panel.isConnected && panel.offsetParent !== null) void refresh(); }, SERVER_POLL_MS);
     return panel;
   };
 
@@ -175,7 +175,7 @@ function start(documentRef: Document, root: typeof globalThis): void {
       } catch { /* the panel simply keeps its last state */ }
     };
     void refresh();
-    setInterval(() => { if (panel.isConnected && panel.offsetParent !== null) void refresh(); }, SERVER_POLL_MS);
+    setInterval(() => { if (!document.hidden && panel.isConnected && panel.offsetParent !== null) void refresh(); }, SERVER_POLL_MS);
     return panel;
   };
 

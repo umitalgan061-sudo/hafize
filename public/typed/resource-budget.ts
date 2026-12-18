@@ -22,3 +22,26 @@ export function runtimeRefreshDue(hidden:boolean,checkedAt:string|null,now:numbe
   const at=Date.parse(checkedAt);
   return !Number.isFinite(at)||now-at>=interval;
 }
+
+// Task results in a hidden tab. Render's free instance sleeps after about 15 minutes with no requests,
+// so a tab that asked every minute for as long as it stayed open kept it awake all day. A hidden tab
+// still asks for a while (a task the owner just started may finish), less and less often, then stops
+// until the tab is shown again. A device with background push still gets its notices from the push.
+export const TASK_RESULTS_POLL = Object.freeze({ visibleMs: 60_000, hiddenGraceMs: 10 * 60_000 });
+/** How long to wait between task-result checks; null means no checks until the tab is visible. */
+export function taskResultsPollMs(hiddenForMs:number|null):number|null{
+  if(hiddenForMs===null||!Number.isFinite(hiddenForMs)||hiddenForMs<0)return TASK_RESULTS_POLL.visibleMs;
+  if(hiddenForMs>=TASK_RESULTS_POLL.hiddenGraceMs)return null;
+  if(hiddenForMs<2*60_000)return 60_000;
+  if(hiddenForMs<5*60_000)return 120_000;
+  return 240_000;
+}
+export function taskResultsPollDue(hiddenSince:number|null,lastPollAt:number,now:number):boolean{
+  const wait=taskResultsPollMs(hiddenSince===null?null:now-hiddenSince);
+  return wait!==null&&now-lastPollAt>=wait;
+}
+// Panels that refresh on a timer (installed app status, scheduled tasks, member requests) only ask
+// while the page can be seen.
+export function visiblePoll(doc:{hidden?:boolean;visibilityState?:string}|undefined):boolean{
+  return !doc||(doc.hidden!==true&&doc.visibilityState!=='hidden');
+}

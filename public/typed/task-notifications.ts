@@ -1,5 +1,6 @@
 import {mountWatchManager} from './proactive-watch-ui.ts';
 import {mountWatchPush} from './watch-push-ui.ts';
+import {taskResultsPollDue,TASK_RESULTS_POLL} from './resource-budget.ts';
 // Background work reports here: rule and scheduled-task answers appear in Settings under "Görev
 // sonuçları", and a new one raises a toast plus, if the user allows it, a system notification.
 // Nothing asks for permission on its own; only the button in the panel does.
@@ -22,7 +23,9 @@ export function checkLabel(result: TaskResult): string {
   }
 }
 
-const POLL_MS = 60_000;
+const POLL_MS = TASK_RESULTS_POLL.visibleMs;
+// The timer only decides; a request goes out when taskResultsPollDue says so.
+const TICK_MS = 15_000;
 const NOTICE_ID = /^bildirim-[A-Za-z0-9_-]{1,100}$/;
 export function noticeLink(id:unknown):string{return typeof id==='string'&&NOTICE_ID.test(id)?'/?bildirim='+encodeURIComponent(id):'/?bildirim=1';}
 export function noticeId(link:unknown):string{if(typeof link!=='string')return '';try{const u=new URL(link,'https://hafize.invalid');const id=u.searchParams.get('bildirim')||'';return u.origin==='https://hafize.invalid'&&u.pathname==='/'&&NOTICE_ID.test(id)?id:'';}catch{return '';}}
@@ -332,12 +335,16 @@ export function installTaskNotifications(documentRef: Document, root: typeof glo
     watcher.observe(documentRef.documentElement, { childList: true, subtree: true });
   }
 
-  void refresh();
-  timer = setInterval(() => { void refresh(); }, POLL_MS);
+  const isHidden=()=>documentRef.visibilityState==='hidden';
+  let hiddenSince:number|null=isHidden()?Date.now():null;
+  let lastPollAt=0;
+  const poll=()=>{lastPollAt=Date.now();void refresh();};
+  poll();
+  timer = setInterval(() => { if(taskResultsPollDue(hiddenSince,lastPollAt,Date.now()))poll(); }, Math.min(TICK_MS,POLL_MS));
   // Opened by a tap on a notice: from the service worker when the app was already open, from the address when not.
   const onWorkerNotice=(event:MessageEvent)=>{if(event.data?.type==='hafize:push-open')void openFromNotice(noticeId(event.data.deepLink));else if(event.data?.type==='hafize:task-results-refresh')void refresh();};
-  const onReady=()=>{void refresh();};
-  const onVisible=()=>{if(documentRef.visibilityState==='visible')void refresh();};
+  const onReady=()=>{poll();};
+  const onVisible=()=>{if(isHidden()){hiddenSince??=Date.now();return;}hiddenSince=null;poll();};
   root.navigator?.serviceWorker?.addEventListener?.('message',onWorkerNotice);
   root.addEventListener?.('hafize:chat-ready',onReady);
   root.addEventListener?.('online',onReady);
