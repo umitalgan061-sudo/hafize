@@ -1,5 +1,24 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · Yeni yetenekler: d689abd (#1675), f724940 (#1676), 77fee39 (#1677), ea7ea33 (#1678), c99e718 (#1679), c72c5da (#1680)
+
+Her sürüm ayrı yayınlandı ve doğrulandı (açılış, bellek, şifreli yedeğin geri okunması, üç işlev denetimi):
+- `d689abd` PowerPoint dosyası ve .pptx eki okuma: açılış 7,6 sn, 131 MB / 512 MB.
+- `f724940` CSV, Markdown ve takvim (.ics) dosyası: açılış 7,1 sn, 143 MB.
+- `77fee39` PDF dosyası: açılış 8,3 sn, 142 MB.
+- `ea7ea33` `geo_compute` (koordinat dönüşümü, mesafe, alan): açılış 7,2 sn, 143 MB.
+- `c99e718` `qr_create` (QR kodu): açılış 7,0 sn, 145 MB.
+- `c72c5da` GeoJSON ve KML dosyası: açılış 7,2 sn, 145 MB. Canlı `/api/browser/versions`: commit `c72c5da`, yardımcı `sha256:ff99f2a939bb7c3e`, işçi `sha256:953401b93473575b` (değişmedi).
+
+Üç sürüm `generated_artifacts` tablosuna yeni biçim ekleyen geçiş içeriyor; her biri satırları değiştirmeden kopyalıyor ve canlıda sorunsuz çalıştı. Geri dönüş zinciri: c72c5da → `c99e718` → `ea7ea33` → `77fee39` → `f724940` → `d689abd` → `f77dd3d`. Yeni biçimlerden önceki bir sürüme dönülürse o biçimlerdeki dosyalar indirilemez (24 saat içinde zaten silinir); tablo geçişi geri alınmaz.
+
+| Bileşen | Durum |
+|---|---|
+| Uygulama | Test geçti, birleştirildi, canlı (`c72c5da`) |
+| Bulut işçisi | Değişmedi; canlı işçi `5a441be`, API `953401b9` bekliyor |
+| Windows yardımcısı | Hash değişmedi (`ff99f2a9`) |
+| Android | Değişmedi |
+
 ## 18 Aralık 2026 · c052788 (#1672) ve f77dd3d (#1673)
 
 - `c052788`: Render'a çıktı; açılış 6,8 sn, bellek 145 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Çok adımlı görevler tek kart olarak görünüyor. Geri dönüş noktası: `60841b1`.

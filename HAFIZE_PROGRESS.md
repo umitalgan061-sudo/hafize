@@ -1,5 +1,16 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · #1675–#1680 yeni yetenekler
+
+Ümit'in "eksik özellikleri ekle" isteğiyle Hafize'nin araçları Claude'un yapabildikleriyle karşılaştırıldı. Yükleme okuma, araştırma, kod çalıştırma, görsel ve diyagram zaten vardı; eksik olanlar eklendi:
+- #1675: PowerPoint (.pptx) üretimi; yüklenen .pptx dosyasının metni okunuyor.
+- #1676: CSV (Türkçe Excel için noktalı virgül, formül hücresi metin olarak), Markdown ve takvim (.ics; kullanıcı kendisi içe aktarır).
+- #1677: PDF (A4, sayfa numarası, Türkçe harfler; uzun tabloda başlık her sayfada).
+- #1678: `geo_compute`: WGS 84, Web Mercator, UTM ve TUREF TM27–TM45 arası dönüşüm, jeodezik mesafe, poligon alanı. ED50 reddediliyor.
+- #1679: `qr_create`: UTF-8 QR kodu (GIF ve SVG), kodlanan metin görsel dizinine yazılmıyor.
+- #1680: GeoJSON ve KML dosyası; TUREF/UTM girdisi WGS 84'e çevrilerek yazılıyor.
+Hepsi sunucuda, ağ çağrısı ve ek ücret olmadan çalışıyor.
+
 ## 18 Aralık 2026 · #1672, #1673
 
 - #1672: Ayarlar > Gelişmiş > Çok adımlı görevler her görevi tek kart olarak gösteriyor: gerçek durum ve neden, şimdi çalışan adım (yalnız süreç canlıyken), onay bekleyen adım, son doğrulanan sonuç, kaynaklar, dosya ve yalnız çalışabilecek düğmeler. Chrome'u doğrudan çalıştıran testler sıralı gruba alındı, grup ısınma açılışıyla başlıyor. Canlıda (`c052788`).
