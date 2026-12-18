@@ -39,7 +39,9 @@ export function isRuntimePath(path) {
 
 /** The latest completed push run of the quality workflow for `sha`. */
 export function qualityVerdict(runs, sha) {
-  const mine = (runs || []).filter((run) => run && run.name === QUALITY_WORKFLOW && run.head_sha === sha && run.event === 'push');
+  // Only main's own push run counts: another branch reset to the same commit starts its own
+  // run, and that run being cancelled says nothing about main.
+  const mine = (runs || []).filter((run) => run && run.name === QUALITY_WORKFLOW && run.head_sha === sha && run.event === 'push' && run.head_branch === 'main');
   if (!mine.length) return 'missing';
   const latest = mine.sort((a, b) => (b.run_attempt || 1) - (a.run_attempt || 1) || Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))[0];
   if (latest.status !== 'completed') return 'pending';

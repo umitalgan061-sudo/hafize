@@ -33,7 +33,7 @@ test('docs, workflows and tests do not trigger a deploy; runtime files do', () =
 });
 
 test('quality verdict uses the latest push run of the quality workflow for that commit', () => {
-  const run = (extra) => ({ name: 'Hafize quality', head_sha: HEAD, event: 'push', status: 'completed', conclusion: 'success', run_attempt: 1, created_at: '2026-11-26T10:00:00Z', ...extra });
+  const run = (extra) => ({ name: 'Hafize quality', head_sha: HEAD, event: 'push', head_branch: 'main', status: 'completed', conclusion: 'success', run_attempt: 1, created_at: '2026-11-26T10:00:00Z', ...extra });
   assert.equal(qualityVerdict([], HEAD), 'missing');
   assert.equal(qualityVerdict([run({ head_sha: LIVE })], HEAD), 'missing');
   assert.equal(qualityVerdict([run({ event: 'pull_request' })], HEAD), 'missing');
@@ -41,6 +41,9 @@ test('quality verdict uses the latest push run of the quality workflow for that 
   assert.equal(qualityVerdict([run({ status: 'in_progress', conclusion: null })], HEAD), 'pending');
   assert.equal(qualityVerdict([run({ conclusion: 'failure' })], HEAD), 'failure');
   assert.equal(qualityVerdict([run({ conclusion: 'failure', run_attempt: 1 }), run({ run_attempt: 2 })], HEAD), 'success');
+  // A feature branch reset to the same commit, then cancelled, must not hide main's success.
+  assert.equal(qualityVerdict([run({}), run({ head_branch: 'feature', conclusion: 'cancelled', created_at: '2026-11-26T10:05:00Z' })], HEAD), 'success');
+  assert.equal(qualityVerdict([run({ head_branch: 'feature' })], HEAD), 'missing');
 });
 
 test('release plan: newest green main, only when something the service runs changed', () => {
