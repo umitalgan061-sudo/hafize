@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest';
-import {createSessionManager} from '../browser-worker/session.mjs';
+import {createSessionManager,READ_TAB_STATE,tabState,restoreTabState} from '../browser-worker/session.mjs';
 import {validateAgent,MAX_TABS} from '../browser-worker/shared-tab.mjs';
 import {parseStepDecision,parseStepRequest,type StepRequest} from './browser-agent-step.ts';
 import {createLocalBrowserClient,validSharedFrame} from '../public/typed/local-browser-client.ts';
@@ -84,6 +84,51 @@ describe('multi-tab session',()=>{
   expect(f.pages).toHaveLength(5);
   await m.execute(owner,{op:'close',id});
   for(const p of f.pages)expect(p.close).toHaveBeenCalled();
+ });
+ it('keeps a rested tab\'s scroll position and plain-text drafts and puts them back on the same page only',async()=>{
+  const f=fakeBrowser(),m=createSessionManager({browser:f.browser,pause:async()=>{},generalWeb:true,oneLiveTab:true});
+  const saved={x:0,y:1400,fields:[['#ara','dizüstü'],['@not','notum']]};
+  const {id}=await m.execute(owner,{op:'open',url:'hafize:yeni-sekme'}) as {id:string};
+  await m.execute(owner,{op:'control',id,kind:'take'});
+  await m.execute(owner,{op:'navigate',id,url:'https://example.com/'});
+  const first=f.pages[0]!;const plain=first.evaluate.getMockImplementation()!;
+  first.evaluate.mockImplementation(async(e:string)=>e===READ_TAB_STATE?saved:plain(e));
+  await m.execute(owner,{op:'tab',id,action:'open',url:'https://example.org/'});
+  expect(first.evaluate).toHaveBeenCalledWith(READ_TAB_STATE);
+  await m.execute(owner,{op:'tab',id,action:'switch',index:0});
+  const woken=f.pages[2]!;
+  expect(woken.evaluate).toHaveBeenCalledWith(restoreTabState(saved));
+  // The state is used once: resting the second tab and coming back again restores nothing more.
+  const restores=(p:typeof woken)=>p.evaluate.mock.calls.filter(([e])=>String(e).includes('scrollTo(s.x,s.y)')).length;
+  expect(restores(woken)).toBe(1);
+  // A tab whose page lands elsewhere after reopening gets nothing back.
+  const g=fakeBrowser(),n=createSessionManager({browser:g.browser,pause:async()=>{},generalWeb:true,oneLiveTab:true});
+  const two=await n.execute(owner,{op:'open',url:'hafize:yeni-sekme'}) as {id:string};
+  await n.execute(owner,{op:'control',id:two.id,kind:'take'});
+  await n.execute(owner,{op:'navigate',id:two.id,url:'https://example.com/'});
+  const a=g.pages[0]!;const aPlain=a.evaluate.getMockImplementation()!;
+  a.evaluate.mockImplementation(async(e:string)=>e===READ_TAB_STATE?saved:aPlain(e));
+  await n.execute(owner,{op:'tab',id:two.id,action:'open',url:'https://example.org/'});
+  const open=g.browser.openPage.getMockImplementation()!;
+  g.browser.openPage.mockImplementationOnce(async(o:{guardNetwork?:boolean})=>{const p=await open(o);const base=p.evaluate.getMockImplementation()!;p.evaluate.mockImplementation(async(e:string)=>e==='location.href'?'https://example.com/giris':base(e));return p;});
+  const moved=await n.execute(owner,{op:'tab',id:two.id,action:'switch',index:0}).then(()=>'ok',(e:{code?:string})=>e.code);
+  expect(moved).toBe('ok');
+  expect(g.pages).toHaveLength(3);
+  expect(restores(g.pages[2]!)).toBe(0);
+  await m.execute(owner,{op:'close',id});await n.execute(owner,{op:'close',id:two.id});
+ });
+ it('drops malformed, long and unlabelled tab state before it can reach a page',()=>{
+  expect(tabState(null)).toBeNull();
+  expect(tabState({x:0,y:0,fields:[]})).toBeNull();
+  const long='a'.repeat(501);
+  expect(tabState({x:-5,y:Infinity,fields:[['#ok','değer'],['nokey','x'],['#uzun',long],['#bos',''],[1,'x'],['#a','b','c']]})).toEqual({x:0,y:0,fields:[['#ok','değer']]});
+  expect(tabState({x:10,y:20,fields:Array.from({length:30},(_,i)=>['#f'+i,'v'])})!.fields).toHaveLength(20);
+  // The state is embedded as JSON, so a draft that looks like code stays a string.
+  const code=restoreTabState({x:0,y:0,fields:[['#a','"));alert(1);//']]});
+  expect(code).toContain(JSON.stringify('"));alert(1);//'));
+  expect(restoreTabState('nonsense')).toContain('{"x":0,"y":0,"fields":[]}');
+  // The read never takes a password, card, code or personal-detail field.
+  for(const word of ['password','cc-','one-time','email','tel','parol','şifre','kart','cvv','iban','tckn','kimlik','otp','token','secret'])expect(READ_TAB_STATE).toContain(word);
  });
  it('checks memory before reopening a resting tab',async()=>{
   const f=fakeBrowser();let pressure=false;

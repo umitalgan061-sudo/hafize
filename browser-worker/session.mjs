@@ -4,6 +4,26 @@ import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,publicWebUrl,inputAction,valid
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const DEFAULT_OPERATION_MS=42000;
 function fail(code,status){return Object.assign(new Error(code),{code,status});}
+// What a rested cloud tab keeps besides its address: the scroll position and
+// drafts typed into plain text fields. Kept in this process's memory only,
+// never logged, published or stored. Skipped: every field in a form that has a
+// password box, any input that is not plain text or search, browser autofill
+// for cards, passwords, codes and personal details, and fields whose name or
+// label reads like a password, card, account, identity number, code or secret.
+const MAX_DRAFTS=20,MAX_DRAFT=500;
+export const READ_TAB_STATE=`(()=>{const risky=/pass|parol|sifre|şifre|card|kart|cvv|cvc|iban|hesap|account|tckn|kimlik|ssn|otp|token|pin|secret|gizli|code|kod/i;const fields=[];for(const el of document.querySelectorAll('input,textarea,select')){if(fields.length>=${MAX_DRAFTS})break;const type=(el.getAttribute('type')||'').toLowerCase();if(el.tagName==='INPUT'&&type!==''&&type!=='text'&&type!=='search')continue;if(el.form&&el.form.querySelector('input[type=password]'))continue;if(/cc-|password|one-time|email|tel|address|name|bday/.test((el.getAttribute('autocomplete')||'').toLowerCase()))continue;const key=el.id?'#'+el.id:el.name?'@'+el.name:'';if(!key||key.length>100||[key,el.getAttribute('aria-label')||'',el.getAttribute('placeholder')||''].some(t=>risky.test(t)))continue;const value=String(el.value||'');if(!value||value.length>${MAX_DRAFT})continue;fields.push([key,value]);}return {x:Math.round(scrollX),y:Math.round(scrollY),fields};})()`;
+export function tabState(raw){
+ if(!raw||typeof raw!=='object')return null;
+ const n=v=>Number.isFinite(v)&&v>=0&&v<=1e6?Math.round(v):0;
+ const fields=Array.isArray(raw.fields)?raw.fields.filter(f=>Array.isArray(f)&&f.length===2&&typeof f[0]==='string'&&/^[#@]/.test(f[0])&&f[0].length<=100&&typeof f[1]==='string'&&f[1]&&f[1].length<=MAX_DRAFT).slice(0,MAX_DRAFTS):[];
+ const x=n(raw.x),y=n(raw.y);
+ return x||y||fields.length?{x,y,fields}:null;
+}
+// The state goes in as a JSON literal, so it is data and never code. An
+// empty field gets its draft back; a field the page filled itself is left.
+export function restoreTabState(state){
+ return `((s)=>{for(const [k,v] of s.fields){const el=k[0]==='#'?document.getElementById(k.slice(1)):document.getElementsByName(k.slice(1))[0];if(!el||el.value||!('value' in el))continue;el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}scrollTo(s.x,s.y);return true;})(${JSON.stringify(tabState(state)??{x:0,y:0,fields:[]})})`;
+}
 export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false,allowExercise=false,generalWeb=false,oneLiveTab=false}){
  let session=null,operation=null,recovering=false,memoryInterrupted=false;
  const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
@@ -12,14 +32,16 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
  // Tabs of a general-web session. s.page is always the active tab; every new
  // tab is its own guarded page, so the same network checks hold in each.
  // With oneLiveTab (the 512 MB cloud worker) only the active tab keeps a
- // page: a tab left behind is closed after its address and title are kept,
+ // page: a tab left behind is closed after its address, title, scroll position
+ // and plain-text drafts are kept,
  // and reopens at that address when the owner or Hafize switches back. Three
  // loaded tabs measured past the worker's memory limit; one live tab fits.
  function tabOps(s){
   async function rest(t){
    if(!t?.page)return;
    const url=publicWebUrl(await t.page.evaluate('location.href').catch(()=>''));
-   if(url){t.url=url;t.title=cleanTitle(await t.page.evaluate('document.title').catch(()=>t.title));}
+   if(url){t.url=url;t.title=cleanTitle(await t.page.evaluate('document.title').catch(()=>t.title));t.state=tabState(await t.page.evaluate(READ_TAB_STATE).catch(()=>null));}
+   else t.state=null;
    const p=t.page;t.page=null;await p.close().catch(()=>{});publish('tab_rested');
   }
   async function wake(t){
@@ -28,6 +50,11 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    await t.page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});
    s.page=t.page;s.revision=null;
    if(t.url!==SHARED_BLANK)await navigateShared(s,{url:t.url},pause);
+   // Scroll position and plain-text drafts come back only on the very page they
+   // were read from; a redirect elsewhere gets nothing.
+   const state=t.state;t.state=null;
+   if(state&&t.url!==SHARED_BLANK&&publicWebUrl(await t.page.evaluate('location.href').catch(()=>''))===t.url)
+    await t.page.evaluate(restoreTabState(state)).catch(()=>{});
   }
   const activate=async i=>{
    if(oneLiveTab&&i!==s.active)await rest(s.tabs[s.active]);
