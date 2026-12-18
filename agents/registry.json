@@ -60,6 +60,7 @@
           "image.generate",
           "artifact.create",
           "geo.compute",
+          "qr.create",
           "diagram.render",
           "web.render",
           "action.undo",

@@ -67,6 +67,7 @@ import { latestBenchmark, realUserStats } from './benchmark-report.ts';
 import { createLearningLoop } from './learning-loop.ts';
 import type { WebTools } from './web-tools.ts';
 import { geoCompute } from './geo-compute.ts';
+import { buildQr } from './qr-code.ts';
 
 type Json = Record<string, unknown>;
 type Emit = (type: string, payload: unknown) => void;
@@ -448,6 +449,15 @@ export function createHafizePlatform(deps: PlatformDeps) {
       geoCapabilitiesBatch: async (args) => geoCapabilitiesService.batch({ services: args.services }),
       geoLayerCheck: async (args) => geoCapabilitiesService.layerCheck({ url: args.url, service: args.service, version: args.version, offset: args.offset, limit: args.limit }),
       geoCompute: async (args) => geoCompute(args),
+      qrCreate: async (args, context) => {
+        const ownerId = owner(context);
+        const qr = buildQr({ text: args.text, errorCorrection: args.errorCorrection });
+        // The encoded text is not kept as the image's prompt, so a code that carries something private
+        // does not also sit in the image index as plain text.
+        const gif = await images.save({ ownerId, bytes: qr.gif, mime: 'image/gif', model: 'qr', prompt: 'QR kodu' });
+        const svg = await images.save({ ownerId, bytes: Buffer.from(qr.svg, 'utf8'), mime: 'image/svg+xml', model: 'qr', prompt: 'QR kodu' });
+        return { gifUrl: gif.url, svgUrl: svg.url, markdown: `![QR kodu](${gif.url})`, modules: qr.modules, errorCorrection: qr.level, bytes: qr.bytes, note: 'Kodu göstermek için markdown satırını yanıtına ekle; SVG bağlantısı baskı içindir. Kod, verilen metnin aynısını UTF-8 olarak taşır.' };
+      },
       actionUndo: async (args, context) => {
         const ownerId = owner(context);
         if (!args.actionId) return { recent: journal.list(ownerId, 10).filter((item) => item.status === 'done') };
