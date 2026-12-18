@@ -1,5 +1,9 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · Bulut canlı sekmesi yayını
+
+- `7b39ebb` (#1651, #1652): Render'a çıktı; açılış 8,6 sn, bellek 126 MB / 512 MB, şifreli yedek açılışta çözülüp birleştirildi, üç işlev denetimi geçti. `/api/browser/versions` canlıda `commit 7b39ebb`, işçi `sha256:44270adbf3ad20e3`, yardımcı `sha256:f2a7007ac4d642da`. Geri dönüş: `2699875`.
+
 ## 18 Aralık 2026 · Canlı sekme ve modelsiz site açma yayını
 
 - `2699875` (#1647, #1648, #1649, #1650): Render'a çıktı; açılış 8,9 sn, bellek 143 MB / 512 MB, şifreli yedek geri okundu, üç işlev denetimi geçti. `/api/browser/versions` canlıda `commit 2699875`, işçi `sha256:44270adbf3ad20e3`, yardımcı `sha256:f2a7007ac4d642da`. Geri dönüş: `2b8eae4`.
