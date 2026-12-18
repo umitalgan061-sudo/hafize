@@ -1,5 +1,10 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 · BROWSER_CONNECT_TIMEOUT ölçümü
+
+- Ölçülen aşama: Chromium DevTools adresini yazdıktan sonra WebSocket'in açılması (sunucu kipinde 5 sn sınırı). Tam regresyonda (run 50306515370, 1. deneme) `web-browse-session-dom` testi 19,7 sn sürüp bu aşamada düştü; aynı test tek başına ve yeniden koşuda geçti. Neden: 4 çekirdekli CI makinesinde yüzlerce test dosyası aynı anda koşarken soğuk Chromium'a işlemci kalmaması.
+- Düzeltme: gerçek Chromium başlatan beş test dosyası ayrı bir gruba alındı; geri kalan paket bittikten sonra tek tek koşuyorlar. Üretimdeki 5 sn sınırı ve `headless-browser.ts` değişmedi (işçi ve yardımcı hash'leri aynı). Yeni bir gerçek Chromium testi gruba eklenmezse test başarısız olur.
+
 ## 18 Aralık 2026 · Yardımcı güncelleyicisi neden okuyamadığını söylüyor
 
 - `node scripts/companion-update.mjs` artık `NO_LIVE_VERSION` yerine nedeni yazıyor: sertifika zinciri (TLS), zaman aşımı, ad çözümleme (DNS), proxy reddi, HTTP durumu, yönlendirme, bağlantı. TLS'de Windows için `node --use-system-ca scripts/companion-update.mjs` önerilir; TLS doğrulaması hiçbir yolda kapatılmaz. Port 18787'yi Hafize yardımcısı mı yoksa başka bir program mı tutuyor, eşleşme kodu gönderilmeden ayırt edilir; güncelleyici hiçbir programı kendisi kapatmaz.
