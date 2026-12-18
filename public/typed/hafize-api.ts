@@ -231,7 +231,7 @@ export class HafizeApiClient {
   }
 
   platform<T = Record<string, unknown>>(path: string, method = 'GET', body?: unknown): Promise<T> {
-    if (!/^\/api\/(capabilities|observability|experts|orchestrator|backup|actions|skills\/(catalog|updates)|prompts|images)(\/|\?|$)/.test(path)) return Promise.reject(new HafizeApiError('Geçersiz istek.', { code: 'INVALID_PLATFORM_PATH' }));
+    if (!/^\/api\/(capabilities|observability|experts|orchestrator|backup|actions|skills\/(catalog|updates)|prompts|images|emergency-stop|learning|benchmark)(\/|\?|$)/.test(path)) return Promise.reject(new HafizeApiError('Geçersiz istek.', { code: 'INVALID_PLATFORM_PATH' }));
     return this.send<T>(path, method, body, method === 'GET' ? 15_000 : 120_000);
   }
 
