@@ -360,5 +360,5 @@ export function createBrowserPanel(options:Options) {
     }
     return 'Tarayıcı komutu desteklenmiyor.';
   }
-  return Object.freeze({open,openMany,close,execute,agentTask,engineFor,liveWeb,liveActive,liveAsking,answerLive,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
+  return Object.freeze({open,openMany,close,execute,agentTask,engineFor,liveWeb,liveActive,liveBrowsing:()=>Boolean(exercise?.browsing()),liveAsking,answerLive,interactionRevision:()=>interactionRevision,toggle(){if(panel){close();return false;}return open();},isOpen:()=>Boolean(panel),activeContext(){const tab=panel?current():undefined;return tab?browserChatContext(browserAddress(tab.history),doc.location.origin,tab.image?'snapshot':tab.remote?'remote':'embedded'):null;}});
 }

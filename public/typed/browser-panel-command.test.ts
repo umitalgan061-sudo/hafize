@@ -42,6 +42,12 @@ describe('natural-language browser intent',()=>{
   'Google nedir?','GitHub kimdir','Yapay zekayı araştır','Eskişehir nerede?','Ankara\'nın nüfusu kaç?','Otel nedir?','Bana bir şiir yaz','Python\'da liste nasıl sıralanır?','Booking iyi bir şirket mi?',
   'Bugün hava nasıl?','Kodumu incele','Bu cümleyi incele','Toplantı notlarımı özetle','http://example.com aç','https://a.com ve https://b.com karşılaştır','canlı sekmede\nsil','aç','Google ile Microsoft\'u karşılaştır, hangisi daha büyük?'
  ])('keeps %s in the chat',raw=>expect(parseBrowserIntent(raw)).toBeNull());
+ it.each([
+  ['Google\'ı aç','https://google.com/'],['githuba git','https://github.com/'],['ChatGPT\'yi tarayıcında aç','https://chatgpt.com/'],['chatgpt yi tarayicinda ac','https://chatgpt.com/'],
+  ['YouTube\'u yeni sekmede açar mısın?','https://youtube.com/'],['booking.com sitesini aç','https://booking.com/'],['tarayıcında wikipedia aç','https://wikipedia.org/']
+ ])('opens %s directly, with no model step',(raw,open)=>expect(parseBrowserIntent(raw)).toMatchObject({scope:'site',open}));
+ it.each(['GitHub depomu aç','trendyolda kulaklık fiyatlarına bak','booking.com\'da Eskişehir otellerine bak','https://example.com sitesini aç','Google\'da Ankara hava durumunu ara'])('leaves %s to the model',raw=>expect(parseBrowserIntent(raw)?.open).toBeUndefined());
+ it.each(['clash of clans oyununu tarayıcında aç','Supercell sitesini tarayıcıda açar mısın?'])('sends %s, an unknown site, to the live tab to find it',raw=>expect(parseBrowserIntent(raw)).toEqual({goal:raw,scope:'web'}));
  it('keeps the user\'s own words as the goal',()=>{
   expect(parseBrowserIntent('  Eskişehir\'deki   otelleri araştır ')).toEqual({goal:'Eskişehir\'deki otelleri araştır',scope:'web'});
  });
