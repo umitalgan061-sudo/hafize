@@ -100,6 +100,9 @@ const WEBWORD=/(?:internette|internetten|webde|web de|sitelerde|sitelerden|kayna
 const MANY=/(?:^| )(?:iki|uc|dort|bes|farkli|birkac|baska|diger|cesitli|birden fazla) (?:farkli )?(?:site|sitede|siteden|sitelerde|kaynak|kaynag|kaynakta|sayfa)/;
 // Tab commands for an open live tab: “ikinci sekmeye geç”, “bu sekmeyi kapat”.
 const TAB=/(?:^| )sekme(?:ye|yi|si|sine|sini)? (?:gec|don|kapat)(?: lutfen)?$/;
+// Moves that only make sense on the open page: “ikinci sonucu aç”, “şu an hangi sayfadayız”, “formu doldur …”.
+// The caller uses a page scope only while a live tab is open; otherwise the message stays in the chat.
+const ON_PAGE=/^(?:(?:birinci|ilk|ikinci|ucuncu|dorduncu|besinci|son|[1-9])\.? (?:sonucu|sonuca|linki|linke|baglantiyi|baglantiya|haberi|ilani|urunu) (?:ac|tikla|git|gir)$|^(?:su an |simdi )?(?:hangi sayfadayiz|hangi sayfadasin|hangi sitedeyiz|hangi sitedesin|neredeyiz|nerdeyiz)$|^(?:bu )?formu doldur(?: |$))/;
 const PAGE=/(?:^| )(?:bu|su|acik|aktif) (?:sayfa|site|sekme|internet sitesi|web sitesi)|(?:^| )(?:sayfada|sayfanin|sitede|sitenin|sekmede|sekmenin|sayfadaki|sitedeki|sekmedeki)(?: |$)/;
 const SCROLL=/^(?:biraz |birazcik |hafif |az )?(?:asagi|yukari) (?:kaydir|in|cik)(?: lutfen)?$|^sayfayi (?:asagi|yukari) kaydir$|^(?:sayfanin )?(?:sonuna|basina|en altina|en ustune|en asagiya|en yukariya) (?:in|git|cik|kaydir)(?: lutfen)?$/;
 // “internette X ara”, “webde X'e bak”: the user names the web as the place to look.
@@ -115,7 +118,7 @@ export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
  if(t.length<3)return null;
  const asked=/\?\s*$/.test(goal);
  if(KNOWLEDGE.test(t))return null;
- if(SCROLL.test(t)||TAB.test(t))return {goal,scope:'page'};
+ if(SCROLL.test(t)||TAB.test(t)||ON_PAGE.test(t))return {goal,scope:'page'};
  const words=t.split(' ');
  const page=PAGE.test(t)&&/(?:incele|bak|oku|anlat|ozetle|kaydir|tikla|bul|karsilastir|fiyat|listele|goster|ne yaziyor|ne var)/.test(t);
  if(page&&!urls.length&&!siteIn(words)&&!MANY.test(t))return {goal,scope:'page'};
@@ -138,6 +141,6 @@ export function parseLiveTabReply(raw:unknown):{kind:'take'|'give'|'stopExercise
  const t=fold(raw).replace(/^hafize[,:]?\s+/,'').replace(/[?!.,]+/g,' ').replace(/\s+/g,' ').trim().replace(/^lutfen /,'').replace(/ lutfen$/,'');
  if(/^(?:kontrolu (?:bana ver|ben alayim|devral|devraliyorum|aliyorum)|kontrol bende|ben devralayim|ben devraliyorum|dur ben yapayim|bekle ben yapayim)$/.test(t))return {kind:'take'};
  if(/^(?:devam et|devam|sen devam et|kaldigin yerden devam et|kontrolu (?:geri )?(?:sana )?veriyorum|kontrolu geri ver|geri verdim|hafizeye geri ver|tamam devam et)$/.test(t))return {kind:'give'};
- if(/^(?:dur|durdur|hafizeyi durdur|gorevi durdur|tarayici gorevini durdur|iptal|vazgec)$/.test(t))return {kind:'stopExercise'};
+ if(/^(?:dur|durdur|hafizeyi durdur|gorevi durdur|tarayici gorevini durdur|iptal|vazgec|(?:calismayi|isi|islemi|aramayi|gezinmeyi) (?:durdur|bitir|kes))$/.test(t))return {kind:'stopExercise'};
  return null;
 }

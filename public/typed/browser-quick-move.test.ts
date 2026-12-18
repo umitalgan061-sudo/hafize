@@ -26,6 +26,8 @@ describe('short browser moves without a model call',()=>{
     expect(quickMove('sonraki sekmeye geç',page({tabs:three}))).toEqual({kind:'tab',index:2,why:'kullanıcının kısa komutu'});
     expect(quickMove('önceki sekmeye geç',page({tabs:three}))).toEqual({kind:'tab',index:0,why:'kullanıcının kısa komutu'});
     expect(quickMove('üçüncü sekmeye geç',page({tabs:three}))).toEqual({kind:'tab',index:2,why:'kullanıcının kısa komutu'});
+    expect(quickMove('Önceki sekmeye dön.',page({tabs:three}))).toEqual({kind:'tab',index:0,why:'kullanıcının kısa komutu'});
+    expect(quickMove('ilk sekmeye geri dön',page({tabs:three}))).toEqual({kind:'tab',index:0,why:'kullanıcının kısa komutu'});
   });
   it('leaves anything unclear to the model',()=>{
     expect(quickMove('diğer sekmeye geç',page({tabs:three}))).toBeNull();

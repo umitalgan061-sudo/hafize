@@ -59,3 +59,24 @@ describe('live tab replies',()=>{
  it.each([['Kontrolü bana ver','take'],['kontrol bende','take'],['Devam et','give'],['Hafize devam et','give'],['Kaldığın yerden devam et','give'],['Durdur','stopExercise'],['vazgeç','stopExercise']])('%s',(raw,kind)=>expect(parseLiveTabReply(raw)).toEqual({kind}));
  it.each(['devam et ve sonra mail at','Devam etmeli miyim? Bence evet ama emin değilim','kontrolü ona ver'])('ignores %s',raw=>expect(parseLiveTabReply(raw)).toBeNull());
 });
+// The owner's own command list for the live tab (Paket 2). Each one either runs as a fixed move,
+// goes to the open page, goes to the web, or is a live-tab reply. Model-only work (summary,
+// comparison) is routed here; its answer quality needs a real model and is measured separately.
+describe('Turkish live-tab command list',()=>{
+ it.each([
+  ["Google'ı aç.",{scope:'site',open:'https://google.com/'}],
+  ['Biraz aşağı kaydır.',{scope:'page'}],
+  ['İkinci sonucu aç.',{scope:'page'}],
+  ['Bu sayfadaki tabloyu incele.',{scope:'page'}],
+  ['Önceki sekmeye dön.',{scope:'page'}],
+  ['Üç farklı kaynaktan araştır.',{scope:'web'}],
+  ['Bu sayfada ne anlatılıyor?',{scope:'page'}],
+  ['Formu doldur ama göndermeden önce bana göster.',{scope:'page'}],
+  ['Şu an hangi sayfadayız?',{scope:'page'}],
+ ])('%s',(raw,want)=>expect(parseBrowserIntent(raw)).toMatchObject(want));
+ it.each([['Çalışmayı durdur.','stopExercise'],['işlemi durdur','stopExercise'],['Kaldığın yerden devam et.','give']])('%s is a live-tab reply',(raw,kind)=>expect(parseLiveTabReply(raw)).toEqual({kind}));
+ it.each(['İkinci sonucu açıklar mısın','formül nasıl doldurulur','Hangi sayfa numarasındaydı kitapta?','çalışmayı durdurmalı mıyım'])('keeps %s out of the live tab',raw=>{
+  expect(parseBrowserIntent(raw)).toBeNull();
+  expect(parseLiveTabReply(raw)).toBeNull();
+ });
+});
