@@ -1,5 +1,17 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · c052788 (#1672) ve f77dd3d (#1673)
+
+- `c052788`: Render'a çıktı; açılış 6,8 sn, bellek 145 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Çok adımlı görevler tek kart olarak görünüyor. Geri dönüş noktası: `60841b1`.
+- `f77dd3d`: Render'a çıktı; açılış 7,2 sn, bellek 141 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Üretilen Word/Excel dosyaları 24 saat sonra siliniyor (Ümit'in 18 Aralık onayı). Canlı `/api/browser/versions`: commit `f77dd3d`, yardımcı `sha256:ff99f2a939bb7c3e`, işçi `sha256:953401b93473575b` (değişmedi). Geri dönüş noktası: `c052788`.
+
+| Bileşen | Durum |
+|---|---|
+| Uygulama | Test geçti, birleştirildi, canlı (`f77dd3d`) |
+| Bulut işçisi | Değişmedi; canlı işçi `5a441be`, API `953401b9` bekliyor; yeniden dağıtım ayrı karar |
+| Windows yardımcısı | Hash değişmedi (`ff99f2a9`); cihazda yeniden doğrulama gerekmiyor |
+| Android | Değişmedi |
+
 ## 18 Aralık 2026 · 60841b1 (#1668, #1669)
 
 - Render'a çıktı; açılış 8,1 sn, bellek 144 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Canlı `/api/browser/versions`: commit `60841b1`, yardımcı `sha256:ff99f2a939bb7c3e`, işçi `sha256:953401b93473575b` (ikisi de değişmedi; Windows kurulumu güncel kalıyor). Geri dönüş noktası: `d9de717`.

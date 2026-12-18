@@ -1,5 +1,10 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · #1672, #1673
+
+- #1672: Ayarlar > Gelişmiş > Çok adımlı görevler her görevi tek kart olarak gösteriyor: gerçek durum ve neden, şimdi çalışan adım (yalnız süreç canlıyken), onay bekleyen adım, son doğrulanan sonuç, kaynaklar, dosya ve yalnız çalışabilecek düğmeler. Chrome'u doğrudan çalıştıran testler sıralı gruba alındı, grup ısınma açılışıyla başlıyor. Canlıda (`c052788`).
+- #1673: üretilen Word/Excel dosyaları 24 saat sonra siliniyor (Ümit'in onayı). Canlıda (`f77dd3d`).
+
 ## 18 Aralık 2026 · #1668–#1670
 
 - #1668: yardımcı güncelleyicisi okuyamama nedenini ayırıyor (TLS, zaman aşımı, DNS, proxy, HTTP, yönlendirme, bağlantı) ve port 18787'deki programı tanıyor. Canlıda.

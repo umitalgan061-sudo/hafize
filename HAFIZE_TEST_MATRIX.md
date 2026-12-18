@@ -1,5 +1,14 @@
 # Hafize test matrisi
 
+## 18 Aralık 2026 · Tek görev kartı ve üretilen dosya süresi
+
+| Kanıt türü | Durum |
+|---|---|
+| Birim, sentetik görev (üretim verisi yok) | Geçti: `lib/task-card.test.ts`. Süreç adım ortasında durunca kart "Çalışıyor" göstermiyor, etkin adım boş, Duraklat/İptal yok; salt okunur görevde yalnız Sürdür. Yeniden başlatmadan sonra onay bekleyen adım kendiliğinden çalışmıyor, yeniden onay soruluyor (reddedince atlanıyor). Sonucu bilinmeyen dış işlem bir kez çalışıyor, tekrarlanmıyor. Kaynaklar yalnız başarılı adımların okuduğu sayfalar, oturum parametresiz; dosya yalnız sunucunun verdiği `/api/files/file_…` bağlantısı. |
+| Birim, dosya süresi | Geçti: `lib/artifact-store.test.ts`. 24 saat eksi 1 ms'de indirilebilir, 24 saatte silinir; süresi dolmuş kayıt temizlenmeden önce de verilmez; dolu sahip yeniden dosya üretebilir. Biçim, bayt, başka sahip ve indirme testleri ayrı ve geçiyor. |
+| Gerçek tarayıcıda kart görünümü (masaüstü/mobil) | Ölçülmedi |
+| Fiziksel cihaz | Ölçülmedi |
+
 ## 18 Aralık 2026 · Otel araştırması yolu (sabit sayfalarla)
 
 | Kanıt türü | Durum |
