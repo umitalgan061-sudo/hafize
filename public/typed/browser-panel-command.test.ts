@@ -47,6 +47,9 @@ describe('natural-language browser intent',()=>{
   ['YouTube\'u yeni sekmede açar mısın?','https://youtube.com/'],['booking.com sitesini aç','https://booking.com/'],['tarayıcında wikipedia aç','https://wikipedia.org/']
  ])('opens %s directly, with no model step',(raw,open)=>expect(parseBrowserIntent(raw)).toMatchObject({scope:'site',open}));
  it.each(['GitHub depomu aç','trendyolda kulaklık fiyatlarına bak','booking.com\'da Eskişehir otellerine bak','https://example.com sitesini aç','Google\'da Ankara hava durumunu ara'])('leaves %s to the model',raw=>expect(parseBrowserIntent(raw)?.open).toBeUndefined());
+ it.each(['en hesaplı oyun monitörlerini araştır','iki kişilik Karadeniz tatil paketlerini karşılaştır','uygun fiyatlı akıllı telefonları araştır'])('sends product research %s to the web',raw=>expect(parseBrowserIntent(raw)?.scope).toBe('web'));
+ it.each(['telefonumdaki notları listele','bilgisayarımdaki dosyaları bul','kamera açısını nasıl ayarlarım?'])('keeps %s, a device sentence without a shopping word, in the chat',raw=>expect(parseBrowserIntent(raw)).toBeNull());
+ it.each(['sayfadaki başlıkları listele','sitedeki adresi bul','sekmedeki metni özetle'])('reads %s from the open page',raw=>expect(parseBrowserIntent(raw)?.scope).toBe('page'));
  it.each(['clash of clans oyununu tarayıcında aç','Supercell sitesini tarayıcıda açar mısın?'])('sends %s, an unknown site, to the live tab to find it',raw=>expect(parseBrowserIntent(raw)).toEqual({goal:raw,scope:'web'}));
  it('keeps the user\'s own words as the goal',()=>{
   expect(parseBrowserIntent('  Eskişehir\'deki   otelleri araştır ')).toEqual({goal:'Eskişehir\'deki otelleri araştır',scope:'web'});

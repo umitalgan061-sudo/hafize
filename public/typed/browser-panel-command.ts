@@ -90,12 +90,17 @@ const OPEN=/(?:^| )(?:ac|acar misin|acabilir misin|acsana|acar mısın|git|gir|b
 const KNOWLEDGE=/(?:^| )(?:nedir|kimdir|ne demek|ne demektir|neden|nicin|nasil yapilir|ne zaman|kac yasinda|anlami ne)$/;
 const RESEARCH=/(?:^| )(?:ara(?:stir|str|tir|sitir)|karsilastir|karsilastr|incele|fiyatlar(?:in|ina|ini)? bak|fiyatina bak|fiyatlarina bak|bul|listele)(?:ir misin|abilir misin| lutfen)?$/;
 const FRESH=/(?:otel|pansiyon|ucak|ucus|bilet|kiralik|satilik|ilan|fiyat|urun|restoran|rezervasyon|kampanya|indirim|tatil|konaklama|arac kirala|etkinlik|konser)/;
+// Goods people compare across shops. They count as fresh only with a shopping
+// word, so “telefonumdaki fotoğrafları listele” stays in the chat.
+const PRODUCT=/(?:laptop|dizustu|bilgisayar|telefon|tablet|kulaklik|televizyon|kamera|monitor|paket)/;
+const SHOPPING=/(?:en uygun|en ucuz|en iyi|en hesapli|uygun fiyat|fiyat|model|karsilastir)/;
+const fresh=(t:string)=>FRESH.test(t)||PRODUCT.test(t)&&SHOPPING.test(t);
 const WEBWORD=/(?:internette|internetten|webde|web de|sitelerde|sitelerden|kaynak|kaynag|tarayicida|online)/;
 // “iki sitede”, “üç farklı kaynağı”: several sources, so the open page alone is not enough.
 const MANY=/(?:^| )(?:iki|uc|dort|bes|farkli|birkac|baska|diger|cesitli|birden fazla) (?:farkli )?(?:site|sitede|siteden|sitelerde|kaynak|kaynag|kaynakta|sayfa)/;
 // Tab commands for an open live tab: “ikinci sekmeye geç”, “bu sekmeyi kapat”.
 const TAB=/(?:^| )sekme(?:ye|yi|si|sine|sini)? (?:gec|don|kapat)(?: lutfen)?$/;
-const PAGE=/(?:^| )(?:bu|su|acik|aktif) (?:sayfa|site|sekme|internet sitesi|web sitesi)|(?:^| )(?:sayfada|sayfanin|sitede|sitenin|sekmede|sekmenin)(?: |$)/;
+const PAGE=/(?:^| )(?:bu|su|acik|aktif) (?:sayfa|site|sekme|internet sitesi|web sitesi)|(?:^| )(?:sayfada|sayfanin|sitede|sitenin|sekmede|sekmenin|sayfadaki|sitedeki|sekmedeki)(?: |$)/;
 const SCROLL=/^(?:biraz |birazcik |hafif |az )?(?:asagi|yukari) (?:kaydir|in|cik)(?: lutfen)?$|^sayfayi (?:asagi|yukari) kaydir$|^(?:sayfanin )?(?:sonuna|basina|en altina|en ustune|en asagiya|en yukariya) (?:in|git|cik|kaydir)(?: lutfen)?$/;
 // “internette X ara”, “webde X'e bak”: the user names the web as the place to look.
 const WEBSEARCH=/^(?:internette|internetten|webde|online olarak|online) .+ (?:ara|arat|bak|bul|araştır|arastir|incele)$/;
@@ -121,8 +126,8 @@ export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
  // “X'i tarayıcında aç” for a site Hafize does not know by name: the live tab finds it.
  if(OPEN.test(t)&&words.some(w=>/^(?:tarayicida|tarayicinda|tarayicimda|browserda|browserde)$/.test(w))&&words.length>=3)return {goal,scope:'web'};
  if(asked&&!RESEARCH.test(t))return null;
- if(RESEARCH.test(t)&&(FRESH.test(t)||WEBWORD.test(t)||MANY.test(t)))return {goal,scope:'web'};
- if(WEBSEARCH.test(t)||RESEARCH_THEN.test(t)&&FRESH.test(t))return {goal,scope:'web'};
+ if(RESEARCH.test(t)&&(fresh(t)||WEBWORD.test(t)||MANY.test(t)))return {goal,scope:'web'};
+ if(WEBSEARCH.test(t)||RESEARCH_THEN.test(t)&&fresh(t))return {goal,scope:'web'};
  if(/^(?:internette|webde|google ?da|googleda) (?:ara|arat|bak)\b/.test(t)||/ (?:internette|webde) (?:ara|arat|bak)$/.test(t))return {goal,scope:'web'};
  return null;
 }
