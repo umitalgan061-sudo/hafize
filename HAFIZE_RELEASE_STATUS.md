@@ -1,5 +1,17 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · 60841b1 (#1668, #1669)
+
+- Render'a çıktı; açılış 8,1 sn, bellek 144 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Canlı `/api/browser/versions`: commit `60841b1`, yardımcı `sha256:ff99f2a939bb7c3e`, işçi `sha256:953401b93473575b` (ikisi de değişmedi; Windows kurulumu güncel kalıyor). Geri dönüş noktası: `d9de717`.
+- #1670 (`507f411`) yalnız test düzenini değiştirdi; çalışma koduna dokunmadığı için yayın gerektirmez.
+
+| Bileşen | Durum |
+|---|---|
+| Uygulama | Test geçti, birleştirildi, canlı (`60841b1`) |
+| Bulut işçisi | Değişmedi; canlı işçi `5a441be`, API `953401b9` bekliyor; yeniden dağıtım ayrı karar |
+| Windows yardımcısı | Hash değişmedi (`ff99f2a9`); yeni güncelleyici mesajları `git pull --ff-only` ile gelir; cihazda doğrulanmadı |
+| Android | Değişmedi |
+
 ## 18 Aralık 2026 · d9de717 (#1666)
 
 - Render'a çıktı; açılış 6,8 sn, bellek 148 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Geri dönüş noktası: `8e61107`.

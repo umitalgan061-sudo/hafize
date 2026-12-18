@@ -1,5 +1,11 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · #1668–#1670
+
+- #1668: yardımcı güncelleyicisi okuyamama nedenini ayırıyor (TLS, zaman aşımı, DNS, proxy, HTTP, yönlendirme, bağlantı) ve port 18787'deki programı tanıyor. Canlıda.
+- #1669: otel araştırması tarih/kişi/para birimi eksikse önce soruyor; her fiyatı sayfası ve okunma tarihi/saatiyle, görülmeyeni "doğrulanamadı" diye gösteriyor; açık sekmeleri listeliyor; adreslerden oturum parametrelerini çıkarıyor. Canlıda. Kanıt yalnız sabit sayfalı birim testi.
+- #1670: gerçek Chromium başlatan test dosyaları paralel paketten sonra tek tek koşuyor (BROWSER_CONNECT_TIMEOUT ölçümüne dayanarak).
+
 ## 18 Aralık 2026 · Başlangıç matrisi (yeni geliştirme belgesi)
 
 Ana dal `c1175f5`, canlı `d9de717` (`/release.json`), canlı `/api/browser/versions`: yardımcı `sha256:ff99f2a939bb7c3e`, işçi `sha256:953401b93473575b`. Açık PR'lar yalnız sahibin eski PR'ları; ana dalda bekleyen yayın yok.
