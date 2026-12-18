@@ -50,7 +50,13 @@ export async function verifyPanelBrowse(browser){
   const shared=pages[0];
   if(!shared.url().startsWith('https://example.com'))throw Error('gerçek sekme example.com değil: '+shared.url());
   const session=await p.locator('.hz-handoff').getAttribute('data-session');
-  await openAddress('https://www.iana.org/');
+  // While the live tab is open, its own address bar takes over from the panel's.
+  await p.getByLabel('Adres',{exact:true}).fill('https://www.iana.org/');await click('Git');
+  await p.locator('.hz-handoff[data-url^="https://www.iana.org"]').waitFor();
+  // An address from the chat (panel.open) goes to the same live tab too.
+  if(await p.evaluate(()=>panel.open('https://example.org/'))!==true)throw Error('sohbetten adres açılmadı');
+  await p.locator('.hz-handoff[data-url^="https://example.org"]').waitFor();
+  await p.getByLabel('Adres',{exact:true}).fill('https://www.iana.org/');await click('Git');
   await p.locator('.hz-handoff[data-url^="https://www.iana.org"]').waitFor();
   if(await p.locator('.hz-handoff').getAttribute('data-session')!==session||pages.length!==1)throw Error('ikinci adres yeni oturum açtı');
   const started=await p.evaluate(()=>panel.agentTask('Sayfanın başlığını söyle'));
@@ -60,7 +66,7 @@ export async function verifyPanelBrowse(browser){
   if(!goal.includes('Şu an açık sayfa: https://www.iana.org/'))throw Error('açık sayfa göreve geçmedi: '+goal);
   await click('Durdur');
   await p.locator('.hz-handoff').waitFor({state:'detached'});
-  return 'Adres çubuğu (eşleşmiş yerel motor, genel web): example.com gerçek canlı sekmede kullanıcı kontrolünde açıldı, gömülü çerçeve yok; ikinci adres aynı oturumda; sohbet görevi açık sayfayla Hafize’ye geçti (betikli karar, LLM değil)';
+  return 'Adres çubuğu (eşleşmiş yerel motor, genel web): example.com gerçek canlı sekmede kullanıcı kontrolünde açıldı, gömülü çerçeve yok; canlı sekmenin adres çubuğundan ve sohbetten gelen adresler aynı oturumda; sohbet görevi açık sayfayla Hafize’ye geçti (betikli karar, LLM değil)';
  }catch(error){
   const screen=p?await p.locator('body').innerText().catch(()=>''):'';
   throw Error(String(error?.message||error).split('\n')[0]+' · panel: '+screen.replace(/\s+/g,' ').slice(0,400));
