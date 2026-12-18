@@ -59,9 +59,11 @@ export function createBrowserPanel(options:Options) {
     if(!localClient){mount();return engineMessage(engineFor('live-web'))+' Bağladıktan sonra isteğini tekrar gönder.';}
     mount();
     if(exercise?.browsing()){
-      // The owner was browsing alone: Hafize takes over from the page that is open.
-      const at=exercise.url();exercise.stop('Canlı sekmeyi Hafize’nin görevi için yeniden açıyorum.');exercise=undefined;
-      return startExercise((goal+(at?' (Şu an açık sayfa: '+at+')':'')).slice(0,600));
+      if(!options.decide||!options.report)return 'Bu ekranda Hafize’nin modeline bağlanılamıyor.';
+      const at=exercise.url();
+      const task=(goal+(at?' (Şu an açık sayfa: '+at+')':'')).slice(0,600);
+      if(!exercise.beginTask({goal:task,decide:options.decide,report:options.report}))return 'Canlı sekme henüz hazır değil. Son işlemin bitmesini bekle.';
+      return 'Aynı canlı sekmede devam ediyorum; adımları ben seçeceğim.';
     }
     if(exercise){
       const r=exercise.follow(goal);
