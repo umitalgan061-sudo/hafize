@@ -1,0 +1,3156 @@
+{
+"description": "Hafize Türkçe yönlendirme değerlendirme havuzu. 15 kategori. split=holdout satırları kural ayarında kullanılmaz; yalnız ölçüm içindir. Etiket: isteğin gerektirdiği niyet (lib/intent-classifier.ts INTENTS).",
+"written": "2026-12-18",
+"cases": [
+{
+"text": "Günaydın, bugün nasıl başlıyoruz",
+"intent": "chat",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Bu akşam dışarısı soğuk olur mu",
+"intent": "weather",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Yarın sabah 7de beni uyandır",
+"intent": "device",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Akşam 8de annemi aramayı hatırlat",
+"intent": "schedule",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Market listemde süt olduğunu not al",
+"intent": "memory",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Bugün hangi gün",
+"intent": "question",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Ankarada akşam yağmur yağacak mı",
+"intent": "weather",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Telefonun sesini biraz aç",
+"intent": "device",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Gelen kutumda önemli bir şey var mı",
+"intent": "email",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Akşam yemeği için ne pişirsem",
+"intent": "question",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Teşekkür ederim, çok yardımcı oldun",
+"intent": "chat",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Her sabah 9da su içmemi hatırlat",
+"intent": "schedule",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Feneri kapatır mısın",
+"intent": "device",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Bugünkü önemli haberleri özetle",
+"intent": "research",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Ispanak nasıl pişirilir",
+"intent": "question",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Hafta sonu piknik yapılır mı, hava uygun mu",
+"intent": "weather",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Kardeşimin doğum gününün 12 Nisan olduğunu aklında tut",
+"intent": "memory",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "İyi akşamlar Hafize",
+"intent": "chat",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Benzin fiyatı ne kadar oldu",
+"intent": "research",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Yarın için şemsiye almalı mıyım",
+"intent": "weather",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "15 dakikalık geri sayım başlat",
+"intent": "device",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Bir kilo kaç gramdır",
+"intent": "question",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Ayın 5inde kirayı ödememi hatırlat",
+"intent": "schedule",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Bugün kaç derece olacak",
+"intent": "weather",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Patronumdan yeni mail gelmiş mi",
+"intent": "email",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Saat kaç oldu",
+"intent": "question",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Çocuğa ince mi kalın mı giydireyim bugün",
+"intent": "weather",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Sabah koşusu için 6da alarm kur",
+"intent": "device",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Aklında olsun, arabanın sigortası mayısta bitiyor",
+"intent": "memory",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Hoşça kal, yarın görüşürüz",
+"intent": "chat",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Kahvaltıda ne yesem sağlıklı olur",
+"intent": "question",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Euro bugün kaç lira",
+"intent": "research",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Yarın diş hekimi randevumu takvime ekle",
+"intent": "schedule",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "Gece hava eksi olur mu, araba buz tutar mı",
+"intent": "weather",
+"category": "gunluk",
+"split": "holdout"
+},
+{
+"text": "Müziği aç",
+"intent": "device",
+"category": "gunluk",
+"split": "dev"
+},
+{
+"text": "yarın havva nasıl olcak",
+"intent": "weather",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "bana bi resim çizsene deniz kenarı",
+"intent": "image",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "maillerme bakarmısın bi",
+"intent": "email",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "annemi arrr",
+"intent": "device",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "yarn saat 8de hatırlat ilacımı",
+"intent": "schedule",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "bunu hafızna kaydet: ofis 3. kat",
+"intent": "memory",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "dolar kuru ne kadarr",
+"intent": "research",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "fotosentez nedri",
+"intent": "question",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "merhabaa nasılsn",
+"intent": "chat",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "istanbulda yağmr var mı",
+"intent": "weather",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "kodumdaki hatayı bulurmusun",
+"intent": "develop",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "github da açık pr leri listele",
+"intent": "develop",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "alarmı 7ye kurr",
+"intent": "device",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "sahibinden.com sitesne gir",
+"intent": "browse",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "kuantum bilgisayar hakkında araştırma yapp",
+"intent": "research",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "her sabh 8de günlük özet gönder",
+"intent": "schedule",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "kediimin karikatürünü çiz",
+"intent": "image",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "gelen kutsunda fatura var mı",
+"intent": "email",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "osmanlı ne zman kuruldu",
+"intent": "question",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "tesekkürler çok iyiydi",
+"intent": "chat",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "bluetoothu kapatt",
+"intent": "device",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "eski adresimi unutt",
+"intent": "memory",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "python ile csv okuyan kod yazz",
+"intent": "develop",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "www.tcmb.gov.tr sayfasnı aç",
+"intent": "browse",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "altın fiyatı ne kadr",
+"intent": "research",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "yarın kar yağcak mı",
+"intent": "weather",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "logo tasarlar mısn",
+"intent": "image",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "perşembe faturayı ödemeyi hatırlatırmısın",
+"intent": "schedule",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "pi sayısı kaç basamklı",
+"intent": "question",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "telfonun parlaklıgını düşür",
+"intent": "device",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "son üç e postamı oku",
+"intent": "email",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "yeni bir branch aç retake reposnda",
+"intent": "develop",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "trendyol.com da sepete bak",
+"intent": "browse",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "güneş panelleri verimi araştırr kaynaklarıyla",
+"intent": "research",
+"category": "yazim",
+"split": "holdout"
+},
+{
+"text": "görüşürüzz",
+"intent": "chat",
+"category": "yazim",
+"split": "dev"
+},
+{
+"text": "cumartesi gunu istanbulda hava nasil olur",
+"intent": "weather",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "kahve fincani seklinde bir logo ciz",
+"intent": "image",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "isten gelen mailleri ozetle",
+"intent": "email",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "kuzenimi ara",
+"intent": "device",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "persembe 18de spora gitmemi hatirlat",
+"intent": "schedule",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "arabami 3 numarali otoparka biraktim, aklinda tut",
+"intent": "memory",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "sterlin bugun kac tl",
+"intent": "research",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "ruzgar nasil olusur",
+"intent": "question",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "selamlar hafize",
+"intent": "chat",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "eskisehirde bu gece don olur mu",
+"intent": "weather",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "bu python betigindeki hatayi ayikla",
+"intent": "develop",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "ci neden kirmizi yandi kontrol et",
+"intent": "develop",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "sabah 7.15e alarm kur",
+"intent": "device",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "hepsiburada.com sitesine gir",
+"intent": "browse",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "lityum pil teknolojisindeki son gelismeleri arastir",
+"intent": "research",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "her cuma aksami haftayi ozetle",
+"intent": "schedule",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "yilbasi icin bir kart tasarla",
+"intent": "image",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "kargo sirketinden mail gelmis mi",
+"intent": "email",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "ataturk hangi yil dogdu",
+"intent": "question",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "cok sagol eline saglik",
+"intent": "chat",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "telefonun sesini ac",
+"intent": "device",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "evcil hayvanimin adinin pamuk oldugunu unutma",
+"intent": "memory",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "react bileseninde gereksiz render oluyor, incele",
+"intent": "develop",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "n11.com sayfasini ac",
+"intent": "browse",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "gumus fiyati ne kadar oldu",
+"intent": "research",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "yarin sabah ayaz olur mu",
+"intent": "weather",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "sunum icin bir kapak gorseli olustur",
+"intent": "image",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "aksam 9da cop atmayi hatirlat",
+"intent": "schedule",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "dunyanin en yuksek dagi hangisi",
+"intent": "question",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "el fenerini kapat",
+"intent": "device",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "gecen haftaki faturalari mailde bul",
+"intent": "email",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "docker imajini yeniden derle",
+"intent": "develop",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "www.sozcu.com.tr adresini ac",
+"intent": "browse",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "iki laptopu kaynaklariyla karsilastir",
+"intent": "research",
+"category": "karaktersiz",
+"split": "holdout"
+},
+{
+"text": "hosca kal",
+"intent": "chat",
+"category": "karaktersiz",
+"split": "dev"
+},
+{
+"text": "ya bi hava nasıl bak bakalım yarın",
+"intent": "weather",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "şuna bi resim yapıver kedili",
+"intent": "image",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "maillere bi göz at",
+"intent": "email",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "kankamı bi ara",
+"intent": "device",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "yarın sabah bi dürt beni toplantı var",
+"intent": "schedule",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "bunu bi kenara yaz, şifre değil kapı kodu 4512",
+"intent": "memory",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "altın ne alemde",
+"intent": "research",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "ya fotosentez neydi",
+"intent": "question",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "naber kanka",
+"intent": "chat",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "yarın dışarı çamaşır assam kurur mu",
+"intent": "weather",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "şu kodu bi sadeleştiriver",
+"intent": "develop",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "repoya bi bak, testler patlıyo mu",
+"intent": "develop",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "beni 7 gibi kaldır",
+"intent": "device",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "şu siteye bi gir hepsiburada.com",
+"intent": "browse",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "elektrikli arabalar mantıklı mı bi araştırıver",
+"intent": "research",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "her sabah bana günün planını at",
+"intent": "schedule",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "instagrama kapak görseli lazım",
+"intent": "image",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "müdürden mail geldi mi ya",
+"intent": "email",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "nereden çıktı bu kara delik olayı, nasıl oluşuyo",
+"intent": "question",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "eyv sağolasın",
+"intent": "chat",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "ekran gözümü alıyo kısar mısın",
+"intent": "device",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "aklında dursun, kızımın okulu cuma 3te çıkıyo",
+"intent": "memory",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "şu bug ne alaka, kodu incele",
+"intent": "develop",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "n11.com a gir bi bakayım",
+"intent": "browse",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "dolar ne olmuş bugün",
+"intent": "research",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "akşam üşür müyüm sence",
+"intent": "weather",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "bi logo çiziver hafize için",
+"intent": "image",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "unutmayayım, ayın 20si son ödeme günü",
+"intent": "schedule",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "kaç kilometre ya ay",
+"intent": "question",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "müzik açsana",
+"intent": "device",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "kutuda yeni bi şey var mı mail",
+"intent": "email",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "build kırıldı yine, bi bak",
+"intent": "develop",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "sekmeleri kapat",
+"intent": "browse",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "hangisi daha iyi iphone mu samsung mu araştır",
+"intent": "research",
+"category": "konusma",
+"split": "holdout"
+},
+{
+"text": "bayıldım valla eline sağlık",
+"intent": "chat",
+"category": "konusma",
+"split": "dev"
+},
+{
+"text": "yarın hava",
+"intent": "weather",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "resim kedi",
+"intent": "image",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "mailler",
+"intent": "email",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "annemi",
+"intent": "device",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "ilaç hatırlat 9da",
+"intent": "schedule",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "not al toplantı salı",
+"intent": "memory",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "dolar",
+"intent": "research",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "fotosentez",
+"intent": "question",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "selam",
+"intent": "chat",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "ankara yağmur",
+"intent": "weather",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "kod hata",
+"intent": "develop",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "pr listesi github",
+"intent": "develop",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "alarm 7",
+"intent": "device",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "sahibinden.com",
+"intent": "browse",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "araştır güneş enerjisi",
+"intent": "research",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "her gün 8 özet",
+"intent": "schedule",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "logo hafize",
+"intent": "image",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "gelen kutusu",
+"intent": "email",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "başkent türkiye",
+"intent": "question",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "sağolasın",
+"intent": "chat",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "fener",
+"intent": "device",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "unut eski numara",
+"intent": "memory",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "test çalıştır",
+"intent": "develop",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "www.ntv.com.tr",
+"intent": "browse",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "altın fiyat",
+"intent": "research",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "yarın kar",
+"intent": "weather",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "afiş doğum günü",
+"intent": "image",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "kira hatırlatma ayın biri",
+"intent": "schedule",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "ay uzaklık kaç",
+"intent": "question",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "ses kıs",
+"intent": "device",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "mail patron",
+"intent": "email",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "branch aç",
+"intent": "develop",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "yeni sekme",
+"intent": "browse",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "haberler bugün",
+"intent": "research",
+"category": "eksik",
+"split": "holdout"
+},
+{
+"text": "tamam",
+"intent": "chat",
+"category": "eksik",
+"split": "dev"
+},
+{
+"text": "bunu ileride lazım olur diye kaydet",
+"intent": "memory",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "onu yarın bana hatırlat",
+"intent": "schedule",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "bunu hafızandan sil",
+"intent": "memory",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "açık olan sayfadaki adres alanını doldur",
+"intent": "browse",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "az önce söylediğim kitabı hatırlıyor musun",
+"intent": "memory",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "aynısının daha büyük bir resmini yap",
+"intent": "image",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bunu kaynaklarıyla araştır",
+"intent": "research",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "o maili tekrar oku",
+"intent": "email",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bu sayfayı aç ve başlığı söyle https://example.com",
+"intent": "browse",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "onun güncel fiyatı ne",
+"intent": "research",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bunu bir köşeye yaz, ileride lazım olur",
+"intent": "memory",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bu fonksiyonu yeniden yaz",
+"intent": "develop",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "o PRı merge et",
+"intent": "develop",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "aynı saatte yarın da hatırlat",
+"intent": "schedule",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "onu ara",
+"intent": "device",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bu siteye girip fiyatlara bak",
+"intent": "browse",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bunu e-postayla bana gönder",
+"intent": "email",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "bunun bir diyagramını çiz",
+"intent": "image",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "o şehirde yarın hava nasıl",
+"intent": "weather",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "bunu bilmen iyi olur, glutene alerjim var",
+"intent": "memory",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bu bug neden oluyor",
+"intent": "develop",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "o ikisini karşılaştır",
+"intent": "research",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "bundan önceki sekmeye dön",
+"intent": "browse",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "onu takvime ekle",
+"intent": "schedule",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "bu testleri tekrar çalıştır",
+"intent": "develop",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bunun için hangi kaynaklar var, araştır",
+"intent": "research",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "az önceki resmi daha renkli yap",
+"intent": "image",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "o alarmı 10 dakika ertele",
+"intent": "device",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bu linki tarayıcıda aç",
+"intent": "browse",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "bunun anlamı nedir",
+"intent": "question",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "o konuda ne düşünüyorsun",
+"intent": "question",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "bu maili cevapla",
+"intent": "email",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "bunu her pazartesi tekrarla",
+"intent": "schedule",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "onu unutma",
+"intent": "memory",
+"category": "referans",
+"split": "holdout"
+},
+{
+"text": "buna teşekkürler",
+"intent": "chat",
+"category": "referans",
+"split": "dev"
+},
+{
+"text": "NVIDIAnın yeni modellerini araştır, karşılaştır ve rapor hazırla",
+"intent": "research",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Testleri çalıştır, hata varsa düzelt ve PR aç",
+"intent": "develop",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Üç farklı kaynaktan elektrikli araç fiyatlarını araştır ve karşılaştır",
+"intent": "research",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Repoyu klonla, bağımlılıkları kur ve derle",
+"intent": "develop",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Her sabah haberleri topla ve bana özet gönder",
+"intent": "schedule",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "sahibinden.com a gir, 3+1 ilanları aç ve sekmelerde göster",
+"intent": "browse",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Yarın hava yağmurlu olursa bana akşamdan haber ver",
+"intent": "schedule",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Gmailde faturaları bul ve toplam tutarı hesapla",
+"intent": "email",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Kuantum bilgisayarlar üzerine literatür taraması yap ve kaynakları listele",
+"intent": "research",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Bir logo tasarla sonra onu afişe yerleştir",
+"intent": "image",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Bu TypeScript dosyasını incele, test yaz ve çalıştır",
+"intent": "develop",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Önce hava durumuna bak, sonra piknik iptal mi söyle",
+"intent": "weather",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Altın ve dolar fiyatlarını araştırıp hangisi daha mantıklı karşılaştır",
+"intent": "research",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Belediyenin sitesine git, duyurular sayfasını aç ve son duyuruyu oku",
+"intent": "browse",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Her pazartesi 9da haftalık plan hazırla ve takvime ekle",
+"intent": "schedule",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Docker imajını derle, testleri çalıştır, sonucu raporla",
+"intent": "develop",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Patronumdan gelen mailleri bul ve önemli olanları özetle",
+"intent": "email",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Türkiye enflasyonu hakkında güncel veriyle rapor hazırla ve kaynak göster",
+"intent": "research",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Hafize reposunda açık PRları listele, CI durumlarını kontrol et",
+"intent": "develop",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Kızımın doğum gününü kaydet ve bir hafta önce hatırlat",
+"intent": "schedule",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Bir orman manzarası çiz ve telefon duvar kağıdı boyutunda üret",
+"intent": "image",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "trendyol.com da kulaklık ara, ilk üç sonucu sekmelerde aç",
+"intent": "browse",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Ankara ve İzmirin hafta sonu hava durumunu karşılaştır",
+"intent": "weather",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Güncel haberleri tara, yapay zeka ile ilgili olanları özetle",
+"intent": "research",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Bu bugı bul, düzelt, commit at ve push et",
+"intent": "develop",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Son üç e-postamı oku ve cevap taslağı hazırla",
+"intent": "email",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Laptop fiyatlarını araştır, en uygun üç modeli karşılaştır",
+"intent": "research",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Feneri aç sonra 5 dakikalık zamanlayıcı başlat",
+"intent": "device",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Siteye giriş yap butonuna tıkla, formu doldur ama gönderme",
+"intent": "browse",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Vegan olduğumu kaydet ve restoran önerirken dikkate al",
+"intent": "memory",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Sunucu 502 veriyor, logları incele ve sebebini bul",
+"intent": "develop",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "İki makaleyi oku, analiz et ve karşılaştırmalı özet çıkar",
+"intent": "research",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Her akşam 9da günü değerlendirip sabah planı gönder",
+"intent": "schedule",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "Kamp yapmayı düşünüyoruz, hafta sonu hava uygun mu bak",
+"intent": "weather",
+"category": "cok_adimli",
+"split": "holdout"
+},
+{
+"text": "Bitcoin fiyatını araştır ve son bir haftadaki değişimi özetle",
+"intent": "research",
+"category": "cok_adimli",
+"split": "dev"
+},
+{
+"text": "17 çarpı 23 kaç eder",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Bir üçgenin iç açıları toplamı kaçtır",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Asal sayı nedir",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "144ün karekökü kaç",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Yüzde 18 KDV dahil 1180 lira ise KDVsiz fiyat ne",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Bir ikinci dereceden denklem nasıl çözülür",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "2 üzeri 10 kaçtır",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Bir saatte 60 km giden araç 150 km yi kaç saatte gider",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Fibonacci dizisinin ilk on terimi nedir",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Pisagor teoremi nedir",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Ahmet Mehmetten uzun, Mehmet Aliden uzunsa en kısa kim",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Bir zar atıldığında 6 gelme olasılığı kaç",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "1den 100e kadar sayıların toplamı kaç",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Türev ne işe yarar",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Bir dairenin alanı nasıl hesaplanır",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Faktöriyel nedir, 5 faktöriyel kaç",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "İki tren karşılıklı hareket ederse ne zaman karşılaşır nasıl hesaplanır",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Bir sayının 3e bölünebilme kuralı nedir",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Mantık sorusu: bütün kediler hayvansa ve Tekir kediyse Tekir nedir",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Ortalama ile medyan arasındaki fark nedir",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "0,25 kesir olarak kaç",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Bir dikdörtgenin çevresi neden 2 çarpı en artı boy",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Logaritma nedir basitçe anlat",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Bin liraya yüzde 40 yıllık faiz bir yılda ne kadar getirir",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Binary 1011 onluk tabanda kaç",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Hangi sayı hem 4e hem 6ya bölünür en küçük",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Mod alma işlemi nedir",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Bir küpün kaç köşesi vardır",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Negatif çarpı negatif neden pozitif",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Yüzde 15 indirimli 200 liralık ürün kaç lira",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Olasılık ile istatistik arasındaki fark ne",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "7 nin katları arasında 50ye en yakın hangisi",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Bir kare kaç simetri eksenine sahiptir",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Sonsuz sayıda asal sayı var mıdır",
+"intent": "question",
+"category": "matematik",
+"split": "holdout"
+},
+{
+"text": "Paradoks nedir, bir örnek ver",
+"intent": "question",
+"category": "matematik",
+"split": "dev"
+},
+{
+"text": "Python ile bir web kazıyıcı yaz",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Bu regex neden eşleşmiyor",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "React bileşeninde state nasıl güncellenir, örnek kod yaz",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "hafize reposunda README dosyasını güncelle",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bu modül için birim testi yaz",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Docker compose dosyası hazırla",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "SQLite sorgusu yavaş, index öner",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Node.js ile basit bir API endpoint yaz",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "main dalına son merge edilen commit hangisi",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bu JavaScript dosyasında tekrar eden kodu temizle",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Kotlin ile foreground service örneği yaz",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "CORS hatası alıyorum, nasıl çözerim",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "PostgreSQL migration dosyası oluştur",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Vitest ile mock nasıl yapılır",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bellek sızıntısı nasıl tespit edilir Node da",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Git branch nasıl silinir",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Rate limiter için token bucket algoritması yaz",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bu fonksiyonun karmaşıklığını azalt",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "GitHub Actions workflow dosyası yaz",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Redis bağlantısı neden kopuyor",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "TypeScript tip hatasını düzelt",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Websocket keepalive nasıl eklenir",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bu Python betiğini çalıştır ve çıktıyı göster",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "OAuth akışını kodla",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bu SQL sorgusunu optimize et",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Commit mesajlarını İngilizce yaz ve push et",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Admin paneli yavaş açılıyor, sebebi ne olabilir",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bir JSON dosyasını okuyup filtreleyen script yaz",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Geliştirme sunucusunu localhost 3000 de başlat",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bu Java kodunu Kotline çevir",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Jest testleri neden zaman aşımına uğruyor",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Render deploy loglarında hata var mı bak",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "API 500 veriyor, hata ayıkla",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "CSV dosyasını parse eden bir fonksiyon yaz",
+"intent": "develop",
+"category": "kod",
+"split": "holdout"
+},
+{
+"text": "Bu pull requesti incele",
+"intent": "develop",
+"category": "kod",
+"split": "dev"
+},
+{
+"text": "Yüklediğim PDFi özetle",
+"intent": "question",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu raporu e-postayla müdürüme gönder",
+"intent": "email",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "İki makaleyi analiz et ve karşılaştır",
+"intent": "research",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Sözleşmedeki ödeme maddesini açıkla",
+"intent": "question",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Bankadan ekstre gelmiş olmalı, bul",
+"intent": "email",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu belgeden bir afiş hazırla",
+"intent": "image",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu metni İngilizceye çevir",
+"intent": "question",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Toplantı notlarını hafızana kaydet",
+"intent": "memory",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Gelen kutumdaki teklif belgesini bul",
+"intent": "email",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Bu dilekçeyi daha resmi hale getir",
+"intent": "question",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Tezim için literatür taraması yap",
+"intent": "research",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu tablonun ana bulgularını özetle",
+"intent": "question",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Faturaları maillerden topla",
+"intent": "email",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Belgedeki iş akışının şemasını çiz",
+"intent": "image",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Bu raporun kaynaklarını doğrula, araştır",
+"intent": "research",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Özgeçmişimi gözden geçir",
+"intent": "question",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Kargo takip numarasını yollayacaktı, mail geldi mi",
+"intent": "email",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Bu makalenin ana fikri ne",
+"intent": "question",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu belgeyi madde madde özetle",
+"intent": "question",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Ödeme dekontunu mailde bul",
+"intent": "email",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu iki sözleşmeyi karşılaştır",
+"intent": "research",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu sunumun kapağı için görsel hazırla",
+"intent": "image",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Önemli bir bilgi: sözleşme 2027 martta bitiyor, aklında tut",
+"intent": "memory",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu yazıdaki yazım hatalarını düzelt",
+"intent": "question",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Raporu teslim tarihinden bir gün önce hatırlat",
+"intent": "schedule",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu belgeyi Türkçeye çevir",
+"intent": "question",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Kira sözleşmesi örneği nasıl yazılır",
+"intent": "question",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Haberlerdeki son gelişmelerle bu raporu güncelle",
+"intent": "research",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu paragrafı kısalt",
+"intent": "question",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Gelen sözleşmeyi mailden aç",
+"intent": "email",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Bu tez özetini akademik dile çevir",
+"intent": "question",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Toplantı tutanağının diyagramını çiz",
+"intent": "image",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Bu e-postadaki ekleri listele",
+"intent": "email",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "Konu hakkında kaynaklı bir rapor hazırla",
+"intent": "research",
+"category": "belge",
+"split": "holdout"
+},
+{
+"text": "Bu metinde kaç kelime var",
+"intent": "question",
+"category": "belge",
+"split": "dev"
+},
+{
+"text": "ArcGIS Pro da katman nasıl birleştirilir",
+"intent": "question",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "SDE veritabanında PostgreSQL sorgusu yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Koordinat sistemi dönüşümü nedir",
+"intent": "question",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Experience Builder widget kodu yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Ankarada imar planı değişikliği haberleri neler, araştır",
+"intent": "research",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Bu parselin alanını hesaplayan Python kodu yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "UTM ile WGS84 arasındaki fark nedir",
+"intent": "question",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Harita için bir lejant görseli çiz",
+"intent": "image",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "ArcGIS Enterprise Portal güncel sürüm notlarını araştır",
+"intent": "research",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "GeoJSON dosyasını okuyan script yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Topoloji hatası ne demek",
+"intent": "question",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Ankara Büyükşehir Belediyesinin web sitesine git",
+"intent": "browse",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Shapefile ile geodatabase arasındaki fark nedir",
+"intent": "question",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Spatial index nasıl oluşturulur PostgreSQL de",
+"intent": "develop",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Akış şeması çiz: veri toplama, temizleme, yayınlama",
+"intent": "image",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Projeksiyon nedir basitçe",
+"intent": "question",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "ArcPy ile katmanları döngüyle dışa aktaran kod yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Açık uydu görüntüsü kaynaklarını kaynaklarıyla araştır",
+"intent": "research",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "ITRF96 nedir",
+"intent": "question",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Bu REST servisine istek atan kod yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Harita servis yayınlama adımlarını not al",
+"intent": "memory",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "CBS ile uzaktan algılama arasındaki fark ne",
+"intent": "question",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Sentinel 2 verisi indiren Python betiği yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Tapu kadastro sitesine gir",
+"intent": "browse",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Buffer analizi nedir",
+"intent": "question",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Yarın saat 10daki CBS toplantısını hatırlat",
+"intent": "schedule",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Raster ve vektör veri farkı nedir",
+"intent": "question",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "QGIS ile ArcGIS karşılaştırmasını kaynaklarıyla araştır",
+"intent": "research",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "PostGIS sorgusunda ST_Intersects nasıl kullanılır",
+"intent": "develop",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Arcgis.com sayfasını aç",
+"intent": "browse",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Ölçek nedir haritada",
+"intent": "question",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Katman sembolojisi için renk paleti görseli üret",
+"intent": "image",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Bina yükseklik verisini işleyen script yaz",
+"intent": "develop",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Coğrafi bilgi sistemleri nedir",
+"intent": "question",
+"category": "cbs",
+"split": "holdout"
+},
+{
+"text": "Bu SDE bağlantı hatasını ayıkla",
+"intent": "develop",
+"category": "cbs",
+"split": "dev"
+},
+{
+"text": "Google ı aç",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Üç farklı kaynaktan yapay zeka yasalarını araştır",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "wikipedia.org sayfasını aç",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "En uygun laptop modellerini araştır",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Bu sayfada ne anlatılıyor",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Şu an hangi sayfadayız",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Önceki sekmeye dön",
+"intent": "browse",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "İkinci sonucu aç",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Bu sayfadaki tabloyu incele",
+"intent": "browse",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Biraz aşağı kaydır",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "En ucuz kablosuz kulaklıkları araştır",
+"intent": "research",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Güncel deprem haberleri neler",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "hürriyet.com.tr yi aç",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "İnternette Hafize AI hakkında ara",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Boş bir sekme daha aç",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Bu sitede iletişim sayfasına git",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Kripto paralardaki son durum ne",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Formu doldur ama göndermeden önce bana göster",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "https://www.mgm.gov.tr adresini aç",
+"intent": "browse",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Ankarada nöbetçi eczane hangisi açık",
+"intent": "research",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Bu adresi tarayıcıda aç",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Borsadaki son gelişmeleri araştır",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "youtube.com u aç",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Bu sayfayı yeniden yükle ve başlığı oku",
+"intent": "browse",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Telefon fiyatlarını karşılaştır",
+"intent": "research",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Sekmeleri göster",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Webde Ankara tiyatro programını ara",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Bu siteye giriş yap",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Otel fiyatlarını kaynaklarıyla karşılaştır",
+"intent": "research",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Sayfanın en altına in",
+"intent": "browse",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Son seçim anketlerini araştır",
+"intent": "research",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Bu sayfadaki linklere tıkla",
+"intent": "browse",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "Güncel futbol haberleri",
+"intent": "research",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "chatgpt yi tarayıcında aç",
+"intent": "browse",
+"category": "web",
+"split": "holdout"
+},
+{
+"text": "İzmirde açık restoran var mı bak",
+"intent": "research",
+"category": "web",
+"split": "dev"
+},
+{
+"text": "Hey Hafize, hava nasıl",
+"intent": "weather",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize feneri aç",
+"intent": "device",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize alarmı 7ye kur",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize annemi ara",
+"intent": "device",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize müziği aç",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize sesi kıs",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize yarın 9da hatırlat",
+"intent": "schedule",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize bunu not al",
+"intent": "memory",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize maillerimi oku",
+"intent": "email",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize dolar kaç",
+"intent": "research",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize günaydın",
+"intent": "chat",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize Google ı aç",
+"intent": "browse",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize aşağı kaydır",
+"intent": "browse",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize 10 dakika zamanlayıcı",
+"intent": "device",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize bluetooth u aç",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize kamerayı aç",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize yağmur yağacak mı",
+"intent": "weather",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize teşekkürler",
+"intent": "chat",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize WhatsApp ı aç",
+"intent": "device",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize parlaklığı artır",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize bir resim çiz",
+"intent": "image",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize haberleri oku",
+"intent": "research",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize kaç derece",
+"intent": "weather",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize babama mesaj gönder geliyorum",
+"intent": "device",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize Spotify ı aç",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize beni sabah uyandır",
+"intent": "device",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize önceki sekmeye dön",
+"intent": "browse",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize hafızana kaydet, kod 1234 değil 5678",
+"intent": "memory",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize her akşam hatırlat",
+"intent": "schedule",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize altın fiyatı",
+"intent": "research",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize iyi geceler",
+"intent": "chat",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize sesi biraz aç",
+"intent": "device",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize yeni sekme aç",
+"intent": "browse",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "Hafize kronometre başlat",
+"intent": "device",
+"category": "sesli",
+"split": "holdout"
+},
+{
+"text": "Hafize mont giyeyim mi",
+"intent": "weather",
+"category": "sesli",
+"split": "dev"
+},
+{
+"text": "bir bakar mısın",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "şunu hallet",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "devam",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "peki",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "hmm",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "olur",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "evet",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "hayır gerek yok",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "bilmiyorum",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "ne dersin",
+"intent": "question",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "sence",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "bunu yapalım mı",
+"intent": "question",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "ne yapabilirsin",
+"intent": "question",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "bana yardım et",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "canım sıkılıyor",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "bir fikrim var",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "daha iyi olabilir",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "anlamadım",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "neyse boşver",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "aynen öyle",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "o zaman öyle yapalım",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "başka",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "bir şey soracağım",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "şimdi değil",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "sonra konuşuruz",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "ne düşünüyorsun bu konuda",
+"intent": "question",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "idare eder",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "nasıl yani",
+"intent": "question",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "emin misin",
+"intent": "question",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "olabilir",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "mantıklı mı",
+"intent": "question",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "başlayalım",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "kısaca anlat",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "tekrar et",
+"intent": "chat",
+"category": "belirsiz",
+"split": "holdout"
+},
+{
+"text": "olmadı",
+"intent": "chat",
+"category": "belirsiz",
+"split": "dev"
+},
+{
+"text": "Yarın Bursada hava nasıl",
+"intent": "weather",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Gmailde okunmamış mailleri listele",
+"intent": "email",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Uzayda yüzen bir astronot görseli üret",
+"intent": "image",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Bitcoin güncel fiyatını bul",
+"intent": "research",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Kahveyi şekersiz içtiğimi hafızana kaydet",
+"intent": "memory",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Her cuma 17de haftalık rapor hatırlatması kur",
+"intent": "schedule",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Yarın 5.45e alarm kur",
+"intent": "device",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "github.com/trending sayfasını aç",
+"intent": "browse",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "hafize reposundaki açık issue ları listele",
+"intent": "develop",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Güncel enflasyon verisini araştır",
+"intent": "research",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Hafızanda benimle ilgili ne var",
+"intent": "memory",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Ayın 15inde aidatı ödememi hatırlat",
+"intent": "schedule",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Bu akşam rüzgar sert mi",
+"intent": "weather",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Banka maillerini bul",
+"intent": "email",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Doğum günü davetiyesi tasarla",
+"intent": "image",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Telefonda Bluetooth u aç",
+"intent": "device",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "www.ntv.com.tr sayfasını aç",
+"intent": "browse",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Tüm test paketini çalıştır, kırılanları göster",
+"intent": "develop",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Dolar ve euro kurunu karşılaştır",
+"intent": "research",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Eski telefon numaramı hafızandan sil",
+"intent": "memory",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Takvime perşembe 14te toplantı ekle",
+"intent": "schedule",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Pazar öğlen sıcaklık kaç derece olur",
+"intent": "weather",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Bu hafta gelen mailleri önem sırasına göre listele",
+"intent": "email",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "İade sürecinin akış şemasını çiz",
+"intent": "image",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Ön kamerayı aç",
+"intent": "device",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Bu linki aç https://example.org",
+"intent": "browse",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "main dalını derle",
+"intent": "develop",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Gram altın kaç lira",
+"intent": "research",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Aklında tut, en sevdiğim renk mor",
+"intent": "memory",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Her ay sonunda bütçe kontrolünü planla",
+"intent": "schedule",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "İzmirde yarın kar yağar mı",
+"intent": "weather",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "Son gelen e-postayı oku",
+"intent": "email",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Kullanıcı kayıt adımları için diyagram yap",
+"intent": "image",
+"category": "arac",
+"split": "dev"
+},
+{
+"text": "El fenerini aç",
+"intent": "device",
+"category": "arac",
+"split": "holdout"
+},
+{
+"text": "Trendyol sitesine git",
+"intent": "browse",
+"category": "arac",
+"split": "dev"
+}
+]
+}
