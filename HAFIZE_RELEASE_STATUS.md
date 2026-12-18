@@ -1,5 +1,9 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · Bellek düzeltmesi yayını
+
+- `a84bbe0` (#1654): Ana uygulama Render'a çıktı; açılış 7,9 sn, bellek 124 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Bulut işçisindeki tek canlı sekme değişikliği işçi yeniden dağıtılana kadar Render’da etkin değil. Geri alma noktası: `bf20e7d`.
+
 ## 18 Aralık 2026 · Bulut canlı sekmesi yayını
 
 - `7b39ebb` (#1651, #1652): Render'a çıktı; açılış 8,6 sn, bellek 126 MB / 512 MB, şifreli yedek açılışta çözülüp birleştirildi, üç işlev denetimi geçti. `/api/browser/versions` canlıda `commit 7b39ebb`, işçi `sha256:44270adbf3ad20e3`, yardımcı `sha256:f2a7007ac4d642da`. Geri dönüş: `2699875`.

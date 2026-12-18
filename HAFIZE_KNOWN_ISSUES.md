@@ -1,8 +1,13 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 bellek notu
+
+- Bulut işçisi 512 MB'de üç sekmeyi aynı anda açık tutamıyor (ölçüldü: 488 MiB'te koruma). #1654 ile yalnız etkin sekme açık kalıyor; geri dönülen sekme yeniden yükleniyor, o sekmedeki form içeriği ve geri/ileri geçmişi korunmuyor. Yerel yardımcıda bu sınır yok.
+- Ölçüm Docker'da 512 MB sınırıyla yapıldı, Render'da değil. İşçi yeniden dağıtılıp bulut canlı sekmesi açıldığında Render günlüklerindeki `memory_limit_near` kayıtları izlenmeli. Kullanıcı müdahalesi bekliyor: işçinin yeniden dağıtımı.
+
 ## 18 Aralık 2026 akşam notu
 
-- Bulut canlı sekmesi kodu canlıda (#1652) ama kapalı. Açmak için iki Render anahtarı ve işçinin yeniden dağıtımı gerekiyor; 512 MB işçide bellek gözlemi ilk kullanımda yapılmalı. Kullanıcı müdahalesi bekliyor.
+- Bulut canlı sekmesi kodu canlıda (#1652) ama kapalı. Açmak için iki Render anahtarı ve işçinin yeniden dağıtımı gerekiyor; 512 MB bellek ölçümü ve düzeltmesi #1654 notunda. Kullanıcı müdahalesi bekliyor.
 - Bulut canlı sekmesindeki her etkileşim bir POST isteği olduğu için sahip hesabında Upstash denetim kaydı yazıyor (güvenlik kaydı, bilerek azaltılmadı). Uzun kullanımda kota izlenmeli.
 
 ## 18 Aralık 2026 öğleden sonra notu
