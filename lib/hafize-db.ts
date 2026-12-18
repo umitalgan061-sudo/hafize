@@ -11,7 +11,7 @@ export type HafizeDb = DatabaseSync;
 export const DEFAULT_DATA_DIR = fileURLToPath(new URL('../data/', import.meta.url));
 
 // Each entry upgrades the schema by one version (PRAGMA user_version); never edit a shipped entry.
-const MIGRATIONS: readonly string[] = [
+export const MIGRATIONS: readonly string[] = [
   `
   CREATE TABLE owner_keys (
     owner_id TEXT PRIMARY KEY,
@@ -225,7 +225,19 @@ const MIGRATIONS: readonly string[] = [
     size INTEGER NOT NULL CHECK(size>0), sha256 TEXT NOT NULL, content_enc TEXT NOT NULL, created_at INTEGER NOT NULL
   );
   CREATE INDEX generated_artifacts_owner ON generated_artifacts(owner_id);`,
-  `ALTER TABLE generated_artifacts ADD COLUMN format TEXT NOT NULL DEFAULT 'xlsx' CHECK(format IN ('xlsx','docx'));`
+  `ALTER TABLE generated_artifacts ADD COLUMN format TEXT NOT NULL DEFAULT 'xlsx' CHECK(format IN ('xlsx','docx'));`,
+  // Widens the format check for PowerPoint and plain downloadable files. SQLite cannot change a CHECK in place,
+  // so every row is copied unchanged into the new table inside this migration's transaction.
+  `CREATE TABLE generated_artifacts_next (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK(size>0), sha256 TEXT NOT NULL, content_enc TEXT NOT NULL, created_at INTEGER NOT NULL,
+    format TEXT NOT NULL DEFAULT 'xlsx' CHECK(format IN ('xlsx','docx','pptx','csv','md','ics'))
+  );
+  INSERT INTO generated_artifacts_next(id,owner_id,name,size,sha256,content_enc,created_at,format)
+    SELECT id,owner_id,name,size,sha256,content_enc,created_at,format FROM generated_artifacts;
+  DROP TABLE generated_artifacts;
+  ALTER TABLE generated_artifacts_next RENAME TO generated_artifacts;
+  CREATE INDEX generated_artifacts_owner ON generated_artifacts(owner_id);`
 ];
 
 /** Applies each pending migration in its own transaction. A failing step is rolled back whole and

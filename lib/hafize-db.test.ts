@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { migrate, openHafizeDb } from './hafize-db.ts';
+import { MIGRATIONS, migrate, openHafizeDb } from './hafize-db.ts';
 
 const version = (db: DatabaseSync) => Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
 const tables = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map((row) => row.name);
@@ -68,4 +68,23 @@ describe('SQLite migrations: a failed step never leaves a half-applied schema or
     expect(version(db)).toBe(2);
     expect(tables(db)).toEqual(['newer', 'notes']);
   });
+
+  it('widens the generated file formats by copying every existing file row unchanged', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, MIGRATIONS.slice(0, -1));
+    const insert = db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at,format) VALUES (?,?,?,?,?,?,?,?)');
+    insert.run('file_aaaaaaaaaaaaaaaaaaaa', 'u', 'a.xlsx', 3, 'h1', 'enc1', 10, 'xlsx');
+    insert.run('file_bbbbbbbbbbbbbbbbbbbb', 'v', 'b.docx', 4, 'h2', 'enc2', 20, 'docx');
+    expect(() => insert.run('file_cccccccccccccccccccc', 'u', 'c.pptx', 5, 'h3', 'enc3', 30, 'pptx')).toThrow(/CHECK/);
+    const before = db.prepare('SELECT * FROM generated_artifacts ORDER BY id').all();
+    expect(migrate(db)).toBe(MIGRATIONS.length);
+    expect(db.prepare('SELECT * FROM generated_artifacts ORDER BY id').all()).toEqual(before);
+    insert.run('file_cccccccccccccccccccc', 'u', 'c.pptx', 5, 'h3', 'enc3', 30, 'pptx');
+    expect(() => insert.run('file_dddddddddddddddddddd', 'u', 'd.exe', 5, 'h4', 'enc4', 40, 'exe')).toThrow(/CHECK/);
+    expect(() => insert.run('file_eeeeeeeeeeeeeeeeeeee', 'u', 'e.xlsx', 0, 'h5', 'enc5', 50, 'xlsx')).toThrow(/CHECK/);
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='generated_artifacts' AND name='generated_artifacts_owner'").get()).toBeTruthy();
+    expect(tables(db)).not.toContain('generated_artifacts_next');
+    db.close();
+  });
 });
+

@@ -5,7 +5,7 @@
 // libraries load only when needed.
 import { hafizeApi } from './hafize-api.ts';
 import { xlsxToText } from './xlsx-text.ts';
-import { docxToText } from './docx-text.ts';
+import { docxToText, pptxToText } from './docx-text.ts';
 
 type Any = any;
 const DIAGRAM_LANGUAGES: Record<string, 'mermaid' | 'vega-lite' | 'graphviz'> = { mermaid: 'mermaid', 'vega-lite': 'vega-lite', vegalite: 'vega-lite', 'vega_lite': 'vega-lite', dot: 'graphviz', graphviz: 'graphviz' };
@@ -203,8 +203,9 @@ async function fileText(bytes: Uint8Array, name = '', mime = ''): Promise<{ meti
     }
     if (/\.xlsx$/i.test(name) || /spreadsheetml/.test(mime)) return { metin: (await xlsxToText(bytes)).slice(0, MAX_FILE_TEXT) };
     if (/\.docx$/i.test(name) || /wordprocessingml/.test(mime)) return { metin: (await docxToText(bytes)).slice(0, MAX_FILE_TEXT) };
+    if (/\.pptx$/i.test(name) || /presentationml/.test(mime)) return { metin: (await pptxToText(bytes)).slice(0, MAX_FILE_TEXT) };
     if (/^text\/|json|xml|csv/.test(mime) || /\.(txt|csv|tsv|md|json|xml|html?|log)$/i.test(name)) return { metin: new TextDecoder().decode(bytes).slice(0, MAX_FILE_TEXT) };
-    return { hata: `Bu ek türü okunamıyor (${mime || name}). PDF, Excel (.xlsx), Word (.docx), metin ve görsel ekler okunabilir.` };
+    return { hata: `Bu ek türü okunamıyor (${mime || name}). PDF, Excel (.xlsx), Word (.docx), PowerPoint (.pptx), metin ve görsel ekler okunabilir.` };
   } catch (error) {
     return { hata: `Ek okunamadı: ${String((error as Error)?.message || error).slice(0, 160)}` };
   }
