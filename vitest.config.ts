@@ -26,7 +26,7 @@ export default defineConfig({
     reporters: process.env.CI ? ['github-actions', 'default'] : ['default'],
     projects: [
       { test: { ...shared, name: 'unit', include, exclude: [...REAL_CHROMIUM_TESTS, '**/node_modules/**'], sequence: { groupOrder: 0 } } },
-      { test: { ...shared, name: 'real-chromium', include: REAL_CHROMIUM_TESTS, fileParallelism: false, maxWorkers: 1, sequence: { groupOrder: 1 } } }
+      { test: { ...shared, name: 'real-chromium', include: REAL_CHROMIUM_TESTS, globalSetup: ['scripts/real-chromium-warmup.ts'], fileParallelism: false, maxWorkers: 1, sequence: { groupOrder: 1 } } }
     ]
   }
 });
