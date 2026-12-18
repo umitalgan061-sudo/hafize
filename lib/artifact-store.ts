@@ -6,9 +6,10 @@ import {buildDocx,DOCX_MIME,parseWordDocument} from '../public/typed/docx-write.
 import {buildPptx,parsePresentation,PPTX_MIME} from '../public/typed/pptx-write.ts';
 import {buildTextArtifact,TEXT_MIME} from './text-artifacts.ts';
 import {buildPdf,PDF_MIME} from './pdf-write.ts';
-export type ArtifactFormat='xlsx'|'docx'|'pptx'|'csv'|'md'|'ics'|'pdf';
-const FORMATS:readonly ArtifactFormat[]=['xlsx','docx','pptx','csv','md','ics','pdf'];
-const mimeFor=(format:ArtifactFormat)=>format==='docx'?DOCX_MIME:format==='pptx'?PPTX_MIME:format==='xlsx'?XLSX_MIME:format==='pdf'?PDF_MIME:TEXT_MIME[format];
+import {buildGeoJson,buildKml,GEO_MIME} from './geo-artifacts.ts';
+export type ArtifactFormat='xlsx'|'docx'|'pptx'|'csv'|'md'|'ics'|'pdf'|'geojson'|'kml';
+const FORMATS:readonly ArtifactFormat[]=['xlsx','docx','pptx','csv','md','ics','pdf','geojson','kml'];
+const mimeFor=(format:ArtifactFormat)=>format==='docx'?DOCX_MIME:format==='pptx'?PPTX_MIME:format==='xlsx'?XLSX_MIME:format==='pdf'?PDF_MIME:format==='geojson'||format==='kml'?GEO_MIME[format]:TEXT_MIME[format];
 export type ArtifactReceipt={id:string;name:string;mime:string;size:number;sha256:string;url:string;storage:'temporary-server';verified:true;expiresAt:string;markdown:string};
 /** A generated file is deleted 24 hours after it was made (owner's decision, 18 Dec 2026). */
 export const ARTIFACT_TTL_MS=24*60*60*1000;
@@ -24,7 +25,7 @@ function fail(code:string,status=400):never{throw new ArtifactError(code,status)
 function validOwner(ownerId:string){return typeof ownerId==='string'&&ownerId.length>0&&!ownerId.startsWith('connector:');}
 function fileName(value:unknown,format:ArtifactFormat){
  if(typeof value!=='string'||value.length>120)fail('ARTIFACT_NAME_INVALID');
- const stem=value.replace(/\.(?:xlsx|docx|pptx|csv|md|ics|pdf)$/i,'').replace(/[^\p{L}\p{N} _-]/gu,'_').trim().slice(0,80);
+ const stem=value.replace(/\.(?:xlsx|docx|pptx|csv|md|ics|pdf|geojson|kml)$/i,'').replace(/[^\p{L}\p{N} _-]/gu,'_').trim().slice(0,80);
  return (stem||'hafize')+'.'+format;
 }
 export function parseWorkbook(value:unknown):XlsxSheet[]{
@@ -67,7 +68,7 @@ export function createArtifactStore(db:DatabaseSync,now=()=>Date.now()){
   if(!FORMATS.includes(format))fail('ARTIFACT_FORMAT_INVALID');
   const name=fileName(args.name,format);
   signal?.throwIfAborted();
-  let bytes:Uint8Array;try{bytes=format==='docx'?buildDocx(parseWordDocument(args.workbookJson)):format==='pdf'?buildPdf(parseWordDocument(args.workbookJson),name.replace(/\.pdf$/,'')):format==='pptx'?buildPptx(parsePresentation(args.workbookJson)):format==='xlsx'?buildXlsx(parseWorkbook(args.workbookJson)):buildTextArtifact(format,args.workbookJson,now());}catch(error){fail(format==='docx'||format==='pdf'?'ARTIFACT_DOCUMENT_INVALID':format==='pptx'?'ARTIFACT_PRESENTATION_INVALID':format==='xlsx'?'ARTIFACT_WORKBOOK_INVALID':String((error as Error).message).startsWith('ARTIFACT_')?(error as Error).message:'ARTIFACT_TEXT_INVALID');}
+  let bytes:Uint8Array;try{bytes=format==='docx'?buildDocx(parseWordDocument(args.workbookJson)):format==='pdf'?buildPdf(parseWordDocument(args.workbookJson),name.replace(/\.pdf$/,'')):format==='pptx'?buildPptx(parsePresentation(args.workbookJson)):format==='xlsx'?buildXlsx(parseWorkbook(args.workbookJson)):format==='geojson'?buildGeoJson(args.workbookJson):format==='kml'?buildKml(args.workbookJson,name.replace(/\.kml$/,'')):buildTextArtifact(format,args.workbookJson,now());}catch(error){fail(format==='docx'||format==='pdf'?'ARTIFACT_DOCUMENT_INVALID':format==='pptx'?'ARTIFACT_PRESENTATION_INVALID':format==='xlsx'?'ARTIFACT_WORKBOOK_INVALID':String((error as Error).message).startsWith('ARTIFACT_')?(error as Error).message:'ARTIFACT_TEXT_INVALID');}
   if(!bytes.length||bytes.length>MAX_FILE_BYTES)fail('ARTIFACT_TOO_LARGE',413);
   const id='file_'+randomBytes(10).toString('hex'),sha256=hash(bytes);
   const encrypted=cipher.encrypt(Buffer.from(bytes).toString('base64'));

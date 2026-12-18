@@ -79,7 +79,7 @@ const OVERRIDES: Readonly<Record<string, Partial<ToolProfile>>> = Object.freeze(
   image_generate: { alternatives: ['diagram_render'] },
   qr_create: {cost:'local_cpu',verification:'result_ok',successCriteria:'GIF ve SVG QR kodu sunucuda üretilir, kullanıcının görsel deposuna kaydedilir; içerik verilen metnin UTF-8 baytlarıdır.',alternatives:[]},
   geo_compute: {cost:'local_cpu',verification:'result_ok',successCriteria:'Dönüşüm, mesafe ve alan sunucuda ağ çağrısı olmadan hesaplanır; desteklenmeyen veya ED50 koordinat sistemi açık hata kodu ile reddedilir.',alternatives:[]},
-  artifact_create: {cost:'local_cpu',verification:'read_back',successCriteria:'Gerçek XLSX/DOCX/PPTX/PDF/CSV/MD/ICS baytları şifreli yerel depodan geri okunur, SHA-256 eşleşir; geçici indirme URL döner.',alternatives:[]},
+  artifact_create: {cost:'local_cpu',verification:'read_back',successCriteria:'Gerçek XLSX/DOCX/PPTX/PDF/CSV/MD/ICS/GeoJSON/KML baytları şifreli yerel depodan geri okunur, SHA-256 eşleşir; geçici indirme URL döner.',alternatives:[]},
   vision_analyze: { alternatives: [] },
   agent_delegate: { alternatives: ['expert_find'] },
   orchestrator_run: { alternatives: ['agent_delegate'] }

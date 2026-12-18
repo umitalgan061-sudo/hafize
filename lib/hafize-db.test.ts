@@ -71,7 +71,7 @@ describe('SQLite migrations: a failed step never leaves a half-applied schema or
 
   it('widens the generated file formats by copying every existing file row unchanged', () => {
     const db = new DatabaseSync(':memory:');
-    migrate(db, MIGRATIONS.slice(0, -2));
+    migrate(db, MIGRATIONS.slice(0, -3));
     const insert = db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at,format) VALUES (?,?,?,?,?,?,?,?)');
     insert.run('file_aaaaaaaaaaaaaaaaaaaa', 'u', 'a.xlsx', 3, 'h1', 'enc1', 10, 'xlsx');
     insert.run('file_bbbbbbbbbbbbbbbbbbbb', 'v', 'b.docx', 4, 'h2', 'enc2', 20, 'docx');
@@ -81,11 +81,27 @@ describe('SQLite migrations: a failed step never leaves a half-applied schema or
     expect(db.prepare('SELECT * FROM generated_artifacts ORDER BY id').all()).toEqual(before);
     insert.run('file_cccccccccccccccccccc', 'u', 'c.pptx', 5, 'h3', 'enc3', 30, 'pptx');
     insert.run('file_ffffffffffffffffffff', 'u', 'f.pdf', 5, 'h6', 'enc6', 60, 'pdf');
+    insert.run('file_gggggggggggggggggggg', 'u', 'g.geojson', 5, 'h7', 'enc7', 70, 'geojson');
+    insert.run('file_hhhhhhhhhhhhhhhhhhhh', 'u', 'h.kml', 5, 'h8', 'enc8', 80, 'kml');
     expect(() => insert.run('file_dddddddddddddddddddd', 'u', 'd.exe', 5, 'h4', 'enc4', 40, 'exe')).toThrow(/CHECK/);
     expect(() => insert.run('file_eeeeeeeeeeeeeeeeeeee', 'u', 'e.xlsx', 0, 'h5', 'enc5', 50, 'xlsx')).toThrow(/CHECK/);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='generated_artifacts' AND name='generated_artifacts_owner'").get()).toBeTruthy();
     expect(tables(db)).not.toContain('generated_artifacts_next');
     db.close();
   });
-});
 
+  it('adds GeoJSON and KML after PDF without touching existing file rows', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, MIGRATIONS.slice(0, -1));
+    const insert = db.prepare('INSERT INTO generated_artifacts(id,owner_id,name,size,sha256,content_enc,created_at,format) VALUES (?,?,?,?,?,?,?,?)');
+    insert.run('file_aaaaaaaaaaaaaaaaaaaa', 'u', 'a.pdf', 3, 'h1', 'enc1', 10, 'pdf');
+    insert.run('file_bbbbbbbbbbbbbbbbbbbb', 'v', 'b.ics', 4, 'h2', 'enc2', 20, 'ics');
+    expect(() => insert.run('file_cccccccccccccccccccc', 'u', 'c.kml', 5, 'h3', 'enc3', 30, 'kml')).toThrow(/CHECK/);
+    const before = db.prepare('SELECT * FROM generated_artifacts ORDER BY id').all();
+    expect(migrate(db)).toBe(MIGRATIONS.length);
+    expect(db.prepare('SELECT * FROM generated_artifacts ORDER BY id').all()).toEqual(before);
+    insert.run('file_cccccccccccccccccccc', 'u', 'c.kml', 5, 'h3', 'enc3', 30, 'kml');
+    expect(tables(db)).not.toContain('generated_artifacts_next');
+    db.close();
+  });
+});
