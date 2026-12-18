@@ -10,7 +10,8 @@ export function explicitArtifactRequest(input:unknown):ArtifactFormat|null{
  if(/\bcsv\b/.test(text))found.push('csv');
  if(/\bmarkdown\b|\bmd dosya/.test(text))found.push('md');
  if(/\b(?:ics|ical|icalendar)\b|\btakvim dosyas|\btakvime (?:eklenebilir|aktarilabilir|aktarilacak|eklenecek) (?:bir )?dosya/.test(text))found.push('ics');
+ if(/\bpdf['’]?(?:\s+(?:olarak|formatinda|dosyasi|halinde)|\s+(?:hazirla|olustur|uret|ver|yap)\w*|(?:e|ye|ya)\s+(?:donustur|cevir|aktar)\w*)/.test(text))found.push('pdf');
  if(found.length!==1||/\b(?:nasil|nedir|ne demek|istemiyorum|olusturma|hazirlama|uretme|yapma)\b/.test(text))return null;
- return /\b(?:hazirla(?:r|mani|manizi)?|olustur(?:ur|mani|manizi)?|uret(?:ir|meni|menizi)?|donustur(?:ur|meni|menizi)?|ver(?:ir|meni|menizi)?|indirilebilir|yap(?:ar|mani|manizi)?|create|generate|export|make)\b/.test(text)?found[0]!:null;
+ return /\b(?:hazirla(?:r|mani|manizi)?|olustur(?:ur|mani|manizi)?|uret(?:ir|meni|menizi)?|donustur(?:ur|meni|menizi)?|cevir(?:ir|meni|menizi)?|ver(?:ir|meni|menizi)?|indirilebilir|yap(?:ar|mani|manizi)?|create|generate|export|make)\b/.test(text)?found[0]!:null;
 }
 export function explicitWorkbookRequest(input:unknown):boolean{return explicitArtifactRequest(input)==='xlsx';}
