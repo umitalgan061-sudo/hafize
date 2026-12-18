@@ -29,7 +29,8 @@ export type AgentLogEntry={step:number;decision:StepDecision;modelMs:number;roun
 /** A page Hafize read during a web task, with the wall-clock time it was read. */
 export type SeenPage={url:string;title:string;text:string;at:number};
 export type AgentSource={url:string;title:string;at:number};
-export type AgentOutcome={outcome:'done'|'ask'|'fail'|'limit'|'private'|'denied';message:string;sources?:AgentSource[];caution?:string};
+export type AgentTab={title:string;url:string;active:boolean};
+export type AgentOutcome={outcome:'done'|'ask'|'fail'|'limit'|'private'|'denied';message:string;sources?:AgentSource[];caution?:string;tabs?:AgentTab[]};
 export type AgentState={goal:string;steps:number;history:StepHistory[];last?:SharedView;web?:boolean;seen?:SeenPage[]};
 export type AgentAction={kind:'type';ref:string;text:string}|{kind:'select';ref:string;option:string}|{kind:'click';ref:string}|{kind:'submit';ref:string;approval:null}|{kind:'navigate';url:string}|{kind:'scroll';direction:'down'|'up'}|{kind:'back'}|{kind:'newtab';url:string}|{kind:'tab'|'closetab';index:number};
 export type AgentDeps={
@@ -96,7 +97,8 @@ export function describe(decision:StepDecision,view:SharedView){
 // otherwise the answer says plainly that it was not verified.
 const MAX_SEEN=24;
 export function rememberPage(state:AgentState,view:SharedView,at:number){
-  if(!state.web||!/^https:\/\//.test(view.url))return;
+  // A page that asks for a password, code, card or identity is never kept as a source or as read text.
+  if(!state.web||!/^https:\/\//.test(view.url)||view.sensitive||view.elements?.some(e=>e.sensitive))return;
   const seen=state.seen??=[];
   const last=seen[seen.length-1];
   // Table cells and the site's own offers count as read, so a price shown only there is verified too.
@@ -116,33 +118,70 @@ function amounts(raw:string):number[]{
   return [...new Set([tr,en])].filter(Number.isFinite);
 }
 const hostOf=(u:string)=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch{return u;}};
-const clockTime=(at:number)=>new Date(at).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+/** Date and time a page was read, so a later reader knows how old a price is. */
+const readAt=(at:number)=>new Date(at).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+// Query names that can carry a session or sign-in; a result never repeats them. Dates and filters stay.
+const SECRET_PART=/^(?:sess|session|sessionid|sid|token|auth|apikey|key|code|sig|signature|pass|password|pwd|otp|jwt|ticket|cookie|login|email|mail|phone|tel|card)$/;
+const SECRET_WORD=/token|session|passw|secret|auth|cookie|jwt/i;
+const secretParam=(name:string)=>SECRET_WORD.test(name)||name.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).some(x=>SECRET_PART.test(x));
+/** The address as a result shows it: no user info, no fragment, no session or sign-in parameters. */
+export function displayUrl(raw:string):string{
+  try{
+    const u=new URL(raw);u.username='';u.password='';u.hash='';
+    for(const k of [...u.searchParams.keys()])if(secretParam(k))u.searchParams.delete(k);
+    return u.toString();
+  }catch{return '';}
+}
+const currencyOf=(claim:string)=>/₺|TL|TRY|lira/i.test(claim)?'TL':/\$|USD/i.test(claim)?'USD':/€|EUR/i.test(claim)?'EUR':/£|GBP/i.test(claim)?'GBP':'';
 export function researchNote(message:string,seen:readonly SeenPage[]):{sources:AgentSource[];caution?:string}{
   const byUrl=new Map<string,AgentSource>();
-  for(const p of seen){byUrl.delete(p.url);byUrl.set(p.url,{url:p.url,title:p.title,at:p.at});}
+  for(const p of seen){const url=displayUrl(p.url);if(!url)continue;byUrl.delete(url);byUrl.set(url,{url,title:p.title,at:p.at});}
   const sources=[...byUrl.values()].slice(-6);
-  const claims=[...message.matchAll(MONEY)].map(m=>m[0].trim());
+  const claims=[...new Set([...message.matchAll(MONEY)].map(m=>m[0].trim()))];
   const pageAmounts=seen.map(p=>({p,values:new Set([...p.text.matchAll(/\d[\d.,]*/g)].flatMap(m=>amounts(m[0])))}));
-  const unverified:string[]=[];let where:SeenPage|undefined;
-  for(const c of claims){
-    const vals=amounts(c);
-    const hit=[...pageAmounts].reverse().find(x=>vals.some(v=>x.values.has(v)));
-    if(hit)where??=hit.p;else unverified.push(c);
+  const checked=claims.map(c=>{const vals=amounts(c);return {claim:c,page:[...pageAmounts].reverse().find(x=>vals.some(v=>x.values.has(v)))?.p};});
+  const unverified=checked.filter(x=>!x.page).map(x=>x.claim);
+  if(!sources.length)return claims.length||AVAILABILITY.test(message)?{sources,caution:'Bu fiyat veya stok bilgisi okunan bir sayfaya dayanmıyor; doğrulanamadı, kesin kabul etme.'}:{sources};
+  // Two or more prices: a comparison, each with the page and the time it was seen, or "doğrulanamadı".
+  if(checked.length>=2){
+    const lines=checked.map(x=>x.page?`- ${x.claim}: ${hostOf(x.page.url)} sayfasında görüldü, ${readAt(x.page.at)}`:`- ${x.claim}: doğrulanamadı (okunan sayfalarda yok)`);
+    const currencies=new Set(checked.map(x=>currencyOf(x.claim)).filter(Boolean));
+    return {sources,caution:['Fiyat karşılaştırması (yalnız okunan sayfalara göre):',...lines,...(currencies.size>1?['Para birimleri farklı; çevrilmeden karşılaştırılmadı.']:[]),unverified.length?'Doğrulanamayan tutarı kesin kabul etme. Fiyatlar değişebilir; işlem yapmadan önce sayfada kontrol et.':'Fiyatlar değişebilir; işlem yapmadan önce sayfada kontrol et.'].join('\n')};
   }
-  if(!sources.length)return claims.length||AVAILABILITY.test(message)?{sources,caution:'Bu fiyat veya stok bilgisi okunan bir sayfaya dayanmıyor; doğrulanmadı, kesin kabul etme.'}:{sources};
-  if(unverified.length)return {sources,caution:`Okunan sayfalarda bulunamadı, doğrulanmadı: ${unverified.slice(0,3).join(', ')}. Bu tutarı kesin kabul etme.`};
+  if(unverified.length)return {sources,caution:`Okunan sayfalarda bulunamadı, doğrulanamadı: ${unverified.slice(0,3).join(', ')}. Bu tutarı kesin kabul etme.`};
   if(claims.length||AVAILABILITY.test(message)){
-    const p=where??seen[seen.length-1]!;
-    return {sources,caution:`Fiyat ve stok bilgisi ${clockTime(p.at)} itibarıyla ${hostOf(p.url)} sayfasında görüldü; değişebilir, işlem yapmadan önce sayfada kontrol et.`};
+    const p=checked[0]?.page??seen[seen.length-1]!;
+    return {sources,caution:`Fiyat ve stok bilgisi ${readAt(p.at)} itibarıyla ${hostOf(p.url)} sayfasında görüldü; değişebilir, işlem yapmadan önce sayfada kontrol et.`};
   }
   return {sources};
 }
-/** The answer as it goes into the chat: the result, the caution, then where and when it was read. */
+/** The answer as it goes into the chat: the result, the caution, the open tabs, then where and when it was read. */
 export function formatOutcome(prefix:string,o:AgentOutcome):string{
   let text=prefix+o.message;
   if(o.caution)text+='\n\n'+o.caution;
-  if(o.sources?.length)text+='\n\nKaynaklar:\n'+o.sources.map(s=>`- ${s.title||hostOf(s.url)} (${clockTime(s.at)}): ${s.url}`).join('\n');
+  const tabs=(o.tabs??[]).map(t=>({...t,url:displayUrl(t.url)})).filter(t=>t.url);
+  if(tabs.length>=2)text+='\n\nAçık sekmeler:\n'+tabs.map((t,i)=>`- ${i+1}. ${t.title||hostOf(t.url)}${t.active?' (önde)':''}: ${t.url}`).join('\n');
+  if(o.sources?.length)text+='\n\nKaynaklar:\n'+o.sources.map(s=>`- ${s.title||hostOf(s.url)} (${readAt(s.at)}): ${displayUrl(s.url)}`).join('\n');
   return text;
+}
+// A price comparison for stays needs dates, the number of people and the currency; a page's price
+// without them can be for any night. Asked once, before any page is touched; after the owner's answer
+// Hafize goes on with what it has and marks unseen prices.
+const STAY=/(?:otel|pansiyon|konaklama|apart|hostel|oda fiyat|tatil koyu)/;
+const PRICE_TASK=/(?:fiyat|ucuz|uygun|karsilastir|kac para|ne kadar)/;
+const MONTHS='ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik';
+const HAS_DATE=new RegExp(`(?:\\b\\d{1,2}\\s*(?:[-–.]\\s*\\d{1,2}\\s*)?(?:${MONTHS})|\\b\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?|\\b(?:bugun|yarin|bu gece|bu aksam|hafta ?sonu|bu cuma|bu cumartesi)\\b|giris|check-?in|\\d{4}-\\d{2}-\\d{2})`);
+const HAS_PEOPLE=/(?:\b\d+|\bbir|\biki|\buc|\bdort|\btek|\bcift)\s*(?:kisi|yetiskin|kisilik)|\bcocuk|\btek basima|\byalniz\b|\baile/;
+const HAS_CURRENCY=/(?:₺|\$|€|\btl\b|\btry\b|lira|\beuro|\bdolar|\busd\b|\beur\b|sterlin)/;
+const fold=(s:string)=>s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+export function stayDetailsQuestion(goal:string):string|null{
+  if(goal.includes(' · Yanıtım: '))return null;
+  const t=fold(goal);
+  if(!STAY.test(t)||!PRICE_TASK.test(t))return null;
+  const missing=[!HAS_DATE.test(t)&&'giriş ve çıkış tarihleri',!HAS_PEOPLE.test(t)&&'kişi sayısı',!HAS_CURRENCY.test(t)&&'para birimi'].filter((x):x is string=>Boolean(x));
+  if(!missing.length)return null;
+  const list=missing.length===1?missing[0]!:missing.slice(0,-1).join(', ')+' ve '+missing.at(-1);
+  return `Fiyatları doğru karşılaştırmam için ${list} gerekiyor (ör. 27–28 Aralık, 2 yetişkin, TL). ${missing.length===1?'Bunu':'Bunları'} yazar mısın? Bilmiyorsan "fark etmez" yaz; o zaman sayfalarda gördüğüm fiyatları tarihleriyle gösteririm, göremediklerimi "doğrulanamadı" diye işaretlerim.`;
 }
 const code=(error:unknown)=>String((error as {code?:unknown})?.code||'');
 const NAV_REFUSED=/^BROWSER_(?:NETWORK_[A-Z]+|NAVIGATION_FAILED|TARGET_NOT_ALLOWED|HISTORY_EMPTY|TAB_[A-Z]+)$/;
@@ -174,6 +213,8 @@ export function quickMove(goal:string,view:Pick<SharedView,'tabs'>):Extract<Step
 /** Runs until the model says done/ask/fail, the owner says no, or the step budget ends. Throws on control loss. */
 export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChange[]=[]):Promise<AgentOutcome>{
   const now=deps.now??(()=>performance.now());
+  const details=state.web&&state.steps===0&&!changes.length?stayDetailsQuestion(state.goal):null;
+  if(details){deps.log({step:0,decision:{kind:'ask',message:details,why:'Tarih, kişi veya para birimi yok.'},modelMs:0,roundMs:0,result:details});return {outcome:'ask',message:details};}
   deps.state('reading');
   let view=await deps.observe();state.last=view;
   const clock=deps.clock??Date.now;
@@ -214,7 +255,7 @@ export async function runAgent(state:AgentState,deps:AgentDeps,changes:StepChang
     const finish=(result:string)=>deps.log({step:state.steps,decision,modelMs:response.modelMs,roundMs:Math.round(now()-started),result});
     if(decision.kind==='done'||decision.kind==='ask'||decision.kind==='fail'){
       finish(decision.message);
-      if(decision.kind==='done'&&state.web)return {outcome:'done',message:decision.message,...researchNote(decision.message,state.seen??[])};
+      if(decision.kind==='done'&&state.web){const tabs=(view.tabs??[]).map(t=>({title:t.title.slice(0,80),url:displayUrl(t.url),active:t.active})).filter(t=>t.url);return {outcome:'done',message:decision.message,...researchNote(decision.message,state.seen??[]),...(tabs.length>=2?{tabs}:{})};}
       return {outcome:decision.kind,message:decision.message};
     }
     if(MOVES.has(decision.kind)){

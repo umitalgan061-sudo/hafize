@@ -76,6 +76,6 @@ describe('research note with structured data',()=>{
   rememberPage(state,view({tables:[table],offers:[offer]}),at);
   expect(researchNote('En ucuzu Temel, 199 TL.',state.seen!).caution).toMatch(/itibarıyla example\.com sayfasında görüldü/);
   expect(researchNote('Kulaklık 1.299,90 TL.',state.seen!).caution).toMatch(/itibarıyla/);
-  expect(researchNote('Pro 399 TL.',state.seen!).caution).toMatch(/doğrulanmadı: 399 TL/);
+  expect(researchNote('Pro 399 TL.',state.seen!).caution).toMatch(/doğrulanamadı: 399 TL/);
  });
 });

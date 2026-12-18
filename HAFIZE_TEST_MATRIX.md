@@ -1,5 +1,14 @@
 # Hafize test matrisi
 
+## 18 Aralık 2026 · Otel araştırması yolu (sabit sayfalarla)
+
+| Kanıt türü | Durum |
+|---|---|
+| Birim (sabit sayfa, betikli karar) | Geçti: `lib/browser-hotel-research.test.ts`. Sahibin cümlesinde tarih, kişi ve para birimi yok; Hafize hiçbir sayfaya dokunmadan bunları soruyor. Yanıttan sonra iki sekme, her fiyat için sayfa ve okuma tarihi/saati; okunmayan fiyat "doğrulanamadı". Kontrolü devralıp geri verince okunmuş sayfalar korunuyor. Oturum parametreleri (sid, token, sessionId…) sonuçta görünmüyor; parola veya kart isteyen sayfa kaynak olarak tutulmuyor. |
+| Gerçek Chromium (sabit sayfa) | Henüz yok |
+| Gerçek model ve gerçek sağlayıcı | Sahibin oturumu gerekiyor; ölçülmedi |
+| Fiziksel cihaz | Ölçülmedi |
+
 ## 18 Aralık 2026 · Türkçe canlı sekme komutları (Paket 2)
 
 | Komut | Yol | Kanıt | Tür |
