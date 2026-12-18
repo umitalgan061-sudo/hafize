@@ -5,6 +5,7 @@ import { openVisibleBrowser } from './browser-open.ts';
 import { browserChatContext } from './browser-chat-context.ts';
 import { createRemoteViewport,remoteBrowserTarget,type RemoteRequest } from './remote-browser-viewport.ts';
 import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClient} from './local-browser-client.ts';
+import {companionNote,companionState,fetchEngineVersions} from './engine-versions.ts';
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
 type Preview = { screenshotData?:string; loadEventObserved?:boolean };
 type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document; decide?:HandoffAgent['decide']; report?:(message:string)=>void };
@@ -193,7 +194,7 @@ export function createBrowserPanel(options:Options) {
     if(!code){pairStatus.textContent='Yardımcı uygulamanın gösterdiği 64 karakterlik eşleştirme kodunu gir.';return;}
     pairAbort?.abort();const abort=new AbortController();pairAbort=abort;pairSubmit.disabled=true;pairStatus.textContent='Bu bilgisayardaki motor doğrulanıyor…';
     let candidate:LocalBrowserClient|undefined;
-    try{candidate=createLocalBrowserClient(code);await candidate.probe(abort.signal);if(abort.signal.aborted||!panel||pairAbort!==abort){candidate.dispose();return;}for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=candidate;pairStatus.textContent='Yerel motor bağlandı. Kod yalnızca bu panelin belleğinde tutulur.';pairForm.hidden=true;syncEngine();const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);}
+    try{candidate=createLocalBrowserClient(code);await candidate.probe(abort.signal);if(abort.signal.aborted||!panel||pairAbort!==abort){candidate.dispose();return;}for(const tab of tabs)closeRemote(tab);localClient?.dispose();localClient=candidate;pairStatus.textContent='Yerel motor bağlandı. Kod yalnızca bu panelin belleğinde tutulur.';const paired=candidate;void fetchEngineVersions(fetch,abort.signal).then(expected=>{const note=companionNote(companionState(paired.source(),expected));if(note&&localClient===paired&&panel)pairStatus.textContent='Yerel motor bağlandı. '+note;});pairForm.hidden=true;syncEngine();const tab=current();if(tab&&remoteBrowserTarget(browserAddress(tab.history)))navigate(tab);}
     catch{candidate?.dispose();if(!abort.signal.aborted&&panel&&pairAbort===abort)pairStatus.textContent='Bağlantı kurulamadı. Yardımcı uygulamayı çalıştır, yeni kodu gir ve tarayıcının yerel ağ iznini kontrol et.';}
     finally{if(pairAbort===abort){pairAbort=undefined;pairSubmit.disabled=false;}}
   }

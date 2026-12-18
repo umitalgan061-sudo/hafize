@@ -160,6 +160,7 @@ import { createToolRoundBudget, roundBudgetStopNote } from './lib/tool-round-bud
 import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 import { createRemoteBrowserClient } from './lib/remote-browser-client.ts';
+import { WORKER_FILES, COMPANION_FILES, sourceFingerprint } from './browser-worker/fingerprint.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = join(ROOT, 'public');
@@ -542,6 +543,9 @@ const AGENT_RATE_LIMITER = createRateLimiter({
 });
 const BROWSER_SELF_CHECK:{last:number;running:boolean;latest:unknown}={last:0,running:false,latest:null};
 const BROWSER_WORKER_CHECK={last:0,running:false,client:createRemoteBrowserClient(process.env)};
+// The browser engine code this release ships. The cloud worker and the Windows helper are deployed
+// apart from the app; they report the same hash of their own files, so a match means they are current.
+const BROWSER_ENGINE_SOURCES=Object.freeze({worker:sourceFingerprint(ROOT,WORKER_FILES),companion:sourceFingerprint(ROOT,COMPANION_FILES)});
 // One model decision per call for the owner's shared live tab; a run is at most eight steps.
 const BROWSER_AGENT_LIMITER = createRateLimiter({
   windowMs: 60_000,
@@ -3130,6 +3134,10 @@ const server = createServer(async (req, res) => {
       sendJson(res, 200, { commit: process.env.RENDER_GIT_COMMIT });
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/browser/versions') {
+      sendJson(res, 200, { ...BROWSER_ENGINE_SOURCES, commit: /^[a-f0-9]{40}$/i.test(process.env.RENDER_GIT_COMMIT||'')?process.env.RENDER_GIT_COMMIT:null });
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/health/live') {
       sendJson(res, 200, {
         status: 'ok',
@@ -3379,7 +3387,7 @@ const server = createServer(async (req, res) => {
       try{
         const worker=await BROWSER_WORKER_CHECK.client.health(abort.signal);
         const app=/^[a-f0-9]{40}$/i.test(process.env.RENDER_GIT_COMMIT||'')?String(process.env.RENDER_GIT_COMMIT):null;
-        sendJson(res,200,{app,worker,sameCommit:Boolean(app&&worker.commit&&app===worker.commit),at:new Date().toISOString()});
+        sendJson(res,200,{app,worker,sameCommit:Boolean(app&&worker.commit&&app===worker.commit),expectedSource:BROWSER_ENGINE_SOURCES.worker,sourceMatch:worker.reachable&&worker.source?worker.source===BROWSER_ENGINE_SOURCES.worker:null,at:new Date().toISOString()});
       }finally{BROWSER_WORKER_CHECK.running=false;res.off('close',close);}
       return;
     }

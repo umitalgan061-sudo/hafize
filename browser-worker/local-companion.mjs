@@ -7,16 +7,21 @@ import {createEgressProxy} from './egress.mjs';
 import {createSessionManager} from './session.mjs';
 import {verifyLocalBrowser} from './local-smoke.mjs';
 import {createLocalBrowserServer,LOCAL_BROWSER_PORT} from './local-server.mjs';
+import {fileURLToPath} from 'node:url';
+import {COMPANION_FILES,sourceFingerprint} from './fingerprint.mjs';
+import {checkCompanionVersion} from './version-check.mjs';
 
 if(Number(process.versions.node.split('.')[0])<24)throw Error('Node.js 24 veya daha yeni surum gerekli.');
 const pinArg=process.argv.slice(2).filter(x=>x.startsWith('--approved-map-ip='));
-if(pinArg.length>1||process.argv.slice(2).some(x=>x!=='--self-test'&&x!=='--quiet'&&x!=='--handoff-test'&&x!=='--no-general-web'&&!x.startsWith('--approved-map-ip=')))throw Error('LOCAL_BROWSER_ARGUMENT_INVALID');
+if(pinArg.length>1||process.argv.slice(2).some(x=>x!=='--self-test'&&x!=='--quiet'&&x!=='--handoff-test'&&x!=='--no-general-web'&&x!=='--no-version-check'&&!x.startsWith('--approved-map-ip=')))throw Error('LOCAL_BROWSER_ARGUMENT_INVALID');
 const pin=pinArg[0]?.slice('--approved-map-ip='.length)||'';
 if(pinArg.length&&!privateMapPin(pin))throw Error('LOCAL_MAP_PIN_INVALID');
 const quiet=process.argv.includes('--quiet');
 // Public https sites for the shared tab. Every connection is still pinned to a
 // resolved public IPv4 address; intranet, loopback and metadata stay closed.
 const generalWeb=!process.argv.includes('--no-general-web');
+// Which code this helper runs; Hafize compares it with what the live app expects.
+const SOURCE=sourceFingerprint(fileURLToPath(new URL('..',import.meta.url)),COMPANION_FILES);
 const report=event=>{if(!quiet)console.log(JSON.stringify({component:'local-browser',...event}));};
 if(pin){
  let matches=false;
@@ -40,7 +45,7 @@ if(process.argv.includes('--self-test')){proxy.close();process.exit(0);}
 const pairingCode=randomBytes(32).toString('hex');
 const memoryCheck=()=>({pressure:freemem()<768*1024*1024});
 const manager=createSessionManager({browser,memoryCheck,report,allowKeyboard:true,allowExercise:process.argv.includes('--handoff-test'),generalWeb,onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
-const local=createLocalBrowserServer({manager,pairingCode,available:()=>browser.available,port:LOCAL_BROWSER_PORT});
+const local=createLocalBrowserServer({manager,pairingCode,available:()=>browser.available,port:LOCAL_BROWSER_PORT,source:SOURCE});
 try{await local.start();}catch(error){browser.shutdown();proxy.close();throw error;}
 console.log('Hafize Yerel Tarayici hazir. Sadece 127.0.0.1:'+LOCAL_BROWSER_PORT+' dinleniyor.');
 console.log(generalWeb?'Genel web acik: yalniz herkese acik HTTPS siteleri; ozel ag ve yerel adresler kapali. Kapatmak icin --no-general-web.':'Genel web kapali (--no-general-web).');
@@ -48,6 +53,8 @@ console.log('Hafize tarayici panelinde Yerel motoru bagla dugmesine basin.');
 console.log('Eslesme kodu (sadece bu oturum icin; kimseyle paylasmayin):');
 console.log(pairingCode);
 console.log('Kapatmak icin Ctrl+C. Mevcut Chrome profiliniz kullanilmaz.');
+console.log('Yardimci surumu: '+(SOURCE??'okunamadi'));
+if(!process.argv.includes('--no-version-check'))void checkCompanionVersion(SOURCE).then(line=>{if(line)console.log(line);});
 const timer=setInterval(()=>void manager.reap(),15000);timer.unref();
 const memoryTimer=setInterval(()=>{if(memoryCheck().pressure&&manager.snapshot().state!=='idle')manager.interruptMemory();},2000);memoryTimer.unref();
 let stopping=false;
