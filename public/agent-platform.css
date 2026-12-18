@@ -108,3 +108,24 @@
   .approval-actions { flex-direction: column-reverse; }
   .approval-actions button { width: 100%; }
 }
+
+/* Task cards: one card per multi-step task (state, active step, approval, last result, sources, file). */
+.task-card-list { display: grid; gap: 10px; }
+.task-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; display: grid; gap: 6px; font-size: 12px; min-width: 0; }
+.task-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 10px; }
+.task-card-goal { font-size: 13px; overflow-wrap: anywhere; }
+.task-card-state { color: var(--muted); font-weight: 600; }
+.task-card-state.is-live { color: var(--ink); }
+.task-card-row { margin: 0; overflow-wrap: anywhere; }
+.task-card-label { color: var(--muted); margin-right: 6px; }
+.task-card-label::after { content: ':'; }
+.task-card-sources { margin: 2px 0 0; padding-left: 18px; }
+.task-card-sources a { overflow-wrap: anywhere; }
+.task-card-note { margin: 0; color: var(--muted); }
+.task-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.task-card-actions button { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; min-height: 32px; }
+.task-card-steps summary { cursor: pointer; color: var(--muted); }
+@media (max-width: 680px) {
+  .task-card { padding: 9px 10px; }
+  .task-card-actions button { flex: 1 1 calc(50% - 6px); min-height: 40px; }
+}
