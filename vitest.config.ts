@@ -5,10 +5,16 @@ import { defineConfig } from 'vitest/config';
 // CI with the test taking 19.7 s). They now run after the rest, one file at a time, so the measured stage
 // gets the CPU it needs; the production limit is unchanged.
 export const REAL_CHROMIUM_TESTS = [
+  'lib/animal-3d-browser.test.ts',
   'lib/browser-e2e-check.test.ts',
   'lib/browser-panel-browser.test.ts',
+  'lib/luminous-animal-browser.test.ts',
+  'lib/natural-animal-browser.test.ts',
   'lib/page-inspection.test.ts',
+  'lib/realistic-animal-browser.test.ts',
+  'lib/realistic-animal-rig-browser.test.ts',
   'lib/remote-browser-chromium-recovery.test.ts',
+  'lib/single-living-animal-browser.test.ts',
   'lib/web-browse-session-dom.test.ts'
 ];
 const include = ['src/**/*.test.ts', 'public/typed/**/*.test.ts', 'lib/**/*.test.ts', 'ops/dedicated-gpu/benchmark.test.mjs'];
