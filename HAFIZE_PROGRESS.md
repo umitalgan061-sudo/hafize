@@ -1,5 +1,10 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · Bulut işçisinin belleği ölçüldü ve sığdırıldı
+
+- **#1654 `a84bbe0` (Merge edildi; işçide etkisi için yeniden dağıtım gerekiyor):** Bulut işçisi kendi Docker görüntüsünde, Render'ın ücretsiz planıyla aynı 512 MB sınırında, gerçek sitelerle ölçüldü. Önceki hâlde boş sekme 241 MiB, example.com 283, ikinci site 372 MiB; üçüncü sekme (tr.wikipedia.org) bellek korumasını 488 MiB'te tetikledi, yani bulut canlı sekmesi üçüncü sekmede hata verecekti. Düzeltme: bulut işçisinde yalnız etkin sekme açık kalıyor; geride kalan sekmenin adresi ve başlığı saklanıp sayfası kapanıyor, geri dönülünce bellek denetiminden sonra aynı adreste yeniden açılıyor. Aynı ölçüm: üç sekmeyle en çok 346 MiB, ilk sekmeye dönüşte 287 MiB, koruma tetiklenmedi. Yerel yardımcıda bütün sekmeler açık kalmaya devam ediyor. İki bellek denetimi artık geri kazanılabilir sayfa önbelleğini kullanılmış saymıyor.
+- **Ayrı tutulan sonuçlar:** Yeni CI işi “Cloud worker memory (512 MB container)” gerçek ortamdır (işçinin kendi görüntüsü, gerçek siteler, gerçek bellek sınırı) ama Render değildir. Birim testleri 2775 geçti. Gerçek Chromium ubuntu ve windows geçti. Yönetici bilgisayarında ve Render işçisinde ölçülmedi.
+
 ## 18 Aralık 2026 · Bulut canlı sekmesi panelde
 
 - **#1652 `7b39ebb` (Canlıya alındı; varsayılan kapalı):** Yerel yardımcı yokken (örneğin telefondan) panel adres çubuğu, “X'i tarayıcında aç” ve sohbet görevleri bulut işçisindeki sahibe özel canlı sekmeyi kullanabiliyor; etiket “Bulut Chromium”. Genel web açabilen yerel yardımcı varsa her zaman o seçiliyor. Ana uygulamanın kapısı işçinin kontrol yanıtlarını (kimlik içermedikleri için) reddediyordu; düzeltildi. Hafize'nin adım komutunun süresi sunucu saatiyle yeniden yazılıyor. Yeni GET yoklaması işçiyi uyandırmıyor.
