@@ -12,6 +12,31 @@ function topSource(input:unknown){
  const rows=Object.entries(object(object(input).bySource)).filter((r):r is [string,number]=>typeof r[1]==='number'&&r[1]>0).sort((a,b)=>b[1]-a[1]);
  if(!rows.length)return '—';const [key,count]=rows[0]!;return (SOURCES[key]??'Diğer')+' · '+number(count);
 }
+/** Upstash's free plan allows 500,000 commands a month. The local count is dispatch attempts on this
+ * server, not the provider's bill, and a restart on a disk that does not persist starts it again, so
+ * the month-end figure is a lower bound from the month's average so far. */
+export const UPSTASH_FREE_MONTHLY_COMMANDS=500_000;
+export function upstashForecast(daily:unknown,monthly:unknown):{projected:number;budget:number;overBudget:boolean;lowerBound:boolean}|null{
+ const d=object(daily),m=object(monthly);
+ if(typeof d.day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.day)||typeof m.month!=='string'||d.day.slice(0,7)!==m.month)return null;
+ if(typeof m.commands!=='number'||!Number.isFinite(m.commands)||m.commands<0||typeof m.budget!=='number'||!(m.budget>0))return null;
+ if(m.persistence==='unavailable')return null;
+ const [y,mo,day]=d.day.split('-').map(Number) as [number,number,number];
+ const days=new Date(Date.UTC(y,mo,0)).getUTCDate();
+ if(!(day>=1&&day<=days))return null;
+ const projected=Math.round(m.commands/day*days);
+ return {projected,budget:m.budget,overBudget:projected>=m.budget,lowerBound:m.persistence!=='same-disk'};
+}
+function forecastLabel(daily:unknown,monthly:unknown){
+ const f=upstashForecast(daily,monthly);if(!f)return '—';
+ const pct=Math.min(999,Math.round(f.projected/f.budget*100));
+ return (f.lowerBound?'en az ≈ ':'≈ ')+number(f.projected)+' / '+number(f.budget)+' (%'+pct+')'+(f.overBudget?' · arka plan ay bitmeden durur':'')+' · ücretsiz plan '+number(UPSTASH_FREE_MONTHLY_COMMANDS);
+}
+function sourceBreakdown(input:unknown){
+ const rows=Object.entries(object(object(input).bySource)).filter((r):r is [string,number]=>typeof r[1]==='number'&&r[1]>0).sort((a,b)=>b[1]-a[1]);
+ if(rows.length<2)return null;
+ return rows.slice(0,5).map(([k,c])=>(SOURCES[k]??'Diğer')+' '+number(c)).join(' · ')+(rows.length>5?' · +'+(rows.length-5):'');
+}
 const BACKUP_CODES:Record<string,string>={UPSTASH_BACKUP_UNAVAILABLE:'Upstash erişilemedi',BACKUP_NOT_FOUND:'Kopya yok',BACKUP_FORMAT_INVALID:'Kopya bozuk',BACKUP_DECRYPT_FAILED:'Şifre çözülemedi',BACKUP_CONTENT_MISMATCH:'İçerik gönderilenle aynı değil',
  BACKUP_TOO_LARGE:'Kopya hedef için çok büyük',BACKUP_GITHUB_UNAVAILABLE:'GitHub erişilemedi',BACKUP_GITHUB_RATE_LIMITED:'GitHub istek sınırı',BACKUP_GITHUB_AUTH:'GitHub anahtarı reddedildi veya yazma izni yok',
  BACKUP_GITHUB_REPO_NOT_FOUND:'Yedek deposu bulunamadı',BACKUP_GITHUB_REPO_NOT_PRIVATE:'Yedek deposu gizli değil, yükleme durduruldu',BACKUP_GITHUB_REPO_IS_SOURCE:'Yedek deposu kaynak kod deposu olamaz',
@@ -118,6 +143,8 @@ export function runtimeIntelligenceRows(input:unknown):{label:string;value:strin
  {label:object(s.daily).persistence?'Upstash bugün (yerel deneme sayısı)':'Upstash bugünkü komut (bu çalışma)',value:upstashDaily(s.daily)},
  ...(s.monthly?[{label:'Upstash bu ay (yerel arka plan sınırı)',value:upstashDaily(s.monthly)}]:[]),
  {label:'En çok Upstash kullanan',value:topSource(s.daily)},
+ ...(s.monthly?[{label:'Upstash ay sonu tahmini (bu ayın ortalamasıyla)',value:forecastLabel(s.daily,s.monthly)}]:[]),
+ ...(sourceBreakdown(s.daily)?[{label:'Upstash bugün kaynaklara göre',value:sourceBreakdown(s.daily)!}]:[]),
  {label:'Ajan görev kurtarma beklemesi',value:duration(w.retryInMs)},
  {label:'Şifreli hafıza yedeği',value:backupProof(d.backupVerification)},
  ...backupHealthRows(d.backupHealth),
