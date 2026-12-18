@@ -1,5 +1,9 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · Acil durdurma düzeltmesi yayını
+
+- `fec2193` (#1656): Render'a çıktı; açılış 7,3 sn, bellek 145 MB / 512 MB, şifreli yedek açılışta çözülüp birleştirildi, üç işlev denetimi geçti. Geri alma noktası: `a728472`.
+
 ## 18 Aralık 2026 · Bellek düzeltmesi yayını
 
 - `a84bbe0` (#1654): Ana uygulama Render'a çıktı; açılış 7,9 sn, bellek 124 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Bulut işçisindeki tek canlı sekme değişikliği işçi yeniden dağıtılana kadar Render’da etkin değil. Geri alma noktası: `bf20e7d`.

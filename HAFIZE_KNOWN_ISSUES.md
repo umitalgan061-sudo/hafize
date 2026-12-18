@@ -1,5 +1,9 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 güvenlik notu
+
+- Acil durdurma, öğrenme ve ölçüm panelleri #1656 ile canlıda erişilebilir oldu. Acil durdurmanın sahip oturumuyla çalıştığı canlıda denenmedi; deneme otomasyonları durdurup yeniden açmayı gerektiriyor. Kullanıcı müdahalesi bekliyor (isteğe bağlı).
+
 ## 18 Aralık 2026 bellek notu
 
 - Bulut işçisi 512 MB'de üç sekmeyi aynı anda açık tutamıyor (ölçüldü: 488 MiB'te koruma). #1654 ile yalnız etkin sekme açık kalıyor; geri dönülen sekme yeniden yükleniyor, o sekmedeki form içeriği ve geri/ileri geçmişi korunmuyor. Yerel yardımcıda bu sınır yok.

@@ -1,5 +1,10 @@
 # Hafize ilerleme kaydı
 
+## 18 Aralık 2026 · Güvenlik denetimi: acil durdurma canlıda çalışmıyordu
+
+- **#1656 `fec2193` (Canlıya alındı; sahip oturumuyla işlev denetimi bekliyor):** Platform panelindeki “Acil durdurma” düğmesi #1507'den beri canlıda hiç çalışmamış: uygulamanın platform istek listesi `/api/emergency-stop` adresini göndermeden reddediyordu, sunucudaki üretim koruması da bu yolu sahip kimliği eklenen yollar listesine almamıştı (doğrudan istek de 401 alıyordu). Öğrenme ve ölçüm panelleri de aynı istemci listesine takılıyordu. İki liste düzeltildi; yeni test, platform katmanının sunduğu her yolun korumada, uygulamanın çağırdığı her yolun istemci listesinde olduğunu denetliyor ve eski kodda başarısız oluyor. Sahip dışındaki üyeler yine 403, bağlayıcı anahtarları acil durdurmayı yine kullanamıyor. `semver` 7.8.6'ya yükseltildi; `npm audit --omit=dev` açık bildirmiyor.
+- **Ayrı tutulan sonuçlar:** Birim testleri 2779 geçti, CI geçti, Render'da oturumsuz özel API reddi doğrulandı. Düğmenin sahip oturumuyla canlıda çalıştığı henüz denenmedi (otomasyonları durdurduğu için yalnız sahip denemeli).
+
 ## 18 Aralık 2026 · Bulut işçisinin belleği ölçüldü ve sığdırıldı
 
 - **#1654 `a84bbe0` (Merge edildi; işçide etkisi için yeniden dağıtım gerekiyor):** Bulut işçisi kendi Docker görüntüsünde, Render'ın ücretsiz planıyla aynı 512 MB sınırında, gerçek sitelerle ölçüldü. Önceki hâlde boş sekme 241 MiB, example.com 283, ikinci site 372 MiB; üçüncü sekme (tr.wikipedia.org) bellek korumasını 488 MiB'te tetikledi, yani bulut canlı sekmesi üçüncü sekmede hata verecekti. Düzeltme: bulut işçisinde yalnız etkin sekme açık kalıyor; geride kalan sekmenin adresi ve başlığı saklanıp sayfası kapanıyor, geri dönülünce bellek denetiminden sonra aynı adreste yeniden açılıyor. Aynı ölçüm: üç sekmeyle en çok 346 MiB, ilk sekmeye dönüşte 287 MiB, koruma tetiklenmedi. Yerel yardımcıda bütün sekmeler açık kalmaya devam ediyor. İki bellek denetimi artık geri kazanılabilir sayfa önbelleğini kullanılmış saymıyor.
