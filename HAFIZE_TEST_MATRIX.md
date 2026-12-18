@@ -1,5 +1,16 @@
 # Hafize test matrisi
 
+## 18 Aralık 2026 · Türkçe canlı sekme komutları (Paket 2)
+
+| Komut | Yol | Kanıt | Tür |
+|---|---|---|---|
+| Google'ı aç. | site açma | `browser-panel-command.test.ts` | birim |
+| Biraz aşağı kaydır. / Diğer sekmeye geç. / Önceki sekmeye dön. | modelsiz sabit hareket | `tests/real-browser/general-web.mjs` | gerçek Chromium + gerçek internet |
+| İkinci sonucu aç. / Bu sayfadaki tabloyu incele. / Bu sayfada ne anlatılıyor? / Şu an hangi sayfadayız? / Formu doldur ama göndermeden önce bana göster. | açık sayfa, model adımı | yönlendirme birim testi; gönderim onayı `panel-agent.mjs` (betikli politika) | birim + gerçek Chromium (model yok) |
+| Üç farklı kaynaktan araştır. / En uygun seçenekleri karşılaştır. | web / site | yönlendirme birim testi | birim; sonuç kalitesi ölçülmedi |
+| Çalışmayı durdur. / Kaldığın yerden devam et. | canlı sekme yanıtı | birim | birim |
+| Buradaki bilgileri Excel'e aktar. | yok | — | Henüz geliştirilmedi |
+
 ## 18 Aralık 2026 · Sekme durumu ve Türkçe yönlendirme havuzu
 
 | Alan | Kanıt | Tür | Açık kabul |

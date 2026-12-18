@@ -1,5 +1,13 @@
 # Hafize yayın durumu
 
+## 18 Aralık 2026 · d9de717 (#1666)
+
+- Render'a çıktı; açılış 6,8 sn, bellek 148 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Geri dönüş noktası: `8e61107`.
+
+## 18 Aralık 2026 · 8e61107 (#1664, #1665)
+
+- Render'a çıktı; açılış 6,8 sn, bellek 136 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Geri dönüş noktası: `0b08703`. Yalnız yönetim ve ayarlar arayüzü değişti.
+
 ## 18 Aralık 2026 · e65ec39, ba70f21, 0b08703 (#1660–#1662)
 
 - `e65ec39` ve `ba70f21`: Render'a çıktı; açılış 7,0 sn, bellek 145 MB / 512 MB, şifreli yedek doğrulandı, üç işlev denetimi geçti. #1660'ın işçi tarafı Render işçisi yeniden dağıtılana kadar etkin değil.

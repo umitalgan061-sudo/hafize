@@ -1,5 +1,11 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 · Paket 2 komut listesi
+
+- “Buradaki bilgileri Excel'e aktar.” canlı sekme açıkken de sekmeye gitmiyor; sayfa tablosunu Office dışa aktarımına bağlayan yol yok. Henüz geliştirilmedi.
+- Komut listesinin model gerektiren yarısı (sayfa özeti, karşılaştırma, üç kaynaklı araştırma) gerçek modelle canlıda denenmedi. Kullanıcı müdahalesi bekliyor: Model Laboratuvarı ve canlı sekme denemesi.
+- Paket 6: hafıza TTL, sahip ayrımı, tekrar tespiti ve birleştirme kodda ve testli; Render yeniden başlatmasında kayıt sayısının korunduğu sahip oturumuyla ölçülmedi (yayın denetimi yalnız şifreli yedeğin geri okunmasını doğruluyor).
+
 ## 18 Aralık 2026 gece notu
 
 - `lib/web-browse-session-dom.test.ts` ana dal koşusunda bir kez `BROWSER_CONNECT_TIMEOUT` ile düştü, yeniden koşuda geçti (değişmemiş test, kararsız). Tekrarlarsa test zaman aşımı incelenmeli; eşik düşürülmeyecek.
