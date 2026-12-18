@@ -77,7 +77,7 @@ const OVERRIDES: Readonly<Record<string, Partial<ToolProfile>>> = Object.freeze(
   code_run: { alternatives: [] },
   shell_run: { alternatives: ['code_run'] },
   image_generate: { alternatives: ['diagram_render'] },
-  artifact_create: {cost:'local_cpu',verification:'read_back',successCriteria:'Gerçek XLSX/DOCX/PPTX/CSV/MD/ICS baytları şifreli yerel depodan geri okunur, SHA-256 eşleşir; geçici indirme URL döner.',alternatives:[]},
+  artifact_create: {cost:'local_cpu',verification:'read_back',successCriteria:'Gerçek XLSX/DOCX/PPTX/PDF/CSV/MD/ICS baytları şifreli yerel depodan geri okunur, SHA-256 eşleşir; geçici indirme URL döner.',alternatives:[]},
   vision_analyze: { alternatives: [] },
   agent_delegate: { alternatives: ['expert_find'] },
   orchestrator_run: { alternatives: ['agent_delegate'] }

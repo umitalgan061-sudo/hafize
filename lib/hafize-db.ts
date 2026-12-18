@@ -237,6 +237,17 @@ export const MIGRATIONS: readonly string[] = [
     SELECT id,owner_id,name,size,sha256,content_enc,created_at,format FROM generated_artifacts;
   DROP TABLE generated_artifacts;
   ALTER TABLE generated_artifacts_next RENAME TO generated_artifacts;
+  CREATE INDEX generated_artifacts_owner ON generated_artifacts(owner_id);`,
+  // Adds PDF the same way: every row is copied unchanged inside this migration's transaction.
+  `CREATE TABLE generated_artifacts_next (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK(size>0), sha256 TEXT NOT NULL, content_enc TEXT NOT NULL, created_at INTEGER NOT NULL,
+    format TEXT NOT NULL DEFAULT 'xlsx' CHECK(format IN ('xlsx','docx','pptx','csv','md','ics','pdf'))
+  );
+  INSERT INTO generated_artifacts_next(id,owner_id,name,size,sha256,content_enc,created_at,format)
+    SELECT id,owner_id,name,size,sha256,content_enc,created_at,format FROM generated_artifacts;
+  DROP TABLE generated_artifacts;
+  ALTER TABLE generated_artifacts_next RENAME TO generated_artifacts;
   CREATE INDEX generated_artifacts_owner ON generated_artifacts(owner_id);`
 ];
 
