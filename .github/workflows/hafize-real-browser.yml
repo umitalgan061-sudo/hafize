@@ -72,3 +72,20 @@ jobs:
           path: tests/real-browser/last-run.json
           if-no-files-found: ignore
           retention-days: 14
+  worker-memory:
+    # The cloud worker's own image under the free instance's 512 MB limit, with the owner's three
+    # tabs on real public sites. Measures the container's cgroup counter, which the limit enforces.
+    name: Cloud worker memory (512 MB container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the worker image
+        run: docker build -q -f browser-worker/Dockerfile -t hafize-worker-memory .
+      - name: Open three real tabs inside the 512 MB limit
+        run: |
+          set -o pipefail
+          docker run --rm --memory=512m --memory-swap=512m -v "$PWD/tests:/app/tests:ro" hafize-worker-memory node tests/real-browser/worker-memory.mjs | tee worker-memory.json
+          { echo '### Bulut işçisi belleği (512 MB kapsayıcı, gerçek siteler)'; echo; echo '```json'; cat worker-memory.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
