@@ -51,6 +51,23 @@ describe('cloud general-web gate in the main app',()=>{
   expect(JSON.stringify([target,init])).not.toContain('owner-private');
   expect(JSON.stringify([target,init])).not.toContain('session-private');
  });
+ it('restates an agent command deadline with the server clock, not the browser clock',async()=>{
+  const f=vi.fn(async()=>Response.json(shared));
+  const c=createCloudSharedBrowser(on,f);
+  const before=Date.now();
+  await c.execute(owner,{op:'agent',id,generation:1,revision:null,actionId:'12345678-1234-1234-1234-123456789abc',expires:before+14_999,action:{kind:'observe'}}).catch(()=>{});
+  const sent=JSON.parse(String((f.mock.calls[0] as unknown as [string,RequestInit])[1].body));
+  expect(sent.expires).toBeGreaterThanOrEqual(before+12_000);
+  expect(sent.expires).toBeLessThanOrEqual(Date.now()+12_000);
+  expect(sent).toMatchObject({op:'agent',id,generation:1,action:{kind:'observe'}});
+ });
+ it('passes a control answer through, though it names no session',async()=>{
+  const f=vi.fn(async()=>Response.json({controller:'agent',generation:3,approval:null,extra:'dropped'}));
+  const c=createCloudSharedBrowser(on,f);
+  expect(await c.execute(owner,{op:'control',id,kind:'return'})).toEqual({controller:'agent',generation:3,approval:null});
+  f.mockResolvedValueOnce(Response.json({controller:'root',generation:3}));
+  await expect(c.execute(owner,{op:'control',id,kind:'take'})).rejects.toMatchObject({code:'BROWSER_FRAME_INVALID'});
+ });
  it('refuses connectors, a wrong session in the answer and unknown worker errors',async()=>{
   const f=vi.fn(async()=>Response.json(shared));
   const c=createCloudSharedBrowser(on,f);

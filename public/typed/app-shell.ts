@@ -151,6 +151,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     preview: (url, signal) => hafizeApi.request('/api/images/browser-preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url}), signal, retry:0, timeoutMs:55000}),
     decide: (request, signal) => hafizeApi.request('/api/browser-agent/step',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal,retry:0,timeoutMs:30000}),
     report: message => addMessage('assistant', message),
+    cloud: { post: (body, signal, timeoutMs) => hafizeApi.request('/api/browser/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,retry:0,timeoutMs}), probe: signal => hafizeApi.request('/api/browser/cloud',{signal,retry:0,timeoutMs:8000}) },
     ask: url => { const draft=ui.messageInput.value.trim(); if(draft){showToast('Önce mevcut taslağı tamamla; tarayıcı adresini değiştirmedim.');return;} ui.messageInput.value='Bu internet sayfasını incele:\n'+url; ui.messageInput.dispatchEvent(new Event('input',{bubbles:true})); ui.messageInput.focus(); showToast('İnceleme isteği hazır. Göndererek başlatabilirsin.'); }
   });
   document.querySelector('#browserPanelBtn')?.addEventListener('click',()=>browserPanel.toggle());

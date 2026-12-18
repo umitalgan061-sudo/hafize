@@ -290,6 +290,8 @@ import {verifyGeneralWeb} from './general-web.mjs';
 await scenario('Genel web: gerçek site, bağlantı, geri, yerel ağ ve meta veri engeli',()=>verifyGeneralWeb());
 import {verifyPanelBrowse} from './panel-browse.mjs';
 await scenario('Panel adres çubuğu: genel web yerel canlı sekmede, sohbet görevine devir',()=>verifyPanelBrowse(browser));
+import {verifyPanelCloud} from './panel-cloud.mjs';
+await scenario('Panel bulut canlı sekmesi: yerel motor yokken ana uygulama kapısı ve işçi oturumu',()=>verifyPanelCloud(browser));
 await browser.close();
 
 const passed = results.filter((r) => r.ok).length;

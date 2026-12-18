@@ -1,4 +1,4 @@
-import {sharedWebUrl,type LocalBrowserClient,type SharedFrame,type SharedView,type SharedControl} from './local-browser-client.ts';
+import {sharedWebUrl,type LiveTabClient,type SharedFrame,type SharedView,type SharedControl} from './local-browser-client.ts';
 import {imagePoint,type RemoteAction} from './remote-browser-viewport.ts';
 import {runAgent,userChanges,describe,formatOutcome,type AgentState,type StepRequest,type StepResponse,type AgentLogEntry} from './browser-agent-driver.ts';
 
@@ -22,13 +22,14 @@ export function addressFromInput(raw:string):string|null{
 
 /** The owner's own browsing in the live tab (address bar), with no model and no demonstration. */
 export type HandoffBrowse={url:string};
-export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserClient,ended:(message:string)=>void,agent?:HandoffAgent,browse?:HandoffBrowse){
+export function showHandoff(doc:Document,stage:HTMLElement,client:LiveTabClient,ended:(message:string)=>void,agent?:HandoffAgent,browse?:HandoffBrowse){
  const win=doc.defaultView!;
  const web=(Boolean(agent)||Boolean(browse))&&client.canBrowseWeb();
  const root=doc.createElement('section');root.className='hz-handoff';
  const bar=doc.createElement('div');bar.className='hz-handoff-bar';
  const who=doc.createElement('strong');who.setAttribute('role','status');
- const engine=doc.createElement('span');engine.textContent=browse?'Yerel Chromium · canlı sekme · genel web · senin kontrolünde':agent?(web?'Yerel Chromium · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor':'Yerel Chromium · canlı sekme · adımları Hafize’nin modeli seçiyor'):'Yerel Chromium · canlı sekme · sabit gösterim (model değil)';
+ const where=client.engine==='cloud'?'Bulut Chromium':'Yerel Chromium';
+ const engine=doc.createElement('span');engine.textContent=browse?where+' · canlı sekme · genel web · senin kontrolünde':agent?(web?where+' · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor':where+' · canlı sekme · adımları Hafize’nin modeli seçiyor'):where+' · canlı sekme · sabit gösterim (model değil)';
  const status=doc.createElement('p');status.setAttribute('aria-live','polite');
  const image=doc.createElement('img');image.alt=web?'Canlı sekme':'Canlı sekme · şehir araması test sayfası';image.draggable=false;
  const manual=doc.createElement('form');manual.className='hz-handoff-manual';manual.hidden=true;
@@ -139,7 +140,9 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   if((error as {name?:string})?.name==='AbortError')return;
   if(code==='BROWSER_CONTROL_CHANGED'){if(frame?.controller!=='user')say('Kontrol değişti; Hafize bu adımı yapmadı.');return;}
   if(code==='BROWSER_ACTION_OUTCOME_UNKNOWN'){say('İşlemin sonucu bilinmiyor. Tekrar gönderilmedi; sayfayı okuyup kontrol et.');return;}
-  stop(what+' Yerel bağlantı veya oturum kesildi.');
+  if(client.engine==='cloud'&&code==='CLOUD_GENERAL_WEB_DISABLED'){stop(what+' Bulut tarayıcıda genel web kapatılmış.');return;}
+  if(client.engine==='cloud'&&/^(?:BROWSER_(?:BUSY|OCCUPIED|STARTING|RECOVERING|MEMORY_PRESSURE))$/.test(code)){stop(what+' Ücretsiz bulut tarayıcı şu an meşgul veya uyanıyor ('+code+'); biraz sonra tekrar dene.');return;}
+  stop(what+(client.engine==='cloud'?' Bulut tarayıcı bağlantısı veya oturum kesildi.':' Yerel bağlantı veya oturum kesildi.'));
  }
  // ---- Hafize's side: structured steps only, each bound to what it last read.
  async function step(action:Record<string,unknown>,signal:AbortSignal){
@@ -348,7 +351,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LocalBrowserCl
   if(closed||!browse||!id||frame?.controller!=='user'||inputBusy||pendingText.length)return false;
   agent=next;browse=undefined;run={goal:next.goal,steps:0,history:[],web:true};
   goal.hidden=false;goal.textContent='Görev: '+next.goal;
-  engine.textContent='Yerel Chromium · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor';
+  engine.textContent=where+' · canlı sekme · genel web · adımları Hafize’nin modeli seçiyor';
   root.dataset.agentState='running';
   return give();
  }

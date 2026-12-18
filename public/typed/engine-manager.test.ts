@@ -65,3 +65,20 @@ describe('engine manager',()=>{
     expect(src).not.toMatch(/önce yerel motoru bağlamalısın/);
   });
 });
+
+describe('engine manager with the owner cloud live tab',()=>{
+  it('offers the cloud live tab only when the server turned general web on',()=>{
+    expect(chooseEngine('live-web',facts({cloud:{configured:true,generalWeb:false}})).engine).toBeNull();
+    const on=chooseEngine('live-web',facts({cloud:{configured:true,generalWeb:true}}));
+    expect(on).toMatchObject({engine:'cloud',ready:true});
+    expect(on.reason).not.toMatch(/kapalı/);
+  });
+  it('uses it on a phone and when the companion cannot open the web, but prefers a general-web companion',()=>{
+    expect(chooseEngine('live-web',facts({cloud:{configured:true,generalWeb:true},device:{mobile:true}})).engine).toBe('cloud');
+    expect(chooseEngine('live-web',facts({local:{...paired,generalWeb:false},cloud:{configured:true,generalWeb:true}})).engine).toBe('cloud');
+    expect(chooseEngine('live-web',facts({local:paired,cloud:{configured:true,generalWeb:true}})).engine).toBe('local');
+  });
+  it('does not offer it under memory pressure',()=>{
+    expect(chooseEngine('live-web',facts({cloud:{configured:true,generalWeb:true,memoryPressure:true}})).engine).toBeNull();
+  });
+});

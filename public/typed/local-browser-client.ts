@@ -21,7 +21,7 @@ export type SharedView=SharedFrame&{status:'observed'|'field_changed'|'clicked'|
 export type PageTable={caption:string;headers:string[];rows:string[][]};
 export type PageOffer={name:string;price:string;currency:string;availability:'in_stock'|'limited'|'preorder'|'out_of_stock'|'unknown'};
 const UUID=/^[a-f0-9-]{36}$/;
-function validControl(v:unknown):v is SharedControl{
+export function validControl(v:unknown):v is SharedControl{
  const c=v as SharedControl;
  if(!c||typeof c!=='object'||(c.controller!=='agent'&&c.controller!=='user')||!Number.isSafeInteger(c.generation)||c.generation<1)return false;
  const a=c.approval;
@@ -47,7 +47,7 @@ export function validPageFacts(r:{tables?:unknown;offers?:unknown},web:boolean){
  return r.tables.every(t=>t&&typeof t==='object'&&short(t.caption,80)&&shortList(t.headers,6,40)&&Array.isArray(t.rows)&&t.rows.length&&t.rows.length<=8&&t.rows.every((row:unknown)=>shortList(row,6,40)))&&
   r.offers.every(o=>o&&typeof o==='object'&&short(o.name,120)&&typeof o.price==='string'&&/^\d[\d.,]{0,15}$/.test(o.price)&&typeof o.currency==='string'&&/^(?:[A-Z]{3})?$/.test(o.currency)&&['in_stock','limited','preorder','out_of_stock','unknown'].includes(o.availability));
 }
-function validView(v:unknown,web:boolean):v is SharedView{
+export function validView(v:unknown,web:boolean):v is SharedView{
  const r=v as SharedView;
  return validSharedFrame(v,web)&&['observed','field_changed','clicked','submitted','approval_required','navigated','scrolled','tab_opened','tab_switched','tab_closed'].includes(r.status)&&(r.text===undefined||typeof r.text==='string'&&r.text.length<=1500)&&validPageFacts(r,web)&&typeof r.revision==='string'&&/^[a-f0-9]{24}$/.test(r.revision)&&
   Array.isArray(r.headings)&&r.headings.every(h=>typeof h==='string')&&Array.isArray(r.elements)&&r.elements.length<=60&&
@@ -105,3 +105,5 @@ export function createLocalBrowserClient(raw:string,{fetcher=fetch,scope=Array.f
  return Object.freeze({source:()=>source,shared,canExercise:()=>enabled&&!disposed,canBrowseWeb:()=>web&&!disposed,maxTabs:()=>disposed?1:maxTabs,probe:(signal:AbortSignal)=>exchange({op:'probe'},signal,6000),request,dispose(){disposed=true;}});
 }
 export type LocalBrowserClient=ReturnType<typeof createLocalBrowserClient>;
+/** What the live tab needs from an engine: the paired companion or the owner's cloud worker. */
+export type LiveTabClient=Pick<LocalBrowserClient,'shared'|'canExercise'|'canBrowseWeb'|'maxTabs'>&{engine?:'local'|'cloud'};

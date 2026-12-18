@@ -4,12 +4,13 @@ import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHi
 import { openVisibleBrowser } from './browser-open.ts';
 import { browserChatContext } from './browser-chat-context.ts';
 import { createRemoteViewport,remoteBrowserTarget,type RemoteRequest } from './remote-browser-viewport.ts';
-import {createLocalBrowserClient,normalizeLocalPairingCode,type LocalBrowserClient} from './local-browser-client.ts';
+import {createLocalBrowserClient,normalizeLocalPairingCode,type LiveTabClient,type LocalBrowserClient} from './local-browser-client.ts';
+import {createCloudLiveClient,type CloudTransport} from './cloud-live-client.ts';
 import {companionNote,companionState,fetchEngineVersions} from './engine-versions.ts';
 import {chooseEngine,engineMessage,isMobileDevice,type EngineFacts,type EngineTask} from './engine-manager.ts';
 type Tab = { id:number; history:BrowserHistory; frame:HTMLIFrameElement; status:string; timer?:number; revision:number; preview?:AbortController; image?:HTMLImageElement; remote?:ReturnType<typeof createRemoteViewport>; embeddedFallback?:string };
 type Preview = { screenshotData?:string; loadEventObserved?:boolean };
-type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document; decide?:HandoffAgent['decide']; report?:(message:string)=>void };
+type Options = { preview:(url:string,signal:AbortSignal)=>Promise<Preview>; ask:(url:string)=>void; remote?:RemoteRequest; document?:Document; decide?:HandoffAgent['decide']; report?:(message:string)=>void; cloud?:CloudTransport };
 const INITIAL_STATUS='Yükleniyor…';
 export function createBrowserPanel(options:Options) {
   const doc=options.document??document;
@@ -25,30 +26,47 @@ export function createBrowserPanel(options:Options) {
   let localClient:LocalBrowserClient|undefined,pairAbort:AbortController|undefined;
   let exercise:ReturnType<typeof showHandoff>|undefined,exerciseButton:HTMLButtonElement;
   let localVersion:EngineFacts['local']['version']='unknown';
+  // The owner's live tab on the cloud worker: only when the server says general web is on there (default off).
+  const cloudClient=options.cloud?createCloudLiveClient(options.cloud):undefined;
+  let cloudChecked=0;
+  function checkCloud(){
+    if(!cloudClient||Date.now()-cloudChecked<600_000)return;
+    cloudChecked=Date.now();
+    void cloudClient.probe(AbortSignal.timeout(8000)).then(on=>{if(!on)cloudChecked=Date.now()-540_000;});
+  }
+  checkCloud();
+  /** The engine for a live-tab task: the paired general-web companion, else the cloud worker, else a fixture-only companion. */
+  function liveClient():LiveTabClient|undefined{
+    if(localClient?.canBrowseWeb())return localClient;
+    if(cloudClient?.canBrowseWeb())return cloudClient;
+    return localClient?.canExercise()?localClient:undefined;
+  }
   /** What the panel knows right now: probe results of the paired companion, the cloud map worker and the device. */
-  const engineFacts=():EngineFacts=>({local:{paired:Boolean(localClient),exercise:Boolean(localClient?.canExercise()),generalWeb:Boolean(localClient?.canBrowseWeb()),version:localVersion},cloud:{configured:Boolean(options.remote)},device:{mobile:isMobileDevice(doc.defaultView?.navigator)}});
+  const engineFacts=():EngineFacts=>({local:{paired:Boolean(localClient),exercise:Boolean(localClient?.canExercise()),generalWeb:Boolean(localClient?.canBrowseWeb()),version:localVersion},cloud:{configured:Boolean(options.remote),generalWeb:Boolean(cloudClient?.canBrowseWeb())},device:{mobile:isMobileDevice(doc.defaultView?.navigator)}});
   const engineFor=(task:EngineTask)=>chooseEngine(task,engineFacts());
   function startExercise(goal?:string){
-    if(!localClient?.canExercise())return goal?engineMessage(engineFor('live-web')):'Yerel motoru --handoff-test ile başlatıp bağla.';
+    const client:LiveTabClient|undefined=goal?liveClient():localClient?.canExercise()?localClient:undefined;
+    if(!client)return goal?engineMessage(engineFor('live-web')):'Yerel motoru --handoff-test ile başlatıp bağla.';
     if(exercise||tabs.length)return 'Önce açık testi veya sekmeleri kapat.';
     if(goal&&(!options.decide||!options.report))return 'Bu ekranda Hafize’nin modeline bağlanılamıyor.';
     interactionRevision++;
     panel!.dataset.exercise='true';
-    exercise=showHandoff(doc,stage,localClient,message=>{
+    exercise=showHandoff(doc,stage,client,message=>{
       exercise=undefined;
       if(panel){delete panel.dataset.exercise;update();status.hidden=false;status.textContent=message;}
     },goal?{goal,decide:options.decide!,report:options.report!}:undefined);
-    return goal?(localClient.canBrowseWeb()?'Canlı sekmeyi açıyorum; gerekli herkese açık sitelere ben gideceğim ve adımları ben seçeceğim. Gönderim, satın alma veya giriş gerekirse sana soracağım; istediğin an kontrolü devralabilirsin.':'Canlı sekmeyi açıyorum; adımları ben seçeceğim, göndermeden önce onayını isteyeceğim. Panelden izleyebilir, istediğin an kontrolü devralabilirsin.'):'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
+    return goal?(client.canBrowseWeb()?(client.engine==='cloud'?'Canlı sekmeyi bulut tarayıcıda açıyorum; ücretsiz işçi uyuyorsa uyanması bir dakikayı bulabilir. Gerekli':'Canlı sekmeyi açıyorum; gerekli')+' herkese açık sitelere ben gideceğim ve adımları ben seçeceğim. Gönderim, satın alma veya giriş gerekirse sana soracağım; istediğin an kontrolü devralabilirsin.':'Canlı sekmeyi açıyorum; adımları ben seçeceğim, göndermeden önce onayını isteyeceğim. Panelden izleyebilir, istediğin an kontrolü devralabilirsin.'):'Yerel devir testi başlatılıyor. Durumu tarayıcı panelinden takip et.';
   }
   /** The owner's own browsing: with a paired general-web companion the address opens in the real local Chromium, not in an embedded frame that many sites refuse. */
   function browseLive(url:string):'live'|'busy'|'no'{
-    if(!localClient?.canBrowseWeb()||remoteBrowserTarget(url))return 'no';
+    const client:LiveTabClient|undefined=localClient?.canBrowseWeb()?localClient:cloudClient?.canBrowseWeb()?cloudClient:undefined;
+    if(!client||remoteBrowserTarget(url))return 'no';
     if(exercise)return exercise.browsing()&&exercise.visit(url)?'live':'busy';
     for(const tab of tabs){clearTimer(tab);cancelPreview(tab);closeRemote(tab);tab.frame.remove();}
     tabs.length=0;active=0;comparing=false;
     interactionRevision++;
     panel!.dataset.exercise='true';
-    exercise=showHandoff(doc,stage,localClient,message=>{
+    exercise=showHandoff(doc,stage,client,message=>{
       exercise=undefined;
       if(panel){delete panel.dataset.exercise;update();status.hidden=false;status.textContent=message;}
     },undefined,{url});
@@ -56,7 +74,7 @@ export function createBrowserPanel(options:Options) {
   }
   /** A live-tab task from the chat: opens the panel if needed; the model chooses the steps. */
   function agentTask(goal:string):string{
-    if(!localClient){mount();return engineMessage(engineFor('live-web'))+' Bağladıktan sonra isteğini tekrar gönder.';}
+    if(!liveClient()){mount();checkCloud();return engineMessage(engineFor('live-web'))+' Bağladıktan sonra isteğini tekrar gönder.';}
     mount();
     if(exercise?.browsing()){
       if(!options.decide||!options.report)return 'Bu ekranda Hafize’nin modeline bağlanılamıyor.';
@@ -74,7 +92,7 @@ export function createBrowserPanel(options:Options) {
     return startExercise(goal);
   }
   /** True when the paired companion can open public sites in the live tab. */
-  const liveWeb=()=>Boolean(localClient?.canBrowseWeb());
+  const liveWeb=()=>Boolean(localClient?.canBrowseWeb()||cloudClient?.canBrowseWeb());
   const liveActive=()=>Boolean(exercise)&&exercise!.state()!=='closed';
   /** Hafize asked a question in the live tab and waits for the owner's answer. */
   const liveAsking=()=>liveActive()&&exercise!.state()==='ask';
@@ -230,6 +248,7 @@ export function createBrowserPanel(options:Options) {
     finally{if(pairAbort===abort){pairAbort=undefined;pairSubmit.disabled=false;}}
   }
   function mount(){
+    checkCloud();
     if(panel)return;
     lastFocus=doc.activeElement instanceof HTMLElement?doc.activeElement:null;
     panel=element('section','hz-browser-panel');panel.id='hafizeBrowserPanel';panel.setAttribute('role','region');panel.setAttribute('aria-label','Hafize yerleşik tarayıcı');
