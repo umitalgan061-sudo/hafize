@@ -60,3 +60,63 @@ describe('worker health check',()=>{
   expect((await createRemoteBrowserClient(env,vi.fn(async()=>Response.json({ok:true,mode:'isolated-browser-worker',protocol:2,commit:'<b>'}))).health()).commit).toBeNull();
  });
 });
+
+describe('on-demand worker admission budget',()=>{
+ it('serializes new opens without blocking a close or scheduling any background request',async()=>{
+  let finish!:(value:Response)=>void;
+  const pending=new Promise<Response>(resolve=>{finish=resolve;});
+  const f=vi.fn<typeof fetch>().mockImplementationOnce(()=>pending)
+   .mockResolvedValueOnce(Response.json({closed:true}))
+   .mockResolvedValueOnce(Response.json(frame));
+  const client=createRemoteBrowserClient(env,f);
+  const first=client.execute(owner,{op:'open',url:frame.url});
+  await expect(client.execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code:'BROWSER_STARTING',status:429});
+  expect(f).toHaveBeenCalledTimes(1);
+  await expect(client.execute(owner,{op:'close',id:frame.id})).resolves.toEqual({closed:true});
+  finish(Response.json(frame));
+  await expect(first).resolves.toEqual(frame);
+  await expect(client.execute(owner,{op:'open',url:frame.url})).resolves.toEqual(frame);
+  expect(f).toHaveBeenCalledTimes(3);
+ });
+ it('backs off new opens for sixty seconds after memory pressure but preserves existing session operations',async()=>{
+  let time=1000;
+  const f=vi.fn<typeof fetch>()
+   .mockResolvedValueOnce(Response.json({error:'BROWSER_MEMORY_PRESSURE'},{status:503}))
+   .mockResolvedValueOnce(Response.json(frame))
+   .mockResolvedValueOnce(Response.json({closed:true}))
+   .mockResolvedValueOnce(Response.json(frame));
+  const client=createRemoteBrowserClient(env,f,()=>time);
+  await expect(client.execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code:'BROWSER_MEMORY_PRESSURE'});
+  time+=59999;
+  await expect(client.execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code:'BROWSER_MEMORY_PRESSURE',status:503});
+  expect(f).toHaveBeenCalledTimes(1);
+  await expect(client.execute(owner,{op:'frame',id:frame.id})).resolves.toEqual(frame);
+  await expect(client.execute(owner,{op:'close',id:frame.id})).resolves.toEqual({closed:true});
+  time+=1;
+  await expect(client.execute(owner,{op:'open',url:frame.url})).resolves.toEqual(frame);
+  expect(f).toHaveBeenCalledTimes(4);
+ });
+ it('does not repeatedly wake an unreachable worker and recovers on a later user request',async()=>{
+  let time=0;
+  const f=vi.fn<typeof fetch>().mockRejectedValueOnce(Error('down')).mockResolvedValueOnce(Response.json(frame));
+  const client=createRemoteBrowserClient(env,f,()=>time);
+  await expect(client.execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code:'BROWSER_WORKER_UNREACHABLE'});
+  for(let i=0;i<10;i++)await expect(client.execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code:'BROWSER_WORKER_UNREACHABLE'});
+  expect(f).toHaveBeenCalledTimes(1);
+  time=60000;
+  await expect(client.execute(owner,{op:'open',url:frame.url})).resolves.toEqual(frame);
+  expect(f).toHaveBeenCalledTimes(2);
+ });
+ it('does not penalize cancellation, invalid requests or occupancy with a global cooldown',async()=>{
+  const controller=new AbortController();
+  const f=vi.fn<typeof fetch>().mockImplementationOnce(async()=>{controller.abort();throw Error('cancelled');})
+   .mockResolvedValueOnce(Response.json({error:'BROWSER_OCCUPIED'},{status:429}))
+   .mockResolvedValueOnce(Response.json(frame));
+  const client=createRemoteBrowserClient(env,f,()=>0);
+  await expect(client.execute(owner,{op:'open',url:frame.url},controller.signal)).rejects.toMatchObject({code:'BROWSER_WORKER_UNREACHABLE'});
+  await expect(client.execute(owner,{op:'invalid'})).rejects.toMatchObject({code:'BROWSER_REQUEST_INVALID'});
+  await expect(client.execute(owner,{op:'open',url:frame.url})).rejects.toMatchObject({code:'BROWSER_OCCUPIED'});
+  await expect(client.execute(owner,{op:'open',url:frame.url})).resolves.toEqual(frame);
+  expect(f).toHaveBeenCalledTimes(3);
+ });
+});
