@@ -95,6 +95,11 @@ function points(value:unknown,max:number,min=1):[number,number][]{
 }
 function checkLonLat([lon,lat]:[number,number]){if(Math.abs(lat)>90||Math.abs(lon)>180)fail('GEO_OUT_OF_RANGE','Boylam ±180, enlem ±90 içinde olmalı; EPSG:4326 noktaları [boylam, enlem] sırasıyla verilir.');}
 /** Vincenty's inverse on WGS 84; refuses the near-antipodal case where it does not converge. */
+/** Converts one point of a supported system to [longitude, latitude] on WGS 84, refusing out-of-range input. */
+export function toLonLat(crs:ReturnType<typeof crsFor>,x:number,y:number):[number,number]{
+ if(!Number.isFinite(x)||!Number.isFinite(y))fail('GEO_POINTS_INVALID','Koordinatlar sonlu sayı olmalı.');
+ const g=toGeographic(crs,x,y);checkLonLat(g);return g;
+}
 export function geodesicDistance(a:[number,number],b:[number,number]):number{
  const f=F_WGS84,bAxis=A_WGS84*(1-f);
  const L=(b[0]-a[0])*rad,U1=Math.atan((1-f)*Math.tan(a[1]*rad)),U2=Math.atan((1-f)*Math.tan(b[1]*rad));
