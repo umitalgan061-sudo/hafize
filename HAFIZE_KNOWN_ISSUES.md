@@ -1,5 +1,12 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 · Yeni yeteneklerin sınırları
+
+- `geo_compute` alanı eşit alanlı küre üzerinden ve kenarları büyük daire kabul ederek hesaplıyor; parsel ölçeğinde pyproj ile 1e-7, Türkiye büyüklüğünde 4e-5 göreli fark var. TUREF ile WGS 84 eşit kabul ediliyor (fark genellikle 1 m altında) ve sonuç bunu söylüyor. ED50 dönüşümü yapılmıyor.
+- PDF yalnız standart Helvetica yazı tipini kullanıyor; Türkçe harfler doğru, emoji ve Latin dışı yazılar `?` olarak çıkıyor.
+- QR kodu en çok 1200 bayt taşıyor; kod görseli sohbette ve görsel deposunda kalıyor.
+- Modelin yeni araçları kendiliğinden doğru seçtiği gerçek modelle ölçülmedi.
+
 ## 18 Aralık 2026 · Üretilen dosyalar ve gerçek Chromium testleri
 
 - Kapandı: üretilen Word/Excel dosyaları hiç silinmiyordu; 20 dosyadan sonra yeni dosya `ARTIFACT_CAPACITY` (507) ile reddediliyordu. #1673 ile dosya 24 saat indirilebilir, sonra siliniyor; makbuz son indirme zamanını ve sunucu yeniden başlarsa daha önce kaybolabileceğini söylüyor.

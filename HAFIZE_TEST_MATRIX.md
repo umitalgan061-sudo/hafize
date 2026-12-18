@@ -1,5 +1,15 @@
 # Hafize test matrisi
 
+## 18 Aralık 2026 · Yeni dosya biçimleri ve coğrafi hesap
+
+| Kanıt türü | Durum |
+|---|---|
+| Birim, dosya biçimleri | Geçti: `public/typed/pptx-write.test.ts`, `lib/text-artifacts.test.ts`, `lib/pdf-write.test.ts` (metin pdfjs ile geri okunuyor), `lib/geo-artifacts.test.ts`, `lib/hafize-db.test.ts` (üç geçiş satırları değiştirmeden kopyalıyor). |
+| Dış başvuru, koordinat | Geçti: `lib/geo-compute.test.ts` pyproj/PROJ değerleriyle; dönüşüm milimetre, mesafe santimetre, alan 1e-7 göreli fark içinde. |
+| Dış başvuru, QR | Geçti: iki kod OpenCV QRCodeDetector ile çözüldü, Türkçe metin birebir döndü; görüntü hash'leri testte sabit. |
+| Gerçek model ile araç seçimi | Ölçülmedi; modelin bu araçları doğru isteklerde seçtiği sahibin oturumunda denenmedi. |
+| Fiziksel cihaz | Ölçülmedi |
+
 ## 18 Aralık 2026 · Tek görev kartı ve üretilen dosya süresi
 
 | Kanıt türü | Durum |
