@@ -7,6 +7,7 @@ export { bindArgs, OrchestratorError, summarize, validatePlan } from './task-pla
 // database and published as an event, so a run can be watched, replayed and resumed.
 import { abortableAgentCall } from './agent-candidate-race.ts';
 import { randomUUID } from 'node:crypto';
+import { runLifecycle } from './task-lifecycle.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModelServices } from './model-services.ts';
 
@@ -593,7 +594,8 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       paused: state.status === 'aborted' && state.abortReason === 'paused',
       interrupted,
       resumable: blocked === null,
-      resumeBlockedBy: blocked
+      resumeBlockedBy: blocked,
+      lifecycle: runLifecycle(state, active)
     };
   }
 
@@ -610,7 +612,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
   }
 
   function list(ownerId: string, limit = 20) {
-    return db.prepare('SELECT id, goal, status, state, created_at AS createdAt, updated_at AS updatedAt FROM orchestrator_runs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?').all(ownerId, Math.min(Math.max(limit, 1), 100)).map(row=>{const {state:raw,...rest}=row;let flags={restoredFromBackup:false,restoredHistoryOnly:false,detachedReadOnly:false};let summary:{done:number;total:number;paused:boolean;resumable:boolean;awaitingApproval:number;failed:number}|null=null;try{const parsed=JSON.parse(String(raw)) as RunState;flags={restoredFromBackup:parsed.restoredFromBackup===true,restoredHistoryOnly:parsed.restoredHistoryOnly===true,detachedReadOnly:parsed.detachedReadOnly===true};const view=progress(parsed,live.has(String(row.id)));summary={done:view.done.length,total:view.total,paused:view.paused,resumable:view.resumable,awaitingApproval:view.awaitingApproval.length,failed:view.failed.length};}catch{}return {...rest,...flags,...(summary?{progress:summary}:{}),activeInProcess:live.has(String(row.id)),interrupted:row.status==='running'&&!live.has(String(row.id))};});
+    return db.prepare('SELECT id, goal, status, state, created_at AS createdAt, updated_at AS updatedAt FROM orchestrator_runs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?').all(ownerId, Math.min(Math.max(limit, 1), 100)).map(row=>{const {state:raw,...rest}=row;let flags={restoredFromBackup:false,restoredHistoryOnly:false,detachedReadOnly:false};let summary:{done:number;total:number;paused:boolean;resumable:boolean;awaitingApproval:number;failed:number;lifecycle:ReturnType<typeof runLifecycle>}|null=null;try{const parsed=JSON.parse(String(raw)) as RunState;flags={restoredFromBackup:parsed.restoredFromBackup===true,restoredHistoryOnly:parsed.restoredHistoryOnly===true,detachedReadOnly:parsed.detachedReadOnly===true};const view=progress(parsed,live.has(String(row.id)));summary={done:view.done.length,total:view.total,paused:view.paused,resumable:view.resumable,awaitingApproval:view.awaitingApproval.length,failed:view.failed.length,lifecycle:view.lifecycle};}catch{}return {...rest,...flags,...(summary?{progress:summary}:{}),activeInProcess:live.has(String(row.id)),interrupted:row.status==='running'&&!live.has(String(row.id))};});
   }
 
   function events(runId: string, ownerId: string, afterId = 0) {
