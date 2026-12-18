@@ -1,5 +1,11 @@
 # Hafize bilinen sorunlar
 
+## 18 Aralık 2026 öğleden sonra notu
+
+- Çözüldü (#1648, canlı): yerel yardımcı bağlıyken panel adres çubuğu Google gibi gömülmeyi reddeden sitelerde boş “Gömülü görünüm” gösteriyordu.
+- Çözüldü (#1650, canlı): “X'i tarayıcında aç” istekleri modele gidiyor, model yanıt vermeyince hiçbir şey açılmıyordu.
+- Açık: bulutta genel web iki anahtarla açılabilir ama henüz açılmadı; 512 MB işçide bellek gözlemi gerekiyor. Kullanıcı müdahalesi bekliyor.
+
 ## 18 Aralık 2026 notu
 
 - No 2: görev bildirimi yoklaması artık gizli sekmede seyreliyor ve 10 dakika sonra duruyor (#1640, canlı). Durum: Canlıya alındı; Render uyku gözlemi açık.
