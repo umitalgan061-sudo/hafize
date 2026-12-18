@@ -177,9 +177,9 @@ export async function verifyGeneralWeb(){
   assert.equal(other.outcome,'done',other.message);
   assert.match(other.message,/^1\. sekmeye geçtim: Example Domain/);
   assert.deepEqual(cur.tabs.map(t=>[t.url,t.active]),[['https://example.com/',true],['https://example.org/',false]],JSON.stringify(cur.tabs));
-  const back=await runAgent({goal:'Önceki sekmeye dön.',steps:0,history:[],web:true},noModel);
-  assert.equal(back.outcome,'done',back.message);
-  assert.match(back.message,/^2\. sekmeye geçtim/);
+  const prevTab=await runAgent({goal:'Önceki sekmeye dön.',steps:0,history:[],web:true},noModel);
+  assert.equal(prevTab.outcome,'done',prevTab.message);
+  assert.match(prevTab.message,/^2\. sekmeye geçtim/);
   assert.deepEqual(cur.tabs.map(t=>[t.url,t.active]),[['https://example.com/',false],['https://example.org/',true]],JSON.stringify(cur.tabs));
   fail(await send({op:'close',id}));
   return `betikli politika (LLM değil) + gerçek Chromium + gerçek internet: ${state.steps} adım, ${Math.round((Date.now()-started)/100)/10} sn; yerel adrese çözülen ad, sayfa betiğinden yerel ağ ve bulut meta veri istekleri engellendi (yerel sunucuya ulaşan: ${hits}); iki sekme açıldı, ikinci sekmede de aynı engeller doğrulandı; sitenin açtığı pencere korumalı sekmeye dönüştü, yerel adrese açılan pencere açılmadı; sayfadaki görünür tablo ve sitenin ürün verisi yapılandırılmış okundu, form ve gizli tablo alınmadı; devirde Hafize'nin geç kalan adımı reddedildi, kullanıcının yazdığı korundu, sayfa yenilenmedi ve görev aynı sayfada tamamlandı; “Biraz aşağı kaydır.”, “Diğer sekmeye geç.” ve “Önceki sekmeye dön.” model çağrılmadan çalıştı`;
