@@ -70,6 +70,7 @@ assert.deepEqual(listToolPermissions().map(({ permission, name }) => ({ permissi
   { permission: 'web.read', name: 'geo_capabilities_batch' },
   { permission: 'web.read', name: 'geo_layer_check' },
   { permission: 'geo.compute', name: 'geo_compute' },
+  { permission: 'qr.create', name: 'qr_create' },
   { permission: 'action.undo', name: 'action_undo' },
   { permission: 'workspace.files', name: 'workspace_files' },
   { permission: 'workspace.sqlite', name: 'workspace_sqlite' },

@@ -38,6 +38,7 @@ export interface ToolServices {
   readonly geoCapabilitiesBatch?: ToolService;
   readonly geoLayerCheck?: ToolService;
   readonly geoCompute?: ToolService;
+  readonly qrCreate?: ToolService;
   readonly actionUndo?: ToolService;
   readonly workspaceFiles?: ToolService;
   readonly workspaceSqlite?: ToolService;
@@ -592,6 +593,15 @@ const CATALOG = new Map<string, ToolEntry>([
     definition: strictDefinition('geo_compute', "Koordinat dönüşümü, jeodezik mesafe ve poligon alanını Hafize sunucusunda ağ çağrısı olmadan hesaplar. Kullanıcı koordinat dönüştürme (örn. WGS 84 ile TUREF TM30/ITRF96 ya da UTM arası), iki veya daha çok nokta arası mesafe ya da bir parselin/poligonun alanını istediğinde kafadan hesaplama yapma; bu aracı kullan ve sonucu araçtan aktar. action: transform (from, to, points), distance (crs, points: en az 2), area (crs, points: en az 3, halka kapatılmadan da verilebilir). Noktalar [x, y] çiftleridir; EPSG:4326 için sıra [boylam, enlem]. Desteklenen EPSG: 4326, 3857, UTM 32601–32660 ve 32701–32760, TUREF TM27–TM45 (5253–5259). ED50 sistemleri (2319–2325, 23035–23038) bölgesel datum parametresi gerektirdiği için reddedilir; tahmin etme, kurumun onaylı dönüşümünü öner. Dönen note alanı varsa (TUREF ile WGS 84 eşit kabulü) kullanıcıya aktar.", {"action":{"type":"string","enum":["transform","distance","area"]},"from":{"type":"string","maxLength":16},"to":{"type":"string","maxLength":16},"crs":{"type":"string","maxLength":16},"points":{"type":"array","minItems":1,"maxItems":2000,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number"}}}}, ["action","points"]),
     available: (context) => typeof context.services?.geoCompute === 'function',
     execute: async (args, context) => context.services!.geoCompute!(args, context)
+  }],
+  ['qr_create', {
+    permission: 'qr.create',
+    kind: 'media',
+    timeoutMs: timeout(15000, 15000),
+    activity: { running: 'QR kodu oluşturuluyor', success: 'QR kodu oluşturuldu', failure: 'QR kodu oluşturulamadı' },
+    definition: strictDefinition('qr_create', "Kullanıcının verdiği metin veya adres için Hafize sunucusunda, ağ çağrısı olmadan QR kodu üretir: ekranda gösterilecek GIF ve baskı için ölçeklenebilir SVG. Kullanıcı açıkça QR kodu istediğinde kullan. Metni olduğu gibi kodla; adresi açma veya kısaltma, kendi metnini ekleme. Parola veya kart numarası gibi gizli bilgiyi kodlaman istenirse kodun görüntüsünün sohbette kalacağını söyle. errorCorrection: L, M (varsayılan), Q veya H. Yanıtında dönen markdown satırını kullan.", {"text":{"type":"string","maxLength":1200},"errorCorrection":{"type":"string","enum":["L","M","Q","H"]}}, ["text"]),
+    available: (context) => typeof context.services?.qrCreate === 'function',
+    execute: async (args, context) => context.services!.qrCreate!(args, context)
   }],
   ['action_undo', {
     permission: 'action.undo',
