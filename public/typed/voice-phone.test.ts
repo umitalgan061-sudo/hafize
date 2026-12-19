@@ -20,7 +20,7 @@ function element() {
   };
 }
 
-function page({ starts }: { starts: boolean }) {
+function page({ starts, navigator }: { starts: boolean; navigator?: Record<string, unknown> }) {
   const toggle = element();
   const toast = element();
   const spoken: Array<{ text: string; volume?: number }> = [];
@@ -44,7 +44,7 @@ function page({ starts }: { starts: boolean }) {
   };
   const storage = new Map<string, string>([['hafize.voiceOutput.v1', 'true']]);
   class FakeCustomEvent { type: string; detail: { origin?: string; speaking?: boolean }; constructor(type: string, init: { detail: { origin?: string; speaking?: boolean } }) { this.type = type; this.detail = init.detail; } }
-  const root = { speechSynthesis: synth, SpeechSynthesisUtterance: Utterance, CustomEvent: FakeCustomEvent, localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value); } } } as unknown as typeof globalThis;
+  const root = { navigator, speechSynthesis: synth, SpeechSynthesisUtterance: Utterance, CustomEvent: FakeCustomEvent, localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value); } } } as unknown as typeof globalThis;
   const controller = installVoiceOutput(documentRef as unknown as Document, root)!;
   return { controller, toast, toggle, spoken, events, utterances,
     fire: (type: string, detail?: { text?: string; origin?: string; append?: boolean; voice?: string }) => { for (const listener of documentListeners.get(type) ?? []) listener({ detail }); } };
@@ -126,4 +126,24 @@ describe('voice on a phone', () => {
     const loud = new DataView(wavOf(new Float32Array([0.1, -0.2]), 16000).buffer);
     expect(loud.getInt16(44 + 2, true)).toBe(Math.trunc(-0.9 * 0x8000));
   });
+});
+
+describe('iPhone voice replies reach the loudspeaker',()=>{
+ it('plays a reply in the playback session and gives the session back when it ends',async()=>{
+  const audioSession={type:'auto'};
+  const p=page({starts:true,navigator:{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) Mobile/15E148',audioSession}});
+  expect(p.controller.speak('Merhaba.')).toBe(true);
+  expect(audioSession.type).toBe('playback');
+  await Promise.resolve();
+  p.utterances[0]!.onend?.();
+  expect(p.controller.isSpeaking()).toBe(false);
+  expect(audioSession.type).toBe('auto');
+ });
+ it('does not touch the session on a desktop browser',()=>{
+  const audioSession={type:'auto'};
+  const p=page({starts:true,navigator:{userAgent:'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0',audioSession}});
+  p.controller.speak('Merhaba.');
+  expect(audioSession.type).toBe('auto');
+  p.controller.cancel();
+ });
 });

@@ -41,7 +41,7 @@ class FakeEl {
   requestSubmit() { this.sent += 1; }
 }
 
-function page(userAgent: string) {
+function page(userAgent: string, navigatorExtra: Record<string, unknown> = {}) {
   const composer = new FakeEl();
   const input = new FakeEl();
   const mic = new FakeEl();
@@ -88,7 +88,7 @@ function page(userAgent: string) {
   const root = {
     SpeechRecognition: FakeRecognition,
     speechSynthesis: { getVoices: () => [], addEventListener() {}, removeEventListener() {} },
-    navigator: { userAgent },
+    navigator: { userAgent, ...navigatorExtra },
     Event: class { constructor(readonly type: string) {} },
     CustomEvent: class { constructor(readonly type: string, readonly init: unknown) {} },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -353,5 +353,32 @@ describe('phone playback is audible: the microphone yields while Hafize speaks',
   expect(d.elements.get('.vm-status')?.textContent).not.toBe(SILENT_SWITCH_HINT);
   expect(d.recognizers[0].abortCalls).toBe(0);
   d.controller.destroy();
+ });
+});
+
+describe('iPhone audio route follows the conversation',()=>{
+ it('names the play-and-record session to listen, playback to speak and auto on close',async()=>{
+  const audioSession={type:'auto'};
+  const p=page('iPhone Mobile',{audioSession});
+  p.controller.open();
+  expect(audioSession.type).toBe('play-and-record');
+  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+  p.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'});
+  expect(audioSession.type).toBe('playback');
+  p.input.disabled=false;p.notify();
+  p.emit('hafize:voice-output-state',{source:'voice-output',speaking:false,origin:''});
+  await vi.advanceTimersByTimeAsync(700);
+  expect(audioSession.type).toBe('play-and-record');
+  p.controller.close();
+  expect(audioSession.type).toBe('auto');
+ });
+ it('leaves desktop browsers and browsers without the API alone',()=>{
+  const audioSession={type:'auto'};
+  const d=page('Windows Chrome',{audioSession});d.controller.open();
+  d.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'});
+  expect(audioSession.type).toBe('auto');d.controller.destroy();
+  const old=page('iPhone Mobile');old.controller.open();
+  expect(()=>old.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'})).not.toThrow();
+  old.controller.destroy();
  });
 });

@@ -14,6 +14,7 @@ export const VOICE_OUTPUT_SPEAK_EVENT='hafize:voice-output-speak';
 export const RATE_KEY='hafize.voiceOutput.rate.v1';
 export const VOICE_KEY='hafize.voiceOutput.voice.v1';
 export function readRate(storage:Storage|null|undefined):number{try{const value=Number(storage?.getItem(RATE_KEY));return Number.isFinite(value)&&value>=0.7&&value<=1.5?value:1;}catch{return 1;}}
+const IOS=/iPhone|iPad|iPod|Macintosh.*Mobile/i;
 const MAX_SPEECH_LENGTH=200000,MAX_CHUNK_LENGTH=240;
 // Piper renders a whole chunk before any of it plays, so shorter chunks mean a much quicker first word.
 const PIPER_CHUNK_LENGTH=110;
@@ -71,10 +72,14 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
  const synth=root.speechSynthesis,Utterance=root.SpeechSynthesisUtterance,supported=Boolean(synth&&typeof synth.speak==='function'&&Utterance),storage=root.localStorage;
  let timingTurn:number|null=null,timingEngine:'browser'|'piper'|'nim'='browser';
  const timingEvent=(stage:'ttsRequested'|'playback'|'stopReturned'|'ttsError'|'ttsTimeout'|'noPlayback')=>{if(timingTurn===null||origin!=='voice-mode')return;const Custom=root.CustomEvent;if(typeof Custom==='function')documentRef.dispatchEvent(new Custom('hafize:voice-stage-timing',{detail:{origin,turn:timingTurn,engine:timingEngine,stage}}));};
+ let routedToSpeaker=false;
  let enabled=supported&&readEnabled(storage),speaking=false,thinking=false,queue:string[]=[],generation=0,reported='',forced=false,origin='',voiceOverride:string|null=null,speakerOverride:number|null=null,piperHandle:SpeakHandle|null=null,toastTimer:ReturnType<typeof setTimeout>|null=null,speechUnlocked=false;
  const isIcon=(toggle:HTMLButtonElement)=>toggle.id==='voiceOutputBtn';
  const publish=()=>{const key=`${speaking}|${speaking?origin:''}`;if(reported===key)return;reported=key;const Custom=(root as typeof globalThis).CustomEvent;if(typeof Custom!=='function'||typeof documentRef.dispatchEvent!=='function')return;documentRef.dispatchEvent(new Custom(VOICE_OUTPUT_STATE_EVENT,{detail:{source:'voice-output',speaking,origin:speaking?origin:''}}));};
- const render=()=>{for(const toggle of toggles){toggle.disabled=!supported;toggle.setAttribute('aria-pressed',String(enabled));toggle.setAttribute('data-voice-output-state',enabled?'on':'off');toggle.setAttribute('data-speaking',String(speaking));const label=supported?(enabled?(speaking?'Hafize konuşuyor · durdurmak için Esc':'Sesli yanıt açık'):'Sesli yanıt kapalı'):'Sesli yanıt desteklenmiyor';toggle.title=supported?label:'Bu tarayıcı sesli yanıtı desteklemiyor';toggle.setAttribute('aria-label',supported?(enabled?'Sesli yanıtı kapat':'Sesli yanıtı aç'):'Sesli yanıt desteklenmiyor');toggle.textContent=isIcon(toggle)?(supported?(enabled?'\u{1F50A}':'\u{1F508}'):'\u{1F507}'):label;}card?.classList.toggle('speaking',speaking);card?.classList.toggle('thinking',thinking&&!speaking);composer?.classList.toggle('voice-speaking',speaking);publish();};
+ const render=()=>{for(const toggle of toggles){toggle.disabled=!supported;toggle.setAttribute('aria-pressed',String(enabled));toggle.setAttribute('data-voice-output-state',enabled?'on':'off');toggle.setAttribute('data-speaking',String(speaking));const label=supported?(enabled?(speaking?'Hafize konuşuyor · durdurmak için Esc':'Sesli yanıt açık'):'Sesli yanıt kapalı'):'Sesli yanıt desteklenmiyor';toggle.title=supported?label:'Bu tarayıcı sesli yanıtı desteklemiyor';toggle.setAttribute('aria-label',supported?(enabled?'Sesli yanıtı kapat':'Sesli yanıtı aç'):'Sesli yanıt desteklenmiyor');toggle.textContent=isIcon(toggle)?(supported?(enabled?'\u{1F50A}':'\u{1F508}'):'\u{1F507}'):label;}card?.classList.toggle('speaking',speaking);card?.classList.toggle('thinking',thinking&&!speaking);composer?.classList.toggle('voice-speaking',speaking);
+  // Give the session back once the reply has finished, so dictation and the wake word can use the microphone again.
+  if(!speaking&&routedToSpeaker){routedToSpeaker=false;try{const session=(root.navigator as {audioSession?:{type?:string}}).audioSession;if(session)session.type='auto';}catch{}}
+  publish();};
  const announce=(message:string)=>{if(!toast)return;toast.textContent=message;toast.classList.remove('hidden');if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.add('hidden'),4200);};
  // Every cancel starts a new generation, so callbacks of an interrupted utterance cannot touch the next answer.
  const cancel=()=>{generation+=1;queue=[];forced=false;voiceOverride=null;speakerOverride=null;piperHandle?.stop();piperHandle=null;const was=speaking;speaking=false;try{synth?.cancel();}catch{}if(was)timingEvent('stopReturned');timingTurn=null;if(was||thinking)render();else publish();};
@@ -82,7 +87,11 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
  const voice=()=>{try{const preferred=chosenVoice();return pickTurkishVoice(synth?.getVoices?.(),isPiperVoice(preferred)?null:preferred);}catch{return null;}};
  const chosenSpeaker=()=>{if(speakerOverride!==null)return speakerOverride;try{const value=Number(storage?.getItem(SPEAKER_KEY));return Number.isInteger(value)&&value>=0?value:0;}catch{return 0;}};
  const next=(token:number)=>{if(token!==generation)return;if((!enabled&&!forced)||!supported||documentRef.hidden||!queue.length){speaking=false;forced=false;render();return;}
-  const text=queue.shift()!;const progress=(charIndex:number,charLength:number)=>{if(token!==generation)return;if(charIndex<0)timingEvent('playback');const Custom=(root as typeof globalThis).CustomEvent;if(typeof Custom!=='function'||typeof documentRef.dispatchEvent!=='function')return;documentRef.dispatchEvent(new Custom(VOICE_OUTPUT_PROGRESS_EVENT,{detail:{source:'voice-output',origin,text,charIndex,charLength}}));};
+  const text=queue.shift()!;
+  // Outside voice chat nothing should be listening while Hafize reads aloud, so on iPhone the reply goes to the
+  // loudspeaker rather than the earpiece a finished dictation can leave behind (voice-mode.ts sets it during voice chat).
+  if(IOS.test(String(root.navigator?.userAgent||''))&&documentRef.documentElement?.dataset?.voiceMode!=='true'){const session=(root.navigator as {audioSession?:{type?:string}}).audioSession;try{if(session&&session.type!=='playback'){session.type='playback';routedToSpeaker=true;}}catch{}}
+  const progress=(charIndex:number,charLength:number)=>{if(token!==generation)return;if(charIndex<0)timingEvent('playback');const Custom=(root as typeof globalThis).CustomEvent;if(typeof Custom!=='function'||typeof documentRef.dispatchEvent!=='function')return;documentRef.dispatchEvent(new Custom(VOICE_OUTPUT_PROGRESS_EVENT,{detail:{source:'voice-output',origin,text,charIndex,charLength}}));};
   const chosen=chosenVoice();
   timingEngine=chosen===NIM_TTS_VOICE?'nim':isPiperVoice(chosen)?'piper':'browser';timingEvent('ttsRequested');
   if(chosen===NIM_TTS_VOICE){
