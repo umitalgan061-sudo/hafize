@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 19 Aralık 2026 · #1682–#1685
+
+- #1682: sesli sohbette "Hafize konuşuyor" yazıp ses gelmemesi (Ümit'in iPhone'u). Neden: telefonda Hafize konuşurken mikrofon da açık tutuluyordu; iOS bu durumda sesi ahizeye verir ya da kısar, Android'in ses tanıması sesi duraklatır. Telefonda (iOS, Android) mikrofon konuşma süresince kapanıyor, bitince yeniden açılıyor; küreye dokunmak sözünü kesiyor. Tarayıcının kendi sesiyle ilk yanıtta iPhone'un sessiz modunun bu sesi kıstığı bir kez söyleniyor. Masaüstü değişmedi.
+- #1683: "internette … ara" birden çok kelimeyle, "tarayıcında … aç" ve sayfadaki alan doldurma doğru yönleniyor; "ara sıra" arama sayılmıyor.
+- #1684: canlı sekmede "buradaki bilgileri Excel'e aktar" Hafize'nin okuduğu tabloları ve ürün verisini tarayıcıda .xlsx olarak indiriyor.
+- #1685: yüklenen .zip içindeki shapefile'ın geometri türü, kapsamı, koordinat sistemi, alanları ve ilk 20 kaydı okunuyor.
+
 ## 18 Aralık 2026 · #1675–#1680 yeni yetenekler
 
 Ümit'in "eksik özellikleri ekle" isteğiyle Hafize'nin araçları Claude'un yapabildikleriyle karşılaştırıldı. Yükleme okuma, araştırma, kod çalıştırma, görsel ve diyagram zaten vardı; eksik olanlar eklendi:

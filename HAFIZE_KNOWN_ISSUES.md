@@ -1,5 +1,12 @@
 # Hafize bilinen sorunlar
 
+## 19 Aralık 2026 · Sesli sohbet ve yeni okuma yollarının sınırları
+
+- Telefonda Hafize konuşurken mikrofon kapalı; konuşurken araya girmek için küreye dokunmak gerekiyor (önceden sesle araya girilebiliyordu ama ses duyulmuyordu). NVIDIA ses tanıma seçiliyse mikrofon her yanıttan sonra yeniden açılıyor; iPhone bazı durumlarda izni yeniden sorabilir.
+- Düzeltme gerçek iPhone'da denenmedi; ses hâlâ gelmezse iPhone'un sessiz modu kapatılmalı ya da Ayarlar > Ses'ten indirilen veya sunucu sesi seçilmeli.
+- Kapandı (#1684): "Buradaki bilgileri Excel'e aktar" artık çalışıyor; yalnız Hafize'nin o sayfada okuduğu en çok 2 tablo × 8 satır ve 6 ürün aktarılıyor.
+- Shapefile okuma yalnız .zip içindeki ilk 5 katmanı ve her katmanın ilk 20 kaydını okuyor; 64 MB'tan büyük dosyalar atlanıyor.
+
 ## 18 Aralık 2026 · Yeni yeteneklerin sınırları
 
 - `geo_compute` alanı eşit alanlı küre üzerinden ve kenarları büyük daire kabul ederek hesaplıyor; parsel ölçeğinde pyproj ile 1e-7, Türkiye büyüklüğünde 4e-5 göreli fark var. TUREF ile WGS 84 eşit kabul ediliyor (fark genellikle 1 m altında) ve sonuç bunu söylüyor. ED50 dönüşümü yapılmıyor.

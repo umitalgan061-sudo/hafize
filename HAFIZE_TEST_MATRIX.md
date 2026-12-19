@@ -1,5 +1,15 @@
 # Hafize test matrisi
 
+## 19 Aralık 2026 · Sesli sohbet sesi, yönlendirme, Excel'e aktarma, shapefile
+
+| Kanıt türü | Durum |
+|---|---|
+| Birim, sesli sohbet | Geçti: `public/typed/voice-listening-runtime.test.ts`. iPhone ve Android'de yanıt başlarken tanıyıcı iptal ediliyor, konuşma sürerken yeni tanıyıcı açılmıyor, bitince 650 ms sonra açılıyor; küreye dokunmak dinlemeyi açıyor; sessiz mod uyarısı bir kez. Masaüstünde dinleme konuşma sırasında sürüyor. |
+| Fiziksel iPhone'da sesin duyulması | Ölçülmedi; Ümit'in denemesi gerekiyor. |
+| Yönlendirme değerlendirmesi | `node scripts/eval-turkish-routing.mjs`: 504/525 → 508/525; ayrık küme %93,8 → %95,7. Düzeltmeler ayrık kümedeki kaçanlara bakılarak yapıldığı için bu küme artık bağımsız değil; %95 hedefi için yeni kilitli küme gerekli. |
+| Birim, Excel'e aktarma | Geçti: `public/typed/page-facts-export.test.ts` (dosya `xlsxToText` ile geri okunuyor). Gerçek canlı sekmede denenmedi. |
+| Birim, shapefile | Geçti: `public/typed/shapefile-text.test.ts`, pyshp ile yazılmış gerçek dosya (Windows-1254 ve UTF-8). |
+
 ## 18 Aralık 2026 · Yeni dosya biçimleri ve coğrafi hesap
 
 | Kanıt türü | Durum |
