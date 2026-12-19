@@ -1,9 +1,11 @@
 // Local, synchronous commands. Only the standalone user request may drive
 // an existing browser tab; no model output or webpage text is interpreted.
 export type BrowserPanelCommand =
-  | {kind:'exercise'|'take'|'give'|'stopExercise'|'list'|'back'|'forward'|'reload'|'compare'|'single'|'closeTab'|'closePanel'}
+  | {kind:'exercise'|'take'|'give'|'stopExercise'|'list'|'back'|'forward'|'reload'|'compare'|'single'|'closeTab'|'closePanel'|'exportExcel'}
   | {kind:'switch';index:number};
 const ORDINALS:Readonly<Record<string,number>>=Object.freeze({birinci:1,ikinci:2,ucuncu:3,dorduncu:4,besinci:5,altinci:6,yedinci:7,sekizinci:8});
+/** "buradaki bilgileri Excel'e aktar" on folded text: a local export of what Hafize read, never a new live-tab task. */
+const EXPORT_EXCEL=/^(?:buradaki |bu sayfadaki |sayfadaki |sekmedeki |bu sekmedeki )?(?:bilgileri|verileri|tabloyu|tablolari|fiyatlari|urunleri|sonuclari) (?:excel['’]?e (?:aktar|aktarir misin|kaydet|cevir)|excel (?:olarak|dosyasi olarak) (?:indir|kaydet|ver|aktar))$/;
 export function parseBrowserPanelCommand(raw:unknown):BrowserPanelCommand|null{
   if(typeof raw!=='string'||raw.length>180||/[\r\n"“”\x60<>]/u.test(raw))return null;
   const s=raw.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').trim().replace(/[?!.…]+$/,'').trim();
@@ -28,6 +30,8 @@ export function parseBrowserPanelCommand(raw:unknown):BrowserPanelCommand|null{
   if(/^(?:tek sekme gorunumune gec|yan yana gorunumu kapat)$/.test(t))return {kind:'single'};
   if(/^(?:aktif |acik |bu )?sekmeyi kapat$/.test(t))return {kind:'closeTab'};
   if(/^(?:hafize )?tarayiciyi kapat$/.test(t))return {kind:'closePanel'};
+  // What Hafize last read from the live tab, as an Excel file: "buradaki bilgileri Excel'e aktar".
+  if(EXPORT_EXCEL.test(t))return {kind:'exportExcel'};
   return null;
 }
 /** A task for the shared live tab, in the user's own words. Only an explicit
@@ -117,7 +121,7 @@ export function parseBrowserIntent(raw:unknown):BrowserIntent|null{
  let t=fold(goal).replace(/https:\/\/\S+/g,' adres ').replace(/^hafize[,:]?\s+/,'').replace(/[?!.,;:]+/g,' ').replace(/\s+/g,' ').trim().replace(/^lutfen /,'').replace(/ lutfen$/,'');
  if(t.length<3)return null;
  const asked=/\?\s*$/.test(goal);
- if(KNOWLEDGE.test(t))return null;
+ if(KNOWLEDGE.test(t)||EXPORT_EXCEL.test(t))return null;
  if(SCROLL.test(t)||TAB.test(t)||ON_PAGE.test(t))return {goal,scope:'page'};
  const words=t.split(' ');
  const page=PAGE.test(t)&&/(?:incele|bak|oku|anlat|ozetle|kaydir|tikla|bul|karsilastir|fiyat|listele|goster|ne yaziyor|ne var)/.test(t);

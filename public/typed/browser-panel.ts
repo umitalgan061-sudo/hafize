@@ -1,3 +1,5 @@
+import {exportFileName,pageFactsWorkbook} from './page-facts-export.ts';
+import {XLSX_MIME} from './xlsx-write.ts';
 import {showHandoff,type HandoffAgent} from './browser-handoff.ts';
 import type {BrowserPanelCommand} from './browser-panel-command.ts';
 import { browserAddress, embeddedBrowserUrl, startBrowserHistory, visitBrowserHistory, stepBrowserHistory, MAX_BROWSER_TABS, type BrowserHistory } from './browser-panel-state.ts';
@@ -360,6 +362,19 @@ export function createBrowserPanel(options:Options) {
     const tab=current();
     if(command.kind==='closePanel'){close();return 'Hafize tarayıcı panelini kapattım.';}
     if(command.kind==='exercise')return startExercise();
+    if(command.kind==='exportExcel'){
+      if(!exercise)return 'Canlı sekme açık değil. Excel’e aktarmak için önce sayfayı canlı sekmede aç ve Hafize’ye okut.';
+      const facts=exercise.facts();
+      if(!facts)return 'Hafize bu sayfayı henüz okumadı ya da sayfa o okumadan sonra değişti. “Canlı sekmede bu sayfadaki tabloyu oku” yaz, sonra yeniden iste.';
+      const book=pageFactsWorkbook(facts);
+      if(!book)return 'Hafize’nin bu sayfada okuduğu bir tablo ya da ürün listesi yok; Excel dosyası oluşturmadım.';
+      const name=exportFileName(facts.title);
+      const view=doc.defaultView;const url=view?.URL?.createObjectURL?.(new (view as typeof globalThis).Blob([book.bytes as Uint8Array<ArrayBuffer>],{type:XLSX_MIME}));
+      if(!url)return 'Bu tarayıcı dosya indirmeyi desteklemiyor.';
+      const link=doc.createElement('a');link.href=url;link.download=name;link.hidden=true;doc.body.append(link);link.click();link.remove();
+      view?.setTimeout(()=>view.URL.revokeObjectURL(url),60_000);
+      return `${name} dosyasını indirdim: ${book.sheets} sayfa, ${book.rows} satır. Hafize sayfanın görünen kısmını okur ve her tablodan en çok 8 satır alır; sayfadaki tüm satırlar olmayabilir.`;
+    }
     if(command.kind==='take')return exercise?.take()?'Kontrol sende; Hafize bekliyor. Bitince “devam et” yazabilirsin.':'Devralınabilir canlı sekme yok.';
     if(command.kind==='give'){const agentMode=Boolean(exercise?.goal());return exercise?.give()?(agentMode?'Kontrol Hafize’de. Sayfayı yeniden okuyup senin değişikliklerinle kaldığım yerden devam ediyorum.':'Form yeniden okunuyor. Arama için panelde onay gerekiyor.'):(agentMode?'Kontrol zaten Hafize’de ya da son girişin daha bitmedi.':'Elle düzenlenen geçerli bir test formu gerekli.');}
     if(command.kind==='stopExercise'){exercise?.stop();return 'Yerel test denetimi kapalı.';}
