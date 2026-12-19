@@ -125,6 +125,15 @@ export function voiceEndOfTurnDelay(text:string,ios:boolean):number{
 
 /** iPhone mutes the browser's own speech voice when the side switch is on silent; the downloaded and server voices
  * play through a media element and are not muted. Shown once per conversation, on the first browser-voice reply. */
+/** Safari's Audio Session API (iOS 17+): "playback" sends sound to the loudspeaker at full volume, "play-and-record"
+ * is needed while the microphone listens. After speech recognition iOS can stay in play-and-record and keep playing
+ * through the quiet earpiece, which reads as silence; naming the session type each time fixes the route. A browser
+ * without the API ignores this. */
+export function setAudioSessionType(root:{navigator?:unknown},type:'playback'|'play-and-record'|'auto'):boolean{
+  const session=(root.navigator as {audioSession?:{type?:string}}|undefined)?.audioSession;
+  if(!session||typeof session!=='object')return false;
+  try{if(session.type!==type)session.type=type;return session.type===type;}catch{return false;}
+}
 export const SILENT_SWITCH_HINT = 'Hafize konuşuyor · ses gelmiyorsa iPhone sessiz modda olabilir';
 export function statusText(state: VoiceModeState): string {
   switch (state) {
@@ -541,6 +550,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     // On a phone the microphone stays closed while Hafize's voice plays (see recognitionProfile). While a reply is
     // only being prepared it stays open, so the owner can still add to or redirect a long task by voice.
     if (speechProfile.halfDuplex && !tapped && (playbackActive || state === 'speaking')) return;
+    if (speechProfile.halfDuplex) setAudioSessionType(root, 'play-and-record');
     if(!nimSelected()&&!Recognition){setState('idle','Tarayıcı ses tanıma sunmuyor. Varsa ayarlardan NVIDIA Türkçe ses tanımayı seç.');return;}
     if(recognition){if(!overlapsReply()&&state!=='listening')setState('listening');return;}
     manualEnd = false;
@@ -836,6 +846,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   };
   const close = () => {
     if (state === 'closed') return;
+    if (speechProfile.halfDuplex) setAudioSessionType(root, 'auto');
     nimStatusAbort?.abort();nimStatusAbort=null;voiceLoadGeneration++;voiceDownloading?.abort();
     documentRef.dispatchEvent(new Event('hafize:voice-camera-close'));
     clearTimers();
@@ -946,7 +957,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       playbackActive=true; if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; } setState('speaking');
       if (speechProfile.halfDuplex) {
         // Release the microphone before the first word so the phone plays through the speaker at full volume.
-        stopRecognition(true); nimCapture.close();
+        stopRecognition(true); nimCapture.close(); setAudioSessionType(root, 'playback');
         const silentSwitchHint = speechProfile.ios && lastEngine === 'browser' && !silentHintShown;
         if (silentSwitchHint) silentHintShown = true;
         statusEl.textContent = silentSwitchHint ? SILENT_SWITCH_HINT : 'Hafize konuşuyor · sözünü kesmek için küreye dokun';
