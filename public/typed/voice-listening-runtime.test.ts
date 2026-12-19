@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installVoiceMode, isPlaybackEcho, voiceEndOfTurnDelay } from './voice-mode.ts';
+import { installVoiceMode, isPlaybackEcho, SILENT_SWITCH_HINT, voiceEndOfTurnDelay } from './voice-mode.ts';
 
 class FakeEl {
   dataset: Record<string, string> = {};
@@ -194,8 +194,8 @@ describe('overlapping microphone and assistant audio',()=>{
   expect(isPlaybackEcho('Bugün hava çok güzel gerçekten harika','Bugün hava çok güzel gerçekten harikaydı')).toBe(false);
   expect(isPlaybackEcho('Peki yarın ne yapacağız','Bugün hava çok güzel')).toBe(false);
  });
- it('re-arms while the request is busy, keeps listening during speech, and interrupts with a distinct final phrase',async()=>{
-  const p=page('iPhone Mobile');
+ it('re-arms while the request is busy, keeps listening during speech on desktop, and interrupts with a distinct final phrase',async()=>{
+  const p=page('Windows Chrome');
   p.controller.open();
   p.recognizers[0].onresult?.({results:result('Merhaba',true)});
   p.recognizers[0].onend?.();
@@ -236,7 +236,7 @@ describe('accurate natural interruption',()=>{
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım ama',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
  });
  it('stops audio on a distinct finalized phrase but waits for the complete turn',()=>{
-  const p=page('iPhone Mobile');p.controller.open();
+  const p=page('Windows Chrome');p.controller.open();
   p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
   p.input.disabled=true;p.notify();
   p.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'});
@@ -307,5 +307,51 @@ describe('adaptive Turkish endpoint fallback',()=>{
   await vi.advanceTimersByTimeAsync(600);expect(rec.stopCalls).toBe(1);
   rec.onend?.();expect(p.composer.sent).toBe(1);
   expect(p.input.value).toBe('Bana bir şey anlat');p.controller.destroy();
+ });
+});
+
+describe('phone playback is audible: the microphone yields while Hafize speaks',()=>{
+ const speaking=(p:ReturnType<typeof page>,on:boolean)=>p.emit('hafize:voice-output-state',{source:'voice-output',speaking:on,origin:on?'voice-mode':''});
+ it.each(['iPhone Mobile','Android Chrome'])('closes the microphone for the reply and reopens it afterwards on %s',async ua=>{
+  const p=page(ua);p.controller.open();
+  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+  await vi.advanceTimersByTimeAsync(1000);
+  p.input.disabled=true;p.notify();
+  const preparing=p.recognizers.at(-1)!;expect(preparing).toBeDefined();
+  const before=p.recognizers.length;
+  speaking(p,true);
+  expect(p.controller.state()).toBe('speaking');
+  expect(preparing.abortCalls).toBe(1);
+  expect(p.elements.get('.vm-status')?.textContent).toBe('Hafize konuşuyor · sözünü kesmek için küreye dokun');
+  p.input.disabled=false;p.notify();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(p.recognizers.length).toBe(before);
+  speaking(p,false);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(p.recognizers.length).toBe(before+1);
+  expect(p.controller.state()).toBe('listening');
+  p.controller.destroy();
+ });
+ it('still lets a tap on the orb interrupt Hafize and listen on iPhone',()=>{
+  const p=page('iPhone Mobile');p.controller.open();
+  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+  speaking(p,true);
+  const before=p.recognizers.length;
+  p.elements.get('.vm-orb')!.fire('click');
+  expect(p.recognizers.length).toBe(before+1);
+  p.controller.destroy();
+ });
+ it('warns once that the silent switch mutes the browser voice on iPhone, and never on desktop',()=>{
+  const timing=(p:ReturnType<typeof page>)=>p.emit('hafize:voice-stage-timing',{origin:'voice-mode',turn:1,engine:'browser',stage:'ttsRequested'});
+  const p=page('iPhone Mobile');p.controller.open();
+  timing(p);speaking(p,true);
+  expect(p.elements.get('.vm-status')?.textContent).toBe(SILENT_SWITCH_HINT);
+  speaking(p,false);timing(p);speaking(p,true);
+  expect(p.elements.get('.vm-status')?.textContent).toBe('Hafize konuşuyor · sözünü kesmek için küreye dokun');
+  p.controller.destroy();
+  const d=page('Windows Chrome');d.controller.open();timing(d);speaking(d,true);
+  expect(d.elements.get('.vm-status')?.textContent).not.toBe(SILENT_SWITCH_HINT);
+  expect(d.recognizers[0].abortCalls).toBe(0);
+  d.controller.destroy();
  });
 });

@@ -82,12 +82,19 @@ const IOS_NATURAL_END_GRACE_MS = 2400;
  * the next microphone session entirely after a forced stop.
  */
 export function recognitionProfile(userAgent: unknown): {
-  continuous: boolean; awaitNaturalEnd: boolean; noResultTimeoutMs: number; resumeAfterSpeechMs: number;
+  continuous: boolean; awaitNaturalEnd: boolean; noResultTimeoutMs: number; resumeAfterSpeechMs: number; halfDuplex: boolean; ios: boolean;
 } {
   const ios = typeof userAgent === 'string' && /iPhone|iPad|iPod|Macintosh.*Mobile/i.test(userAgent);
+  const android = typeof userAgent === 'string' && /Android/i.test(userAgent);
+  // 19 Aralık 2026, the owner's iPhone: the screen said "Hafize konuşuyor" and nothing could be heard. While a phone
+  // keeps the microphone open (Web Speech recognition or a getUserMedia stream), iOS switches the audio session to
+  // play-and-record and sends speech to the quiet earpiece or mutes it, and Android's recognizer takes audio focus
+  // from playback. On phones the microphone therefore closes while Hafize speaks and reopens when she stops; a tap
+  // on the orb still interrupts her. Desktop browsers keep listening during playback.
   return { continuous: !ios, awaitNaturalEnd: ios,
     noResultTimeoutMs: ios ? 14_000 : 22_000,
-    resumeAfterSpeechMs: ios ? 650 : 120 };
+    resumeAfterSpeechMs: ios ? 650 : 120,
+    halfDuplex: ios || android, ios };
 }
 
 /** Text-level echo rejection. This is not acoustic echo cancellation: browsers own
@@ -116,6 +123,9 @@ export function voiceEndOfTurnDelay(text:string,ios:boolean):number{
  return ios?(unfinished?3600:IOS_NATURAL_END_GRACE_MS):(unfinished?1300:END_OF_TURN_MS);
 }
 
+/** iPhone mutes the browser's own speech voice when the side switch is on silent; the downloaded and server voices
+ * play through a media element and are not muted. Shown once per conversation, on the first browser-voice reply. */
+export const SILENT_SWITCH_HINT = 'Hafize konuşuyor · ses gelmiyorsa iPhone sessiz modda olabilir';
 export function statusText(state: VoiceModeState): string {
   switch (state) {
     case 'listening': return 'Dinliyorum…';
@@ -298,6 +308,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   let echoReference = '';
   let echoUntil = 0;
   let playbackActive = false;
+  let lastEngine: VoiceEngine | '' = '', silentHintShown = false;
   let interruptedBySpeech=false;
   let listeningBlocked = false;
   const rememberPlayback = (text:string) => {if(text.trim()){if(!playbackActive&&now()>=echoUntil)echoReference='';echoReference=(echoReference+' '+text).slice(-1600);echoUntil=now()+2200;}};
@@ -525,8 +536,11 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     }, failed ? RESTART_DELAY_MS + (silentRetries - 1) * 250 : 700);
   };
 
-  const listen = () => {
+  const listen = (tapped = false) => {
     if (state === 'closed' || muted || documentRef.hidden || listeningBlocked) return;
+    // On a phone the microphone stays closed while Hafize's voice plays (see recognitionProfile). While a reply is
+    // only being prepared it stays open, so the owner can still add to or redirect a long task by voice.
+    if (speechProfile.halfDuplex && !tapped && (playbackActive || state === 'speaking')) return;
     if(!nimSelected()&&!Recognition){setState('idle','Tarayıcı ses tanıma sunmuyor. Varsa ayarlardan NVIDIA Türkçe ses tanımayı seç.');return;}
     if(recognition){if(!overlapsReply()&&state!=='listening')setState('listening');return;}
     manualEnd = false;
@@ -870,29 +884,29 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       if (input.disabled) {
         const stopped = interruptDirectReply();
         setState('thinking', stopped ? 'Yanıt durduruluyor…' : 'Ses durduruldu · işlem sürüyor');
-        listen();
+        listen(true);
       } else {
         setState('idle');
-        listen();
+        listen(true);
       }
     } else if (state === 'thinking' && input.disabled) {
       streamStopped=true; awaitingReply=false; stopFeeding(); stopSpeech(); clearTimers();
       const stopped=interruptDirectReply();
       setState('thinking',stopped?'Yanıt durduruluyor…':'Ses durduruldu · işlem sürüyor');
-      listen();
+      listen(true);
     } else if (state === 'listening') {
       if (screen.dataset.micPhase === 'silent') {
         // When the OS mic dot is on but nothing is transcribed, the orb
         // explicitly retries instead of behaving like a recording-stop button.
         stopRecognition(true);
         setState('idle', 'Mikrofon yeniden başlatılıyor…');
-        listen();
+        listen(true);
         return;
       }
       // During a healthy capture, a tap finishes the current utterance.
       manualEnd = true;
       stopRecognition(false);
-    } else if (state === 'idle' || state === 'paused') { if (muted) { muted = false; renderMute(); } listen(); }
+    } else if (state === 'idle' || state === 'paused') { if (muted) { muted = false; renderMute(); } listen(true); }
   };
   const onInputMutation = () => {
     if (state === 'closed') return;
@@ -928,7 +942,18 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const onOutputState = (event: Event) => {
     const detail = (event as CustomEvent).detail;
     if (state === 'closed' || detail?.source !== 'voice-output') return;
-    if (detail.speaking && (detail.origin === ORIGIN || detail.origin === 'voice-mode-sample')) { playbackActive=true; if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; } setState('speaking'); listen(); if(recognitionReady)statusEl.textContent='Hafize konuşuyor · mikrofon açık'; return; }
+    if (detail.speaking && (detail.origin === ORIGIN || detail.origin === 'voice-mode-sample')) {
+      playbackActive=true; if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; } setState('speaking');
+      if (speechProfile.halfDuplex) {
+        // Release the microphone before the first word so the phone plays through the speaker at full volume.
+        stopRecognition(true); nimCapture.close();
+        const silentSwitchHint = speechProfile.ios && lastEngine === 'browser' && !silentHintShown;
+        if (silentSwitchHint) silentHintShown = true;
+        statusEl.textContent = silentSwitchHint ? SILENT_SWITCH_HINT : 'Hafize konuşuyor · sözünü kesmek için küreye dokun';
+        return;
+      }
+      listen(); if(recognitionReady)statusEl.textContent='Hafize konuşuyor · mikrofon açık'; return;
+    }
     if (detail.speaking && detail.origin !== ORIGIN && detail.origin !== 'voice-mode-sample') return;
     if(!detail.speaking&&playbackActive){playbackActive=false;echoUntil=now()+2200;}
     if (!detail.speaking && state === 'speaking') {
@@ -938,7 +963,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'idle' && !muted) listen(); }, speechProfile.resumeAfterSpeechMs);
     }
   };
-  const onTiming=(event:Event)=>{const d=(event as CustomEvent).detail;if(state==='closed'||d?.origin!==ORIGIN||!['browser','piper','nim'].includes(d.engine))return;if(['ttsError','ttsTimeout','noPlayback'].includes(d.stage))timing.fail(d.turn,d.stage as VoiceFailure);else if(['ttsRequested','playback','stopReturned'].includes(d.stage))timing.mark(d.turn,d.stage,d.engine as VoiceEngine);else return;renderTiming();};
+  const onTiming=(event:Event)=>{const d=(event as CustomEvent).detail;if(state==='closed'||d?.origin!==ORIGIN||!['browser','piper','nim'].includes(d.engine))return;if(d.stage==='ttsRequested')lastEngine=d.engine as VoiceEngine;if(['ttsError','ttsTimeout','noPlayback'].includes(d.stage))timing.fail(d.turn,d.stage as VoiceFailure);else if(['ttsRequested','playback','stopReturned'].includes(d.stage))timing.mark(d.turn,d.stage,d.engine as VoiceEngine);else return;renderTiming();};
   const onProgress = (event: Event) => {
     const detail = (event as CustomEvent).detail;
     if (state !== 'speaking' || detail?.source !== 'voice-output'
