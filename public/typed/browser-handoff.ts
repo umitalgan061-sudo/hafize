@@ -1,4 +1,5 @@
 import {sharedWebUrl,type LiveTabClient,type SharedFrame,type SharedView,type SharedControl} from './local-browser-client.ts';
+import type {PageFacts} from './page-facts-export.ts';
 import {imagePoint,type RemoteAction} from './remote-browser-viewport.ts';
 import {runAgent,userChanges,describe,formatOutcome,type AgentState,type StepRequest,type StepResponse,type AgentLogEntry} from './browser-agent-driver.ts';
 
@@ -365,5 +366,7 @@ export function showHandoff(doc:Document,stage:HTMLElement,client:LiveTabClient,
   void model([]);
   return 'started';
  }
- return {take,give,stop,follow,beginTask,goal:()=>run?.goal??'',state:()=>closed?'closed':root.dataset.agentState||'starting',browsing:()=>Boolean(browse)&&!closed,url:()=>root.dataset.url&&root.dataset.url!=='hafize:yeni-sekme'?root.dataset.url:'',visit:(url:string)=>{if(!browse||closed)return false;void visit(url);return true;}};
+ // The tables and product data of the page as Hafize last read it, only while that reading is of the page now shown.
+ const facts=():PageFacts|null=>{if(closed||!view||view.sensitive||!frame||view.url!==frame.url)return null;return {url:view.url,title:view.title,tables:view.tables??[],offers:view.offers??[]};};
+ return {take,give,stop,follow,beginTask,facts,goal:()=>run?.goal??'',state:()=>closed?'closed':root.dataset.agentState||'starting',browsing:()=>Boolean(browse)&&!closed,url:()=>root.dataset.url&&root.dataset.url!=='hafize:yeni-sekme'?root.dataset.url:'',visit:(url:string)=>{if(!browse||closed)return false;void visit(url);return true;}};
 }
