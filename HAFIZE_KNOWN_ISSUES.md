@@ -1,5 +1,11 @@
 # Hafize bilinen sorunlar
 
+## 19 Aralık 2026 · Mantık ve görsel tarama
+
+- Tarama yöntemi: `@ts-nocheck` taşıyan 124 dosya geçici bir kopyada tür denetiminden geçirildi ve tanımsız adlar ayıklandı; tek gerçek hata komut kütüphanesi raporundaki `invalid` değişkeniydi (#1687, kapandı). Diğer uyarılar türsüz JavaScript'in yanlış alarmları.
+- `scripts/test-prompt-library-*.mjs` içindeki emekli betiklerin bir kısmı ana dalda da `api.saveItems is not a function` ile düşüyor; denetim paketinde değiller, dokunulmadı.
+- Görsel tarama: giriş ekranının ötesi sahibin Google oturumu gerektirdiği için oturum açılmış arayüz gerçek tarayıcıda incelenmedi. Kullanıcı müdahalesi bekliyor: gördüğü görsel sorunların ekran görüntüleri.
+
 ## 19 Aralık 2026 · Sesli sohbet ve yeni okuma yollarının sınırları
 
 - Telefonda Hafize konuşurken mikrofon kapalı; konuşurken araya girmek için küreye dokunmak gerekiyor (önceden sesle araya girilebiliyordu ama ses duyulmuyordu). NVIDIA ses tanıma seçiliyse mikrofon her yanıttan sonra yeniden açılıyor; iPhone bazı durumlarda izni yeniden sorabilir.

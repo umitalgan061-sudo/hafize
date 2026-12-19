@@ -1,5 +1,16 @@
 # Hafize yayın durumu
 
+## 19 Aralık 2026 · 3dba336 (#1687)
+
+- Komut kütüphanesinin tanı ekranı ve güvenli onarım `invalid is not defined` hatasıyla çöküyordu; düzeltildi. Render'a çıktı; açılış 7,3 sn, bellek 147 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Geri dönüş noktası: `982e246`.
+
+| Bileşen | Durum |
+|---|---|
+| Uygulama | Test geçti, birleştirildi, canlı (`3dba336`) |
+| Bulut işçisi | Değişmedi; canlı işçi `5a441be` |
+| Windows yardımcısı | Hash değişmedi (`ff99f2a9`) |
+| Android | Değişmedi |
+
 ## 19 Aralık 2026 · 7726502 (#1682), 3b1d361 (#1683), 6f4ac9c (#1684), 982e246 (#1685)
 
 Her sürüm ayrı yayınlandı ve doğrulandı (açılış, bellek, şifreli yedeğin geri okunması, üç işlev denetimi):
