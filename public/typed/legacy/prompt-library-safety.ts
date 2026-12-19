@@ -209,12 +209,16 @@
     const ids = new Set();
     const duplicateIds = [];
     const invalidIndexes = [];
+    // The report lists a few unreadable items with their reason. This array was missing, so opening the diagnostics
+    // threw "invalid is not defined" and the repair built on it never ran.
+    const invalid = [];
     let invalidBodies = 0;
     let invalidUseCounts = 0;
 
     rawItems.forEach((rawItem, index) => {
       if (!rawItem || typeof rawItem !== 'object') {
         invalidIndexes.push(index);
+        invalid.push({ index, reason: 'nesne değil' });
         return;
       }
       const itemId = typeof rawItem.id === 'string' ? rawItem.id : '';
@@ -222,7 +226,10 @@
       if (itemId) ids.add(itemId);
       if (typeof rawItem.body !== 'string' || !rawItem.body) invalidBodies += 1;
       if (!Number.isFinite(rawItem.useCount) || rawItem.useCount < 0) invalidUseCounts += 1;
-      if (!api?.normalizeItem?.(rawItem)) invalidIndexes.push(index);
+      if (!api?.normalizeItem?.(rawItem)) {
+        invalidIndexes.push(index);
+        invalid.push({ index, reason: !rawItem.body ? 'body boş' : 'model sınırlarına uymuyor' });
+      }
     });
 
     const promptIds = new Set(normalized.map((item) => item.id));
