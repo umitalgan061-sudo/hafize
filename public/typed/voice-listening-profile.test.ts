@@ -12,6 +12,7 @@ describe('real microphone listening profile', () => {
     expect(profile.awaitNaturalEnd).toBe(true);
     expect(profile.resumeAfterSpeechMs).toBeGreaterThan(120);
     expect(profile.noResultTimeoutMs).toBeGreaterThanOrEqual(12_000);
+    expect(profile.halfDuplex).toBe(true);
   });
 
   it.each([
@@ -23,6 +24,7 @@ describe('real microphone listening profile', () => {
     expect(profile.continuous).toBe(true);
     expect(profile.awaitNaturalEnd).toBe(false);
     expect(profile.resumeAfterSpeechMs).toBe(120);
+    expect(profile.halfDuplex).toBe(/Android/.test(agent));
   });
 
   it('uses a safe default for malformed or missing browser identifiers', () => {
