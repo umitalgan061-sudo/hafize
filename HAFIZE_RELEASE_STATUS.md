@@ -1,5 +1,22 @@
 # Hafize yayın durumu
 
+## 19 Aralık 2026 · 7726502 (#1682), 3b1d361 (#1683), 6f4ac9c (#1684), 982e246 (#1685)
+
+Her sürüm ayrı yayınlandı ve doğrulandı (açılış, bellek, şifreli yedeğin geri okunması, üç işlev denetimi):
+- `7726502` sesli sohbette telefon mikrofonu Hafize konuşurken kapanıyor: açılış 6,8 sn, 138 MB / 512 MB.
+- `3b1d361` Türkçe yönlendirme düzeltmesi: açılış 7,6 sn, 138 MB.
+- `6f4ac9c` canlı sekmeden Excel'e aktarma: açılış 6,9 sn, 145 MB.
+- `982e246` sıkıştırılmış shapefile okuma: açılış 7,3 sn, 131 MB. Canlı `/api/browser/versions`: commit `982e246`, yardımcı `sha256:ff99f2a939bb7c3e`, işçi `sha256:953401b93473575b` (değişmedi).
+
+Geri dönüş zinciri: 982e246 → `6f4ac9c` → `3b1d361` → `7726502` → `c72c5da`. Veri tablosu değişmedi; geri dönüş güvenli.
+
+| Bileşen | Durum |
+|---|---|
+| Uygulama | Test geçti, birleştirildi, canlı (`982e246`) |
+| Bulut işçisi | Değişmedi; canlı işçi `5a441be` |
+| Windows yardımcısı | Hash değişmedi (`ff99f2a9`) |
+| Android | Değişmedi (web sesli sohbet değişikliği Android tarayıcıda da geçerli) |
+
 ## 18 Aralık 2026 · Yeni yetenekler: d689abd (#1675), f724940 (#1676), 77fee39 (#1677), ea7ea33 (#1678), c99e718 (#1679), c72c5da (#1680)
 
 Her sürüm ayrı yayınlandı ve doğrulandı (açılış, bellek, şifreli yedeğin geri okunması, üç işlev denetimi):
