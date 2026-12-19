@@ -383,12 +383,21 @@ export function wavOf(pcm: ArrayLike<number>, sampleRate: number, gain = normali
 // played once inside a touch may play again later, and it is not muted by the switch.
 let player: HTMLAudioElement | null = null;
 let unlocked = false;
-/** Call from inside a touch, click or key press: lets later answers be heard on a phone. */
+// True while a chunk owns the element (from loading until it ends or is stopped). A touch may then not swap its source.
+let playerBusy = false;
+/**
+ * Call from inside a touch, click or key press: lets later answers be heard on a phone. 19 Aralık 2026: on the owner's
+ * iPhone voice chat said "Hafize konuşuyor" with nothing heard. Starting speech recognition interrupts the page's audio
+ * session, and an element primed once before that may resolve play() later and stay silent. So every touch primes the
+ * idle element again, not only the first one.
+ */
 export function unlockAudio(): void {
-  if (unlocked || typeof Audio !== 'function') return;
+  if (typeof Audio !== 'function' || playerBusy) return;
   try {
     player ||= new Audio();
     player.setAttribute('playsinline', '');
+    player.muted = false;
+    player.volume = 1;
     const silence = URL.createObjectURL(new Blob([wavOf(new Float32Array(800), 16000, 1) as Uint8Array<ArrayBuffer>], { type: 'audio/wav' }));
     player.src = silence;
     void player.play().then(() => { unlocked = true; }).catch(() => undefined).finally(() => URL.revokeObjectURL(silence));
@@ -406,7 +415,7 @@ export function playWavChunk(load:()=>Promise<Uint8Array>,text:string,callbacks:
   let stopped = false;
   let url = '';
   let timer: ReturnType<typeof setInterval> | null = null;
-  const clear = () => { if (timer) clearInterval(timer); timer = null; if (url) URL.revokeObjectURL(url); url = ''; };
+  const clear = () => { if (timer) clearInterval(timer); timer = null; if (url) URL.revokeObjectURL(url); url = ''; playerBusy = false; };
   const fail = (error: Error) => {
     if (stopped) return;
     stopped = true;
@@ -418,6 +427,10 @@ export function playWavChunk(load:()=>Promise<Uint8Array>,text:string,callbacks:
     const bytes = await load();
     if (stopped) return;
     const audio = (player ||= new Audio());
+    playerBusy = true;
+    audio.setAttribute?.('playsinline', '');
+    audio.muted = false;
+    audio.volume = 1;
     url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'audio/wav' }));
     audio.onended = () => { if (stopped) return; stopped = true; clear(); callbacks.onend?.(); };
     audio.onerror = () => fail(new Error('AUDIO_FAILED'));

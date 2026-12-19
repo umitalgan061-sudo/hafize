@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installVoiceMode, isPlaybackEcho, SILENT_SWITCH_HINT, voiceEndOfTurnDelay } from './voice-mode.ts';
+import { createMicReleaseGate, installVoiceMode, isPlaybackEcho, SILENT_SWITCH_HINT, voiceEndOfTurnDelay } from './voice-mode.ts';
 
 class FakeEl {
   dataset: Record<string, string> = {};
@@ -271,7 +271,7 @@ it('does not silently send only the first half of a sentence when the rest is pr
 
 
 it('keeps finalized speech queued when an ongoing task declines implicit interruption',()=>{
- const p=page('iPhone Mobile');p.controller.open();
+ const p=page('Android Chrome');p.controller.open();
  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
  p.input.disabled=true;p.composer.acceptsInterrupt=false;p.notify();
  p.recognizers[1].onresult?.({results:result('Başka bir şey soracağım',true)});p.recognizers[1].onend?.();
@@ -312,7 +312,7 @@ describe('adaptive Turkish endpoint fallback',()=>{
 
 describe('phone playback is audible: the microphone yields while Hafize speaks',()=>{
  const speaking=(p:ReturnType<typeof page>,on:boolean)=>p.emit('hafize:voice-output-state',{source:'voice-output',speaking:on,origin:on?'voice-mode':''});
- it.each(['iPhone Mobile','Android Chrome'])('closes the microphone for the reply and reopens it afterwards on %s',async ua=>{
+ it.each(['Android Chrome'])('closes the microphone for the reply and reopens it afterwards on %s',async ua=>{
   const p=page(ua);p.controller.open();
   p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
   await vi.advanceTimersByTimeAsync(1000);
@@ -330,6 +330,34 @@ describe('phone playback is audible: the microphone yields while Hafize speaks',
   await vi.advanceTimersByTimeAsync(700);
   expect(p.recognizers.length).toBe(before+1);
   expect(p.controller.state()).toBe('listening');
+  p.controller.destroy();
+ });
+ it('keeps the iPhone microphone closed from sending until the reply has been spoken, then reopens it',async()=>{
+  const p=page('iPhone Mobile');p.controller.open();
+  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+  const before=p.recognizers.length;
+  p.input.disabled=true;p.notify();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(p.recognizers.length).toBe(before);
+  speaking(p,true);
+  expect(p.controller.state()).toBe('speaking');
+  expect(p.elements.get('.vm-status')?.textContent).toBe('Hafize konuşuyor · sözünü kesmek için küreye dokun');
+  p.input.disabled=false;p.notify();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(p.recognizers.length).toBe(before);
+  speaking(p,false);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(p.recognizers.length).toBe(before+1);
+  expect(p.controller.state()).toBe('listening');
+  p.controller.destroy();
+ });
+ it('lets a tap on the orb open the iPhone microphone while a long reply is still being prepared',()=>{
+  const p=page('iPhone Mobile');p.controller.open();
+  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+  p.input.disabled=true;p.notify();
+  const before=p.recognizers.length;
+  p.elements.get('.vm-orb')!.fire('click');
+  expect(p.recognizers.length).toBe(before+1);
   p.controller.destroy();
  });
  it('still lets a tap on the orb interrupt Hafize and listen on iPhone',()=>{
@@ -357,18 +385,19 @@ describe('phone playback is audible: the microphone yields while Hafize speaks',
 });
 
 describe('iPhone audio route follows the conversation',()=>{
- it('names the play-and-record session to listen, playback to speak and auto on close',async()=>{
+ it('lets the phone choose the session while listening, names playback to speak and gives it back afterwards',async()=>{
   const audioSession={type:'auto'};
   const p=page('iPhone Mobile',{audioSession});
   p.controller.open();
-  expect(audioSession.type).toBe('play-and-record');
+  expect(audioSession.type).toBe('auto');
   p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
   p.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'});
   expect(audioSession.type).toBe('playback');
   p.input.disabled=false;p.notify();
   p.emit('hafize:voice-output-state',{source:'voice-output',speaking:false,origin:''});
   await vi.advanceTimersByTimeAsync(700);
-  expect(audioSession.type).toBe('play-and-record');
+  expect(audioSession.type).toBe('auto');
+  expect(p.recognizers.length).toBe(2);
   p.controller.close();
   expect(audioSession.type).toBe('auto');
  });
@@ -380,5 +409,32 @@ describe('iPhone audio route follows the conversation',()=>{
   const old=page('iPhone Mobile');old.controller.open();
   expect(()=>old.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'})).not.toThrow();
   old.controller.destroy();
+ });
+});
+
+describe('replies wait for the iPhone microphone to be released',()=>{
+ const gate=(enabled:boolean)=>{
+  let t=0,busy=true;const timers:Array<{at:number;fn:()=>void}>=[];const fired:string[]=[];
+  const g=createMicReleaseGate({enabled:()=>enabled,busy:()=>busy,now:()=>t,waitMs:900,schedule:(fn,ms)=>timers.push({at:t+ms,fn})});
+  const tick=(ms:number)=>{const end=t+ms;while(true){timers.sort((a,b)=>a.at-b.at);const next=timers[0];if(!next||next.at>end)break;timers.shift();t=next.at;next.fn();}t=end;};
+  return {g,fired,tick,release:()=>{busy=false;}};
+ };
+ it('plays at once when nothing is capturing or on other phones',()=>{
+  const off=gate(false);off.g.run(()=>off.fired.push('a'));expect(off.fired).toEqual(['a']);
+  const on=gate(true);on.release();on.g.run(()=>on.fired.push('a'));expect(on.fired).toEqual(['a']);
+ });
+ it('holds replies in order until the capture ends',()=>{
+  const x=gate(true);
+  x.g.run(()=>x.fired.push('first'));x.g.run(()=>x.fired.push('second'));
+  expect(x.fired).toEqual([]);expect(x.g.pending()).toBe(true);
+  x.tick(200);expect(x.fired).toEqual([]);
+  x.release();x.tick(40);
+  expect(x.fired).toEqual(['first','second']);expect(x.g.pending()).toBe(false);
+ });
+ it('never holds a reply longer than the wait, and drops a cancelled one',()=>{
+  const x=gate(true);let alive=true;
+  x.g.run(()=>x.fired.push('cancelled'),()=>alive);x.g.run(()=>x.fired.push('kept'));
+  alive=false;x.tick(950);
+  expect(x.fired).toEqual(['kept']);
  });
 });
