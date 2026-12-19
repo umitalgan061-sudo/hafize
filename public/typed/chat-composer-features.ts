@@ -6,6 +6,7 @@
 import { hafizeApi } from './hafize-api.ts';
 import { xlsxToText } from './xlsx-text.ts';
 import { docxToText, pptxToText, zipListing } from './docx-text.ts';
+import { shapefileZipText } from './shapefile-text.ts';
 (() => {
   'use strict';
 
@@ -77,7 +78,7 @@ import { docxToText, pptxToText, zipListing } from './docx-text.ts';
       const bytes = new Uint8Array(await file.arrayBuffer());
       let text = '';
       if (/\.pptx$/i.test(file.name)) text = await pptxToText(bytes);
-      else if (/\.zip$/i.test(file.name)) text = `Zip içeriği:\n${zipListing(bytes)}`;
+      else if (/\.zip$/i.test(file.name)) { const layers = await shapefileZipText(bytes).catch(() => null); text = (layers ? layers + '\n\n' : '') + `Zip içeriği:\n${zipListing(bytes)}`; }
       else if (looksLikeText(bytes)) text = new TextDecoder().decode(bytes);
       if (!text.trim()) text = `[${file.name}: ${file.type || 'bilinmeyen tür'}, ${Math.max(1, Math.round(file.size / 1024))} KB. Bu dosyanın içeriği metin olarak okunamıyor; Hafize yalnızca adını, türünü ve boyutunu biliyor.]`;
       const stored = await hafizeApi.uploadDocument(text, file.name, 'text/plain');
