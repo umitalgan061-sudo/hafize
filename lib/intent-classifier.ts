@@ -75,7 +75,7 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:beni .{0,12}kaldır|kaldır.{0,4} beni|uyuyakal\\p{L}*|kalkmam (?:lazım|gerek)|erken kalk\\p{L}*)', 3.5),
     w('ekran\\p{L}* .{0,24}(?:göz|yak|parlak|kıs|karart|aydınlat|yorul)\\p{L}*', 3.5),
     w('(?:uyandır|kaldır beni|ekran(?:ı)? (?:çok )?parlak|telefon (?:et|aç)|alarm|zamanlayıcı|geri sayım|kronometre|el feneri|fener(?:i)?|bluetooth|wi-?fi|parlaklı[kğ]|ses(?:i|ini)? .{0,15}(?:aç|kıs|yükselt|azalt|artır))', 3.5),
-    w('(?:ara' + E + '|arar mısın|telefon et|sms|mesaj (?:gönder|at|yolla))', 1.5),
+    w('(?:ara(?! sıra)' + E + '|arar mısın|telefon et|sms|mesaj (?:gönder|at|yolla))', 1.5),
     w('(?:uygulama(?:yı|sını)? aç|whatsapp(?:ı)? aç|kamera(?:yı)? aç|spotify(?:ı)? aç)', 3),
     // Discomfort the phone can fix and fear of oversleeping: "telefon gözümü alıyor", "uyanamazsam".
     w('(?:uyanamaz|uyanamam|uyanmazsam|gözümü açama|kalkamaz|kalkamam)\\p{L}*', 3.5),
@@ -89,7 +89,9 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:siteye|sitesine|sayfaya|sayfasına|web sitesi|siteyi|sayfayı|sitesini|sayfasını) ?(?:gir|git|aç|bak)?', 2),
     w('(?:tıkla|formu doldur|butona bas|giriş yap)', 1.5),
     w('(?:aşağı|yukarı)? ?kaydır\\p{L}*|en (?:altına|alta|üstüne|üste|başına) (?:in|çık|git)\\p{L}*|(?:ilk|ikinci|üçüncü|dördüncü|son|\\d\\.?) sonuc\\p{L}* (?:aç|tıkla|gir)\\p{L}*|sekme\\p{L}*|hangi sayfa\\p{L}*|(?:bu|şu|açık|mevcut) (?:sayfa|site)\\p{L}*|(?:google|youtube|wikipedia|vikipedi|chatgpt|twitter|facebook|linkedin|amazon|trendyol|hepsiburada|sahibinden)\\p{L}* (?:aç|git|gir)\\p{L}*', 3.5),
-    w('(?:(?:sayfasını|sitesini|adresini|linki|bağlantıyı) (?:aç|ziyaret et|görüntüle)|(?:sekme|sekmeyi|sekmede|sekmeleri|sekmelerde) (?:aç|göster|değiştir|kapat)|tarayıcıda aç)', 4)
+    w('(?:(?:sayfasını|sitesini|adresini|linki|bağlantıyı) (?:aç|ziyaret et|görüntüle)|(?:sekme|sekmeyi|sekmede|sekmeleri|sekmelerde) (?:aç|göster|değiştir|kapat)|tarayıcı(?:da|nda|mda) (?:\\S+ ){0,3}(?:aç|göster|gir)\\p{L}*)', 4),
+    // A field on the page in front of the owner: "açık olan sayfadaki adres alanını doldur".
+    w('(?:sayfa|site|form)\\p{L}* .{0,30}(?:alan|kutu|kutucu[kğ])\\p{L}* .{0,12}(?:doldur|yaz|seç|işaretle)\\p{L}*', 3.5)
   ],
   email: [
     w('(?:gmail|e[- ]?posta\\p{L}*|mail\\p{L}*|gelen kutu|postalar)', 3.5),
@@ -123,7 +125,8 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:açık|nöbetçi) (?:eczane|market|restoran|kafe|benzinlik)\\p{L}*|(?:eczane|market|restoran|kafe|benzinlik)\\p{L}* .{0,20}açık', 3),
     w('hangi(?:si)? .{0,24}daha (?:iyi|uygun|ucuz|mantıklı|hızlı)', 3),
     // Searching the web is research, not a phone call ("internette ara").
-    w('(?:internet|web|google|net)\\p{L}* (?:\\p{L}+ )?ara\\p{L}*', 3.5),
+    // The topic can run several words between the place and the verb: "webde Ankara tiyatro programını ara".
+    w('(?:internet\\p{L}*|web\\p{L}*|google\\p{L}*|netten|nette) (?:\\S+ ){0,6}ara(?! sıra)(?:r mısın|yabilir misin|yın|' + E + ')', 3.5),
     w('(?:araştır|araştırma|derinlemesine|kaynak(?:larıyla|lı|ları|lar)|rapor hazırla|karşılaştır|literatür|analiz et)', 3),
     w('(?:son (?:gelişmeler|haberler|durum)|güncel|bugünkü|haberler|en yeni)', 2),
     w('(?:fiyatı ne kadar|kaç para|kur(?:u)? ne|ne alemde|kaç (?:lira|tl|dolar|euro)|(?:dolar|euro|altın|borsa)' + E + ')', 2.5)
