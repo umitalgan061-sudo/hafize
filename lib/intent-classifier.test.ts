@@ -183,3 +183,22 @@ describe('intent agreement in the observability summary',()=>{
     ]);
   });
 });
+
+// New phrasings written for the 19 Aralık fix, not copied from the evaluation pool.
+describe('web search, browser fields and "ara sıra"',()=>{
+  it.each([
+    ['internette Mansur Yavaş açıklamaları hakkında ara','research'],
+    ['googleda en yakın nöbetçi eczaneyi ara','research'],
+    ['netten Kapadokya balon turu ara','research'],
+    ['webde ArcGIS Pro 3.4 yenilikleri ara','research'],
+    ['kardeşimi ara','device'],
+    ['tarayıcımda haritayı aç','browse'],
+    ['tarayıcında sahibinden aç','browse'],
+    ['bu sitedeki e-posta kutusuna adresimi yaz','browse'],
+    ['formdaki tarih alanını doldur','browse']
+  ] as Array<[string,Intent]>)('%s → %s',(text,intent)=>{expect(classifyIntent(text).intent).toBe(intent);});
+  it('does not read "ara sıra" as a call or a search',()=>{
+    expect(classifyIntent('ara sıra uğrarım').intent).not.toBe('device');
+    expect(classifyIntent('net olarak ara sıra gelirim').intent).not.toMatch(/device|research/);
+  });
+});
