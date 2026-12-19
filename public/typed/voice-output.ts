@@ -90,7 +90,9 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
   const text=queue.shift()!;
   // Outside voice chat nothing should be listening while Hafize reads aloud, so on iPhone the reply goes to the
   // loudspeaker rather than the earpiece a finished dictation can leave behind (voice-mode.ts sets it during voice chat).
-  if(IOS.test(String(root.navigator?.userAgent||''))&&documentRef.documentElement?.dataset?.voiceMode!=='true'){const session=(root.navigator as {audioSession?:{type?:string}}).audioSession;try{if(session&&session.type!=='playback'){session.type='playback';routedToSpeaker=true;}}catch{}}
+  // In voice chat the microphone is already closed by now (voice-mode.ts), so the same applies there; voice-mode.ts
+  // gives the session back when it listens again.
+  if(IOS.test(String(root.navigator?.userAgent||''))){const session=(root.navigator as {audioSession?:{type?:string}}).audioSession;try{if(session&&session.type!=='playback'){session.type='playback';if(documentRef.documentElement?.dataset?.voiceMode!=='true')routedToSpeaker=true;}}catch{}}
   const progress=(charIndex:number,charLength:number)=>{if(token!==generation)return;if(charIndex<0)timingEvent('playback');const Custom=(root as typeof globalThis).CustomEvent;if(typeof Custom!=='function'||typeof documentRef.dispatchEvent!=='function')return;documentRef.dispatchEvent(new Custom(VOICE_OUTPUT_PROGRESS_EVENT,{detail:{source:'voice-output',origin,text,charIndex,charLength}}));};
   const chosen=chosenVoice();
   timingEngine=chosen===NIM_TTS_VOICE?'nim':isPiperVoice(chosen)?'piper':'browser';timingEvent('ttsRequested');

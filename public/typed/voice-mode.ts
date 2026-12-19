@@ -75,6 +75,7 @@ const END_OF_TURN_MS = 550;
 const RESTART_DELAY_MS = 450;
 const RECOGNITION_START_TIMEOUT_MS = 6000;
 const RECOGNITION_STOP_TIMEOUT_MS = 1800;
+const MIC_RELEASE_WAIT_MS = 900;
 const IOS_NATURAL_END_GRACE_MS = 2400;
 
 /** Browser recognition has no permanent full-duplex stream. On iOS, prefer
@@ -129,6 +130,30 @@ export function voiceEndOfTurnDelay(text:string,ios:boolean):number{
  * is needed while the microphone listens. After speech recognition iOS can stay in play-and-record and keep playing
  * through the quiet earpiece, which reads as silence; naming the session type each time fixes the route. A browser
  * without the API ignores this. */
+/**
+ * Holds replies until the microphone has been released, in order. A reply runs at once when the gate is off or nothing
+ * is capturing; otherwise it waits until capture ends or `waitMs` has passed since the oldest waiting reply, and replies
+ * that were cancelled meanwhile (alive() false) are dropped.
+ */
+export function createMicReleaseGate(options:{enabled:()=>boolean;busy:()=>boolean;now:()=>number;waitMs:number;schedule:(fn:()=>void,ms:number)=>unknown}){
+  const queue:Array<{fire:()=>void;alive:()=>boolean;since:number}>=[];
+  let scheduled=false;
+  const pump=()=>{
+    scheduled=false;
+    while(queue.length&&!queue[0]!.alive())queue.shift();
+    if(!queue.length)return;
+    if(options.enabled()&&options.busy()&&options.now()-queue[0]!.since<options.waitMs){scheduled=true;options.schedule(pump,40);return;}
+    for(const item of queue.splice(0))if(item.alive())item.fire();
+  };
+  return {
+    run(fire:()=>void,alive:()=>boolean=()=>true){
+      if(!queue.length&&!(options.enabled()&&options.busy())){fire();return;}
+      queue.push({fire,alive,since:options.now()});
+      if(!scheduled)pump();
+    },
+    pending:()=>queue.some(item=>item.alive())
+  };
+}
 export function setAudioSessionType(root:{navigator?:unknown},type:'playback'|'play-and-record'|'auto'):boolean{
   const session=(root.navigator as {audioSession?:{type?:string}}|undefined)?.audioSession;
   if(!session||typeof session!=='object')return false;
@@ -317,6 +342,10 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   let echoReference = '';
   let echoUntil = 0;
   let playbackActive = false;
+  // Recognizers that were started and have not fired "end" yet, aborted ones included. On iPhone the microphone is
+  // only really released at "end"; a reply that starts playing before that goes to the earpiece or stays near silent.
+  const liveMics = new Set<RecognitionLike>();
+  let speakToken = 0;
   let lastEngine: VoiceEngine | '' = '', silentHintShown = false;
   let interruptedBySpeech=false;
   let listeningBlocked = false;
@@ -412,15 +441,26 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
 
   // ---- conversation loop ---------------------------------------------------------------------
   const stopSpeech = () => {
+    speakToken += 1;
     const Custom = root.CustomEvent;
     timing.mark(timing.current,'stopRequested');
     if (typeof Custom === 'function') documentRef.dispatchEvent(new Custom(STOP_EVENT));
+  };
+  // iPhone: hand a reply to the speaker only once every recognizer has ended (at most MIC_RELEASE_WAIT_MS later).
+  const micGate = createMicReleaseGate({ enabled: () => speechProfile.ios, busy: () => liveMics.size > 0, now, waitMs: MIC_RELEASE_WAIT_MS, schedule: (fn, ms) => setTimeout(fn, ms) });
+  const speakWhenMicFree = (detail: Record<string, unknown>) => {
+    const Custom = root.CustomEvent;
+    if (typeof Custom !== 'function') return;
+    const token = speakToken;
+    micGate.run(() => documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail })), () => token === speakToken && state !== 'closed');
   };
   const stopRecognition = (abort = false) => {
     const active = recognition;
     if (abort) { recognition = null; recognitionReady=false; clearRecognitionTimers(); }
     if (!active) return;
     try { if (abort) active.abort(); else active.stop(); } catch { /* already ended */ }
+    // A recognizer that never fires "end" after abort must not hold replies back.
+    if (abort) setTimeout(() => { if (recognition !== active) liveMics.delete(active); }, MIC_RELEASE_WAIT_MS * 2);
     if (abort || recognition !== active) return;
     if (recognitionStopTimer) clearTimeout(recognitionStopTimer);
     // Some iOS WebKit builds do not fire "end" after stop(). This would freeze
@@ -463,7 +503,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     if (!streamStarted) { streamStarted = true; if(responseNoticeTimer) clearTimeout(responseNoticeTimer); responseNoticeTimer=null; setCaption(['', '', ''], 'hafize'); }
     // Only actual playback progress supplies echo reference, not queued future speech.
     timing.mark(timing.current,'phrase');
-    documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: piece, origin: ORIGIN, append: true, timingTurn:timing.current } }));
+    speakWhenMicFree({ text: piece, origin: ORIGIN, append: true, timingTurn:timing.current });
   };
 
   // A cancelable, dedicated event keeps voice interruption independent from
@@ -550,7 +590,13 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     // On a phone the microphone stays closed while Hafize's voice plays (see recognitionProfile). While a reply is
     // only being prepared it stays open, so the owner can still add to or redirect a long task by voice.
     if (speechProfile.halfDuplex && !tapped && (playbackActive || state === 'speaking')) return;
-    if (speechProfile.halfDuplex) setAudioSessionType(root, 'play-and-record');
+    // iPhone keeps the microphone closed from the moment a turn is sent until the reply has been spoken: a capture that
+    // is still running (or only just aborted) when playback begins sends Hafize's voice to the earpiece. A tap on the
+    // orb still opens it to redirect a long task.
+    if (speechProfile.ios && !tapped && (awaitingReply || input.disabled || pendingUtterance !== '' || micGate.pending())) return;
+    // Let WebKit pick the record category itself while capturing; an explicit play-and-record type can stay in force
+    // after the capture ends and keep later playback on the earpiece.
+    if (speechProfile.halfDuplex) setAudioSessionType(root, 'auto');
     if(!nimSelected()&&!Recognition){setState('idle','Tarayıcı ses tanıma sunmuyor. Varsa ayarlardan NVIDIA Türkçe ses tanımayı seç.');return;}
     if(recognition){if(!overlapsReply()&&state!=='listening')setState('listening');return;}
     manualEnd = false;
@@ -687,6 +733,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       stopRecognition(false);
     };
     current.onend = () => {
+      liveMics.delete(current);
       if (recognition !== current) return;
       recognition = null;
       recognitionReady=false;
@@ -711,6 +758,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     };
     try {
       current.start();
+      liveMics.add(current);
       recognitionStartTimer = setTimeout(() => {
         recognitionStartTimer = null;
         if (recognition !== current || recognitionStarted) return;
@@ -947,7 +995,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       setCaption(['', '', ''], 'hafize');
       // Arm before dispatch: a synchronous playback-start event must be able to cancel it.
       resumeTimer = setTimeout(() => { resumeTimer = null; if (state === 'thinking') listen(); }, 1500);
-      documentRef.dispatchEvent(new Custom(SPEAK_EVENT, { detail: { text: reply, origin: ORIGIN, timingTurn:timing.current } }));
+      speakWhenMicFree({ text: reply, origin: ORIGIN, timingTurn:timing.current });
     } else {timing.fail(timing.current,'emptyReply');renderTiming();listen();}
   };
   const onOutputState = (event: Event) => {
