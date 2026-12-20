@@ -604,7 +604,7 @@ function boundedEnvInteger(value, fallback, min, max) {
   return Number.isInteger(parsed) ? Math.min(Math.max(parsed, min), max) : fallback;
 }
 
-async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exactModel = false) {
+async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exactModel = false, light = false) {
   if (!NVIDIA_API_KEY) {
     const error = new Error('NVIDIA_NOT_CONFIGURED');
     error.status = 503;
@@ -628,7 +628,7 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
     // One bad model must not trip the breaker for the rest; only a chain that failed as a whole counts.
     const routed=Boolean(!exactModel&&payload&&MODEL_ROUTER.shouldRoute(payload));
     const response = routed
-      ? await MODEL_ROUTER.send(init.body, deliver, init.signal, expertId, voiceFast)
+      ? await MODEL_ROUTER.send(init.body, deliver, init.signal, expertId, voiceFast, light)
       : await deliver(init.body, init.signal);
     if(!routed&&response.status===400&&payload){
       const compatibility=await compatibilityFailure(response);
@@ -1650,12 +1650,14 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       const completion = normalizeRootCompletion(raw);
       return { content: completion.content, toolCalls: completion.toolCalls, wrote: false, routedModel:completionOrigin(raw) };
     }
+    // A plain chat line without tools starts on a quick model (request-understanding mode "fast").
+    const quickChat = lightTurn && understood.mode === 'fast';
     const upstream = await nvidiaFetch('/chat/completions', {
       method: 'POST',
       signal: requestAbort.signal,
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       body: JSON.stringify({ ...payload, stream: true, stream_options: { include_usage: true } })
-    });
+    }, undefined, false, false, quickChat);
     if (!upstream.ok || !upstream.body) {
       const detail = await upstream.text();
       const error = new Error('NVIDIA_CHAT_ERROR');

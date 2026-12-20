@@ -197,7 +197,12 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
   }
 
   /** Sends one chat request down the chain. The last response is returned unread, whatever it was. */
-  async function send(rawBody: string, deliver: Send, signal?: AbortSignal | null, expertId?: string, voiceFast=false): Promise<Response> {
+  /**
+   * light: a plain chat line with no tools (request-understanding mode "fast"). Quick models are tried
+   * before the large reasoning models, with the same timeouts and the whole chain behind them, so a
+   * greeting does not wait on (or spend) the flagship. A model the person picked still goes first.
+   */
+  async function send(rawBody: string, deliver: Send, signal?: AbortSignal | null, expertId?: string, voiceFast=false, light=false): Promise<Response> {
     const payload = JSON.parse(rawBody) as Record<string, unknown>;
     const allAttempts = attemptsFor(String(payload.model), payload, expertId);
     // Every candidate failed moments ago: probe a couple, not the whole chain.
@@ -210,8 +215,15 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     const fast = allAttempts.filter(id=>/lightning|bolt|flash/i.test(id));
     if (!fast.length && allAttempts.includes(String(payload.model))) fast.push(String(payload.model));
     let learned=fast; if(voice){try{const ranked=preferVoice(fast);if(ranked.length===fast.length&&new Set(ranked).size===fast.length&&ranked.every(id=>fast.includes(id)))learned=[...ranked];}catch{/* default order */}}
-    const attempts = voice ? [...learned,...allAttempts.filter(id=>!fast.includes(id))].slice(0,3) : allAttempts;
-    const lane=voice?{lane:'voice' as const}:{};
+    const requested = String(payload.model);
+    const personPicked = !expertId && allAttempts[0] === requested && requested !== chain[0] && !keepFirst.includes(requested);
+    const quick = allAttempts.filter(id=>/lightning|bolt|flash/i.test(id));
+    const toolless = !Array.isArray(payload.tools) || payload.tools.length === 0;
+    const lightOrder = light && !voice && toolless
+      ? (personPicked ? [requested, ...quick.filter(id=>id!==requested), ...allAttempts.filter(id=>id!==requested&&!quick.includes(id))] : [...quick, ...allAttempts.filter(id=>!quick.includes(id))])
+      : null;
+    const attempts = voice ? [...learned,...allAttempts.filter(id=>!fast.includes(id))].slice(0,3) : lightOrder ?? allAttempts;
+    const lane=voice?{lane:'voice' as const}:lightOrder?{lane:'light' as const}:{};
     let lastError: unknown = null;
     let compatibilityRetries = 0;
     let omitStreamUsage = false;

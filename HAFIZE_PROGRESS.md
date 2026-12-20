@@ -1,5 +1,11 @@
 # Hafize ilerleme kaydı
 
+## 20 Aralık 2026 · ULTIMATE Paket 2: görev karmaşıklığına göre model seçimi (ilk adım)
+
+- Sorun: NVIDIA yolunda "merhaba", "teşekkürler" gibi araçsız düz sohbet satırları da her zaman en büyük modelle (Nemotron Ultra) başlıyordu; yavaş ve ücretsiz kotayı gereksiz harcıyor.
+- Değişiklik: istek anlama "hızlı" dediği araçsız turlar hızlı modellerle başlıyor; başarısız olurlarsa zincirin tamamı arkada (`lib/model-router.ts`, `server.ts`). Araçlı istekler, uzman ajanlar, ses şeridi ve kişinin seçtiği model değişmedi.
+- Test: `lib/model-router.test.ts` (dört senaryo). Canlı gecikme kazancı sahip oturumu gerektirdiği için ölçülmedi; denemeler `lane: 'light'` ile kayda geçiyor, ölçüm yönetimdeki çalışma kanıtından okunabilir.
+
 ## 20 Aralık 2026 · ULTIMATE Paket 1, ikinci tur: Türkçe anlama
 
 - Üçüncü geliştirme turu: 100 yeni cümle (ilk ölçüm 84/100) yazıldı ve `turkish-routing-dev-v2.json`'a eklendi (toplam 343, şimdi %100).

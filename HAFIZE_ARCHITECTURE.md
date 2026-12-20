@@ -1,5 +1,9 @@
 # Hafize mimari özeti (devir için)
 
+## 20 Aralık 2026 · Hafif sohbet şeridi
+
+`understandRequest` bir mesajı araçsız düz sohbet (`mode: 'fast'`) okuduğunda ajan kök turu `nvidiaFetch(..., light=true)` ile `MODEL_ROUTER.send`'e gider. Router araçsız bir istekte hızlı modelleri (adında lightning/bolt/flash geçen ve zincirde olanlar) büyük akıl yürütme modellerinden önce dener; zaman aşımları ve zincirin geri kalanı aynıdır, kişinin seçtiği model yine ilk sıradadır, araçlı istek ve sıradan tur değişmez. Denemeler `lane: 'light'` ile genel çalışma kanıtına yazılır. Oturum açmış kişinin kök turu önce Groq'a gider; bu şerit NVIDIA'nın yanıtladığı durumlarda (Groq yapılandırılmamış veya bütçesi dolmuş, ekli dosya, connector) etkilidir.
+
 ## 18 Aralık 2026 · Görev durum sözlüğü
 
 `lib/task-lifecycle.ts` orchestrator koşusunun iç durumunu (`running / awaiting_approval / succeeded / failed / aborted` ve `abortReason`) kullanıcıya dönük tek sözlüğe çevirir: `queued, planning, running, waiting_for_user, paused, retrying, completed, failed, cancelled`. Çeviri salt okumadır; koşunun kendisini değiştirmez. Sekme durumu (#1660) yalnız işçi bellekte tutulur, diske veya yedeğe yazılmaz.
