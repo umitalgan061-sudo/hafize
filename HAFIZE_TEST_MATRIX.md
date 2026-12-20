@@ -1,5 +1,15 @@
 # Hafize test matrisi
 
+## 20 Aralık 2026 · Ses testleri
+
+| Alan | Test | Durum |
+|---|---|---|
+| iPhone mikrofon döngüsü | `voice-listening-runtime.test.ts`: gönderimden konuşma bitene kadar mikrofon kapalı, küreye dokunmak açıyor, ses oturumu auto → playback → auto | Geçti |
+| Mikrofon bırakma kapısı | `createMicReleaseGate`: sıra korunuyor, en fazla 900 ms, iptal edilen yanıt düşüyor | Geçti |
+| Ses öğesi kilidi | `voice-audio-unlock.test.ts`: her dokunuşta yeniden açma, çalarken dokunmama, tam ses | Geçti |
+| Yedek ses | `voice-phone.test.ts`: indirilen ses başlamazsa cihaz sesi, yanıt başına bir kez | Geçti |
+| Gerçek iPhone hoparlörü | Sahibin cihazında | Bekliyor |
+
 ## 19 Aralık 2026 · Sesli sohbet sesi, yönlendirme, Excel'e aktarma, shapefile
 
 | Kanıt türü | Durum |

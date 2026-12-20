@@ -1,5 +1,11 @@
 # Hafize bilinen sorunlar
 
+## 20 Aralık 2026 · iPhone sesli sohbet: ses yolu ve yedek ses
+
+- 19 Aralık akşamı sahibin ekran görüntüsünde Hafize konuşurken mikrofon simgesi açıktı. iPhone yanıt hazırlanırken mikrofonu yeniden açıyordu; yanıt başlarken mikrofon henüz kapanmadığı için ses ahizeye gidiyor ya da çok kısık çıkıyordu. #1690 (117b42d, canlı): iPhone'da cümle gönderildiği andan konuşma bitene kadar mikrofon kapalı; yanıt, mikrofon kapanana kadar en fazla 0,9 sn bekliyor; ses her cümleden önce hoparlöre veriliyor; ortak ses öğesi her dokunuşta tam seviyede yeniden açılıyor; tek konuşmacılı seslerde boş "Türkçe konuşmacı" kutusu gizli.
+- Yedek ses: indirilen ses ya da NVIDIA sesi başlatılamazsa yanıt artık sessiz kalmıyor; aynı yanıt cihazın kendi Türkçe sesiyle okunuyor ve ekranda nedeni yazıyor. Yanıt başına bir kez; sonraki yanıt yine seçilen sesi dener. Ses izni yoksa (dokunuş gerekiyorsa) eski uyarı gösteriliyor.
+- Sınır: iPhone'un sesi gerçekten hoparlöre verdiği bu ortamdan doğrulanamıyor. Kullanıcı müdahalesi bekliyor: Hafize'yi kapatıp açtıktan sonra sesli sohbette sesin duyulduğunu telefonda görmek. Uzun bir yanıt hazırlanırken iPhone'da sesle araya girilemiyor; küreye dokunmak gerekiyor.
+
 ## 19 Aralık 2026 · Mantık ve görsel tarama
 
 - Tarama yöntemi: `@ts-nocheck` taşıyan 124 dosya geçici bir kopyada tür denetiminden geçirildi ve tanımsız adlar ayıklandı; tek gerçek hata komut kütüphanesi raporundaki `invalid` değişkeniydi (#1687, kapandı). Diğer uyarılar türsüz JavaScript'in yanlış alarmları.

@@ -147,3 +147,25 @@ describe('iPhone voice replies reach the loudspeaker',()=>{
   p.controller.cancel();
  });
 });
+
+describe('a chosen voice that fails does not leave the owner in silence', () => {
+  it('reads the answer with the phone voice and says why when the downloaded voice cannot start', async () => {
+    const p = page({ starts: true });
+    expect(p.controller.speak('Bugün hava güzel.', { voice: 'piper:tr_TR-olmayan-medium' })).toBe(true);
+    await vi.waitFor(() => expect(p.spoken.map((item) => item.text)).toContain('Bugün hava güzel.'));
+    expect(p.toast.textContent).toMatch(/cihaz sesiyle okuyorum/);
+    expect(p.controller.isSpeaking()).toBe(true);
+    p.utterances.at(-1)?.onend?.();
+    expect(p.controller.isSpeaking()).toBe(false);
+  });
+  it('falls back only once per answer, and a new answer tries the chosen voice again', async () => {
+    const p = page({ starts: true });
+    p.controller.speak('Birinci cümle.', { voice: 'piper:tr_TR-olmayan-medium' });
+    await vi.waitFor(() => expect(p.spoken).toHaveLength(1));
+    p.utterances.at(-1)?.onerror?.();
+    expect(p.spoken).toHaveLength(1);
+    p.controller.speak('İkinci yanıt.', { voice: 'piper:tr_TR-olmayan-medium' });
+    expect(p.spoken).toHaveLength(1);
+    await vi.waitFor(() => expect(p.spoken.map((item) => item.text)).toContain('İkinci yanıt.'));
+  });
+});

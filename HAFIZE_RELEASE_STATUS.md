@@ -1,5 +1,10 @@
 # Hafize yayın durumu
 
+## 20 Aralık 2026 · Sesli sohbet sağlamlaştırması
+
+- #1690 → 117b42d canlıda doğrulandı (açılış 7,1 sn, bellek 148 MB / 512 MB, şifreli yedek çalışıyor, işçi parmak izleri değişmedi). Geri dönüş: e796bd1.
+- Bu PR: seçilen ses başlatılamazsa cihaz sesiyle okuma (yanıt başına bir kez).
+
 ## 19 Aralık 2026 · 3dba336 (#1687)
 
 - Komut kütüphanesinin tanı ekranı ve güvenli onarım `invalid is not defined` hatasıyla çöküyordu; düzeltildi. Render'a çıktı; açılış 7,3 sn, bellek 147 MB / 512 MB, şifreli yedek geri okunup doğrulandı, üç işlev denetimi geçti. Geri dönüş noktası: `982e246`.
