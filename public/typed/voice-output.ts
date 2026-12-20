@@ -73,7 +73,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
  let timingTurn:number|null=null,timingEngine:'browser'|'piper'|'nim'='browser';
  const timingEvent=(stage:'ttsRequested'|'playback'|'stopReturned'|'ttsError'|'ttsTimeout'|'noPlayback')=>{if(timingTurn===null||origin!=='voice-mode')return;const Custom=root.CustomEvent;if(typeof Custom==='function')documentRef.dispatchEvent(new Custom('hafize:voice-stage-timing',{detail:{origin,turn:timingTurn,engine:timingEngine,stage}}));};
  let routedToSpeaker=false;
- let enabled=supported&&readEnabled(storage),speaking=false,thinking=false,queue:string[]=[],generation=0,reported='',forced=false,origin='',voiceOverride:string|null=null,speakerOverride:number|null=null,piperHandle:SpeakHandle|null=null,toastTimer:ReturnType<typeof setTimeout>|null=null,speechUnlocked=false;
+ let enabled=supported&&readEnabled(storage),speaking=false,thinking=false,queue:string[]=[],generation=0,reported='',forced=false,origin='',voiceOverride:string|null=null,deviceFallback=false,speakerOverride:number|null=null,piperHandle:SpeakHandle|null=null,toastTimer:ReturnType<typeof setTimeout>|null=null,speechUnlocked=false;
  const isIcon=(toggle:HTMLButtonElement)=>toggle.id==='voiceOutputBtn';
  const publish=()=>{const key=`${speaking}|${speaking?origin:''}`;if(reported===key)return;reported=key;const Custom=(root as typeof globalThis).CustomEvent;if(typeof Custom!=='function'||typeof documentRef.dispatchEvent!=='function')return;documentRef.dispatchEvent(new Custom(VOICE_OUTPUT_STATE_EVENT,{detail:{source:'voice-output',speaking,origin:speaking?origin:''}}));};
  const render=()=>{for(const toggle of toggles){toggle.disabled=!supported;toggle.setAttribute('aria-pressed',String(enabled));toggle.setAttribute('data-voice-output-state',enabled?'on':'off');toggle.setAttribute('data-speaking',String(speaking));const label=supported?(enabled?(speaking?'Hafize konuşuyor · durdurmak için Esc':'Sesli yanıt açık'):'Sesli yanıt kapalı'):'Sesli yanıt desteklenmiyor';toggle.title=supported?label:'Bu tarayıcı sesli yanıtı desteklemiyor';toggle.setAttribute('aria-label',supported?(enabled?'Sesli yanıtı kapat':'Sesli yanıtı aç'):'Sesli yanıt desteklenmiyor');toggle.textContent=isIcon(toggle)?(supported?(enabled?'\u{1F50A}':'\u{1F508}'):'\u{1F507}'):label;}card?.classList.toggle('speaking',speaking);card?.classList.toggle('thinking',thinking&&!speaking);composer?.classList.toggle('voice-speaking',speaking);
@@ -82,10 +82,12 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
   publish();};
  const announce=(message:string)=>{if(!toast)return;toast.textContent=message;toast.classList.remove('hidden');if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.add('hidden'),4200);};
  // Every cancel starts a new generation, so callbacks of an interrupted utterance cannot touch the next answer.
- const cancel=()=>{generation+=1;queue=[];forced=false;voiceOverride=null;speakerOverride=null;piperHandle?.stop();piperHandle=null;const was=speaking;speaking=false;try{synth?.cancel();}catch{}if(was)timingEvent('stopReturned');timingTurn=null;if(was||thinking)render();else publish();};
+ const cancel=()=>{generation+=1;queue=[];forced=false;voiceOverride=null;deviceFallback=false;speakerOverride=null;piperHandle?.stop();piperHandle=null;const was=speaking;speaking=false;try{synth?.cancel();}catch{}if(was)timingEvent('stopReturned');timingTurn=null;if(was||thinking)render();else publish();};
  const chosenVoice=()=>{if(voiceOverride)return voiceOverride;try{return storage?.getItem(VOICE_KEY)||null;}catch{return null;}};
  const voice=()=>{try{const preferred=chosenVoice();return pickTurkishVoice(synth?.getVoices?.(),isPiperVoice(preferred)?null:preferred);}catch{return null;}};
  const chosenSpeaker=()=>{if(speakerOverride!==null)return speakerOverride;try{const value=Number(storage?.getItem(SPEAKER_KEY));return Number.isInteger(value)&&value>=0?value:0;}catch{return 0;}};
+ // The phone's own voice can stand in for a downloaded or server voice that failed, once per answer.
+ const canFallBack=()=>!deviceFallback&&typeof synth?.speak==='function'&&typeof Utterance==='function';
  const next=(token:number)=>{if(token!==generation)return;if((!enabled&&!forced)||!supported||documentRef.hidden||!queue.length){speaking=false;forced=false;render();return;}
   const text=queue.shift()!;
   // Outside voice chat nothing should be listening while Hafize reads aloud, so on iPhone the reply goes to the
@@ -94,11 +96,11 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
   // gives the session back when it listens again.
   if(IOS.test(String(root.navigator?.userAgent||''))){const session=(root.navigator as {audioSession?:{type?:string}}).audioSession;try{if(session&&session.type!=='playback'){session.type='playback';if(documentRef.documentElement?.dataset?.voiceMode!=='true')routedToSpeaker=true;}}catch{}}
   const progress=(charIndex:number,charLength:number)=>{if(token!==generation)return;if(charIndex<0)timingEvent('playback');const Custom=(root as typeof globalThis).CustomEvent;if(typeof Custom!=='function'||typeof documentRef.dispatchEvent!=='function')return;documentRef.dispatchEvent(new Custom(VOICE_OUTPUT_PROGRESS_EVENT,{detail:{source:'voice-output',origin,text,charIndex,charLength}}));};
-  const chosen=chosenVoice();
+  const chosen=deviceFallback?null:chosenVoice();
   timingEngine=chosen===NIM_TTS_VOICE?'nim':isPiperVoice(chosen)?'piper':'browser';timingEvent('ttsRequested');
   if(chosen===NIM_TTS_VOICE){
    let settled=false;let watchdog:ReturnType<typeof setTimeout>;
-   const finish=(error?:Error)=>{if(token!==generation||settled)return;settled=true;clearTimeout(watchdog);piperHandle?.stop();piperHandle=null;if(error){timingEvent(error.message==='NIM_TTS_TIMEOUT'?'ttsTimeout':'ttsError');queue=[];speaking=false;forced=false;render();announce('NVIDIA Türkçe sesi kullanılamadı; Ayarlar bölümünden başka bir ses seçebilirsin.');}else next(token);};
+   const finish=(error?:Error)=>{if(token!==generation||settled)return;settled=true;clearTimeout(watchdog);piperHandle?.stop();piperHandle=null;if(error){timingEvent(error.message==='NIM_TTS_TIMEOUT'?'ttsTimeout':'ttsError');if(error.message!=='AUDIO_BLOCKED'&&canFallBack()){queue.unshift(text);deviceFallback=true;announce('NVIDIA Türkçe sesi kullanılamadı; bu yanıtı cihaz sesiyle okuyorum.');next(token);return;}queue=[];speaking=false;forced=false;render();announce('NVIDIA Türkçe sesi kullanılamadı; Ayarlar bölümünden başka bir ses seçebilirsin.');}else next(token);};
    speaking=true;thinking=false;render();watchdog=setTimeout(()=>finish(Error('NIM_TTS_TIMEOUT')),65000);
    piperHandle=nimSpeakChunk(root,text,readRate(storage),{onstart:()=>progress(-1,0),onword:progress,onend:()=>finish(),onerror:finish});return;
   }
@@ -112,7 +114,10 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
      timingEvent(/TIMEOUT|STALL/.test(error.message)?'ttsTimeout':'ttsError');
      piperHandle?.stop();
      console.warn('[hafize] İndirilen ses başlatılamadı:',error);
-     piperHandle=null;queue=[];speaking=false;forced=false;render();
+     piperHandle=null;
+     // Rather than going quiet, read the rest of the answer with the phone's own voice and say why.
+     if(error.message!=='AUDIO_BLOCKED'&&canFallBack()){queue.unshift(text);deviceFallback=true;announce(error.message==='VOICE_NOT_DOWNLOADED'?'Seçili ses bu cihazda eksik; bu yanıtı cihaz sesiyle okuyorum.':'Seçili ses başlatılamadı; bu yanıtı cihaz sesiyle okuyorum.');next(token);return;}
+     queue=[];speaking=false;forced=false;render();
      if(error.message==='AUDIO_BLOCKED') announce(NOT_STARTED);
      else if(error.message==='VOICE_NOT_DOWNLOADED') announce('Seçili ses bu cihazda eksik. Ayarlar > Ses bölümünden yeniden indirebilirsin.');
      else announce('Seçili ses başlatılamadı. Ses ayarlarında Dinle ile yeniden dene.');
