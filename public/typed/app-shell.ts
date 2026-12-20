@@ -16,7 +16,8 @@ import { hafizeApi } from './hafize-api.ts';
 import {proposeWatch,mountProactiveOffer} from './proactive-watch-ui.ts';
 import {proposeSchedule,mountScheduleOffer} from './proactive-schedule-ui.ts';
 import {proposePreference,mountPreferenceOffer} from './proactive-preference-ui.ts';
-import { isLightweightVoiceTurn, voiceAcknowledgement } from './voice-turn-routing.ts';
+import { isLightweightVoiceTurn } from './voice-turn-routing.ts';
+import { instantVoiceAnswer } from './voice-instant-answer.ts';
 import { handleAgentEvent } from './agent-extras.ts';
 import { HafizeSseClient, type HafizeSseStats, type HafizeSseEvent } from './hafize-sse.ts';
 import { createHafizeStreamController, formatStreamBytes, formatStreamDuration, phaseLabel, phaseTone } from './hafize-stream-state.ts';
@@ -1822,7 +1823,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
       chatScroll?.follow({ force: true });
       return;
     }
-    const localVoiceReply = document.documentElement.dataset.voiceMode === 'true' && voiceAcknowledgement(clean);
+    // Worked out on the phone (hour, date, day counts, arithmetic, fixed replies): no model, works offline.
+    const localVoiceReply = document.documentElement.dataset.voiceMode === 'true' && instantVoiceAnswer(clean);
     if (!localVoiceReply && !networkOnline) { showToast('İnternet bağlantısı yok. Bağlantı geri geldiğinde tekrar deneyebilirsin.'); return; }
     if (!localVoiceReply && !ui.modelSelect.value) {
       showToast('Önce NVIDIA NIM bağlantısının hazır olması gerekiyor.');
@@ -1860,7 +1862,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     try {
       // A bare vocative is not a request for tools, vision or a model. Persist
       // the real short reply and let the existing voice output observer speak it.
-      const acknowledgement = document.documentElement.dataset.voiceMode === 'true' ? voiceAcknowledgement(clean) : null;
+      const acknowledgement = document.documentElement.dataset.voiceMode === 'true' ? instantVoiceAnswer(clean) : null;
       if (acknowledgement) {
         addMessage('assistant', acknowledgement);
         return;

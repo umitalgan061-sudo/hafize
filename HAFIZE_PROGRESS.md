@@ -1,5 +1,13 @@
 # Hafize ilerleme kaydı
 
+## 20 Aralık 2026 · Sesli sohbette anında yanıt
+
+- Sorun: sesli sohbette en basit soru bile ("saat kaç", "teşekkürler", "Everest kaç metre") araçlı ajan hattına gidiyor, ekranda uzun süre "yanıt hazırlanıyor" kalıyordu.
+- Cihazda anında yanıt (`public/typed/voice-instant-answer.ts`): saat, bugünün/yarının/dünün tarihi ve günü, bir tarihe kaç gün kaldığı veya geçtiği, kesin hesap (üs, kök, kalan, faktöriyel dahil) ve sabit sohbet yanıtları (seslenme, "beni duyuyor musun", "teşekkürler", "görüşürüz") modele gitmeden telefonda üretiliyor; internet olmadan da çalışıyor.
+- Kısa ve kalıcı genel bilgi soruları ("fotosentez nedir", "İstiklal Marşı'nı kim yazdı", "en büyük gezegen hangisi") sesli sohbette araçlı ajan yerine hızlı sohbet yoluna gidiyor. Güncel (bugün, fiyat, haber, makam sahipleri, skor), kişisel (benim, hafıza, takvim, e-posta) ve araç isteyen sorular eski yolda kalıyor.
+- Sahibin bahsettiği USB'ye kurulan internetsiz araç (`tools/question-practice`, USB Question Assistant) Windows bilgisayarda çalışan ayrı bir OCR ve model aracıdır; Render'daki sunucu ve iPhone ona ulaşamaz. Telefonda internetsiz yanıt bu yüzden cihazın kendi bildiği gerçeklerle sınırlı tutuldu; iPhone tarayıcısında büyük bir dil modeli çalıştırmak (yaklaşık 1–2 GB indirme, Safari WebGPU) güvenilir olmadığı için eklenmedi.
+- Testler: `voice-instant-answer.test.ts`, `voice-fast-conversation.test.ts`. Gerçek iPhone'da gecikme ölçümü kullanıcı müdahalesi bekliyor.
+
 ## 20 Aralık 2026 · ULTIMATE Paket 2: görev karmaşıklığına göre model seçimi (ilk adım)
 
 - Sorun: NVIDIA yolunda "merhaba", "teşekkürler" gibi araçsız düz sohbet satırları da her zaman en büyük modelle (Nemotron Ultra) başlıyordu; yavaş ve ücretsiz kotayı gereksiz harcıyor.

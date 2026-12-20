@@ -53,3 +53,8 @@ it('routes voice interruption separately and never implicitly cancels a task che
  expect(app).toContain("!isStreaming || activeAgentCheckpoint || !generationAbort");
  expect(app).toContain('if(isStreaming)return; // Enter, requestSubmit and duplicate form events never cancel work.');
 });
+
+describe('short lasting-knowledge questions skip the multi-tool agent in voice chat',()=>{
+ it.each(['Everest dağı kaç metre','İstiklal Marşını kim yazdı','Fotosentez nedir','Türkiye\'nin başkenti neresi','Gökyüzü neden mavi','İstanbul ne zaman fethedildi','En büyük gezegen hangisi'])('fast route: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(true));
+ it.each(['Bugün dolar kaç','Cumhurbaşkanı kimdir','Son deprem nerede oldu','Benim doğum günüm ne zaman','Bu uygulama nasıl çalışır','Maç ne zaman başladı','Bu dosya nedir','Yarın hava nasıl olur','Kargom nerede'])('agent route: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(false));
+});
