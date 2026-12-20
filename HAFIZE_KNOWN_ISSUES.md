@@ -2,7 +2,7 @@
 
 ## 20 Aralık 2026 · Türkçe yönlendirme %95 hedefinin altında
 
-- Kilitli bağımsız kümede doğruluk %90,9. En zayıf niyetler: genel soru (%84) ve araştırma (%85); bağlam gerektiren ve kural kelimesi taşımayan istekler kurallı sınıflandırıcının sınırında. Sonraki adım: kural yerine mevcut benzerlik katmanını (`intent-similarity.ts`) yeni geliştirme kümesiyle genişletmek, bağımsız kümeye bakmadan.
+- Kilitli bağımsız kümede doğruluk %91,7 (20 Aralık ikinci tur). En zayıf niyet: genel soru (%84); bağlam gerektiren ve kural kelimesi taşımayan istekler kurallı sınıflandırıcının sınırında. Sonraki adım: kural yerine mevcut benzerlik katmanını (`intent-similarity.ts`) yeni geliştirme kümesiyle genişletmek, bağımsız kümeye bakmadan.
 
 ## 20 Aralık 2026 · Kesin hesap: üs, kök, kalan, faktöriyel ve gün sayısı
 

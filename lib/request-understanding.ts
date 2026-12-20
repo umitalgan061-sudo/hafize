@@ -95,7 +95,7 @@ const OPEN_RESULT = rx('(?:ilk|ikinci|ucuncu|son|diger|obur)\\p{L}* (?:sonuc|bag
 // A bare pointer word with nothing earlier to point at: "şunu araştır", "kaydet şunu".
 const BARE_POINTER = rx('bunu|sunu|onu|bunlari|sunlari|onlari');
 const PREFERENCE = rx('bundan sonra|her zaman|hep|asla|hicbir zaman|sevmem|sevmiyorum|hoslanmiyorum|hoslanmam|tercih ederim|diye hitap et|olarak (?:ver|goster|yaz)|kullan,? .{0,30}degil|dikkat et|bir daha onerme|onerme');
-const TIME = rx('\\d+[\\p{L}]*|sabah|aksam|ogle(?:n)?|gece|yarin|bugun|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|hafta(?:ya|lik)?|ay(?:in|a)?|saat|dakika|once|sonra|bucuk');
+const TIME = rx('\\d+[\\p{L}]*|sabah|aksam|ogle(?:n)?|gece|yarin|bugun|pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|hafta(?:ya|lik|ki)?|ay(?:in|a)?|saat|dakika|once|sonra|bucuk');
 const DEEP = rx('neden(?:ini)?|analiz|incele|profil\\p{L}*|sizinti\\p{L}*|guvenlik|yeniden yaz|optimiz\\p{L}*|kucult|kisalt|migration|acilis suresi|veri kayb\\p{L}*');
 const COMPARE = rx('karsilastir\\p{L}*|kiyasla\\p{L}*|farki(?:ni)?|farklari(?:ni)?');
 const WEB_RESEARCH = rx('arastir\\p{L}*|kaynak\\p{L}*|literatur\\p{L}*|internet\\p{L}*|web|guncel|haber\\p{L}*|dokumantasyon\\p{L}*');
@@ -191,7 +191,7 @@ export function understandRequest(text: string, context: RequestContext = {}): R
   const found = reading.found;
   const folded = reading.text;
   // "Yağmur nasıl oluşur" asks how weather works, not for a forecast: no place, no time, no tool.
-  const generalKnowledge = !history.length && HOW_IT_WORKS.test(folded) && !TIME.test(folded) && found.length === 1 && found[0] === 'weather';
+  const generalKnowledge = !history.length && HOW_IT_WORKS.test(folded) && !TIME.test(folded) && !/tahmin|durumu/.test(folded) && found.length === 1 && found[0] === 'weather';
   if (generalKnowledge) { found.splice(0, 1); signals.push('knowledge'); }
   // In development work "analiz et" means looking at the code, not a web search (see intent-classifier).
   if (guess.intent === 'develop' && found.includes('research') && !WEB_RESEARCH.test(folded)) found.splice(found.indexOf('research'), 1);

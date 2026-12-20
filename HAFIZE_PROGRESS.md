@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 20 Aralık 2026 · ULTIMATE Paket 1, ikinci tur: Türkçe anlama
+
+- Üçüncü geliştirme turu: 100 yeni cümle (ilk ölçüm 84/100) yazıldı ve `turkish-routing-dev-v2.json`'a eklendi (toplam 343, şimdi %100).
+- Kural sınıflandırıcısı: şehir trafiği, sefer saatleri, puanlar, gündem, yeni çıkan/açılan yerler, en ucuz; hafta sonu kar ve UV indeksi; kısa kollu/şort giyme; "not sil", "ileride kullanmak için sakla"; dilekçe, açıklama ve sade dil istekleri metin işi sayılıyor.
+- İstek anlama hattında (sunucunun gerçekten kullandığı yol) üç hata kaynağı: "hava tahmini nedir" genel bilgi sayılıp hava aracından düşüyordu; yazım düzeltici "dertleşelim"i "derleşelim" (kod) yapıyordu; Türkçe harfleri atılmış metinde "not alırım" hafıza kuralına takılıyordu.
+- Kilitli bağımsız küme: %90,9 → **%91,7** (taze 221 cümle %91,4), kaçanlara bakılmadan. Eski havuz %98,5; istek anlama test kümesinde gerileme yok. %95 hedefi hâlâ tutmuyor; kalan hatalar kural kelimesi taşımayan genel sorularda ve bağlamsız kısa cümlelerde. Test tabanları %91 (bağımsız) ve %99 (geliştirme).
+
 ## 20 Aralık 2026 · Next-Gen programı: Aşama 0 denetimi ve Paket 1
 
 Main: 526da5a (canlı, doğrulandı). Açık PR'ların tamamı sahibin eski dalları (#1359, #1328, #1315, #1286, #1278, #1272, #1271, #916, #915, #909, #906); hiçbirine dokunulmadı.

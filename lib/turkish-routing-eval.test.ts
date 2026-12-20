@@ -64,12 +64,12 @@ describe('locked independent Turkish routing set v2',()=>{
   expect(v2.cases.filter(c=>tuned.has(key(c.text))).map(c=>c.text)).toEqual(KNOWN_OVERLAP);
   expect(v2.cases.filter(c=>devKeys.has(key(c.text)))).toEqual([]);
  });
- it('routes at least 90 % of the independent set and of its fresh part (20 Dec 2026: 90.9 % and 90.5 %; the 95 % goal is not met yet)',()=>{
-  expect(accuracy(v2.cases as Case[])).toBeGreaterThanOrEqual(0.9);
-  expect(accuracy(v2.cases.filter(c=>!tuned.has(key(c.text))) as Case[])).toBeGreaterThanOrEqual(0.9);
+ it('routes at least 91 % of the independent set and of its fresh part (20 Dec 2026: 85.2 % at lock, then 90.9 %, then 91.7 % and 91.4 %; the 95 % goal is not met yet)',()=>{
+  expect(accuracy(v2.cases as Case[])).toBeGreaterThanOrEqual(0.91);
+  expect(accuracy(v2.cases.filter(c=>!tuned.has(key(c.text))) as Case[])).toBeGreaterThanOrEqual(0.91);
  });
- it('routes at least 98 % of the second development set',()=>{
-  expect(accuracy(dev.cases as Case[])).toBeGreaterThanOrEqual(0.98);
+ it('routes at least 99 % of the second development set',()=>{
+  expect(accuracy(dev.cases as Case[])).toBeGreaterThanOrEqual(0.99);
  });
  it('repairs one dropped or swapped letter in a trigger word, but never a real word',()=>{
   expect(classifyIntent('ankarada yağmr var mı').intent).toBe('weather');
@@ -77,5 +77,6 @@ describe('locked independent Turkish routing set v2',()=>{
   expect(classifyIntent('fotosentez nedri').intent).toBe('question');
   expect(classifyIntent('bu cümleyi daha resmi yaz').intent).toBe('question');
   expect(classifyIntent('çocukluk hatıra defterim').intent).not.toBe('memory');
+  expect(classifyIntent('nasil daha iyi not alirim').intent).not.toBe('memory');
  });
 });

@@ -27,7 +27,7 @@ const LEXICON = [
 const LEXICON_SET = new Set(LEXICON);
 // Common words a typo correction must never turn into a request word.
 const PROTECTED_STEMS = ['hafize', 'hazir', 'gecen', 'gecti', 'yerine', 'sevme', 'calis', 'devlet', 'arasi', 'taslak', 'mesafe',
-  'postgre', 'seker', 'yapaca', 'yapaci', 'tasarim', 'tasarli', 'gecir', 'kalkma', 'hazirla', 'yarid', 'yarim', 'yaris'];
+  'postgre', 'seker', 'yapaca', 'yapaci', 'tasarim', 'tasarli', 'gecir', 'kalkma', 'hazirla', 'yarid', 'yarim', 'yaris', 'dertles'];
 const PROTECTED = new Set([
   'yarim', 'yazin', 'resmi', 'resmen', 'hatira', 'hatiralar', 'alarak', 'alirim', 'alarmi', 'derken', 'sabahki',
   'sayfam', 'mesaim', 'haberim', 'tasarim', 'gelin', 'gelecek', 'gelir', 'testi', 'derece', 'hafif', 'haftalik',

@@ -1,5 +1,5 @@
 {
- "description": "Hafize Türkçe yönlendirme geliştirme kümesi v2 (20 Aralık 2026). Kural değişiklikleri bu kümenin kaçanlarına bakılarak seçildi; bağımsız ölçüm değildir.",
+ "description": "Hafize Türkçe yönlendirme geliştirme kümesi v2 (20 Aralık 2026, üç tur). Kural değişiklikleri bu kümenin kaçanlarına bakılarak seçildi; bağımsız ölçüm değildir.",
  "written": "2026-12-20",
  "cases": [
   {
@@ -972,6 +972,406 @@
   },
   {
    "text": "müzik çal",
+   "intent": "device"
+  },
+  {
+   "text": "Everest dağı kaç metre",
+   "intent": "question"
+  },
+  {
+   "text": "İstanbul hangi yıl fethedildi",
+   "intent": "question"
+  },
+  {
+   "text": "okyanuslar neden tuzlu",
+   "intent": "question"
+  },
+  {
+   "text": "bir yılda kaç hafta var",
+   "intent": "question"
+  },
+  {
+   "text": "fotoğraf makinesi nasıl çalışır",
+   "intent": "question"
+  },
+  {
+   "text": "kahve sağlığa zararlı mı",
+   "intent": "question"
+  },
+  {
+   "text": "bu yazıyı özetler misin",
+   "intent": "question"
+  },
+  {
+   "text": "bunu Almancaya çevir",
+   "intent": "question"
+  },
+  {
+   "text": "bir dilekçe yaz işe giriş için",
+   "intent": "question"
+  },
+  {
+   "text": "hangi gezegen en büyük",
+   "intent": "question"
+  },
+  {
+   "text": "ozon tabakası nedir",
+   "intent": "question"
+  },
+  {
+   "text": "bitkiler neden yeşil",
+   "intent": "question"
+  },
+  {
+   "text": "bu metindeki ana fikir ne",
+   "intent": "question"
+  },
+  {
+   "text": "iki sayının ekok'u nasıl bulunur",
+   "intent": "question"
+  },
+  {
+   "text": "Mona Lisa'yı kim yaptı",
+   "intent": "question"
+  },
+  {
+   "text": "antibiyotik virüse etki eder mi",
+   "intent": "question"
+  },
+  {
+   "text": "bu cümle doğru mu yazılmış",
+   "intent": "question"
+  },
+  {
+   "text": "uzay neden karanlık",
+   "intent": "question"
+  },
+  {
+   "text": "bir sayfalık rapor nasıl yazılır",
+   "intent": "question"
+  },
+  {
+   "text": "Türkiye kaç ilden oluşur",
+   "intent": "question"
+  },
+  {
+   "text": "kelebek etkisi ne demek",
+   "intent": "question"
+  },
+  {
+   "text": "zaman yönetimi için ne önerirsin",
+   "intent": "question"
+  },
+  {
+   "text": "ortaçağ ne zaman bitti",
+   "intent": "question"
+  },
+  {
+   "text": "bu sözleşme maddesini sade dille açıkla",
+   "intent": "question"
+  },
+  {
+   "text": "beyin nasıl öğrenir",
+   "intent": "question"
+  },
+  {
+   "text": "en hızlı kara hayvanı hangisi",
+   "intent": "question"
+  },
+  {
+   "text": "kaç tane kıta var",
+   "intent": "question"
+  },
+  {
+   "text": "vergi nasıl hesaplanır genel olarak",
+   "intent": "question"
+  },
+  {
+   "text": "haritada ölçek ne anlama gelir",
+   "intent": "question"
+  },
+  {
+   "text": "coğrafi bilgi sistemi nedir",
+   "intent": "question"
+  },
+  {
+   "text": "şu an Ankara'da trafik var mı",
+   "intent": "research"
+  },
+  {
+   "text": "yarınki maçın saati kaç",
+   "intent": "research"
+  },
+  {
+   "text": "güncel deprem listesi",
+   "intent": "research"
+  },
+  {
+   "text": "iphone 17 fiyatı ne kadar",
+   "intent": "research"
+  },
+  {
+   "text": "bugün altın yükseldi mi",
+   "intent": "research"
+  },
+  {
+   "text": "en iyi kulaklık hangisi araştır",
+   "intent": "research"
+  },
+  {
+   "text": "bu haftanın en çok izlenen dizileri",
+   "intent": "research"
+  },
+  {
+   "text": "son yapay zekâ haberleri",
+   "intent": "research"
+  },
+  {
+   "text": "dolar yükselir mi bugün",
+   "intent": "research"
+  },
+  {
+   "text": "internetten Ankara-İzmir otobüs saatlerini bul",
+   "intent": "research"
+  },
+  {
+   "text": "Hafize benzeri uygulamaları araştır",
+   "intent": "research"
+  },
+  {
+   "text": "bu restoranın puanı kaç",
+   "intent": "research"
+  },
+  {
+   "text": "ArcGIS Online fiyatlandırması nedir güncel",
+   "intent": "research"
+  },
+  {
+   "text": "ekonomi gündeminde ne var",
+   "intent": "research"
+  },
+  {
+   "text": "bugünkü maç sonuçları",
+   "intent": "research"
+  },
+  {
+   "text": "yeni çıkan oyunlar neler",
+   "intent": "research"
+  },
+  {
+   "text": "kripto piyasası bugün nasıl",
+   "intent": "research"
+  },
+  {
+   "text": "en ucuz akaryakıt nerede",
+   "intent": "research"
+  },
+  {
+   "text": "Ankara'da yeni açılan kafeler",
+   "intent": "research"
+  },
+  {
+   "text": "şu ürünün fiyatlarını karşılaştır",
+   "intent": "research"
+  },
+  {
+   "text": "hava yarın nasıl olacak acaba",
+   "intent": "weather"
+  },
+  {
+   "text": "bugün dışarıda yürüyüş yapılır mı havaya göre",
+   "intent": "weather"
+  },
+  {
+   "text": "bu hafta sonu kar var mı Uludağ'da",
+   "intent": "weather"
+  },
+  {
+   "text": "yarın sabah hava soğuk olacak mı",
+   "intent": "weather"
+  },
+  {
+   "text": "öğlen yağmur başlar mı",
+   "intent": "weather"
+  },
+  {
+   "text": "bu akşam sıcaklık kaç",
+   "intent": "weather"
+  },
+  {
+   "text": "yarın kısa kollu giyebilir miyim",
+   "intent": "weather"
+  },
+  {
+   "text": "bugün UV indeksi yüksek mi",
+   "intent": "weather"
+  },
+  {
+   "text": "perşembe günü hava yağmurlu mu",
+   "intent": "weather"
+  },
+  {
+   "text": "şimdi Ankara'da hava kaç derece",
+   "intent": "weather"
+  },
+  {
+   "text": "her sabah bana günün planını hatırlat",
+   "intent": "schedule"
+  },
+  {
+   "text": "20 dakika sonra beni uyar",
+   "intent": "schedule"
+  },
+  {
+   "text": "yarın öğlen 1'de toplantı var, hatırlat",
+   "intent": "schedule"
+  },
+  {
+   "text": "ayın son günü fatura hatırlatması ekle",
+   "intent": "schedule"
+  },
+  {
+   "text": "her pazar akşamı haftalık değerlendirme hatırlat",
+   "intent": "schedule"
+  },
+  {
+   "text": "takvimime cuma 15:00 sunum ekle",
+   "intent": "schedule"
+  },
+  {
+   "text": "akşam 9'da annemi aramayı unutmayayım",
+   "intent": "schedule"
+  },
+  {
+   "text": "bunu bir saat sonra tekrar hatırlat",
+   "intent": "schedule"
+  },
+  {
+   "text": "annemin doğum günü 12 nisan, bunu kaydet",
+   "intent": "memory"
+  },
+  {
+   "text": "bu bilgiyi hatırla lütfen",
+   "intent": "memory"
+  },
+  {
+   "text": "bana daha önce ne söylemiştim kitap hakkında",
+   "intent": "memory"
+  },
+  {
+   "text": "hakkımda kaydettiğin bilgileri göster",
+   "intent": "memory"
+  },
+  {
+   "text": "şunu not et: doktorun adı Selim",
+   "intent": "memory"
+  },
+  {
+   "text": "hafızandaki notları listele",
+   "intent": "memory"
+  },
+  {
+   "text": "eski notumu sil",
+   "intent": "memory"
+  },
+  {
+   "text": "bunu ileride kullanmak için sakla",
+   "intent": "memory"
+  },
+  {
+   "text": "yeni e-postalarımı özetle",
+   "intent": "email"
+  },
+  {
+   "text": "müdürden mail var mı bugün",
+   "intent": "email"
+  },
+  {
+   "text": "bu yazıyı Mehmet'e e-postayla gönder",
+   "intent": "email"
+  },
+  {
+   "text": "maillerimde fatura ara",
+   "intent": "email"
+  },
+  {
+   "text": "okunmamış mailleri oku",
+   "intent": "email"
+  },
+  {
+   "text": "son gelen e-postayı yanıtla",
+   "intent": "email"
+  },
+  {
+   "text": "bu siteyi tarayıcıda aç",
+   "intent": "browse"
+  },
+  {
+   "text": "sayfayı aşağı in",
+   "intent": "browse"
+  },
+  {
+   "text": "bu sayfadaki bağlantıları listele",
+   "intent": "browse"
+  },
+  {
+   "text": "açık sekmeleri göster",
+   "intent": "browse"
+  },
+  {
+   "text": "bu butona tıkla",
+   "intent": "browse"
+  },
+  {
+   "text": "sayfadaki formu doldur",
+   "intent": "browse"
+  },
+  {
+   "text": "tamam teşekkürler",
+   "intent": "chat"
+  },
+  {
+   "text": "iyi günler",
+   "intent": "chat"
+  },
+  {
+   "text": "harikasın",
+   "intent": "chat"
+  },
+  {
+   "text": "seni seviyorum hafize",
+   "intent": "chat"
+  },
+  {
+   "text": "bugün çok mutluyum",
+   "intent": "chat"
+  },
+  {
+   "text": "ne yapıyorsun",
+   "intent": "chat"
+  },
+  {
+   "text": "nasılsın bugün",
+   "intent": "chat"
+  },
+  {
+   "text": "merak ettim",
+   "intent": "chat"
+  },
+  {
+   "text": "kızımı ara",
+   "intent": "device"
+  },
+  {
+   "text": "alarmı yarın 8'e ayarla",
+   "intent": "device"
+  },
+  {
+   "text": "sesi biraz kıs",
+   "intent": "device"
+  },
+  {
+   "text": "şarkıyı durdur",
    "intent": "device"
   }
  ]
