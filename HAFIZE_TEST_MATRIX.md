@@ -1,5 +1,14 @@
 # Hafize test matrisi
 
+## 20 Aralık 2026 · Türkçe yönlendirme ölçümleri
+
+| Küme | Rol | Sonuç |
+|---|---|---|
+| `turkish-routing-holdout-v2.json` (230, kilitli) | Bağımsız ölçüm, kaçanlarına bakılmadı | İlk %85,2 → %90,9 (taze 221 cümle %90,5); hedef %95 tutmadı |
+| `turkish-routing-dev-v2.json` (243) | Kural ayarı | %99,6 |
+| `turkish-routing-pool.json` (525) | Eski havuz, holdout kirlendi | %98,3 |
+| `evals/intent/tr-holdout-5` (80) | İstek anlama test kümesi | main dalına göre bir doğru fazla, gerileme yok |
+
 ## 20 Aralık 2026 · Ses testleri
 
 | Alan | Test | Durum |

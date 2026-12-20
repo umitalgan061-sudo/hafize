@@ -46,3 +46,36 @@ describe('Turkish routing evaluation pool',()=>{
   for(const [text,intent] of want)expect(classifyIntent(text).intent,text).toBe(intent);
  });
 });
+
+describe('locked independent Turkish routing set v2',()=>{
+ type Locked={sha256:string;cases:Array<{text:string;intent:Intent;category:string}>};
+ const v2=JSON.parse(readFileSync(new URL('../tests/eval/turkish-routing-holdout-v2.json',import.meta.url),'utf8')) as Locked;
+ const dev=JSON.parse(readFileSync(new URL('../tests/eval/turkish-routing-dev-v2.json',import.meta.url),'utf8')) as {cases:Array<{text:string;intent:Intent}>};
+ const devKeys=new Set(dev.cases.map(c=>key(c.text)));
+ const tuned=new Set([...cases.map(c=>key(c.text)),...devKeys]);
+ const KNOWN_OVERLAP=['hmm','yarın hava','el fenerini aç','hafızanda benimle ilgili ne var','bir dairenin alanı nasıl hesaplanır','asal sayı nedir','türev ne işe yarar','euro bugun kac lira','bu regex neden eşleşmiyor'];
+ it('is unchanged since it was locked on 20 Dec 2026 and shares no sentence with the tuning sets',async()=>{
+  const {createHash}=await import('node:crypto');
+  expect(createHash('sha256').update(JSON.stringify(v2.cases)).digest('hex')).toBe(v2.sha256);
+  expect(v2.sha256).toBe('f51a9f3b5d6ad1407ca0f6df105809eef91d5c1706998f45b6b677ffa09833b9');
+  expect(v2.cases.length).toBe(230);
+  // Nine short sentences were written again by chance and also stand in the 18 Dec pool; they are known and
+  // measured apart. The second development set shares none.
+  expect(v2.cases.filter(c=>tuned.has(key(c.text))).map(c=>c.text)).toEqual(KNOWN_OVERLAP);
+  expect(v2.cases.filter(c=>devKeys.has(key(c.text)))).toEqual([]);
+ });
+ it('routes at least 90 % of the independent set and of its fresh part (20 Dec 2026: 90.9 % and 90.5 %; the 95 % goal is not met yet)',()=>{
+  expect(accuracy(v2.cases as Case[])).toBeGreaterThanOrEqual(0.9);
+  expect(accuracy(v2.cases.filter(c=>!tuned.has(key(c.text))) as Case[])).toBeGreaterThanOrEqual(0.9);
+ });
+ it('routes at least 98 % of the second development set',()=>{
+  expect(accuracy(dev.cases as Case[])).toBeGreaterThanOrEqual(0.98);
+ });
+ it('repairs one dropped or swapped letter in a trigger word, but never a real word',()=>{
+  expect(classifyIntent('ankarada yağmr var mı').intent).toBe('weather');
+  expect(classifyIntent('her sabh 8de günlük özet gönder').intent).toBe('schedule');
+  expect(classifyIntent('fotosentez nedri').intent).toBe('question');
+  expect(classifyIntent('bu cümleyi daha resmi yaz').intent).toBe('question');
+  expect(classifyIntent('çocukluk hatıra defterim').intent).not.toBe('memory');
+ });
+});

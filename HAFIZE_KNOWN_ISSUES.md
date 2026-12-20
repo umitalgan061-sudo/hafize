@@ -1,5 +1,9 @@
 # Hafize bilinen sorunlar
 
+## 20 Aralık 2026 · Türkçe yönlendirme %95 hedefinin altında
+
+- Kilitli bağımsız kümede doğruluk %90,9. En zayıf niyetler: genel soru (%84) ve araştırma (%85); bağlam gerektiren ve kural kelimesi taşımayan istekler kurallı sınıflandırıcının sınırında. Sonraki adım: kural yerine mevcut benzerlik katmanını (`intent-similarity.ts`) yeni geliştirme kümesiyle genişletmek, bağımsız kümeye bakmadan.
+
 ## 20 Aralık 2026 · Kesin hesap: üs, kök, kalan, faktöriyel ve gün sayısı
 
 - Hafize'nin yerel hesabı (modelden önce kesin sonucu iletiyor) artık "2 üzeri 10", "2^10", "144'ün karekökü", "√2", "17 mod 5", "17'nin 5'e bölümünden kalan", "5 faktöriyel"/"5!" biçimlerini de hesaplıyor. Matematik kuralına uygun: üs sağdan sola, -2^2 = -4. Negatif kök, 18'den büyük faktöriyel, ondalıklı kalan ve 9 katrilyonu aşan sonuçlar modele bırakılıyor.

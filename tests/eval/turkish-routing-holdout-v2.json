@@ -1,0 +1,1157 @@
+{
+ "description": "Hafize Türkçe yönlendirme bağımsız ölçüm kümesi v2. 20 Aralık 2026 yazıldı ve kural değişikliklerinden önce kilitlendi. Hiçbir kural bu kümenin kaçanlarına bakılarak seçilmez; değerlendirme betiği kaçanları yalnız --show-v2-misses ile gösterir. Etiket: isteğin gerektirdiği niyet.",
+ "written": "2026-12-20",
+ "sha256": "f51a9f3b5d6ad1407ca0f6df105809eef91d5c1706998f45b6b677ffa09833b9",
+ "cases": [
+  {
+   "text": "günaydın hafize",
+   "intent": "chat",
+   "category": "gunluk"
+  },
+  {
+   "text": "iyi akşamlar",
+   "intent": "chat",
+   "category": "gunluk"
+  },
+  {
+   "text": "bugün biraz moralim bozuk",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "seninle konuşmak iyi geliyor",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "teşekkür ederim çok işime yaradı",
+   "intent": "chat",
+   "category": "gunluk"
+  },
+  {
+   "text": "tesekkurler cok iyisin",
+   "intent": "chat",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "haha çok komiksin",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "tamam anladım",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "görüşürüz",
+   "intent": "chat",
+   "category": "gunluk"
+  },
+  {
+   "text": "ne düşünüyorsun bu konuda genel olarak",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "bana biraz moral ver",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "naber nasilsin",
+   "intent": "chat",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "harika olmuş",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "hmm",
+   "intent": "chat",
+   "category": "belirsiz"
+  },
+  {
+   "text": "sıkıldım biraz sohbet edelim",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "iyi geceler hafize",
+   "intent": "chat",
+   "category": "gunluk"
+  },
+  {
+   "text": "kendini nasıl hissediyorsun",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "tşkler",
+   "intent": "chat",
+   "category": "yazim"
+  },
+  {
+   "text": "bu güzel bir fikir",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "peki tamam",
+   "intent": "chat",
+   "category": "konusma"
+  },
+  {
+   "text": "yarın Ankara'da hava nasıl olacak",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "bugün yağmur yağacak mı",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "izmirde yarin hava gunesli mi",
+   "intent": "weather",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "hafta sonu kar bekleniyor mu",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "yarın hava güzelse bisiklete çıkacağım, hava nasıl olacak",
+   "intent": "weather",
+   "category": "cok_adimli"
+  },
+  {
+   "text": "şu an dışarıda kaç derece",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "bugun hava nasl",
+   "intent": "weather",
+   "category": "yazim"
+  },
+  {
+   "text": "rüzgar yarın sert eser mi",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "yarın hava",
+   "intent": "weather",
+   "category": "eksik"
+  },
+  {
+   "text": "hafize bu akşam hava soğuk mu",
+   "intent": "weather",
+   "category": "sesli"
+  },
+  {
+   "text": "Antalya'da denize girilecek kadar sıcak mı",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "pazartesi sağanak var mı",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "cumartesi günü güneşli olacak mı",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu gece don olur mu",
+   "intent": "weather",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "sabah sis olacak mı",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "önümüzdeki üç günün hava tahmini",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "dışarısı ne kadar sıcak",
+   "intent": "weather",
+   "category": "sesli"
+  },
+  {
+   "text": "nem oranı bugün yüksek mi",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "yarın mont giymeli miyim",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "İstanbul'da şu an yağmur var mı",
+   "intent": "weather",
+   "category": "gunluk"
+  },
+  {
+   "text": "hafize babamı ara",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "alarmı sabah altıya kur",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "sesi kıs",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "el fenerini aç",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "telefonu sessize al",
+   "intent": "device",
+   "category": "gunluk"
+  },
+  {
+   "text": "ablamı ara",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "müziği durdur",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "bir sonraki şarkıya geç",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "kardesimi ara",
+   "intent": "device",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "wifi'ı kapat",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "ekran parlaklığını artır",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "10 dakikalık zamanlayıcı kur",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "bluetooth'u aç",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "alarmı kpat",
+   "intent": "device",
+   "category": "yazim"
+  },
+  {
+   "text": "ayşe'ye mesaj at geliyorum diye",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "kamerayı aç",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "yarın 6:30'a alarm kur",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "rahatsız etme modunu aç",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "babamı",
+   "intent": "device",
+   "category": "eksik"
+  },
+  {
+   "text": "son çalan şarkıyı tekrar çal",
+   "intent": "device",
+   "category": "sesli"
+  },
+  {
+   "text": "yarın saat 10'da toplantıyı hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "her pazartesi sabah haftalık planımı hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "iki saat sonra ilacımı almamı hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "her gün akşam 7'de bana günün özetini gönder",
+   "intent": "schedule",
+   "category": "cok_adimli"
+  },
+  {
+   "text": "ayın birinde kirayı ödememi hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "cuma günü doktor randevumu bana hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "yarin sabah 9da faturayi odemeyi hatirlat",
+   "intent": "schedule",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "her akşam 22'de yatma vaktini hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "toplantıdan yarım saat önce beni uyar",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "her hafta salı günü çöp gününü hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "30 dakika sonra fırını kontrol etmemi hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "doğum günü için 18 mayıs'ta hatırlatma kur",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "yarn 8de hatirlat",
+   "intent": "schedule",
+   "category": "yazim"
+  },
+  {
+   "text": "her sabah 8'de hava durumunu bana gönder",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu hatırlatmayı her gün tekrarla",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "perşembe akşamı spor salonunu hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "her ayın 25'inde aidat hatırlatması kur",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "unutmamam lazım, cuma 3'te veli toplantısı var",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "her gün öğlen 12'de su içmemi hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "haftaya bugün kargoyu sormamı hatırlat",
+   "intent": "schedule",
+   "category": "gunluk"
+  },
+  {
+   "text": "en sevdiğim rengin mavi olduğunu hatırla",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "bunu hafızana kaydet",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "kızımın okulunun adı Atatürk İlkokulu, unutma",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "benim hakkımda neler hatırlıyorsun",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "araba plakamı not al: 06 ABC 123",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "bundan sonra bana Ümit diye hitap et, aklında tut",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "kahvemi sutlu ictigimi unutma",
+   "intent": "memory",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "geçen hafta sana söylediğim kitabın adı neydi",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "hafızandan doğum günümü sil",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "alerjim olduğunu not et, fıstık yiyemiyorum",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "ofisin wifi adı Merkez5, bir kenara yaz",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "bunu aklında tut lazım olacak",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "annemin telefonunu daha önce kaydetmiş miydin",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "eşimin adını hatırlıyor musun",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "bunu not al: yarınki sunum 14 slayt",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "hafızanda benimle ilgili ne var",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "bunu kaydt et",
+   "intent": "memory",
+   "category": "yazim"
+  },
+  {
+   "text": "bu bilgiyi ileride lazım olur diye sakla",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "vejetaryen olduğumu unutma",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "unut onu",
+   "intent": "memory",
+   "category": "gunluk"
+  },
+  {
+   "text": "Türkiye'nin başkenti neresidir",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "bir dairenin alanı nasıl hesaplanır",
+   "intent": "question",
+   "category": "matematik"
+  },
+  {
+   "text": "fotosentez nasıl gerçekleşir",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "Osmanlı İmparatorluğu ne zaman kuruldu",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu metni özetle",
+   "intent": "question",
+   "category": "belge"
+  },
+  {
+   "text": "bu paragrafı İngilizceye çevir",
+   "intent": "question",
+   "category": "belge"
+  },
+  {
+   "text": "kuantum bilgisayar nedir basitçe anlat",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "asal sayı nedir",
+   "intent": "question",
+   "category": "matematik"
+  },
+  {
+   "text": "deprem neden olur",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "WGS84 ile ITRF arasındaki fark nedir",
+   "intent": "question",
+   "category": "cbs"
+  },
+  {
+   "text": "raster ve vektör veri arasındaki fark nedir",
+   "intent": "question",
+   "category": "cbs"
+  },
+  {
+   "text": "kara deliklerin içinde ne olur",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu e-postayı daha kibar yaz",
+   "intent": "question",
+   "category": "belge"
+  },
+  {
+   "text": "vitamin D eksikliği belirtileri nelerdir",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "türev ne işe yarar",
+   "intent": "question",
+   "category": "matematik"
+  },
+  {
+   "text": "neden gökyüzü mavi",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "dunyanin en uzun nehri hangisi",
+   "intent": "question",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "enflasyon nedir",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu cümlede yazım hatası var mı",
+   "intent": "question",
+   "category": "belge"
+  },
+  {
+   "text": "projeksiyon sistemi seçerken nelere dikkat etmeliyim",
+   "intent": "question",
+   "category": "cbs"
+  },
+  {
+   "text": "İstiklal Marşı'nı kim yazdı",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "ondalık sayı nasıl kesre çevrilir",
+   "intent": "question",
+   "category": "matematik"
+  },
+  {
+   "text": "uyku neden önemlidir",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "bana bir özgeçmiş taslağı yaz",
+   "intent": "question",
+   "category": "belge"
+  },
+  {
+   "text": "yapay zekâ nasıl öğrenir",
+   "intent": "question",
+   "category": "gunluk"
+  },
+  {
+   "text": "bugün gelen mailleri göster",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "okunmamış e-postalarım var mı",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "Ahmet'ten mail geldi mi",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "gelen kutumdaki faturaları bul ve listele",
+   "intent": "email",
+   "category": "cok_adimli"
+  },
+  {
+   "text": "son gelen maili özetle",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu taslağı mail olarak müdürüme gönder",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "gelen kutumu kontrol et",
+   "intent": "email",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "bankadan gelen e-postaları bul",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "dünkü toplantı davetine yanıt yaz",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "e-postamda kargo bildirimi var mı",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "gmail'de önemli işaretli mailleri listele",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "mailerimi kontrl et",
+   "intent": "email",
+   "category": "yazim"
+  },
+  {
+   "text": "bu hafta kaç mail aldım",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "ik departmanından gelen son e-postayı aç",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "gelen kutusunda spam dışında yeni ne var",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "Ayşe'ye toplantı saatini mail at",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "e-postalarımı okuyup acil olanları söyle",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "mail kutumda eki olan mesajları bul",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "belediyeden gelen yazıya cevap taslağı hazırla mailde",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "outlook'taki yeni iletileri göster",
+   "intent": "email",
+   "category": "gunluk"
+  },
+  {
+   "text": "bugünkü dolar kuru ne kadar",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "son dakika haberleri neler",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "internette Ankara'daki en iyi kahvecileri araştır",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "altın fiyatları bugün ne durumda",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "bu hafta vizyona giren filmleri bul",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "İstanbul trafiği şu an nasıl",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "borsa istanbul bugün kaç puan",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "elektrikli araç fiyatlarını karşılaştır ve kaynak göster",
+   "intent": "research",
+   "category": "cok_adimli"
+  },
+  {
+   "text": "en yeni iPhone modeli hangisi araştır",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "webde ArcGIS Pro 3.4 yeniliklerini ara",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "euro bugun kac lira",
+   "intent": "research",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "son çıkan yapay zekâ modellerini araştır",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "Fenerbahçe maçı kaç kaç bitti",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "güncel akaryakıt fiyatları nedir",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "Ankara'da nöbetçi eczane ara",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "en çok satan kitaplar listesi bu ay",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "bitcoin fiyati ne olmus",
+   "intent": "research",
+   "category": "yazim"
+  },
+  {
+   "text": "seçim sonuçlarıyla ilgili son haberler",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "bu konuda güncel kaynakları bul",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "google'da Hafize AI'ı ara",
+   "intent": "research",
+   "category": "web"
+  },
+  {
+   "text": "bir kedi resmi çiz",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "logo tasarla: Hafize için mor bir beyin",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "deniz kenarında gün batımı görseli oluştur",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "doğum günü davetiyesi hazırla",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "organizasyon şeması çiz",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "bana uzay temalı bir duvar kağıdı yap",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "kopek resmi ciz",
+   "intent": "image",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "sunum için kapak görseli üret",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "veri akış diyagramı çiz",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "çocuk kitabı için illüstrasyon yap",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "yağlı boya tarzında Ankara Kalesi resmi",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "instagram için bir afiş tasarla",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "resm ciz araba",
+   "intent": "image",
+   "category": "yazim"
+  },
+  {
+   "text": "bir ejderha illüstrasyonu oluştur",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "karikatür tarzında beni çiz",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "yeni yıl kartı hazırla",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu süreci akış şemasına dök",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "minimalist bir dağ manzarası görseli",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "uygulama için ikon tasarla",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "bir poster yap: kitap fuarı",
+   "intent": "image",
+   "category": "gunluk"
+  },
+  {
+   "text": "bu fonksiyonu TypeScript'e çevir",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "Python ile CSV okuyan bir script yaz",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "bu hatayı düzelt: undefined is not a function",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "repoya yeni bir branch aç",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "testleri çalıştır",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "bu kodu refactor et",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "README dosyasını güncelle ve commit et",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "React bileşeninde state neden güncellenmiyor",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "SQL ile en çok satan ürünleri getiren sorgu yaz",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "Docker imajı neden büyük, küçült",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "arcpy ile katmandaki alanları listeleyen kod yaz",
+   "intent": "develop",
+   "category": "cbs"
+  },
+  {
+   "text": "PostGIS'te iki tablo arasında mekansal birleştirme sorgusu",
+   "intent": "develop",
+   "category": "cbs"
+  },
+  {
+   "text": "bu pull request'i birleştir",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "uygulama açılırken beyaz ekran veriyor",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "API 500 hatası dönüyor neden",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "bu kodda bug var bulur musun",
+   "intent": "develop",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "node.js sunucusunu başlat",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "bu regex neden eşleşmiyor",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "javascript ile tarih formatlayan fonksiyon yaz",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "birim testlerini yaz bu modül için",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "CI neden kırmızı",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "github'daki son commitleri göster",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "kodu derel",
+   "intent": "develop",
+   "category": "yazim"
+  },
+  {
+   "text": "bellek sızıntısı var gibi, incele",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "endpoint'e rate limiter ekle",
+   "intent": "develop",
+   "category": "kod"
+  },
+  {
+   "text": "google.com'u aç",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "bu sayfayı aşağı kaydır",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "tarayıcıda youtube'u aç",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "bu sayfadaki tabloyu oku",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "ilk linke tıkla",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "bu formu doldur ama gönderme",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "geri git",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "sekmeyi kapat",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "sahibinden.com'u aç",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "bu sayfada ne yazıyor",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "arama kutusuna ankara yaz",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "sayfayı yenile",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "yeni sekmede haritayı aç",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "bu sitenin giriş butonuna tıkla",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "canlı sekmede kent rehberini aç",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "sayfayi asagi kaydir",
+   "intent": "browse",
+   "category": "karaktersiz"
+  },
+  {
+   "text": "bu sayfadaki fiyatları karşılaştır",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "wikipedia'yı tarayıcıda aç",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "bu sayfanın başlığı ne",
+   "intent": "browse",
+   "category": "web"
+  },
+  {
+   "text": "sonraki sayfaya geç",
+   "intent": "browse",
+   "category": "web"
+  }
+ ]
+}

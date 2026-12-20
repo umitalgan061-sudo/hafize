@@ -1,5 +1,26 @@
 # Hafize ilerleme kaydı
 
+## 20 Aralık 2026 · Next-Gen programı: Aşama 0 denetimi ve Paket 1
+
+Main: 526da5a (canlı, doğrulandı). Açık PR'ların tamamı sahibin eski dalları (#1359, #1328, #1315, #1286, #1278, #1272, #1271, #916, #915, #909, #906); hiçbirine dokunulmadı.
+
+| Alan | Durum | Kanıt / eksik |
+|---|---|---|
+| Sohbet, streaming, NVIDIA + Groq zinciri ve bütçeleri | Tamamlandı, canlıda çalışıyor | Model erişimi yönetimdeki ölçüm düğmesiyle sahip oturumunda ölçülüyor; modeller arası kalite karşılaştırması yok |
+| Model kataloğu ve laboratuvar (Aşama 8) | Kısmen tamamlandı | Erişim ve hız ölçümü var; Türkçe/akıl yürütme/tool-calling karşılaştırma testi ve otomatik yönlendirme önerisi yok |
+| Uzman görev grafiği (Aşama 2) | Kısmen tamamlandı | `dependsOn`, rapor sentezi, çağrı bütçesi var; kalıcı grafik saklama ve kaldığı yerden genel devam açık |
+| Görev çalışma alanı (Aşama 3) | Entegrasyonu eksik | Görev durum sözlüğü (`task-lifecycle.ts`) var; tek ekranlı görev kartı, araç çağrısı izleme ve duraklat/iptal arayüzü bu turda incelenmedi |
+| Canlı sekme / yerel yardımcı (Aşama 4) | Kodlandı, kullanıcı müdahalesi gerekiyor | Sahibin bilgisayarındaki yardımcının güncellenmesi bekleniyor; bulut işçisi yalnız Kent Rehberi (5a441be) |
+| Hafıza ve şifreli yedek (Aşama 5) | Yedek canlıda doğrulandı; hafıza kalıcılığı kısmen | Her yayında son kopya Render'da geri okunuyor; SQLite /tmp'de, uyku sonrası yedekten birleştirme ile kurtarılıyor |
+| Sesli sohbet (Aşama 6) | Kodlandı, gerçek cihazda doğrulanmadı | #1689–#1691 canlıda; iPhone hoparlöründe denenmesi kullanıcı müdahalesi |
+| Gece bakımı 04.00 ve kaçırılan görev telafisi (Aşama 7) | Kodlandı, canlıda doğrulanmadı | Render uykudayken çalışma kanıtı toplanmadı |
+| Android | Kısmen tamamlandı, kullanıcı müdahalesi gerekiyor | İmzalı debug APK var; üretim imzası ve fiziksel cihaz kabulü bekliyor |
+| Upstash ücretsiz kullanım (Aşama 9) | Kısmen tamamlandı | Devre kesici ve önbellekler var; kota dolunca özel API'ler 503 (bulgu 4, açık) |
+| Dosya üretimi (Excel, Word, PDF, PowerPoint, CSV, GeoJSON/KML) | Kodlandı ve testli, canlıda sahip oturumuyla denenmedi | 18–19 Aralık PR'ları |
+| Türkçe niyet yönlendirme (Aşama 10) | Hedefin altında | Bağımsız ölçüm %90,9 (hedef %95), aşağıda |
+
+**Paket 1 · Bağımsız Türkçe yönlendirme ölçümü.** 18 Aralık havuzunun "holdout" bölümü (%95,7) ayar sırasında kaçanları görüldüğü için artık bağımsız değildi. 230 yeni cümle (`tests/eval/turkish-routing-holdout-v2.json`) kural değişikliğinden önce yazılıp SHA-256 ile kilitlendi; ilk ölçüm **%85,2** çıktı, yani önceki rakam iyimserdi. Kurallar yalnız ayrıca yazılan 243 cümlelik geliştirme kümesinin (`turkish-routing-dev-v2.json`) kaçanlarına bakılarak genelleştirildi; bağımsız kümenin kaçanları hiç listelenmedi (betik yalnız `--show-v2-misses` ile gösterir). Sonuç: bağımsız küme **%90,9** (eski havuzla rastlantısal olarak ortak 9 kısa cümle çıkarılınca %90,5), geliştirme kümeleri %99,6, eski havuz %98,3, istek anlama test kümesinde (tr-holdout-5) main dalına göre bir doğru fazla. Eklenenler: telefon ayarları ve medya komutları, yakın kişiyi arama kalıpları, gökyüzü ve tahmin soruları, Hafize'nin ne bildiğini sorma, bilet/maç/eczane aramaları, sayfa içinde gezinme, soru ekleri (hangisi, neler, kaçtır), metin işleri ve tek harf düşmesi ya da yer değiştirmesinde tetik kelime onarımı (gerçek kelimeler korunur). %95 hedefine ulaşılmadı; test tabanı %90'da kilitli.
+
 ## 19 Aralık 2026 · #1682–#1685
 
 - #1682: sesli sohbette "Hafize konuşuyor" yazıp ses gelmemesi (Ümit'in iPhone'u). Neden: telefonda Hafize konuşurken mikrofon da açık tutuluyordu; iOS bu durumda sesi ahizeye verir ya da kısar, Android'in ses tanıması sesi duraklatır. Telefonda (iOS, Android) mikrofon konuşma süresince kapanıyor, bitince yeniden açılıyor; küreye dokunmak sözünü kesiyor. Tarayıcının kendi sesiyle ilk yanıtta iPhone'un sessiz modunun bu sesi kıstığı bir kez söyleniyor. Masaüstü değişmedi.
