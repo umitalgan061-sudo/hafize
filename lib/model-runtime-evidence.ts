@@ -1,6 +1,6 @@
 import type {DatabaseSync} from 'node:sqlite';
 const HOUR=3600000;
-export type RuntimeAttempt={model:string;outcome:'headers_ok'|'provider_failure'|'slow'|'stream_failure';latencyMs:number;lane?:'voice'};
+export type RuntimeAttempt={model:string;outcome:'headers_ok'|'provider_failure'|'slow'|'stream_failure';latencyMs:number;lane?:'voice'|'light'};
 export type RuntimeEvidence={model:string;attempts:number;headersOk:number;failures:number;streamFailures:number;meanHeaderMs:number|null};
 export function createRuntimeEvidence(db:DatabaseSync,allowed:readonly string[],now=Date.now,scope:'general'|'voice'='general'){
  const table=scope==='voice'?'hafize_voice_runtime_evidence':'hafize_runtime_evidence';

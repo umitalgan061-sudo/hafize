@@ -507,3 +507,38 @@ it('counts compatibility retries against the same hard model budget',async()=>{
   expect(sent).toBe(1);
   expect(router.status().chain.every(m=>m.ready)).toBe(true);
 });
+
+describe('light lane for plain chat lines',()=>{
+ const lightChain=['nvidia/nemotron-ultra','z-ai/glm-flash','nvidia/nemotron-lightning','other/big'];
+ const make=(script:Record<string,()=>Response>={})=>{
+  const calls:string[]=[];const events:Array<{model:string;lane?:string}>=[];
+  const router=createModelRouter({chain:lightChain,now:()=>1_000_000,log:()=>{},observeAttempt:e=>events.push(e)});
+  const deliver=async(body:string)=>{const model=JSON.parse(body).model as string;calls.push(model);return (script[model]??(()=>answer(200)))();};
+  return {router,deliver,calls,events};
+ };
+ it('starts a toolless chat line on a quick model and records the attempt as light',async()=>{
+  const x=make();
+  await x.router.send(request(),x.deliver,undefined,undefined,false,true);
+  expect(x.calls).toEqual(['z-ai/glm-flash']);
+  expect(x.events.at(-1)).toMatchObject({model:'z-ai/glm-flash',lane:'light'});
+ });
+ it('keeps the whole chain behind the quick models when they fail',async()=>{
+  const x=make({'z-ai/glm-flash':()=>answer(503),'nvidia/nemotron-lightning':()=>answer(503)});
+  const response=await x.router.send(request(),x.deliver,undefined,undefined,false,true);
+  expect(response.ok).toBe(true);
+  expect(x.calls).toEqual(['z-ai/glm-flash','nvidia/nemotron-lightning','nvidia/nemotron-ultra']);
+ });
+ it('leaves the flagship first for requests with tools and for ordinary turns',async()=>{
+  const withTools=make();
+  await withTools.router.send(request({tools:[{type:'function',function:{name:'web_search'}}]}),withTools.deliver,undefined,undefined,false,true);
+  expect(withTools.calls[0]).toBe('nvidia/nemotron-ultra');
+  const ordinary=make();
+  await ordinary.router.send(request(),ordinary.deliver);
+  expect(ordinary.calls[0]).toBe('nvidia/nemotron-ultra');
+ });
+ it('still tries the model the person picked first',async()=>{
+  const x=make();
+  await x.router.send(request({model:'other/big'}),x.deliver,undefined,undefined,false,true);
+  expect(x.calls[0]).toBe('other/big');
+ });
+});
