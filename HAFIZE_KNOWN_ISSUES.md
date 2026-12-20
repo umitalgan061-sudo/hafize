@@ -1,5 +1,11 @@
 # Hafize bilinen sorunlar
 
+## 20 Aralık 2026 · Kesin hesap: üs, kök, kalan, faktöriyel ve gün sayısı
+
+- Hafize'nin yerel hesabı (modelden önce kesin sonucu iletiyor) artık "2 üzeri 10", "2^10", "144'ün karekökü", "√2", "17 mod 5", "17'nin 5'e bölümünden kalan", "5 faktöriyel"/"5!" biçimlerini de hesaplıyor. Matematik kuralına uygun: üs sağdan sola, -2^2 = -4. Negatif kök, 18'den büyük faktöriyel, ondalıklı kalan ve 9 katrilyonu aşan sonuçlar modele bırakılıyor.
+- Gün sayısı: "29 Aralık'a kaç gün var", "15 Mart 2026'dan beri kaç gün geçti", "1 Ocak 2026 ile 20 Aralık 2026 arası kaç gün", "25.12.2026 tarihine kaç gün var" kullanıcının kendi takvim gününe göre kesin hesaplanıyor; yıl verilmezse ileri soruda gelecek, geçmiş soruda geçmiş tarih alınıyor. Geçersiz tarihler (31 Şubat) modele bırakılıyor.
+- Sınır: bu yerel hesap yalnız sohbet isteğine not olarak ekleniyor; modelin notu kullanması sunucu tarafında zorlanmıyor.
+
 ## 20 Aralık 2026 · iPhone sesli sohbet: ses yolu ve yedek ses
 
 - 19 Aralık akşamı sahibin ekran görüntüsünde Hafize konuşurken mikrofon simgesi açıktı. iPhone yanıt hazırlanırken mikrofonu yeniden açıyordu; yanıt başlarken mikrofon henüz kapanmadığı için ses ahizeye gidiyor ya da çok kısık çıkıyordu. #1690 (117b42d, canlı): iPhone'da cümle gönderildiği andan konuşma bitene kadar mikrofon kapalı; yanıt, mikrofon kapanana kadar en fazla 0,9 sn bekliyor; ses her cümleden önce hoparlöre veriliyor; ortak ses öğesi her dokunuşta tam seviyede yeniden açılıyor; tek konuşmacılı seslerde boş "Türkçe konuşmacı" kutusu gizli.
