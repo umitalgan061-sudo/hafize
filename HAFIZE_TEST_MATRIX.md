@@ -1,5 +1,14 @@
 # Hafize test matrisi
 
+## 20 Aralık 2026 · Türkçe yönlendirme, ikinci tur
+
+| Küme | Sonuç |
+|---|---|
+| Bağımsız v2 (kilitli, 230) | %91,7 (taze 221: %91,4); hedef %95 tutmadı |
+| Geliştirme v2 (343, üç tur) | %100 |
+| Eski havuz (525) | %98,5 |
+| İstek anlama tr-holdout-5 | main'e göre gerileme yok |
+
 ## 20 Aralık 2026 · Türkçe yönlendirme ölçümleri
 
 | Küme | Rol | Sonuç |

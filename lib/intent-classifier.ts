@@ -47,12 +47,12 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     // Concept: keeping something in mind or somewhere ("aklında dursun", "bi kenara yaz", "bir yerde tut").
     w('(?:akl|kafan)\\p{L}* (?:tut|dur|kal|ol)\\p{L}*', 3),
     w('(?:bir|bi) (?:yer|kenar)\\p{L}* (?:\\p{L}+ ){0,2}(?:yaz|geçir|kaydet|tut|not)\\p{L}*', 3),
-    w('not\\p{L}* (?:ekle|yaz|al(?!ır(?:ım|ız)|mak|ma))\\p{L}*', 3),
+    w('not\\p{L}* (?:ekle|yaz|al(?![ıi]r(?:[ıi]m|[ıi]z)|mak|ma))\\p{L}*', 3),
     // Asking what Hafize keeps, and a fact handed over with "bil": "hakkımda neler biliyorsun", "adı Kemal, bunu bil".
     w('(?:hakkımda (?:ne|neler|neyi) (?:biliyorsun|hatırlıyorsun|kaydettin)|bildiklerin\\p{L}*|kayıtlı bilgi\\p{L}*|notlarım\\p{L}*|daha önce (?:sana )?(?:ne )?(?:anlatmıştım|söylemiştim|konuşmuştuk)|olduğunu bil(?:in)?' + E + '|bunu bil(?:in)?' + E + ')', 3.5),
-    w('(?:hakkımda|benimle ilgili)\\p{L}* .{0,30}(?:biliyorsun|hatırlıyorsun|not\\p{L}*|kayıt\\p{L}*)|ne biliyorsun .{0,12}hakkımda|unutmaman gereken|(?:bilgi|bunu|şunu|not)\\p{L}* sakla\\p{L}*|belleğ\\p{L}*|sana (?:ne )?(?:söylemiştim|anlatmıştım)', 3.5),
+    w('(?:hakkımda|benimle ilgili)\\p{L}* .{0,30}(?:biliyorsun|hatırlıyorsun|not\\p{L}*|kayıt\\p{L}*)|ne biliyorsun .{0,12}hakkımda|unutmaman gereken|(?:bilgi|bunu|şunu|not)\\p{L}* (?:\\p{L}+ ){0,4}sakla\\p{L}*|not\\p{L}* sil\\p{L}*|belleğ\\p{L}*|sana (?:ne )?(?:söylemiştim|anlatmıştım)', 3.5),
     w('(?:hafıza|memory)\\p{L}*', 2.5),
-    w('(?:hatırla' + E + '|hatırlıyor musun|aklında tut|unutma' + E + '|not al(?!ır(?:ım|ız)|mak|ma)|kaydet|hafızan(?:a|da|dan)|hafızaya)', 3),
+    w('(?:hatırla' + E + '|hatırlıyor musun|aklında tut|unutma' + E + '|not al(?![ıi]r(?:[ıi]m|[ıi]z)|mak|ma)|kaydet|hafızan(?:a|da|dan)|hafızaya)', 3),
     w('(?:unut' + E + '|sil bunu hafızandan|hafızandan sil)', 3),
     w('(?:bir yere yaz|not et|aklımda kalmaz|aklında olsun|aklımda olsun)', 3),
     // A fact handed over for later: "bunu bilmen iyi olur", "ileride lazım olur", "bir köşede dursun".
@@ -122,9 +122,9 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     // An outdoor plan asked about: "dışarı assam kurur mu", "balkonda oturulur mu".
     situation(B + '(?:dışarı|dışarıda|balkon|bahçe|açık ?hava)\\p{L}*.{0,30}' + B + '\\p{L}+(?:ur|ür|ır|ir|ar|er|ulur|ilir|ınır|inir) m[ıiuü]' + E, 3),
     // What to wear for the weather: "ince mi kalın mı giydireyim".
-    w('(?:ince|kalın)\\p{L}* .{0,24}giy\\p{L}*', 3),
+    w('(?:ince|kalın|kısa kollu|uzun kollu|şort|tişört|sandalet)\\p{L}* .{0,24}giy\\p{L}*', 3),
     w('(?:piknik|kamp|yürüyüş|gezi|mangal|bisiklet|koşu)\\p{L}* .{0,40}(?:iptal|ertele|olur mu|uygun mu|yapılır mı)', 3),
-    w('(?:hava durumu|hava nasıl|havalar nasıl|yağmur (?:yağ|var mı|bekleniyor)|kar yağ|(?:bugün|yarın|bu akşam|bu gece) .{0,40}kar var mı|kaç derece|sıcaklık|nem oranı|rüzgar|yağış|şemsiye|buz tut|don olur|kar yağar)', 4),
+    w('(?:hava durumu|hava nasıl|havalar nasıl|yağmur (?:yağ|var mı|bekleniyor)|kar yağ|(?:bugün|yarın|bu akşam|bu gece|hafta ?sonu|bu hafta) .{0,40}kar var mı|uv indeks\\p{L}*|kaç derece|sıcaklık|nem oranı|rüzgar|yağış|şemsiye|buz tut|don olur|kar yağar)', 4),
     situation('^(?:bugün|yarın|bu akşam|bu gece|hafta ?sonu|sabah|akşam)\\p{L}* (?:\\p{L}+ )?(?:hava|kar|yağmur|sıcaklık)\\p{L}*$', 4),
     w('(?:mont|ceket|kaban|şemsiye|kazak)(?:ımı|ı|ını)? .{0,12}(?:al|giy)', 3),
     // Sky and sun: "sağanak bekleniyor mu", "hava açacak mı", "güneş kaçta batıyor", "kışlık giysi gerekir mi".
@@ -140,6 +140,8 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
     w('(?:açık|nöbetçi) (?:eczane|market|restoran|kafe|benzinlik)\\p{L}*|(?:eczane|market|restoran|kafe|benzinlik)\\p{L}* .{0,20}açık', 3),
     w('hangi(?:si)? .{0,24}daha (?:iyi|uygun|ucuz|mantıklı|hızlı)', 3),
     // Tickets, matches, films and nearby places: "uçak bileti ara", "maç sonucu", "sinemada ne var", "en yakın eczane".
+    // Live facts about the city and what is new: traffic, timetables, ratings, the agenda, new openings.
+    w('(?:trafi[kğ]\\p{L}*|en çok (?:izlenen|satan|dinlenen|okunan)|(?:otobüs|tren|uçak|vapur|metro|feribot)\\p{L}* saat\\p{L}*|puan\\p{L}* (?:kaç|ne)|gündem\\p{L}*|yeni (?:çıkan|açılan)|en ucuz)', 3),
     // A match, a film or a concert alone is a weak sign: "maç var, başlamadan haber ver" is a reminder.
     w('(?:maç|skor|puan durumu|sinema|vizyon|konser)\\p{L}*', 1.4),
     w('(?:bilet|otel|uçuş|kiralık|ilan)\\p{L}* .{0,30}(?:ara|bul|bak)\\p{L}*|son dakika|piyasa\\p{L}*|deprem oldu|etkinlikler\\p{L}*|hafta ?sonu etkinlik\\p{L}*|son çıkan|yorumlar\\p{L}*|litresi|en yakın (?:eczane|market|benzinlik|hastane|atm|restoran|kafe)\\p{L}*|açık olan (?:eczane|market|restoran|kafe|benzinlik)\\p{L}*', 3.5),
@@ -152,7 +154,7 @@ const RULES: Readonly<Record<Exclude<Intent, 'question' | 'chat'>, readonly Rule
   ]
 };
 
-const CHAT = new RegExp(B + '(?:merhaba|selam|selamlar|günaydın|iyi geceler|iyi akşamlar|nasılsın|naber|teşekkür|teşekkürler|sağ ol|sağol|eyvallah|harika|süper|tamam|peki|görüşürüz|hoşça kal|kolay gelsin|nasıl gidiyor|nasıl geçti|iyiyim|ne güzel|dertleş\\p{L}*)' + E, 'u');
+const CHAT = new RegExp(B + '(?:merhaba|selam|selamlar|günaydın|iyi geceler|iyi akşamlar|nasılsın|naber|teşekkür|teşekkürler|sağ ol|sağol|eyvallah|harika|süper|tamam|peki|görüşürüz|hoşça kal|kolay gelsin|nasıl gidiyor|nasıl geçti|iyiyim|ne güzel|ne yapıyorsun|dertleş\\p{L}*)' + E, 'u');
 const QUESTION = new RegExp(B + '(?:fikir lazım|öner(?:ir misin|i)|tavsiye|ne|nedir|neden|niçin|nasıl|kaç|kim|kimdir|hangi|hangisi|hangileri|neyden|neler|nelerdir|ne demek|kaçtır|nerede|nereye|neydi|niye|ne zaman|mı|mi|mu|mü|mısın|misin|musun|müsün)' + E + '|\\?\\s*$', 'u');
 
 const FOLD: Readonly<Record<string, string>> = { 'ı': 'i', 'ş': 's', 'ğ': 'g', 'ç': 'c', 'ö': 'o', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
@@ -170,7 +172,7 @@ const collapse = (text: string) => text.replace(/(\p{L})\1+/gu, '$1');
 const COLLAPSED_RULES = Object.fromEntries(Object.entries(FOLDED_RULES).map(([intent, rules]) => [intent, rules.map(([pattern, weight]) => [new RegExp(collapse(pattern.source), pattern.flags), weight] as Rule)])) as unknown as typeof RULES;
 // Work on text the person gives (summarise, translate, correct, shorten) needs the model and no tool.
 // A bare "çevir" names no text, so it stays a request to clarify.
-const TEXT_WORK = new RegExp(B + '(?:özetle|çevir|düzelt|kısalt|gözden geçir|sadeleştir|madde madde|resmi hale|daha resmi|akademik dil|yeniden yaz|daha anlaşılır|redakte|anlatım bozuklu|yazım hata|(?:ingilizce|türkçe|almanca|fransızca)\\p{L}* (?:yap|çevir)|yorumla|öner|mektup|şiir yaz|kısa yaz)\\p{L}*', 'u');
+const TEXT_WORK = new RegExp(B + '(?:özetle|çevir|düzelt|kısalt|gözden geçir|sadeleştir|madde madde|resmi hale|daha resmi|akademik dil|yeniden yaz|daha anlaşılır|redakte|anlatım bozuklu|yazım hata|(?:ingilizce|türkçe|almanca|fransızca)\\p{L}* (?:yap|çevir)|yorumla|öner|mektup|şiir yaz|kısa yaz|dilekçe|açıkla|sade dil)\\p{L}*', 'u');
 const TEXT_WORK_FOLDED = new RegExp(foldTurkish(TEXT_WORK.source), TEXT_WORK.flags);
 // A sum over numbers the person already gave ("%18 KDV dahil 1180 lira ise") is arithmetic, not a price lookup.
 const CALCULATION = new RegExp('(?:yüzde|%) ?\\d+|\\d+ ?(?:lira|tl)\\p{L}* .{0,40}(?:ise|indirimli|zamlı|kdv)|kaç eder|hesapla', 'u');

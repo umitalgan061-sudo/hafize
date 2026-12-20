@@ -158,3 +158,12 @@ describe('modeRoundBudget', () => {
     expect(modeRoundBudget(understandRequest('Yarın Ankara için hava durumunu söyler misin'), 5)).toBe(5);
   });
 });
+
+describe('pipeline fixes from the second development round (20 Dec 2026)',()=>{
+  it('keeps a forecast question a forecast, a chat line a chat line and a study tip a question',()=>{
+    expect(understandRequest('bu haftaki hava tahmini nedir').primary).toBe('weather');
+    expect(understandRequest('Yağmur nasıl oluşur').primary).toBe('question');
+    expect(understandRequest('biraz dertleşelim mi').primary).toBe('chat');
+    expect(understandRequest('nasıl daha iyi not alırım').primary).toBe('question');
+  });
+});
