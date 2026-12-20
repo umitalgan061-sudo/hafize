@@ -29,5 +29,17 @@ export function isLightweightVoiceTurn(value: unknown): boolean {
   if (/^(?:ben |bugün |şu sıralar |kendimi )?(?:çok |biraz )?(?:yoruldum|yorgunum|mutluyum|üzgünüm|sıkıldım|iyi hissediyorum|kötü hissediyorum|moralim bozuk|canım sıkkın|keyfim yerinde|heyecanlıyım)$/u.test(words))return true;
   if (/^(?:bana |biraz )?(?:kendini tanıt|bir bilmece sor|bir masal anlat|bir örnek ver|bir tavsiye ver|biraz sohbet etmek istiyorum)$/u.test(words))return true;
   if (/^(?:bugün |ben |şu an )?(?:canım sıkıldı|çok yoruldum|çok sevindim|keyfim kaçtı|biraz dinlenmek istiyorum|anlatmak istiyorum|sana bir şey soracağım|bir şey sorabilir miyim|sana bir şey diyeceğim|ne diyorsun|sen ne düşünüyorsun|hadi konuşalım|biraz dertleşelim)$/u.test(words)) return true;
+  if (isStaticKnowledgeVoiceQuestion(words)) return true;
   return /^(?:selam|merhaba|hey|günaydın|iyi sabahlar|iyi akşamlar|iyi geceler|naber|ne haber|nasılsın|nasılsınız|nasıl gidiyor|nasıl gidiyor her şey|beni duyuyor musun|sesim geliyor mu|orada mısın|ne yapıyorsun|ne yapıyorsun şu an|teşekkür ederim|teşekkürler|sağ ol|çok sağ ol|görüşürüz|hoşça kal|biraz sohbet edelim)$/u.test(words);
+}
+
+// A short question about lasting general knowledge ("Everest kaç metre", "İstiklal Marşı'nı kim yazdı",
+// "fotosentez nedir") needs no tool: in voice chat it streams straight from the quick chat route instead
+// of the multi-tool agent, so it does not sit on "düşünüyor". Anything current, personal or tool-like stays
+// on the agent: today, prices, news, officeholders, scores, the owner's own data, files, pages, code.
+const KNOWLEDGE_FORM = /(?:^| )(?:nedir|ne demek|ne demektir|kimdir|kim (?:yazdı|yaptı|buldu|icat etti|keşfetti|besteledi|çizdi|kurdu)|neresi(?:dir)?|nerede(?:dir)?|hangisi(?:dir)?|hangileri|kaç (?:metre|kilometre|km|yıl|gün|saat|dakika|kıta|il|gezegen|kemik|derece|santimetre|kilogram)\p{L}*|nasıl (?:oluşur|çalışır|yapılır|olur)|neden|niçin|ne zaman (?:kuruldu|yapıldı|icat edildi|başladı|bitti|oldu|yaşadı|doğdu|öldü|fethedildi))(?: |$)/u;
+const CURRENT_OR_PERSONAL = /(?:^| )(?:bugün\p{L}*|yarın\p{L}*|dün\p{L}*|şu an\p{L}*|şimdi\p{L}*|güncel\p{L}*|son\p{L}*|yeni\p{L}*|hava|havalar|maç\p{L}*|skor\p{L}*|dolar\p{L}*|euro\p{L}*|altın\p{L}*|borsa\p{L}*|fiyat\p{L}*|kur\p{L}*|haber\p{L}*|seçim\p{L}*|cumhurbaşkan\p{L}*|başbakan\p{L}*|bakan\p{L}*|başkan\p{L}*|kazandı\p{L}*|kaç yaşında|nöbetçi|açık mı|trafik\p{L}*|deprem\p{L}*|benim|bana|beni|hafıza\p{L}*|hatırla\p{L}*|toplantı\p{L}*|takvim\p{L}*|mail\p{L}*|e-posta\p{L}*|dosya\p{L}*|sayfa\p{L}*|site\p{L}*|kod\p{L}*|github|hafize\p{L}*|uygulama\p{L}*|kargo\p{L}*|sipariş\p{L}*)(?: |$)/u;
+export function isStaticKnowledgeVoiceQuestion(words: string): boolean {
+  const count = words.split(' ').length;
+  return count >= 2 && count <= 12 && KNOWLEDGE_FORM.test(words) && !CURRENT_OR_PERSONAL.test(words);
 }

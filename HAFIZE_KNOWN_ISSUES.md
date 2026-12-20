@@ -1,5 +1,10 @@
 # Hafize bilinen sorunlar
 
+## 20 Aralık 2026 · Sesli anında yanıtın sınırları
+
+- Hızlı sohbet yolu araç kullanmaz: kısa genel bilgi sorularında web'e bakılmaz, cevap modelin kendi bilgisinden gelir. Güncel bilgi gerektiren sözcükler (bugün, son, fiyat, haber, makam sahipleri, skor) bu yolu kapatır, ama listede olmayan güncel bir konu modelin eski bilgisiyle yanıtlanabilir.
+- Cihazdaki saat ve tarih telefonun saatine dayanır.
+
 ## 20 Aralık 2026 · Türkçe yönlendirme %95 hedefinin altında
 
 - Kilitli bağımsız kümede doğruluk %91,7 (20 Aralık ikinci tur). En zayıf niyet: genel soru (%84); bağlam gerektiren ve kural kelimesi taşımayan istekler kurallı sınıflandırıcının sınırında. Sonraki adım: kural yerine mevcut benzerlik katmanını (`intent-similarity.ts`) yeni geliştirme kümesiyle genişletmek, bağımsız kümeye bakmadan.
