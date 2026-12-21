@@ -179,3 +179,16 @@ describe('two-account Upstash backup partition',()=>{
   expect(primaryRedis.fetchImpl).not.toHaveBeenCalled();
  });
 });
+
+
+it('fails closed rather than treating an unreachable legacy database as an empty backup history',async()=>{
+ const primaryRedis=redis(),secondaryRedis=redis();
+ const primary=upstashTarget({env,fetchImpl:primaryRedis.fetchImpl})!;
+ const secondary=upstashTarget({
+  env:{UPSTASH_REDIS_REST_URL:'https://secondary.upstash.io',UPSTASH_REDIS_REST_TOKEN:'secondary-token'},
+  fetchImpl:secondaryRedis.fetchImpl
+ })!;
+ const target=partitionedUpstashTarget(primary,secondary);
+ primaryRedis.offline(true);
+ await expect(target.list()).rejects.toMatchObject({code:'UPSTASH_BACKUP_QUOTA',status:507});
+});
