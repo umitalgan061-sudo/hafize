@@ -73,7 +73,7 @@ describe('automatic Upstash backup (audit finding 6)', () => {
     r.offline(true);
     await fresh.memory.put({ ownerId: 'u1', content: 'Kesinti sırasında yeni not' });
     clock.t += 600_000;
-    await expect(fresh.service.autoSync(0)).rejects.toMatchObject({ code: 'UPSTASH_BACKUP_UNAVAILABLE' });
+    await expect(fresh.service.autoSync(0)).rejects.toMatchObject({ code: 'UPSTASH_BACKUP_QUOTA', status: 507 });
     expect(fresh.service.baselineMerged).toBe(false);
     r.offline(false);
     const recovered = await fresh.service.autoSync(0);
@@ -143,7 +143,7 @@ describe('backup verification after the quota returns', () => {
     expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'BACKUP_FORMAT_INVALID' });
     stored.set(name, snapshot!);
     r.offline(true);
-    expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'UPSTASH_BACKUP_UNAVAILABLE' });
+    expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'UPSTASH_BACKUP_QUOTA' });
     expect(stored.get(name)).toBe(snapshot);
   });
 });
