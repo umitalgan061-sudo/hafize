@@ -4,7 +4,7 @@
 
 | Test | Kapsam | Durum |
 |---|---|---|
-| `lib/openai-free-credit-fallback.test.ts` | API anahtarı tek başına kapalı; promosyon/expiry/ödeme yöntemi/satın alınmış kredi/pay-as-you-go/otomatik yükleme kapıları; model adı; akıştan ilk metin; araç çağrısı sözleşmesi; gizli bilgi ve hassas araç engeli; `credit_balance_exhausted`; yerel bütçe ve günlük istek freni | Vitest'e eklendi; CI bekleniyor |
+| `lib/openai-free-credit-fallback.test.ts` | Hesap başına ayrı promosyon/faturalama kapısı; `OPENAI_API_KEY2` önceliği ve `OPENAI_API_KEY` yedeği; 429 ve kredi tükenmesinde hesaplar arası geri dönüş; tek başına anahtarın sağlayıcıyı açmaması; akış/araç sözleşmesi; hassas içerik engeli; ortak USD 1 bütçe ve günlük istek freni | Vitest'e eklendi; PR CI bekliyor |
 | Canlı OpenAI API isteği | Gerçek kredi tüketimi | Bilerek yapılmadı |
 | Render etkinleştirme değişkenleri | $0,00 bakiye ve promosyon teyidi yok | Kapalı bırakıldı |
 | Gerçek son sağlayıcı entegrasyonu | Önce ücretsiz ayrılmış/Groq/OpenRouter/NVIDIA yolları, sonra OpenAI | Kod dalında; PR/CI/yayın bekleniyor |

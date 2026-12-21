@@ -13,6 +13,18 @@ const grant={
   HAFIZE_OPENAI_FREE_CREDIT_USD:'1',
   HAFIZE_OPENAI_FREE_CREDIT_EXPIRES_AT:'2027-01-01T00:00:00.000Z'
 };
+
+const grant2={
+  OPENAI_API_KEY2:'test-only-second-key',
+  HAFIZE_OPENAI_FREE_CREDIT_CONFIRMED_KEY2:'true',
+  HAFIZE_OPENAI_FREE_CREDIT_NO_PAYMENT_METHOD_KEY2:'true',
+  HAFIZE_OPENAI_FREE_CREDIT_NO_PURCHASED_CREDITS_KEY2:'true',
+  HAFIZE_OPENAI_FREE_CREDIT_NO_INVOICE_BILLING_KEY2:'true',
+  HAFIZE_OPENAI_FREE_CREDIT_AUTO_RECHARGE_OFF_KEY2:'true',
+  HAFIZE_OPENAI_FREE_CREDIT_USD_KEY2:'1',
+  HAFIZE_OPENAI_FREE_CREDIT_EXPIRES_AT_KEY2:'2027-01-01T00:00:00.000Z'
+};
+
 const chat={model:'nvidia/placeholder',messages:[{role:'system',content:'Sen Hafize yardımcısısın.'},{role:'user',content:'Merhaba'}],stream:true,max_tokens:128};
 const agent={model:'nvidia/placeholder',messages:[{role:'user',content:'Bir sonraki adımı öner.'}],tools:[{type:'function',function:{name:'safe_lookup',description:'Test',parameters:{type:'object',properties:{value:{type:'integer'}},required:['value'],additionalProperties:false}}}],tool_choice:'auto',stream:false,max_tokens:128};
 const streamResponse=()=>new Response(
@@ -112,4 +124,56 @@ describe('OpenAI free-credit last-resort fallback',()=>{
     expect(await fallback.open(chat,new AbortController().signal)).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('tries OPENAI_API_KEY2 first and falls back to OPENAI_API_KEY on provider failure',async()=>{
+    const calls:string[]=[];
+    const fetchImpl=vi.fn(async(_url,init)=>{
+      const authorization=new Headers(init?.headers).get('Authorization')??'';
+      calls.push(authorization);
+      if(authorization==='Bearer test-only-second-key')return Response.json({error:{code:'rate_limit_exceeded'}},{status:429,headers:{'retry-after':'1'}});
+      return streamResponse();
+    });
+    const fallback=createOpenAIFreeCreditFallback({env:{...grant,...grant2},fetchImpl,now:()=>NOW});
+    const response=await fallback.open(chat,new AbortController().signal);
+    expect(response?.ok).toBe(true);
+    expect(await response!.text()).toContain('Merhaba!');
+    expect(calls).toEqual(['Bearer test-only-second-key','Bearer test-only-not-a-real-key']);
+    expect(fallback.status()).toMatchObject({configured:true,enabled:true,requestsLast24h:2,freeCreditGrantUsd:1});
+    expect(fallback.status().accounts[0]).toMatchObject({keyName:'OPENAI_API_KEY2',lastStatus:429});
+    expect(fallback.status().accounts[1]).toMatchObject({keyName:'OPENAI_API_KEY',lastStatus:200});
+  });
+
+  it('does not use an unverified second account even when its API key exists',async()=>{
+    const fetchImpl=vi.fn(async(_url,init)=>{
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-only-not-a-real-key');
+      return streamResponse();
+    });
+    const fallback=createOpenAIFreeCreditFallback({env:{...grant,OPENAI_API_KEY2:grant2.OPENAI_API_KEY2},fetchImpl,now:()=>NOW});
+    const response=await fallback.open(chat,new AbortController().signal);
+    expect(response?.ok).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fallback.status().accounts[0]).toMatchObject({keyName:'OPENAI_API_KEY2',configured:false,reason:'free_credit_not_confirmed'});
+  });
+
+  it('isolates exhausted promotional credit to the second account and keeps the first as failover',async()=>{
+    const calls:string[]=[];
+    const fetchImpl=vi.fn(async(_url,init)=>{
+      const authorization=new Headers(init?.headers).get('Authorization')??'';
+      calls.push(authorization);
+      if(authorization==='Bearer test-only-second-key')return Response.json({error:{code:'credit_balance_exhausted'}},{status:429});
+      return streamResponse();
+    });
+    const fallback=createOpenAIFreeCreditFallback({env:{...grant,...grant2},fetchImpl,now:()=>NOW});
+    const first=await fallback.open(chat,new AbortController().signal);
+    expect(first?.ok).toBe(true);
+    await first!.text();
+    const second=await fallback.open(chat,new AbortController().signal);
+    expect(second?.ok).toBe(true);
+    expect(calls).toEqual([
+      'Bearer test-only-second-key','Bearer test-only-not-a-real-key',
+      'Bearer test-only-not-a-real-key'
+    ]);
+    expect(fallback.status().accounts[0]).toMatchObject({exhausted:true,enabled:false});
+  });
+
 });

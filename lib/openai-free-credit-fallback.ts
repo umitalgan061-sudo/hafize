@@ -79,7 +79,7 @@ function requestBody(payload:Payload,stream:boolean,maxOutputTokens:number):{bod
   return {body,outputTokens};
 }
 
-export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=globalThis.fetch,now=Date.now}:{env?:Env;fetchImpl?:typeof fetch;now?:()=>number}={}){
+function createSingleOpenAIFreeCreditFallback({env=process.env,fetchImpl=globalThis.fetch,now=Date.now}:{env?:Env;fetchImpl?:typeof fetch;now?:()=>number}={}){
   const config=freeCreditConfig(env,now());
   const enabledAtStart=config.reason===null;
   let exhausted=false,budgetCapReached=false,active=0,spentUsd=0,retryAt=0,lastStatus:number|null=null;
@@ -177,4 +177,114 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
     open,complete,
     status:()=>{prune(now());return Object.freeze({configured,enabled:configured&&!exhausted&&!budgetCapReached&&now()<config.expiresAt&&now()>=retryAt,model:OPENAI_FREE_FALLBACK_MODEL,freeCreditGrantUsd:configured?config.creditUsd:0,reservedUsd:spentUsd,requestsLast24h:requests.length,maxDailyRequests:config.maxDailyRequests,active,exhausted,budgetCapReached,lastStatus,retryInSeconds:Math.max(0,Math.ceil((retryAt-now())/1000)),reason:config.reason??(budgetCapReached?'promotional_budget_cap_reached':exhausted?'promotional_credit_exhausted':null)});}
   });
+}
+
+type OpenAIAccountSpec={keyName:'OPENAI_API_KEY2'|'OPENAI_API_KEY';gateSuffix:'_KEY2'|''};
+const OPENAI_ACCOUNT_SPECS:OpenAIAccountSpec[]=[
+  {keyName:'OPENAI_API_KEY2',gateSuffix:'_KEY2'},
+  {keyName:'OPENAI_API_KEY',gateSuffix:''}
+];
+
+function openAIAccountEnv(env:Env,spec:OpenAIAccountSpec,budgetShareUsd:number):Env{
+  const read=(name:string)=>env['HAFIZE_OPENAI_FREE_CREDIT_'+name+spec.gateSuffix];
+  const rawCredit=Number(read('USD')??0);
+  const credit=Number.isFinite(rawCredit)?Math.max(0,Math.min(MAX_PROMOTIONAL_CREDIT_CAP_USD,rawCredit,budgetShareUsd)):0;
+  return {
+    ...env,
+    OPENAI_API_KEY:env[spec.keyName],
+    HAFIZE_OPENAI_FREE_CREDIT_CONFIRMED:read('CONFIRMED'),
+    HAFIZE_OPENAI_FREE_CREDIT_NO_PAYMENT_METHOD:read('NO_PAYMENT_METHOD'),
+    HAFIZE_OPENAI_FREE_CREDIT_NO_PURCHASED_CREDITS:read('NO_PURCHASED_CREDITS'),
+    HAFIZE_OPENAI_FREE_CREDIT_NO_INVOICE_BILLING:read('NO_INVOICE_BILLING'),
+    HAFIZE_OPENAI_FREE_CREDIT_AUTO_RECHARGE_OFF:read('AUTO_RECHARGE_OFF'),
+    HAFIZE_OPENAI_FREE_CREDIT_USD:String(credit),
+    HAFIZE_OPENAI_FREE_CREDIT_EXPIRES_AT:read('EXPIRES_AT')
+  };
+}
+
+/**
+ * Two independent API organizations may be configured. The second account is tried
+ * first; the original account is a failover. Each account has its own billing
+ * attestations and circuit breaker. If both are eligible, each receives at most
+ * half of the existing USD 1 combined local reserve cap.
+ */
+export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=globalThis.fetch,now=Date.now}:{env?:Env;fetchImpl?:typeof fetch;now?:()=>number}={}){
+  const probes=OPENAI_ACCOUNT_SPECS.map(spec=>{
+    const probe=createSingleOpenAIFreeCreditFallback({env:openAIAccountEnv(env,spec,MAX_PROMOTIONAL_CREDIT_CAP_USD),fetchImpl,now});
+    return {spec,configured:probe.status().configured};
+  });
+  const eligibleCount=probes.filter(item=>item.configured).length;
+  const budgetShare=eligibleCount>1?MAX_PROMOTIONAL_CREDIT_CAP_USD/eligibleCount:MAX_PROMOTIONAL_CREDIT_CAP_USD;
+  const accounts=OPENAI_ACCOUNT_SPECS.map(spec=>({
+    keyName:spec.keyName,
+    engine:createSingleOpenAIFreeCreditFallback({env:openAIAccountEnv(env,spec,budgetShare),fetchImpl,now})
+  }));
+  const maxDailyRequests=integer(env.HAFIZE_OPENAI_FREE_MAX_DAILY_REQUESTS,5,1,20);
+  let requests:number[]=[];
+  function prune(at:number){requests=requests.filter(time=>time>at-DAY);}
+  async function open(payload:Payload,signal:AbortSignal):Promise<Response|null>{
+    signal.throwIfAborted();
+    for(const account of accounts){
+      signal.throwIfAborted();
+      if(!account.engine.status().enabled)continue;
+      const at=now();prune(at);
+      if(requests.length>=maxDailyRequests)return null;
+      requests.push(at);
+      const response=await account.engine.open(payload,signal);
+      if(response)return response;
+    }
+    return null;
+  }
+  async function complete(payload:Payload,signal?:AbortSignal):Promise<unknown|null>{
+    signal?.throwIfAborted();
+    for(const account of accounts){
+      signal?.throwIfAborted();
+      if(!account.engine.status().enabled)continue;
+      const at=now();prune(at);
+      if(requests.length>=maxDailyRequests)return null;
+      requests.push(at);
+      const response=await account.engine.complete(payload,signal);
+      if(response)return response;
+    }
+    return null;
+  }
+  function status(){
+    const at=now();prune(at);
+    const snapshots=accounts.map(account=>({keyName:account.keyName,...account.engine.status()}));
+    const configured=snapshots.filter(account=>account.configured);
+    const enabled=snapshots.some(account=>account.enabled)&&requests.length<maxDailyRequests;
+    const reason=enabled?null:
+      requests.length>=maxDailyRequests?'daily_request_limit_reached':
+      snapshots.find(account=>account.reason&&account.reason!=='key_missing')?.reason??
+      (configured.length?'provider_temporarily_unavailable':snapshots[0]?.reason??'key_missing');
+    return Object.freeze({
+      configured:configured.length>0,
+      enabled,
+      model:OPENAI_FREE_FALLBACK_MODEL,
+      freeCreditGrantUsd:configured.reduce((sum,account)=>sum+account.freeCreditGrantUsd,0),
+      reservedUsd:snapshots.reduce((sum,account)=>sum+account.reservedUsd,0),
+      requestsLast24h:requests.length,
+      maxDailyRequests,
+      active:snapshots.reduce((sum,account)=>sum+account.active,0),
+      exhausted:configured.length>0&&configured.every(account=>account.exhausted),
+      budgetCapReached:configured.length>0&&configured.every(account=>account.budgetCapReached),
+      lastStatus:[...snapshots].reverse().find(account=>account.lastStatus!==null)?.lastStatus??null,
+      retryInSeconds:enabled?0:(()=>{const pending=snapshots.filter(account=>account.configured&&!account.exhausted).map(account=>account.retryInSeconds).filter(seconds=>seconds>0);return pending.length?Math.min(...pending):0;})(),
+      reason,
+      accounts:snapshots.map(account=>Object.freeze({
+        keyName:account.keyName,
+        configured:account.configured,
+        enabled:account.enabled,
+        freeCreditGrantUsd:account.freeCreditGrantUsd,
+        reservedUsd:account.reservedUsd,
+        requestsLast24h:account.requestsLast24h,
+        exhausted:account.exhausted,
+        budgetCapReached:account.budgetCapReached,
+        lastStatus:account.lastStatus,
+        retryInSeconds:account.retryInSeconds,
+        reason:account.reason
+      }))
+    });
+  }
+  return Object.freeze({open,complete,status});
 }
