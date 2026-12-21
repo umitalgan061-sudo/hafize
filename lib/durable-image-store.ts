@@ -115,6 +115,7 @@ export function createDurableImageStore({
   // that would keep consuming the exhausted primary account invisibly.
   save(input:Input){return secondaryRequested?secondary.save(input):primary.save(input);},
   async read(id:string,owner:string){
+   if(!stores.length)return primary.read(id,owner);
    let firstError:unknown;
    for(const store of stores){
     try{const value=await store.read(id,owner);if(value)return value;}
@@ -124,6 +125,7 @@ export function createDurableImageStore({
    return null;
   },
   async list(owner:string,limit=50){
+   if(!stores.length)return primary.list(owner,limit);
    const outcomes=await Promise.allSettled(stores.map(store=>store.list(owner,limit)));
    // A partial list could make legacy records appear deleted. Fail closed until
    // both configured partitions are reachable; direct ID reads still try both.
@@ -137,6 +139,7 @@ export function createDurableImageStore({
    return [...byId.values()].sort((a,b)=>b.createdAt-a.createdAt).slice(0,Math.min(200,Math.max(1,limit)));
   },
   async remove(id:string,owner:string){
+   if(!stores.length)return primary.remove(id,owner);
    const outcomes=await Promise.allSettled(stores.map(store=>store.remove(id,owner)));
    if(outcomes.some(row=>row.status==='fulfilled'&&row.value))return true;
    const failed=outcomes.find((row):row is PromiseRejectedResult=>row.status==='rejected');
