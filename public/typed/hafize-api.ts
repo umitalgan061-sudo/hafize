@@ -51,10 +51,43 @@ async function readPayload(response: Response): Promise<unknown> {
   }
 }
 
+function apiErrorMessage(code: string, status: number): string {
+  switch (code) {
+    case 'AUTH_REQUIRED':
+    case 'AUTH_SESSION_FAILED':
+      return 'Oturum doğrulanamadı. Sayfayı yenileyip yeniden giriş yap, ardından dosyayı tekrar ekle.';
+    case 'DOCUMENT_TOO_LARGE':
+    case 'IMAGE_TOO_LARGE':
+    case 'BODY_TOO_LARGE':
+      return 'Dosya tek yükleme sınırını aşıyor. Metin içeriğini 16 MiB’tan küçük parçalara bölerek yeniden ekle.';
+    case 'DOCUMENT_STORAGE_CAPACITY':
+    case 'IMAGE_STORAGE_CAPACITY':
+      return 'Dosya saklama kotası dolmuş. Hiçbir eski dosya otomatik silinmedi; saklama alanını yönetip tekrar dene.';
+    case 'DOCUMENT_STORAGE_UNAVAILABLE':
+    case 'IMAGE_STORAGE_UNAVAILABLE':
+      return 'Dosya saklama servisine şu anda ulaşılamıyor. Dosya kaydedilmedi; biraz sonra yeniden dene.';
+    case 'DOCUMENT_STORAGE_NOT_CONFIGURED':
+    case 'IMAGE_STORAGE_NOT_CONFIGURED':
+      return 'Dosya saklama bağlantısı yapılandırılmamış. Yönetici yapılandırmasını kontrol etmeli.';
+    case 'DOCUMENT_EMPTY':
+      return 'Boş bir dosya eklenemiyor.';
+    case 'INVALID_JSON_BODY':
+      return 'Dosya yükleme isteği okunamadı. Tekrar deneyebilirsin.';
+    case 'RATE_LIMITED':
+      return 'Çok kısa sürede fazla istek gönderildi. Biraz bekleyip tekrar dene.';
+    default:
+      if (status === 413) return 'Gönderilen içerik sunucu sınırını aşıyor. Dosyayı küçültüp tekrar dene.';
+      if (status === 507) return 'Dosya saklama alanı dolu. Saklama alanını yönetip tekrar dene.';
+      if (status >= 500) return `Sunucu isteği tamamlayamadı (${code}, HTTP ${status}). Biraz sonra yeniden dene.`;
+      return `İstek reddedildi (${code}, HTTP ${status}).`;
+  }
+}
+
 function errorFromResponse(response: Response, payload: unknown): HafizeApiError {
   const body = isRecord(payload) ? payload : {};
   const code = stringValue(body.error, 'API_ERROR').slice(0, 100);
-  const message = stringValue(body.message, 'İstek işlenemedi.').slice(0, 240);
+  const serverMessage = stringValue(body.message, '');
+  const message = (serverMessage || apiErrorMessage(code, response.status)).slice(0, 240);
   const retryable = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500;
   return new HafizeApiError(message, {
     code,

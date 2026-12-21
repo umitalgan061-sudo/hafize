@@ -10,10 +10,11 @@ import { shapefileZipText } from './shapefile-text.ts';
 (() => {
   'use strict';
 
-  // No set limit on how many files or how large: what is left is this device's memory and the storage of the
-  // owner's Firebase plan, and a long file is read piece by piece.
-  const MAX_FILE_BYTES = Infinity;
-  const MAX_ATTACHMENTS = Infinity;
+  // Keep text uploads within the durable document store's 16 MiB raw-byte limit.
+  // Measure UTF-8 bytes after format conversion, not the source file's compressed size.
+  const MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
+  const MAX_FILE_BYTES = MAX_DOCUMENT_BYTES;
+  const MAX_ATTACHMENTS = 20;
   // Pasted text longer than this becomes a document instead of flooding the composer.
   const PASTE_TO_FILE_CHARS = 4000;
   const MEDIA_EXTENSIONS = /\.(?:pdf|png|jpe?g|gif|webp|heic|bmp|svg|mp4|webm|mov|avi|mkv|mp3|wav|ogg|m4a|docx?|xlsx?|pptx?|zip)$/i;
@@ -42,6 +43,15 @@ import { shapefileZipText } from './shapefile-text.ts';
       && Number.isFinite(file.size)
       && file.size > 0
       && (file.type.startsWith('text/') || file.type === 'application/json' || ACCEPTED_EXTENSIONS.test(file.name));
+  }
+
+  /** All text-backed attachments share the server's durable-store limit. */
+  async function uploadTextDocument(content, name, mime) {
+    const bytes = new TextEncoder().encode(content).byteLength;
+    if (bytes > MAX_DOCUMENT_BYTES) {
+      throw new Error(`Dosya içeriği ${(bytes / 1024 / 1024).toFixed(1)} MiB. Tek dosya sınırı 16 MiB; dosyayı daha küçük parçalara bölerek ekle.`);
+    }
+    return hafizeApi.uploadDocument(content, name, mime);
   }
 
   /** Text when the bytes look like text: no zero bytes and few control characters in the first part. */
@@ -81,7 +91,7 @@ import { shapefileZipText } from './shapefile-text.ts';
       else if (/\.zip$/i.test(file.name)) { const layers = await shapefileZipText(bytes).catch(() => null); text = (layers ? layers + '\n\n' : '') + `Zip içeriği:\n${zipListing(bytes)}`; }
       else if (looksLikeText(bytes)) text = new TextDecoder().decode(bytes);
       if (!text.trim()) text = `[${file.name}: ${file.type || 'bilinmeyen tür'}, ${Math.max(1, Math.round(file.size / 1024))} KB. Bu dosyanın içeriği metin olarak okunamıyor; Hafize yalnızca adını, türünü ve boyutunu biliyor.]`;
-      const stored = await hafizeApi.uploadDocument(text, file.name, 'text/plain');
+      const stored = await uploadTextDocument(text, file.name, 'text/plain');
       insertAttachment(file, composeAttachment(file, stored.url), `${file.name} eklendi.`);
     } catch (error) {
       announce(`${file.name} eklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);
@@ -154,7 +164,7 @@ import { shapefileZipText } from './shapefile-text.ts';
   /** The workbook is read here and only its text is uploaded, like any other text attachment. */
   async function addWordDocument(file, files) {
     if (file.size > MAX_FILE_BYTES) {
-      announce(`${file.name} eklenemedi: 50 MB sınırını aşıyor.`);
+      announce(`${file.name} eklenemedi: 16 MiB sınırını aşıyor.`);
       return;
     }
     if (files.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) {
@@ -168,7 +178,7 @@ import { shapefileZipText } from './shapefile-text.ts';
         announce(`${file.name} boş olduğu için eklenmedi.`);
         return;
       }
-      const stored = await hafizeApi.uploadDocument(text, file.name, 'text/plain');
+      const stored = await uploadTextDocument(text, file.name, 'text/plain');
       insertAttachment(file, composeAttachment(file, stored.url), `${file.name} eklendi; Hafize belgenin içeriğini okuyacak.`);
     } catch (error) {
       announce(`${file.name} eklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);
@@ -177,7 +187,7 @@ import { shapefileZipText } from './shapefile-text.ts';
 
   async function addSpreadsheet(file, files) {
     if (file.size > MAX_FILE_BYTES) {
-      announce(`${file.name} eklenemedi: 50 MB sınırını aşıyor.`);
+      announce(`${file.name} eklenemedi: 16 MiB sınırını aşıyor.`);
       return;
     }
     if (files.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) {
@@ -191,7 +201,7 @@ import { shapefileZipText } from './shapefile-text.ts';
         announce(`${file.name} boş olduğu için eklenmedi.`);
         return;
       }
-      const stored = await hafizeApi.uploadDocument(text, file.name, 'text/tab-separated-values');
+      const stored = await uploadTextDocument(text, file.name, 'text/tab-separated-values');
       insertAttachment(file, composeAttachment(file, stored.url), `${file.name} eklendi; Hafize tablonun içeriğini okuyacak.`);
     } catch (error) {
       announce(`${file.name} eklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);
@@ -259,7 +269,7 @@ import { shapefileZipText } from './shapefile-text.ts';
       }
       // The file is uploaded and only a reference is inserted: the composer stays readable while the
       // model still receives the content, which the server expands from the reference.
-      const stored = await hafizeApi.uploadDocument(text, file.name, file.type || 'text/plain');
+      const stored = await uploadTextDocument(text, file.name, file.type || 'text/plain');
       insertAttachment(file, composeAttachment(file, stored.url), `${file.name} eklendi; içeriği sohbete yazılmadı, Hafize dosyayı okuyacak.`);
     } catch (error) {
       announce(`${file.name} yüklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);

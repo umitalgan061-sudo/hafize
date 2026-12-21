@@ -1160,7 +1160,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
           sendJson(res, 201, stored);
         } catch (error) {
           const status = Number((error as { status?: number }).status) || 400;
-          sendJson(res, status, { error: String((error as { code?: string }).code || 'DOCUMENT_UPLOAD_FAILED') });
+          const code = String((error as { code?: string }).code || 'DOCUMENT_UPLOAD_FAILED').slice(0, 120);
+          console.warn(JSON.stringify({ event: 'hafize.document_upload.failed', code, status, bytes: Buffer.byteLength(content) }));
+          sendJson(res, status, { error: code });
         }
         return true;
       }
@@ -1308,6 +1310,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
       return true;
     } catch (error) {
       const { status, body } = errorPayload(error);
+      if (method === 'POST' && path === '/api/uploads/document') {
+        console.warn(JSON.stringify({ event: 'hafize.document_upload.failed', code: String(body.error || 'PLATFORM_ERROR').slice(0, 120), status }));
+      }
       sendJson(res, status, body);
       return true;
     }

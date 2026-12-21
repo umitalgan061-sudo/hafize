@@ -54,6 +54,25 @@ describe('HafizeApiClient', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['DOCUMENT_TOO_LARGE', 413, 'Dosya tek yükleme sınırını aşıyor. Metin içeriğini 16 MiB’tan küçük parçalara bölerek yeniden ekle.'],
+    ['DOCUMENT_STORAGE_CAPACITY', 507, 'Dosya saklama kotası dolmuş. Hiçbir eski dosya otomatik silinmedi; saklama alanını yönetip tekrar dene.'],
+    ['DOCUMENT_STORAGE_UNAVAILABLE', 503, 'Dosya saklama servisine şu anda ulaşılamıyor. Dosya kaydedilmedi; biraz sonra yeniden dene.'],
+    ['AUTH_REQUIRED', 401, 'Oturum doğrulanamadı. Sayfayı yenileyip yeniden giriş yap, ardından dosyayı tekrar ekle.']
+  ] as const)('explains %s upload failures to the user', async (code, status, message) => {
+    const fetchImpl = fetchMock([
+      new Response(JSON.stringify({ error: code }), { status })
+    ]);
+    const api = new HafizeApiClient('', fetchImpl);
+    await expect(api.uploadDocument('test content', 'test.txt', 'text/plain')).rejects.toMatchObject({
+      name: 'HafizeApiError',
+      code,
+      status,
+      message
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('retains trace ids from upstream failure headers', async () => {
     const fetchImpl = fetchMock([
       new Response(JSON.stringify({ error: 'UPSTREAM' }), {

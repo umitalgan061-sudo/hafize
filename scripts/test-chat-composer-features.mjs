@@ -7,25 +7,30 @@ const shell = await readFile(new URL('../public/index.html', import.meta.url), '
 const serviceWorkerPolicy = await readFile(new URL('../public/sw-policy.ts', import.meta.url), 'utf8');
 const style = await readFile(new URL('../public/chat-composer-features.css', import.meta.url), 'utf8');
 
-assert.match(composer, /MAX_FILE_BYTES = 384 \* 1024/);
-assert.match(composer, /MAX_ATTACHMENTS = 3/);
-assert.match(composer, /MAX_ATTACHMENT_TEXT = 9000/);
+// The browser checks the final UTF-8 text, including content expanded from office files,
+// before calling the existing authenticated document-upload API.
+assert.match(composer, /MAX_DOCUMENT_BYTES = 16 \* 1024 \* 1024/);
+assert.match(composer, /MAX_FILE_BYTES = MAX_DOCUMENT_BYTES/);
+assert.match(composer, /MAX_ATTACHMENTS = 20/);
+assert.match(composer, /async function uploadTextDocument\(content, name, mime\)/);
+assert.match(composer, /new TextEncoder\(\)\.encode\(content\)\.byteLength/);
+assert.match(composer, /bytes > MAX_DOCUMENT_BYTES/);
+assert.match(composer, /hafizeApi\.uploadDocument\(content, name, mime\)/);
 assert.match(composer, /ACCEPTED_EXTENSIONS/);
 assert.match(composer, /file\.text\(\)/);
 assert.match(composer, /input\.multiple = true/);
-assert.match(composer, /input\.accept =/);
 assert.match(composer, /input\.addEventListener\('change'/);
 assert.match(composer, /dataTransfer\?\.files/);
 assert.match(composer, /clipboardData\?\.files/);
+assert.match(composer, /ui\.messageInput\.addEventListener\('paste'/);
+assert.match(composer, /ui\.composer\.addEventListener\('submit', sendAttachments, true\)/);
 assert.match(composer, /navigator\.clipboard\.writeText/);
 assert.match(composer, /document\.execCommand\('copy'\)/);
 assert.match(composer, /Hafize yanıtını kopyala/);
 assert.match(composer, /Bu kullanıcı isteğini yeniden gönder/);
 assert.match(composer, /ui\.composer\.requestSubmit\(\)/);
-assert.match(composer, /ui\.composer\.addEventListener\('submit', clearAttachments, true\)/);
-assert.match(composer, /lastIndexOf\(file\.block\)/);
-assert.match(composer, /Dosya sunucuya ayrı bir yükleme olarak gönderilmedi/);
-assert.doesNotMatch(composer, /fetch\(/, 'feature must remain client-local and avoid a second upload endpoint');
+assert.doesNotMatch(composer, /MAX_DOCUMENT_BYTES = Infinity/);
+assert.doesNotMatch(composer, /fetch\(/, 'composer must use the shared authenticated API client');
 
 assert.match(shell, /chat-composer-features\.css/);
 assert.match(shell, /chat-composer-features\.js/);
@@ -43,10 +48,8 @@ assert.match(serviceWorkerPolicy, /CURRENT_CACHE = `\$\{CACHE_PREFIX\}v\d+`/);
 assertShippedStylesheet('chat-composer-features.css');
 assert.match(serviceWorkerPolicy, /"\/typed-build\/chat-composer-features\.js"/);
 
-const attachmentBlock = composer.match(/\[Ekli dosya: \$\{file\.name\}\]/);
-assert.ok(attachmentBlock);
-assert.ok(composer.includes('MAX_FILE_BYTES'));
+assert.match(composer, /\[Ekli dosya: \$\{file\.name\}\]/);
+assert.ok(composer.includes('MAX_DOCUMENT_BYTES'));
 assert.ok(composer.includes('MAX_ATTACHMENTS'));
-assert.ok(composer.includes('MAX_ATTACHMENT_TEXT'));
 
-console.log('chat composer feature contract passed: local file attachments, copy/retry actions and PWA shell wiring');
+console.log('chat composer contract passed: UTF-8 upload-size preflight, authenticated uploads, PWA shell and message actions');
