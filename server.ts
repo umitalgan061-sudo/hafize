@@ -584,6 +584,8 @@ function acquireRateLimit(limiter, req, res) {
 
 const MIME = new Map([
   ['.html', 'text/html; charset=utf-8'],
+  ['.md', 'text/markdown; charset=utf-8'],
+  ['.txt', 'text/plain; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
   ['.mjs', 'text/javascript; charset=utf-8'],
   ['.wasm', 'application/wasm'],
@@ -3073,7 +3075,8 @@ async function compressStatic(relative, etag, content, acceptEncoding, extension
 async function serveStatic(pathname, res, req) {
   let decoded;
   try {
-    decoded = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+    const requestedPath = pathname === '/' ? '/index.html' : pathname.endsWith('/') ? `${pathname}index.html` : pathname;
+    decoded = decodeURIComponent(requestedPath);
   } catch {
     sendJson(res, 400, { error: 'INVALID_PATH' });
     return;
