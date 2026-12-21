@@ -269,7 +269,7 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
       exhausted:configured.length>0&&configured.every(account=>account.exhausted),
       budgetCapReached:configured.length>0&&configured.every(account=>account.budgetCapReached),
       lastStatus:[...snapshots].reverse().find(account=>account.lastStatus!==null)?.lastStatus??null,
-      retryInSeconds:enabled?0:Math.min(...snapshots.filter(account=>account.configured&&!account.exhausted).map(account=>account.retryInSeconds).filter(seconds=>seconds>0),0),
+      retryInSeconds:enabled?0:(()=>{const pending=snapshots.filter(account=>account.configured&&!account.exhausted).map(account=>account.retryInSeconds).filter(seconds=>seconds>0);return pending.length?Math.min(...pending):0;})(),
       reason,
       accounts:snapshots.map(account=>Object.freeze({
         keyName:account.keyName,
