@@ -297,6 +297,45 @@ describe('bounded HTTP 400 compatibility recovery', () => {
     error: { code, param, message: 'private provider detail' }
   }), { status: 400, headers: { 'content-type': 'application/json' } });
   const tools = [{ type: 'function', function: { name: 'example', parameters: { type: 'object' } } }];
+  const degradedFunction = () => new Response(JSON.stringify({
+    type: 'urn:nvcf-worker-service:problem-details:bad-request',
+    title: 'Bad Request',
+    status: 400,
+    detail: "Function id '948fe171-ce7a-4332-8bc0-5e14e90259f9': DEGRADED function cannot be invoked",
+    requestId: '00000000-0000-4000-8000-000000000001'
+  }), { status: 400, headers: { 'content-type': 'application/problem+json' } });
+
+  it('treats NVIDIA NVCF DEGRADED as a model outage and falls back without changing the request', async () => {
+    const { router, deliver, calls, logs } = setup({ top: degradedFunction });
+    const response = await router.send(request({ tools, tool_choice: 'auto' }), deliver);
+    expect(response.ok).toBe(true);
+    expect(calls).toEqual(['top', 'middle']);
+    expect(router.status().chain[0]).toMatchObject({ model: 'top', ready: false, lastFailure: 'degraded' });
+    expect(logs.join(' ')).toContain('function_degraded');
+    expect(logs.join(' ')).toContain('try_next_model');
+    expect(logs.join(' ')).not.toContain('948fe171');
+  });
+
+  it('walks to the next healthy model when more than one NVCF function is degraded', async () => {
+    const { router, deliver, calls } = setup({ top: degradedFunction, middle: degradedFunction });
+    expect((await router.send(request(), deliver)).ok).toBe(true);
+    expect(calls).toEqual(['top', 'middle', 'bottom']);
+    expect(router.status().chain.slice(0, 2).every(row => !row.ready && row.lastFailure === 'degraded')).toBe(true);
+  });
+
+  it('does not fall back for an unrelated top-level NVCF 400', async () => {
+    const invalid = new Response(JSON.stringify({
+      type: 'urn:nvcf-worker-service:problem-details:bad-request',
+      title: 'Bad Request',
+      status: 400,
+      detail: 'Invalid request parameter: unknown_sampling_mode'
+    }), { status: 400, headers: { 'content-type': 'application/problem+json' } });
+    const { router, deliver, calls, logs } = setup({ top: () => invalid });
+    const response = await router.send(request(), deliver);
+    expect(response.status).toBe(400);
+    expect(calls).toEqual(['top']);
+    expect(logs.join(' ')).toContain('compatibility":"unclassified');
+  });
 
   it('uses a different configured model after an explicit context-limit rejection', async () => {
     const { router, deliver, calls, logs } = setup({ top: () => rejection('context_length_exceeded') });

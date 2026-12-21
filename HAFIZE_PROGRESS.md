@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 21 Aralık 2026 · NVIDIA NVCF DEGRADED hatasında model bazlı fallback
+
+- Canlı olayın kök nedeni doğrulandı: `nvidia/nemotron-3-ultra-550b-a55b` için NVIDIA NVCF, HTTP 400 ile `DEGRADED function cannot be invoked` döndürüyor. Bu, kullanıcı isteğinin hatalı olmasından değil, ilgili hosted function'ın çağrılamaz durumda olmasından kaynaklanıyor.
+- `lib/model-router.ts` artık hem OpenAI biçimli `error` zarfını hem NVIDIA NVCF Problem Details (`type/title/status/detail`) yanıtını okuyor. Yalnızca açık DEGRADED işareti model arızası olarak sınıflandırılıyor; başka HTTP 400 hataları otomatik fallback'e dönüştürülmüyor.
+- DEGRADED model iki dakika model-bazlı karantinaya alınıyor; konuşma geçmişi ve araç şemaları korunarak sıradaki yapılandırılmış model deneniyor. Tüm modeller yakın zamanda arızalanmışsa mevcut iki-model probe sınırı korunuyor. Ham sağlayıcı ayrıntısı loglara yazılmıyor.
+- Regresyonlar eklendi: NVCF üst-seviye hata biçimi, iki ardışık DEGRADED model, bilinmeyen NVCF 400'ünün terminal kalması, karantina ve fallback. CI ve canlı yayın kanıtı merge/yayın sonrasında eklenecek.
+
 ## 20 Aralık 2026 · Sesli sohbette anında yanıt
 
 - Sorun: sesli sohbette en basit soru bile ("saat kaç", "teşekkürler", "Everest kaç metre") araçlı ajan hattına gidiyor, ekranda uzun süre "yanıt hazırlanıyor" kalıyordu.
