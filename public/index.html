@@ -299,11 +299,16 @@
   <dialog id="questionPracticeDialog" aria-labelledby="questionPracticeTitle" class="utility-card">
     <h2 id="questionPracticeTitle">Hafize · Alıştırma asistanı</h2>
     <p>İzinli çalışma sorularını paylaş, çözüm yöntemini ve gerekçeli öneriyi incele.</p>
-    <p>Bir ekran görüntüsü seç; önizleme üzerinde 0,8 saniyede üç sağ tıklama veya aşağıdaki düğme sohbet taslağını hazırlar. Gönderim sana aittir.</p>
+    <p>Yalnızca izin verilen alıştırma materyallerini kullan. Devam etmek için kullanım koşullarını açıkça onayla; hiçbir taslak otomatik gönderilmez.</p>
     <p id="questionPracticeStatus" role="status" aria-live="polite"></p>
-    <button type="button" class="soft-btn" id="questionPracticeCapture">Görüntü seç</button>
-    <button type="button" class="soft-btn" id="questionPracticePrepare">Çözüm taslağı hazırla</button>
-    <p><a href="https://github.com/umitalgan061-sudo/USB-Question-Assistant-v1.0/archive/refs/heads/main.zip">Windows USB / yerel OCR sürümü (ZIP)</a></p>
+    <div class="practice-consent">
+      <input id="questionPracticeConsent" type="checkbox" required />
+      <label for="questionPracticeConsent">Bu aracı yalnızca izin verilen çalışma materyallerinde kullanacağımı; gözetimli sınavlarda, notlandırılan değerlendirmelerde veya okul/kurum kurallarının yasakladığı durumlarda kullanmayacağımı onaylıyorum.</label>
+    </div>
+    <button type="button" class="soft-btn" id="questionPracticeCapture" disabled>Görüntü seç</button>
+    <button type="button" class="soft-btn" id="questionPracticePrepare" disabled>Çözüm taslağı hazırla</button>
+    <p><a href="https://github.com/umitalgan061-sudo/USB-Question-Assistant-v1.0" target="_blank" rel="noopener noreferrer">Windows USB / yerel OCR kaynak deposunu incele (GitHub)</a></p>
+    <p class="practice-download-note">ZIP dosyasını indirmeden veya çalıştırmadan önce kaynak kodu, lisansı ve kullanım amacını incele.</p>
     <button type="button" class="soft-btn" id="questionPracticeClose">Kapat</button>
   </dialog>
   <script type="module" src="/question-practice.mjs"></script>
