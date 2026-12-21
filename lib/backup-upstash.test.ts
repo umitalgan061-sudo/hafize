@@ -209,7 +209,8 @@ describe('secondary Upstash backup when the legacy account quota is exhausted',(
   await target.put(name,Buffer.from('encrypted snapshot'));
   expect(await target.list()).toEqual([name]);
   expect(await target.get(name)).toEqual(Buffer.from('encrypted snapshot'));
-  expect(primaryRedis.fetchImpl).toHaveBeenCalledTimes(1); // list only; no legacy write
+  const legacyCommands=primaryRedis.fetchImpl.mock.calls.map((call)=>JSON.parse(String(call[1]?.body))[0]);
+  expect(legacyCommands).toEqual(['HKEYS','HKEYS']); // read-only legacy listing attempts; never writes to Redis #1
   expect(secondaryRedis.fetchImpl).toHaveBeenCalled();
  });
 
