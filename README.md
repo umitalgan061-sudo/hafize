@@ -475,5 +475,9 @@ Kimi K3.1 Pro (2.8T): NVIDIA model kartında önizleme mevcut, ancak 2026-11-30 
 
 Önceki taşınabilir başlatıcı kaynak geçmişinde kalır; canlı arayüz artık cihazın localhost:8080 servisine bağlanmaz. Mevcut sunucu tarafı Ollama/NIM desteği değişmez ve varsayılan olarak kapalıdır.
 
-### Yerel Chromium tarayıcı (Windows)
+### İkinci Upstash Redis hesabı
+
+İkinci ücretsiz Redis veritabanının güvenli kurulumu ve veri ayrımı: [docs/UPSTASH_SECONDARY_DATABASE.md](docs/UPSTASH_SECONDARY_DATABASE.md).
+
+## Yerel Chromium tarayıcı (Windows)
 Kent Rehberi için bulut belleği yetersizse, [yerel tarayıcı yardımcı uygulamasını](docs/LOCAL_BROWSER_COMPANION.md) çalıştırıp Hafize panelinden eşleştirebilirsin. Ücretsizdir; bilgisayarın açık olmalı. Bu ilk sürüm yalnızca izinli Kent Rehberi adresini destekler.
