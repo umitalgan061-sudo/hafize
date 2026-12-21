@@ -462,6 +462,8 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
       state.finalAnswer=cancelled?'Planlama iptal edildi.':timedOut?'Planlama görev bütçesini aştı.':'Görev planı oluşturulamadı.';
       insertEvent.run(runId,now(),state.status==='failed'?'run.failed':'run.aborted',JSON.stringify({phase:'planning',reason:state.abortReason}));
       save(state);
+      if(cancelled)throw new OrchestratorError('ORCHESTRATOR_PLANNING_CANCELLED',409);
+      if(timedOut)throw new OrchestratorError('ORCHESTRATOR_PLANNING_BUDGET',408);
       throw error;
     }finally{
       planning.delete(runId);

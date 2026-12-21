@@ -283,7 +283,7 @@ it('accepts a detached public read task before completion, denies other tools an
  await expect(o.startDetached({...args,initialPlan:[{id:'a',tool:'shell_run'}]})).rejects.toThrow('PLAN_UNKNOWN_TOOL');
  const accepted=await o.startDetached(args);await started;
  expect(accepted).toMatchObject({accepted:true,detachedReadOnly:true});
- expect(o.list('u')[0]).toMatchObject({id:accepted.runId,activeInProcess:true,detachedReadOnly:true});
+ expect(o.list('u').find(row=>row.id===accepted.runId)).toMatchObject({id:accepted.runId,activeInProcess:true,detachedReadOnly:true});
  expect(()=>o.cancel(accepted.runId,'other')).toThrow('RUN_NOT_FOUND');
  expect(o.cancel(accepted.runId,'u')).toBe(true);release();await o.stopDetached();
  expect(o.get(accepted.runId,'u').status).toBe('aborted');db.close();
