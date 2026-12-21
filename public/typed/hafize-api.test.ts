@@ -58,6 +58,8 @@ describe('HafizeApiClient', () => {
     ['DOCUMENT_TOO_LARGE', 413, 'Dosya tek yükleme sınırını aşıyor. Metin içeriğini 16 MiB’tan küçük parçalara bölerek yeniden ekle.'],
     ['DOCUMENT_STORAGE_QUOTA', 507, 'Hafize’nin ücretsiz dosya deposu kota sınırına ulaştı. Dosya kaydedilmedi; mevcut dosyalar silinmedi. Küçük metinleri geçici sohbet eki olarak gönderebilirsin.'],
     ['DOCUMENT_STORAGE_CAPACITY', 507, 'Dosya saklama kotası dolmuş. Hiçbir eski dosya otomatik silinmedi; saklama alanını yönetip tekrar dene.'],
+    ['DOCUMENT_STORAGE_RATE_LIMIT', 429, 'Ücretsiz dosya deposuna kısa sürede çok fazla istek gönderildi. Küçük metinler geçici sohbet eki olarak gönderilebilir; kalıcı dosya kaydı için kota açılmasını bekle.'],
+    ['DOCUMENT_STORAGE_AUTH', 503, 'Ücretsiz dosya deposu erişim anahtarı reddedildi. Yönetici Upstash bağlantı ayarlarını kontrol etmeli.'],
     ['DOCUMENT_STORAGE_UNAVAILABLE', 503, 'Dosya saklama servisine şu anda ulaşılamıyor. Dosya kaydedilmedi; biraz sonra yeniden dene.'],
     ['AUTH_REQUIRED', 401, 'Oturum doğrulanamadı. Sayfayı yenileyip yeniden giriş yap, ardından dosyayı tekrar ekle.']
   ] as const)('explains %s upload failures to the user', async (code, status, message) => {
