@@ -16,6 +16,14 @@ assert.match(composer, /async function uploadTextDocument\(content, name, mime\)
 assert.match(composer, /new TextEncoder\(\)\.encode\(content\)\.byteLength/);
 assert.match(composer, /bytes > MAX_DOCUMENT_BYTES/);
 assert.match(composer, /hafizeApi\.uploadDocument\(content, name, mime\)/);
+assert.match(composer, /INLINE_FALLBACK_FILE_BYTES = 64 \* 1024/);
+assert.match(composer, /INLINE_FALLBACK_TOTAL_BYTES = 128 \* 1024/);
+assert.match(composer, /function isStorageFallbackError\(error\)/);
+assert.match(composer, /async function saveTextAttachment\(file, content, mime, files\)/);
+assert.match(composer, /DOCUMENT_STORAGE_QUOTA/);
+assert.match(composer, /Geçici ek:/);
+assert.match(composer, /kalıcı depoya kaydedilmedi/);
+assert.match(composer, /inlineBytes/);
 assert.match(composer, /ACCEPTED_EXTENSIONS/);
 assert.match(composer, /file\.text\(\)/);
 assert.match(composer, /input\.multiple = true/);
