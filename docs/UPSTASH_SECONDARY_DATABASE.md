@@ -17,7 +17,7 @@ Değerleri Upstash Console'daki ikinci veritabanının Connect / REST bölümün
 - İkincil Redis (#2): yeni görsel ve belge yüklemeleri.
 - Görsel/belge okumaları kimlik üzerinden önce ikinci veritabanında, sonra birincil veritabanında aranır. Listeleme iki yapılandırılmış veritabanını da okuyabilmelidir; biri erişilemiyorsa eksik liste döndürmek yerine hata verir. Silme her iki tarafta da denenir.
 - Önceden kaydedilmiş görsel ve belgeler taşınmaz veya silinmez. Yeni kayıtlar ikincil veritabanına gider.
-- Otomatik Upstash yedekleme etkinse yeni şifreli snapshot'lar ikinci veritabanına yazılır; eski snapshot'lar birincil veritabanında okunabilir kalır. Yedek geçmişi iki veritabanından da okunamıyorsa sistem boş geçmiş varsaymaz ve yedek yazmayı durdurur.
+- Otomatik yedeklemede GitHub özel depo ana yedek hedefiyse, önce GitHub snapshot'ı birleştirilir; eski Redis'in kotası dolu olsa bile ikinci Redis'in listesi kullanılabilir ve yeni şifreli snapshot'lar ikinci veritabanına yazılır. Eski Redis'teki snapshot'lar silinmez; belirli bir ada doğrudan erişim gerektiğinde eski Redis ayrıca denenir. GitHub ana yedek deposu yapılandırılmamışsa iki Redis geçmişi de okunmadan yedekleme yazımı yapılmaz.
 - İkinci veritabanı ayarlanmış fakat endpoint/token geçersiz ya da ikincil Redis yazma isteğini reddediyorsa yeni medya/belge yazımı birincil veritabanına sessizce düşmez.
 
 ## Kota koruması
