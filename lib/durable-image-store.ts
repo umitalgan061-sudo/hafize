@@ -20,7 +20,7 @@ export function accountLimitBytes(env:Record<string,string|undefined>,document:b
  const mb=Number.isInteger(raw)?Math.min(Math.max(raw,16),document?64:96):(document?DURABLE_DOCUMENT_ACCOUNT_MB:DURABLE_IMAGE_ACCOUNT_MB);
  return mb*1024*1024;
 }
-export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fetch,kind='image'}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch;kind?:'image'|'document'}){
+function createSingleDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fetch,kind='image'}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch;kind?:'image'|'document'}){
  const document=kind==='document';
  const ID=document?/^doc_[a-f0-9]{20}$/:/^img_[a-f0-9]{20}$/;
  const MIME=document?/^[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,59}\/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,59}$/:IMAGE_MIME;
@@ -89,4 +89,63 @@ export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fe
   return await cmd(['EVAL',REMOVE,3+names.length,mn,p+'index',p+'bytes',...names,String(raw),id,m.size])===1;
  }
  return Object.freeze({configured,requested,save,read,list,remove});
+}
+
+
+/**
+ * Two-account layout: new media/documents go to Redis #2, while reads and deletes
+ * retain access to records written to Redis #1 before the split. Redis databases
+ * are independent stores; no round-robin writes or implicit replication occurs.
+ */
+export function createDurableImageStore({
+ env,recoveryKey,fetchImpl=globalThis.fetch,secondaryFetchImpl=fetchImpl,kind='image'
+}:{env:Record<string,string|undefined>;recoveryKey?:Buffer;fetchImpl?:typeof fetch;secondaryFetchImpl?:typeof fetch;kind?:'image'|'document'}){
+ const primary=createSingleDurableImageStore({env,recoveryKey,fetchImpl,kind});
+ const secondaryUrl=env.UPSTASH_REDIS_REST_URL_2?.trim()||'';
+ const secondaryToken=env.UPSTASH_REDIS_REST_TOKEN_2?.trim()||'';
+ const secondaryRequested=Boolean(secondaryUrl||secondaryToken);
+ if(!secondaryRequested)return primary;
+ const secondaryEnv={...env,UPSTASH_REDIS_REST_URL:secondaryUrl,UPSTASH_REDIS_REST_TOKEN:secondaryToken};
+ const secondary=createSingleDurableImageStore({env:secondaryEnv,recoveryKey,fetchImpl:secondaryFetchImpl,kind});
+ const stores=[secondary,primary].filter(store=>store.configured);
+ return Object.freeze({
+  configured:primary.configured||secondary.configured,
+  requested:primary.requested||secondary.requested||secondaryRequested,
+  // Do not fall back to the primary on a configured-but-unavailable secondary:
+  // that would keep consuming the exhausted primary account invisibly.
+  save(input:Input){return secondaryRequested?secondary.save(input):primary.save(input);},
+  async read(id:string,owner:string){
+   let firstError:unknown;
+   for(const store of stores){
+    try{const value=await store.read(id,owner);if(value)return value;}
+    catch(error){firstError??=error;}
+   }
+   if(firstError)throw firstError;
+   return null;
+  },
+  async list(owner:string,limit=50){
+   const outcomes=await Promise.allSettled(stores.map(store=>store.list(owner,limit)));
+   const available=outcomes.filter((row):row is PromiseFulfilledResult<Awaited<ReturnType<typeof primary.list>>>=>row.status==='fulfilled');
+   if(!available.length){
+    const failed=outcomes.find((row):row is PromiseRejectedResult=>row.status==='rejected');
+    if(failed)throw failed.reason;
+    return primary.list(owner,limit);
+   }
+   // If one provider is unavailable, return the reachable partition; reads by ID
+   // still try both providers and therefore do not lose legacy addressability.
+   const byId=new Map<string,Awaited<ReturnType<typeof primary.list>>[number]>();
+   for(const outcome of available)for(const row of outcome.value){
+    const old=byId.get(row.id);
+    if(!old||row.createdAt>old.createdAt)byId.set(row.id,row);
+   }
+   return [...byId.values()].sort((a,b)=>b.createdAt-a.createdAt).slice(0,Math.min(200,Math.max(1,limit)));
+  },
+  async remove(id:string,owner:string){
+   const outcomes=await Promise.allSettled(stores.map(store=>store.remove(id,owner)));
+   if(outcomes.some(row=>row.status==='fulfilled'&&row.value))return true;
+   const failed=outcomes.find((row):row is PromiseRejectedResult=>row.status==='rejected');
+   if(failed)throw failed.reason;
+   return false;
+  }
+ });
 }
