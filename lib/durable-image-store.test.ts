@@ -48,7 +48,12 @@ describe('durable media',()=>{
   expect(f.fetchImpl.mock.calls.every(c=>Buffer.byteLength(String(c[1]?.body))<10*1024*1024)).toBe(true);
   expect((await s.read(saved.id,'alice'))?.bytes.equals(bytes)).toBe(true);
  });
- it('does not publish a partial upload when the provider fails',async()=>{
+ it('preserves a provider quota response as a distinct storage quota error',async()=>{
+ const quota=createDurableImageStore({env,recoveryKey,kind:'document',fetchImpl:async()=>Response.json({error:'ERR max requests limit exceeded'},{status:400})});
+ await expect(quota.save({ownerId:'alice',bytes:Buffer.from('small text'),mime:'text/plain',model:'document',prompt:'short.txt'})).rejects.toMatchObject({code:'IMAGE_STORAGE_QUOTA',status:507});
+});
+
+it('does not publish a partial upload when the provider fails',async()=>{
   const f=fixture();
   const broken=createDurableImageStore({env,recoveryKey,fetchImpl:async(url,init)=>{
    if(JSON.parse(String(init?.body))[0]==='EVAL')return new Response('',{status:503});
