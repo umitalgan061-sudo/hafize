@@ -3001,9 +3001,9 @@ async function handleChat(req, res) {
     }
     const retryable=!upstream||!upstream.body||(!upstream.ok&&([402,403,404,408,410,429].includes(upstream.status)||upstream.status>=500));
     if(retryable){
-      await upstream?.body?.cancel().catch(()=>{});
       const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.open(payload,requestAbort.signal);
       if(freeCreditFallback){
+        await upstream?.body?.cancel().catch(()=>{});
         upstream=freeCreditFallback;
         res.setHeader('X-Hafize-Chat-Provider','openai-free-credit');
         res.setHeader('X-Hafize-Chat-Model',OPENAI_FREE_CREDIT_FALLBACK.status().model);
