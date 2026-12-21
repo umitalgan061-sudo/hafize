@@ -159,7 +159,7 @@ import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
 import { intentAgreement } from './lib/intent-classifier.ts';
 import { missingToolInstruction, missingToolIntents, modeRoundBudget, needsTools, understandRequest } from './lib/request-understanding.ts';
 import { createToolRoundBudget, roundBudgetStopNote } from './lib/tool-round-budget.ts';
-import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
+import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure, shouldTryAlternateProvider } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 import { createRemoteBrowserClient } from './lib/remote-browser-client.ts';
 import { createCloudSharedBrowser } from './lib/cloud-shared-browser.ts';
