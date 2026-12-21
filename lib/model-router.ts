@@ -56,6 +56,12 @@ type CompatibilityFailure = 'context_limit' | 'tool_unsupported' | 'stream_usage
 const MAX_COMPATIBILITY_RETRIES = 2;
 const DIAGNOSTIC_LIMIT = 8192;
 
+/** Cross-provider retry is safe for an independent provider credential; HTTP 400 only
+ * qualifies when NVIDIA explicitly identifies a degraded hosted function. */
+export function shouldTryAlternateProvider(status:number, compatibility:CompatibilityFailure='unclassified'):boolean{
+  return status===0||[401,402,403,404,408,410,429].includes(status)||status>=500||compatibility==='function_degraded';
+}
+
 /** Read only a bounded diagnostic from a clone; the original error remains available.
  * Never log provider text, messages, arguments, or credentials. */
 export async function compatibilityFailure(response: Response): Promise<CompatibilityFailure> {

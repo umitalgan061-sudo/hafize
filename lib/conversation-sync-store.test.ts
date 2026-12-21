@@ -56,8 +56,10 @@ describe('encrypted account conversation sync',()=>{
   const bad=createConversationSyncStore({env:{...env,UPSTASH_REDIS_REST_URL:'https://evil.example'},recoveryKey,fetchImpl:f.fetchImpl as typeof fetch});
   expect(bad.configured).toBe(false);
   await expect(bad.index('alice')).rejects.toMatchObject({code:'CONVERSATION_SYNC_NOT_CONFIGURED'});
-  const failed=createConversationSyncStore({env,recoveryKey,fetchImpl:async()=>new Response('quota',{status:429})});
-  await expect(failed.index('alice')).rejects.toMatchObject({code:'CONVERSATION_SYNC_UNAVAILABLE'});
+  const failed=createConversationSyncStore({env,recoveryKey,fetchImpl:async()=>new Response('rate limit',{status:429})});
+  await expect(failed.index('alice')).rejects.toMatchObject({code:'CONVERSATION_SYNC_RATE_LIMIT'});
+  const quota=createConversationSyncStore({env,recoveryKey,fetchImpl:async()=>Response.json({error:'ERR max requests limit exceeded'},{status:400})});
+  await expect(quota.index('alice')).rejects.toMatchObject({code:'CONVERSATION_SYNC_QUOTA'});
  });
  it('answers repeated index polls from a write-through cache instead of Upstash',async()=>{
   let clock=1_000_000;

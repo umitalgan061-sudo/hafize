@@ -12,7 +12,9 @@ const REVISION_RETRY_MS=15_000;
 // Local edits, manual sync and reconnect still trigger immediate sync. Only idle checks slow down.
 export function conversationPollMs(idleMs:number):number{return idleMs<120_000?60_000:300_000;}
 export function syncRetryDelay(reason:string,failures:number):number{
- if(/^(?:ACCOUNT_SESSION_UNAVAILABLE|ACCOUNT_POLICY_UNAVAILABLE|UPSTASH_[A-Z_]+|SYNC_HTTP_429)$/.test(reason))return Math.min(3600000,300000*2**Math.min(4,Math.max(0,failures-1)));
+ if(reason==='CONVERSATION_SYNC_QUOTA')return 3600000;
+ if(/^(?:ACCOUNT_SESSION_UNAVAILABLE|ACCOUNT_POLICY_UNAVAILABLE|UPSTASH_[A-Z_]+|SYNC_HTTP_429|CONVERSATION_SYNC_RATE_LIMIT)$/.test(reason))return Math.min(3600000,300000*2**Math.min(4,Math.max(0,failures-1)));
+ if(reason==='CONVERSATION_SYNC_AUTH')return Math.min(3600000,900000*2**Math.min(2,Math.max(0,failures-1)));
  return reason==='CONVERSATION_SYNC_UNAVAILABLE'||reason==='CONVERSATION_SYNC_NOT_CONFIGURED'?Math.min(900000,60000*2**Math.min(4,Math.max(0,failures-1))):Math.min(120000,3000*2**Math.min(5,Math.max(0,failures)));
 }
 // Resume after the last attempted record so a busy or repeatedly conflicting

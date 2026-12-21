@@ -2343,8 +2343,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
     onStatus:(state,detail)=>{
       if(!syncBadge||!syncText)return;
       syncBadge.dataset.state=state;
-      if(syncText.textContent!==syncLabels[state])syncText.textContent=syncLabels[state];
-      if(detail){const reasons={CONVERSATION_TOO_LARGE:'Bir sohbet bulut kayıt sınırını aşıyor; diğer sohbetler eşitlenebilir.',BODY_TOO_LARGE:'Bir sohbet sunucu kayıt sınırını aşıyor.',CONVERSATION_SYNC_CAPACITY:'Bulut sohbet kapasitesi doldu.',CONVERSATION_SYNC_UNAVAILABLE:'Bulut depolama geçici olarak erişilemiyor.',CONVERSATION_SYNC_CORRUPT:'Bir bulut kaydı doğrulanamadı.',SYNC_LOCAL_INVALID:'Yerel sohbet verisi doğrulanamadı.'};syncBadge.title=reasons[detail]||'Eşitleme tamamlanamadı: '+detail;}else syncBadge.removeAttribute('title');
+      const visibleLabel=detail==='CONVERSATION_SYNC_QUOTA'?'Bulut kotası dolu · cihazda korunuyor':syncLabels[state];
+      if(syncText.textContent!==visibleLabel)syncText.textContent=visibleLabel;
+      if(detail){const reasons={CONVERSATION_TOO_LARGE:'Bir sohbet bulut kayıt sınırını aşıyor; diğer sohbetler eşitlenebilir.',BODY_TOO_LARGE:'Bir sohbet sunucu kayıt sınırını aşıyor.',CONVERSATION_SYNC_CAPACITY:'Bulut sohbet kapasitesi doldu.',CONVERSATION_SYNC_QUOTA:'Upstash aylık komut kotası dolu. Sohbet bu cihazdaki yerel geçmişte korunur; bulut eşitlemesi kota yeniden açılana kadar bekler.',CONVERSATION_SYNC_RATE_LIMIT:'Bulut eşitleme hız sınırına ulaştı; yerel sohbet korunur ve daha sonra yeniden denenir.',CONVERSATION_SYNC_AUTH:'Bulut depolama yetkilendirmesi başarısız; yerel sohbet korunur.',CONVERSATION_SYNC_UNAVAILABLE:'Bulut depolama geçici olarak erişilemiyor; yerel sohbet korunur.',CONVERSATION_SYNC_CORRUPT:'Bir bulut kaydı doğrulanamadı.',SYNC_LOCAL_INVALID:'Yerel sohbet verisi doğrulanamadı.'};syncBadge.title=reasons[detail]||'Eşitleme tamamlanamadı: '+detail;}else syncBadge.removeAttribute('title');
     }
   });
   syncButton?.addEventListener('click',()=>conversationSync?.now());

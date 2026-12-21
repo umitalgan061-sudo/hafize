@@ -159,7 +159,7 @@ import {createGitHubAppCiReader,GitHubAppCiError} from './lib/github-app-ci.ts';
 import { intentAgreement } from './lib/intent-classifier.ts';
 import { missingToolInstruction, missingToolIntents, modeRoundBudget, needsTools, understandRequest } from './lib/request-understanding.ts';
 import { createToolRoundBudget, roundBudgetStopNote } from './lib/tool-round-budget.ts';
-import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure } from './lib/model-router.ts';
+import { createModelRouter, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, compatibilityFailure, shouldTryAlternateProvider } from './lib/model-router.ts';
 import { MODEL_SERVICE_DEFAULTS } from './lib/model-services.ts';
 import { createRemoteBrowserClient } from './lib/remote-browser-client.ts';
 import { createCloudSharedBrowser } from './lib/cloud-shared-browser.ts';
@@ -1634,6 +1634,30 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     const completion=normalizeRootCompletion(raw);
     return {content:completion.content,toolCalls:completion.toolCalls,wrote:false,routedModel:completionOrigin(raw)||completion.model};
   }
+
+  async function useGroqAttachmentFallback(payload,status,compatibility='unclassified',stage='nvidia_failure'){
+    if(!attachmentText||!ownerId||ownerId.startsWith('connector:')||githubEvidenceMode)return null;
+    const started=Date.now();
+    const reason=compatibility==='function_degraded'?'function_degraded':status===401?'provider_auth':status===402||status===403?'provider_quota':status===429?'provider_rate_limit':status===408?'provider_timeout':status===404||status===410?'model_unavailable':status>=500?'provider_5xx':status===0?'network_failure':'provider_failure';
+    try{
+      const raw=await GROQ_AGENT.open(payload,requestAbort.signal);
+      const durationMs=Math.max(0,Date.now()-started);
+      if(!raw){
+        console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',reason,stage,outcome:'unavailable',status:Number.isInteger(status)&&status>0?status:null,durationMs}));
+        return null;
+      }
+      PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
+      const completion=normalizeRootCompletion(raw);
+      const routedModel=completionOrigin(raw)||completion.model;
+      console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',reason,stage,outcome:'success',model:routedModel,durationMs}));
+      return {content:completion.content,toolCalls:completion.toolCalls,wrote:false,routedModel};
+    }catch(error){
+      requestAbort.signal.throwIfAborted();
+      if(isAgentCallBudgetExceeded(error))throw error;
+      console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',reason,stage,outcome:'failed',code:String(error?.code||error?.message||'GROQ_FALLBACK_FAILED').slice(0,80),durationMs:Math.max(0,Date.now()-started)}));
+      return null;
+    }
+  }
   async function runRoundRaw(payload, bufferedRepair = false) {
     // Prefer the verified owner GPU for complete model-only proposals. Existing
     // authorization, checkpoints and tool dispatch remain on the server.
@@ -1675,6 +1699,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       }catch(error){
         requestAbort.signal.throwIfAborted();
         if(isAgentCallBudgetExceeded(error))throw error;
+        const groqRound=await useGroqAttachmentFallback(repairPayload,Number(error?.status)||0,'unclassified','buffered_nvidia_error');
+        if(groqRound)return groqRound;
         const freeCreditRaw=await OPENAI_FREE_CREDIT_FALLBACK.complete({...repairPayload,stream:false},requestAbort.signal);
         if(!freeCreditRaw)throw error;
         raw=freeCreditRaw;
@@ -1695,16 +1721,23 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     }catch(error){
       requestAbort.signal.throwIfAborted();
       if(isAgentCallBudgetExceeded(error))throw error;
+      const groqRound=await useGroqAttachmentFallback(payload,Number(error?.status)||0,'unclassified','nvidia_transport_error');
+      if(groqRound)return groqRound;
       const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
       if(freeCreditRound)return freeCreditRound;
       throw error;
     }
     if (!upstream.ok || !upstream.body) {
-      const detail = await upstream.text();
+      const compatibility=upstream.status===400?await compatibilityFailure(upstream):'unclassified';
       const error = new Error('NVIDIA_CHAT_ERROR');
       error.status = upstream.status || 502;
+      if(shouldTryAlternateProvider(error.status,compatibility)){
+        const groqRound=await useGroqAttachmentFallback(payload,error.status,compatibility,'nvidia_http_failure');
+        if(groqRound)return groqRound;
+      }
+      const detail = await upstream.text();
       error.detail = detail.slice(0, 1200);
-      if([402,403,404,408,410,429].includes(error.status)||error.status>=500){
+      if([402,403,404,408,410,429].includes(error.status)||error.status>=500||compatibility==='function_degraded'){
         const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
         if(freeCreditRound)return freeCreditRound;
       }
@@ -1726,6 +1759,8 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     if (round.usage) PLATFORM.telemetry.recordUsage({ traceId, model: MODEL_ROUTER.modelFor(upstream) || model, purpose: 'agent.round', promptTokens: Number(round.usage.prompt_tokens), completionTokens: Number(round.usage.completion_tokens) });
     if (round.error) {
       if(!wrote){
+        const groqRound=await useGroqAttachmentFallback(payload,502,'unclassified','nvidia_stream_failure');
+        if(groqRound)return groqRound;
         const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
         if(freeCreditRound)return freeCreditRound;
       }

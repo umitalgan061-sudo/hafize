@@ -181,6 +181,13 @@ it('derives one recovery ID across timestamp churn, preserving full titles and s
 
 it('backs off unconfigured storage without hammering the server',async()=>{const {syncRetryDelay}=await import('./conversation-sync.ts');expect(syncRetryDelay('CONVERSATION_SYNC_NOT_CONFIGURED',1)).toBe(60000);expect(syncRetryDelay('CONVERSATION_SYNC_UNAVAILABLE',20)).toBe(900000);expect(syncRetryDelay('OTHER',1)).toBe(6000);});
 
+it('waits for the shared quota circuit instead of retrying cloud sync every few minutes',async()=>{
+ const {syncRetryDelay}=await import('./conversation-sync.ts');
+ expect(syncRetryDelay('CONVERSATION_SYNC_QUOTA',1)).toBe(3600000);
+ expect(syncRetryDelay('CONVERSATION_SYNC_RATE_LIMIT',1)).toBe(300000);
+ expect(syncRetryDelay('CONVERSATION_SYNC_AUTH',1)).toBe(900000);
+});
+
 it('avoids false conflicts on omitted JSON properties and backs off account quota failures',async()=>{
  const {syncRetryDelay}=await import('./conversation-sync.ts');
  const left={id:'chat-1',title:'test',messages:[{id:'m1',content:'hi',feedback:undefined}]};
