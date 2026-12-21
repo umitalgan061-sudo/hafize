@@ -24,7 +24,8 @@ it('records quota subtype and estimated billable commands without logging Redis 
  const body=JSON.stringify(['EVAL',script,4,'hafize:documents:v1:{owner}:meta','k2','k3','k4']);
  await readUpstashReply(await g.transport(env.UPSTASH_REDIS_REST_URL,{method:'POST',body}));
  expect(g.status()).toMatchObject({reason:'quota',quotaKind:'commands',monthly:{commands:5}});
- expect(JSON.stringify(log.mock.calls)).toContain('"estimatedBillableCommands":5');
+ const pressureEvent=JSON.parse(String(log.mock.calls[0]?.[0]||'{}'));
+ expect(pressureEvent).toMatchObject({event:'hafize.upstash.pressure',reason:'quota',quotaKind:'commands',source:'documents',estimatedBillableCommands:5,monthCommands:5});
  expect(JSON.stringify(log.mock.calls)).not.toContain('private-value');
 });
 it('shares quota pressure across encrypted journal and conversation stores without fake success',async()=>{let clock=1000,down=true;const fetchImpl=vi.fn(async()=>down?Response.json({error:'ERR max requests limit exceeded private'},{status:400}):Response.json({result:[]}));const log=vi.fn();const guard=createUpstashRestGuard({fetchImpl,now:()=>clock,log});const j=createUpstashAgentJournal({env,recoveryKey,fetchImpl:guard.transport})!;const c=createConversationSyncStore({env,recoveryKey,fetchImpl:guard.transport});await expect(j.dueJobs('owner')).rejects.toThrow('AGENT_JOURNAL_QUOTA');await expect(c.index('owner')).rejects.toThrow('CONVERSATION_SYNC_UNAVAILABLE');expect(fetchImpl).toHaveBeenCalledTimes(1);expect(guard.status()).toMatchObject({reason:'quota',blocked:1,pausedMs:3600000});expect(JSON.stringify(log.mock.calls)).not.toContain('private');clock+=3600001;down=false;expect(await j.dueJobs('owner')).toEqual([]);expect(guard.status().reason).toBeNull();});
