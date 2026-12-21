@@ -135,7 +135,7 @@ export function createUpstashRestGuard({fetchImpl=globalThis.fetch,now=Date.now,
  return {transport,status,backgroundAllowed};
 }
 
-declare global { var __HAFIZE_UPSTASH_GUARD__: ReturnType<typeof createUpstashRestGuard> | undefined; }
+declare global { var __HAFIZE_UPSTASH_GUARD__: ReturnType<typeof createUpstashRestGuard> | undefined; var __HAFIZE_UPSTASH_SECONDARY_GUARD__: ReturnType<typeof createUpstashRestGuard> | undefined; }
 /** One circuit per process, shared by the production guard (loaded with --import before
  * server.ts) and the server. Without it account audit writes bypassed quota pauses. */
 export function sharedUpstashRestGuard(){
@@ -145,4 +145,22 @@ export function sharedUpstashRestGuard(){
    try{ledger=openUpstashUsageLedger(resolve(process.env.HAFIZE_DATA_DIR||'data','upstash-usage.sqlite'));}catch{ledger=null;}
  }
  return globalThis.__HAFIZE_UPSTASH_GUARD__=createUpstashRestGuard({fetchImpl:(input,init)=>globalThis.fetch(input,init),ledger});
+}
+
+
+/** An independent circuit and usage ledger for the second Upstash account.
+ * Provider pressure on Redis #1 must never pause Redis #2 (or vice versa). */
+export function sharedSecondaryUpstashRestGuard(){
+ if(globalThis.__HAFIZE_UPSTASH_SECONDARY_GUARD__)return globalThis.__HAFIZE_UPSTASH_SECONDARY_GUARD__;
+ const env={
+  ...process.env,
+  UPSTASH_REDIS_REST_URL:process.env.UPSTASH_REDIS_REST_URL_2,
+  UPSTASH_REDIS_REST_TOKEN:process.env.UPSTASH_REDIS_REST_TOKEN_2,
+  HAFIZE_UPSTASH_DAILY_BUDGET:process.env.HAFIZE_UPSTASH_SECONDARY_DAILY_BUDGET||process.env.HAFIZE_UPSTASH_DAILY_BUDGET
+ };
+ let ledger:UpstashUsageLedger|null|undefined;
+ if(env.UPSTASH_REDIS_REST_URL&&env.UPSTASH_REDIS_REST_TOKEN){
+  try{ledger=openUpstashUsageLedger(resolve(process.env.HAFIZE_DATA_DIR||'data','upstash-usage-secondary.sqlite'));}catch{ledger=null;}
+ }
+ return globalThis.__HAFIZE_UPSTASH_SECONDARY_GUARD__=createUpstashRestGuard({fetchImpl:(input,init)=>globalThis.fetch(input,init),ledger,env});
 }
