@@ -1,5 +1,15 @@
 # Hafize ana geliştirme planı
 
+## 21 Aralık 2026 · Ücretsiz promosyon kredili OpenAI son sağlayıcı yedeği
+
+İstek: OpenAI API, yalnız diğer modeller erişilemediğinde kullanılacak şekilde mevcut yönlendirmeye eklensin; Hafize'nin sürekli ücretsiz çalışma ilkesi korunsun.
+
+- `lib/openai-free-credit-fallback.ts`: `gpt-6-luna` Chat Completions bağdaştırıcısı; mevcut sohbet sağlayıcı zincirinin en sonuna ve ajan araç turlarında NVIDIA sonrasına bağlandı. NVIDIA `HAFIZE_MODEL_CHAIN` listesine yanlış sağlayıcı ID'si eklenmedi.
+- Varsayılan kapalı: `OPENAI_API_KEY` tek başına yeterli değil. Aktif promosyon kredisi, ödeme yöntemi bulunmaması, satın alınmış kredinin sıfır olması ve Auto Recharge kapalı olduğuna ilişkin ayrı açık teyitler ile tutar/son kullanma zamanı gerekir. Kod bu dış faturalama durumunu API üzerinden doğrulayamaz; teyitler operatör beyanıdır.
+- Yerel emniyet sınırları: promosyon bütçesi en çok 1 USD (yayımlanan standart fiyatın 10 katı üzerinden rezervasyon), varsayılan günde 5 deneme, en çok 1.024 çıktı tokenı; kredi tükenme yanıtında devre kesme. Görsel/ses/video, Gmail/Canva/connector/hafıza ve credential içeren istemler engellenir.
+- Önceki denetimde OpenAI API bakiyesi 0,00 USD idi. Bu nedenle Render'a yeni etkinleştirme değişkeni eklenmedi; canlı OpenAI çağrısı yapılmadı ve şu an sağlayıcı kapalıdır. Testler yalnız sahte fetch yanıtlarıyla çalıştırılır.
+- Değişiklik dalı: `hafize/chatgpt-openai-free-credit-fallback-20261221`. PR ve zorunlu CI sonucu bekleniyor; merge ve yayın yapılmış sayılmaz.
+
 ## 18 Aralık 2026 · İkinci üretim programı (Paket 0–10): plan ve Paket 0 denetimi
 
 Denetim zamanı: 18 Aralık 15.40 (TR), 21.00'de güncellendi. Denetim anında main `a3075a0`, canlı `96458f3`; bu belge yazılırken main ve canlı `0b08703` (#1662). Son main koşularının hepsi başarılı. Açık PR'lar yalnız sahibin eski PR'ları; dokunulmadı. Aşağıdaki sınıflar kod, test, CI ve canlı uçtan okunarak verildi; kodlanmış olan canlıda çalışıyor sayılmadı.
