@@ -1,5 +1,30 @@
 # Hafize ana geliştirme planı
 
+## 21 Aralık 2026 · Küçük çevrimdışı yapay zeka ve hızlı sesli sohbet programı
+
+### Araştırma sonucu (GitHub ve Hugging Face, 21 Aralık 2026)
+
+- Birkaç MB boyutunda Türkçe sohbet edebilen bir dil modeli bulunmuyor. En küçük açık lisanslı Türkçe modeller yüzlerce MB: `ufakzeka-1` (151M parametre, Apache-2.0, GGUF f16 yaklaşık 367 MB; model kartı "asistan değil, araştırma modeli" diyor ve uyduruyor), `Töz-1.5` (604M, Qwen3 mimarisi, Apache-2.0, ONNX sürümü var). `Kayra-1` (yaklaşık 100M) lisans belirtmediği için kullanılamaz.
+- "Flash belleğe sığan, birkaç MB'lık, internetsiz ve sesli sohbette hızlı konuşan yapay zeka" tarifine uyan bileşen Zerre Türkçe ses modeli: `erkint/zerre-tts`, 8,5 MB ONNX model, Apache-2.0, tarayıcıda internetsiz çalışır. Hafize'de `public/typed/zerre-pack.ts` olarak zaten vardı, ama yalnızca elle indirilip seçilirse kullanılıyordu.
+- Lisans kuralı: yalnızca açık lisanslı kod ve model eklenir. Lisansı belirtilmemiş kod "tüm hakları saklı" sayılır ve Hafize'ye alınmaz.
+
+### Program metni
+
+1. Sesli sohbette ilk sesin gecikmesini düşür: seçili ses yavaşsa (60 MB'lık Piper sesleri veya sunucudaki NVIDIA sesi) yanıtı 8,5 MB'lık internetsiz Zerre sesiyle başlat. Cihaz sesi zaten anında konuştuğu için ona dokunma.
+2. Zerre cihazda yoksa sesli sohbet açıldığında arka planda bir kez indir (yaklaşık 10 MB, Cache Storage). İndirme sürerken seçili ses konuşmaya devam eder; iki başarısız denemeden sonra o ziyarette yeniden deneme.
+3. Kullanıcının seçimini koru: Ayarlar'daki ses önizlemeleri ve sohbet dışındaki "Seslendir" seçili sesle çalar. Sesli sohbet ayarlarında "Hızlı küçük ses" anahtarıyla özellik kapatılabilir.
+4. Zerre başarısız olursa mevcut cihaz sesi yedeği devreye girer; Zerre Ayarlar'dan silinmişse Hafize bunu fark eder ve seçili sese döner.
+5. iPhone düzeltmelerini (#1690 mikrofonun yanıt bitene kadar kapalı kalması, #1691 cihaz sesi yedeği) bozma; ses çıkışı mantığına yalnızca hangi sesin konuşacağı kararı eklenir.
+6. Basit sorular için yerel anında yanıt motoru (#1696) ve hızlı model şeridi (#1695) korunur; ses tarafı bu PR ile tamamlanır.
+7. Sonraki adım olarak değerlendir: Töz-1.5 ONNX'i isteğe bağlı, tamamen internetsiz bir sohbet modeli olarak ekle. Bu "birkaç MB" değil, yüzlerce MB olur; iPhone belleği ve yanıt kalitesi ölçülmeden varsayılan yapılmaz.
+
+### Bu turda uygulananlar
+
+- Yeni `public/typed/fast-voice.ts`: hangi sesin yavaş sayıldığı, sesli sohbet parçasının hangi sesle okunacağı ve Zerre'nin bir kez arka planda indirilmesi.
+- `public/typed/voice-output.ts`: sesli sohbet (origin `voice-mode`) yanıtları Zerre hazırsa onunla okunur; Zerre eksikse seçili sese dönülür.
+- `public/typed/voice-mode.ts` ve `public/voice-mode.css`: sesli sohbet ayarlarına "Hızlı küçük ses" anahtarı ve durum satırı (indiriliyor, hazır, indirilemedi).
+- `public/typed/fast-voice.test.ts`: 8 test.
+
 ## 21 Aralık 2026 · Ücretsiz promosyon kredili OpenAI son sağlayıcı yedeği
 
 İstek: OpenAI API, yalnız diğer modeller erişilemediğinde kullanılacak şekilde mevcut yönlendirmeye eklensin; Hafize'nin sürekli ücretsiz çalışma ilkesi korunsun.

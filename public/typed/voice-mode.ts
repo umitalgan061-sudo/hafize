@@ -11,6 +11,7 @@ import { createVoiceFigure, readVoiceLook, type VoiceLook } from './voice-figure
 import { PIPER_PREFIX, SPEAKER_KEY, downloadedKeys, loadCatalog, findVoice, isPiperVoice, synthesize, downloadVoice, formatSize, type PiperVoice } from './voice-library.ts';
 import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
+import {FAST_VOICE_ENSURE_EVENT,FAST_VOICE_EVENT,FAST_VOICE_ID,isSlowVoice,readFastVoice,writeFastVoice} from './fast-voice.ts';
 import {createVoiceTiming,type VoiceMarks,type VoiceEngine,type VoiceFailure} from './voice-stage-timing.ts';
 
 /** A streaming reply is read as short, *complete* phrases to minimize time to first sound.
@@ -235,6 +236,7 @@ const TEMPLATE = `
   <label class="vm-field"><span>Konuşma hızı <output class="vm-rate-out">1.00×</output></span><input class="vm-rate" type="range" min="0.7" max="1.5" step="0.05" value="1"></label>
   <label class="vm-field"><span>Ses</span><select class="vm-voice"><option value="">Otomatik (en doğal Türkçe ses)</option></select></label>
   <p class="vm-voice-hint" role="status" aria-live="polite"></p>
+  <label class="vm-field vm-fast-field"><span><span>Hızlı küçük ses</span><input class="vm-fast-voice" type="checkbox" checked></span><small class="vm-fast-hint">Seçili ses yavaşsa sesli sohbette 10 MB'lık internetsiz Zerre sesiyle konuşur; yanıt daha çabuk başlar.</small></label>
   <button type="button" class="vm-sample vm-download" hidden>Sesi indir ve seç</button>
   <label class="vm-field vm-speaker-field" hidden><span>Türkçe konuşmacı</span><select class="vm-speaker" aria-label="Türkçe konuşmacı"></select></label>
   <label class="vm-field vm-asr-field" hidden><span>Türkçe ses tanıma</span><select class="vm-asr"><option value="browser">Tarayıcı (varsayılan)</option><option value="nim">NVIDIA NIM (ses sunucuya gönderilir)</option></select></label>
@@ -307,6 +309,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   let voiceCatalog:PiperVoice[]=[],ownedVoices=new Set<string>(),voiceLoadGeneration=0,voiceDownloading:AbortController|null=null;
   const asrSelect=$<HTMLSelectElement>('.vm-asr');const asrField=$<HTMLElement>('.vm-asr-field');
   const sampleBtn = $<HTMLButtonElement>('.vm-sample');
+  const fastToggle=$<HTMLInputElement>('.vm-fast-voice'),fastHint=$<HTMLElement>('.vm-fast-hint');
   const speakerSelect = $<HTMLSelectElement>('.vm-speaker');
   const speakerField = $<HTMLElement>('.vm-speaker-field');
   const form = $<HTMLFormElement>('.vm-input');
@@ -790,12 +793,24 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     const saved=Number(read(SPEAKER_KEY));speakerSelect.value=String(Number.isInteger(saved)&&saved>=0&&saved<labels.length?saved:0);
   };
   const warmSelected = () => {
-    const id=read(VOICE_KEY);
+    // Voice chat may answer with the quick voice; warm the one that will actually speak.
+    const picked=read(VOICE_KEY),id=readFastVoice(storage)&&isSlowVoice(picked)?FAST_VOICE_ID:picked;
     if(!isPiperVoice(id))return;
     void findVoice(id).then(async voice=>{
       if(!voice || !(await downloadedKeys([voice])).has(voice.key))return;
       await synthesize(voice,Number(read(SPEAKER_KEY))||0,'Merhaba.',Number(read(RATE_KEY))||1);
     }).catch(()=>undefined);
+  };
+  let fastState='',fastProgress=NaN;
+  const renderFast=()=>{
+    const fastOn=readFastVoice(storage);fastToggle.checked=fastOn;
+    const slow=isSlowVoice(read(VOICE_KEY));
+    fastHint.textContent=!fastOn?'Kapalı: sesli sohbet seçtiğin sesle konuşur.'
+      :fastState==='downloading'?`Hızlı küçük ses indiriliyor${Number.isFinite(fastProgress)?` · %${Math.round(fastProgress*100)}`:''}. Bu sırada seçtiğin ses konuşur.`
+      :fastState==='failed'?'Hızlı küçük ses indirilemedi; sesli sohbet seçtiğin sesle konuşmaya devam eder.'
+      :!slow?'Seçtiğin ses zaten hızlı; ek indirme gerekmez.'
+      :fastState==='ready'?'Hazır: sesli sohbette 10 MB\'lık internetsiz Zerre sesi konuşur, yanıt daha çabuk başlar.'
+      :'Seçili ses yavaşsa sesli sohbette 10 MB\'lık internetsiz Zerre sesiyle konuşur; yanıt daha çabuk başlar.';
   };
   const renderVoiceChoice=()=>{
     const entry=voiceCatalog.find(v=>PIPER_PREFIX+v.key===voiceSelect.value);
@@ -867,7 +882,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     completedSpeechTurns = 0;
     pendingUtterance = '';
     manualEnd = false;
-    renderMute(); renderRate(); renderCaptions(); loadVoices(); warmSelected();
+    renderMute(); renderRate(); renderCaptions(); loadVoices(); renderFast(); documentRef.dispatchEvent(new CustomEvent(FAST_VOICE_ENSURE_EVENT)); warmSelected();
     if((root as typeof globalThis&{HafizeAuth?:unknown}).HafizeAuth){const controller=new AbortController();nimStatusAbort?.abort();nimStatusAbort=controller;void nimVoiceStatus(root,controller.signal).then(s=>{if(controller.signal.aborted||state==='closed')return;nimStatus=s;asrField.hidden=!s.asrLanguage||!nimCaptureSupported;asrSelect.value=nimSelected()?'nim':'browser';loadVoices();if(nimSelected()&&!muted){stopRecognition(true);listeningBlocked=false;listen();}});}
     setCaption(['', '', '']);
     // Görünüm 1 (orb) or Görünüm 2 (figure), chosen in Settings. A WebGL context belongs to its
@@ -1103,6 +1118,8 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   on(voiceDownload,'click',()=>{if(voiceDownloading){voiceDownloading.abort();return;}const entry=voiceCatalog.find(v=>PIPER_PREFIX+v.key===voiceSelect.value);if(!entry||ownedVoices.has(entry.key))return;const controller=new AbortController();voiceDownloading=controller;voiceSelect.disabled=true;voiceHint.textContent='Ses indiriliyor…';renderVoiceChoice();void downloadVoice(entry,fraction=>{if(!controller.signal.aborted)voiceHint.textContent='İndiriliyor · %'+Math.round(Math.max(0,Math.min(1,fraction))*100);},controller.signal).then(()=>{if(controller.signal.aborted)return;ownedVoices.add(entry.key);selectVoice(PIPER_PREFIX+entry.key);voiceHint.textContent=entry.name+' hazır ve seçildi.';}).catch(error=>{voiceHint.textContent=controller.signal.aborted?'İndirme iptal edildi.':'Ses indirilemedi. Bağlantı ve cihaz depolamasını kontrol et.';}).finally(()=>{if(voiceDownloading===controller){voiceDownloading=null;voiceSelect.disabled=false;renderVoiceChoice();if(state!=='closed')loadVoices();}});});
   on(asrSelect,'change',()=>{write(NIM_ASR_KEY,String(asrSelect.value==='nim'&&Boolean(nimStatus.asrLanguage)));stopRecognition(true);nimCapture.close();listeningBlocked=false;if(!muted&&state!=='closed')listen();});
   on(speakerSelect,'change',()=>{write(SPEAKER_KEY,speakerSelect.value);warmSelected();});
+  on(fastToggle,'change',()=>{writeFastVoice(storage,fastToggle.checked);renderFast();if(fastToggle.checked)documentRef.dispatchEvent(new CustomEvent(FAST_VOICE_ENSURE_EVENT));warmSelected();});
+  on(documentRef,FAST_VOICE_EVENT,(event)=>{const detail=(event as CustomEvent).detail||{};fastState=String(detail.state||'');fastProgress=Number(detail.progress);renderFast();if(fastState==='ready')warmSelected();});
   on(sampleBtn, 'click', () => {
     const Custom = root.CustomEvent;
     setState('thinking', 'Ses örneği hazırlanıyor…');

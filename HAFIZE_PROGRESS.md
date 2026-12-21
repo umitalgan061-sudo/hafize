@@ -1,5 +1,12 @@
 # Hafize ilerleme kaydı
 
+## 21 Aralık 2026 · Sesli sohbette hızlı küçük ses (Zerre, 8,5 MB, internetsiz)
+
+- Seçili ses yavaşsa (indirilen büyük Piper sesi veya NVIDIA sunucu sesi) sesli sohbet yanıtları artık 8,5 MB'lık Apache-2.0 lisanslı Zerre sesiyle okunuyor. Zerre yoksa sesli sohbet açıldığında arka planda bir kez indiriliyor; o sırada seçili ses konuşuyor.
+- Ayarlardaki önizlemeler ve sohbet dışındaki Seslendir seçili sesi kullanmaya devam ediyor. Sesli sohbet ayarlarındaki "Hızlı küçük ses" anahtarı özelliği kapatıyor.
+- Birkaç MB'lık bir Türkçe sohbet modeli bulunamadı; araştırma ve sonraki adımlar HAFIZE_MASTER_PLAN.md içinde.
+- Cihazda doğrulanmadı: iPhone'da ilk sesin ne kadar hızlandığı sahibinin denemesini bekliyor.
+
 ## 21 Aralık 2026 · NVIDIA NVCF DEGRADED hatasında model bazlı fallback
 
 - Canlı olayın kök nedeni doğrulandı: `nvidia/nemotron-3-ultra-550b-a55b` için NVIDIA NVCF, HTTP 400 ile `DEGRADED function cannot be invoked` döndürüyor. Bu, kullanıcı isteğinin hatalı olmasından değil, ilgili hosted function'ın çağrılamaz durumda olmasından kaynaklanıyor.
