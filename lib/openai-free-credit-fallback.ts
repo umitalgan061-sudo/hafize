@@ -7,6 +7,7 @@ const ENDPOINT='https://api.openai.com/v1/chat/completions';
 const DAY=86_400_000;
 const MAX_INPUT_USD_PER_MILLION=1;
 const MAX_OUTPUT_USD_PER_MILLION=5;
+const MAX_PROMOTIONAL_CREDIT_CAP_USD=1;
 type Env=Record<string,unknown>;
 type Payload=Record<string,unknown>;
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -29,7 +30,8 @@ function freeCreditConfig(env:Env,now:number){
   const noPaymentMethod=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PAYMENT_METHOD==='true';
   const noPurchasedCredits=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PURCHASED_CREDITS==='true';
   const autoRechargeOff=env.HAFIZE_OPENAI_FREE_CREDIT_AUTO_RECHARGE_OFF==='true';
-  const creditUsd=Number(env.HAFIZE_OPENAI_FREE_CREDIT_USD);
+  const rawCreditUsd=Number(env.HAFIZE_OPENAI_FREE_CREDIT_USD);
+  const creditUsd=Number.isFinite(rawCreditUsd)?Math.min(MAX_PROMOTIONAL_CREDIT_CAP_USD,rawCreditUsd):rawCreditUsd;
   const expiresAt=Date.parse(String(env.HAFIZE_OPENAI_FREE_CREDIT_EXPIRES_AT??''));
   const maxDailyRequests=integer(env.HAFIZE_OPENAI_FREE_MAX_DAILY_REQUESTS,5,1,20);
   const maxOutputTokens=integer(env.HAFIZE_OPENAI_FREE_MAX_OUTPUT_TOKENS,1024,128,2048);
@@ -101,6 +103,7 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
     const code=String(detail?.error?.code??detail?.error?.type??'');
     if(response.status===402||code==='credit_balance_exhausted')exhausted=true;
     else if(response.status===401||response.status===403)retryAt=Math.max(retryAt,at+30*60_000);
+    else if(response.status===404||response.status===410)retryAt=Math.max(retryAt,at+60*60_000);
     else if(response.status===429)retryAt=Math.max(retryAt,at+retryMs(response.headers.get('retry-after'),at));
     else if(response.status>=500)retryAt=Math.max(retryAt,at+30_000);
     await response.body?.cancel().catch(()=>{});
@@ -135,7 +138,7 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
       });
       transferred=true;
       return new Response(stream,{status:200,headers:{'Content-Type':'text/event-stream'}});
-    }catch(error){if(signal.aborted)throw error;return null;}
+    }catch(error){if(signal.aborted)throw error;retryAt=Math.max(retryAt,now()+30_000);return null;}
     finally{clearTimeout(timer);if(!transferred)reservation.release();}
   }
   async function complete(payload:Payload,signal?:AbortSignal):Promise<unknown|null>{
@@ -163,7 +166,7 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
       }else if(normalized.finishReason!=='stop'||!normalized.content.trim()||shaped.body.tool_choice==='required')return null;
       markCompletionOrigin(raw,normalized.model);
       return raw;
-    }catch(error){if(signal?.aborted)throw error;return null;}
+    }catch(error){if(signal?.aborted)throw error;retryAt=Math.max(retryAt,now()+30_000);return null;}
     finally{reservation.release();}
   }
   return Object.freeze({
