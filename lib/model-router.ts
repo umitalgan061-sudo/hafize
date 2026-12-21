@@ -23,7 +23,7 @@ export const DEFAULT_MODEL_CHAIN = Object.freeze([
 ]);
 
 const MINUTE = 60_000;
-const COOLDOWN_MS = Object.freeze({ quota: 60 * MINUTE, rate: MINUTE, missing: 360 * MINUTE, failing: MINUTE / 2, slow: MINUTE / 2 });
+const COOLDOWN_MS = Object.freeze({ quota: 60 * MINUTE, rate: MINUTE, missing: 360 * MINUTE, failing: MINUTE / 2, slow: MINUTE / 2, degraded: 2 * MINUTE });
 // Streaming replies start at once, so silence means trouble. A non-streaming reply arrives whole.
 const FIRST_RESPONSE_MS = Object.freeze({ stream: 25_000, whole: 90_000 });
 const MAX_RETRY_AFTER_MS = 60 * MINUTE;
@@ -52,7 +52,7 @@ function carriesImages(payload: Record<string, unknown>): boolean {
 }
 
 
-type CompatibilityFailure = 'context_limit' | 'tool_unsupported' | 'stream_usage_unsupported' | 'unclassified';
+type CompatibilityFailure = 'context_limit' | 'tool_unsupported' | 'stream_usage_unsupported' | 'function_degraded' | 'unclassified';
 const MAX_COMPATIBILITY_RETRIES = 2;
 const DIAGNOSTIC_LIMIT = 8192;
 
@@ -83,12 +83,30 @@ export async function compatibilityFailure(response: Response): Promise<Compatib
       timer = setTimeout(() => resolve(''), 1500);
     })]);
     const envelope = JSON.parse(raw);
-    const error = envelope?.error;
-    if (!error || typeof error !== 'object') return 'unclassified';
-    const code = typeof error.code === 'string' ? error.code.toLowerCase() : '';
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return 'unclassified';
+    // NVIDIA NVCF problem-details responses use top-level type/title/status/detail,
+    // not the OpenAI-style { error: { ... } } envelope. Accept both formats.
+    const error = envelope.error && typeof envelope.error === 'object' && !Array.isArray(envelope.error)
+      ? envelope.error
+      : envelope;
+    const codeValue = typeof error.code === 'string' ? error.code
+      : typeof error.type === 'string' ? error.type
+      : typeof envelope.code === 'string' ? envelope.code : '';
+    const code = codeValue.toLowerCase();
     const param = typeof error.param === 'string' ? error.param.toLowerCase() : '';
-    // Explicit structured compatibility codes only. Unknown, malformed, auth,
-    // policy and content-filter errors are terminal, not alternate-model requests.
+    const diagnostic = [error.message, error.detail, envelope.detail, envelope.title]
+      .filter((value): value is string => typeof value === 'string')
+      .join(' ')
+      .slice(0, DIAGNOSTIC_LIMIT);
+    // A DEGRADED NVCF function is a model-specific infrastructure outage even though
+    // NVIDIA currently reports it as HTTP 400. Match only this explicit provider state;
+    // never convert arbitrary malformed requests or policy errors into fallback attempts.
+    if (['function_degraded', 'nvcf_function_degraded', 'degraded_function'].includes(code) ||
+        /\\bDEGRADED\\b[\\s\\S]{0,200}\\bcannot\\s+be\\s+invoked\\b/i.test(diagnostic)) {
+      return 'function_degraded';
+    }
+    // Explicit request-compatibility codes only. Unknown, malformed, auth, policy
+    // and content-filter errors remain terminal.
     if (['context_length_exceeded', 'max_context_length_exceeded'].includes(code)) return 'context_limit';
     if (['tool_use_not_supported', 'tools_not_supported', 'unsupported_tool_calling'].includes(code)) return 'tool_unsupported';
     if (['unsupported_parameter', 'unknown_parameter', 'unsupported_value'].includes(code)) {
@@ -273,6 +291,22 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
           if (model !== current) log(`hafize.model ${JSON.stringify({ from: current, to: model })}`);
           current = model;
           return response;
+        }
+        if (response.status === 400 && compatibility === 'function_degraded') {
+          const canSwitch = !isLast && Array.isArray(payload.messages) && payload.messages.length > 0;
+          observe({model,outcome:'provider_failure',latencyMs:Math.max(0,now()-started),...lane});
+          // This is an upstream function outage, not a bad user request. Quarantine only
+          // this model, retain the original conversation/tool payload, and try the next
+          // already-configured candidate. The chain itself bounds the number of attempts.
+          penalize(model, 'degraded');
+          log(`hafize.model ${JSON.stringify({ model, status: 400, compatibility, action: canSwitch ? 'try_next_model' : 'stop' })}`);
+          if (!canSwitch) return response;
+          if (outageStop()) {
+            log(`hafize.model ${JSON.stringify({ model, status: 400, compatibility, action: 'degraded_chain_probe_stop' })}`);
+            return response;
+          }
+          await response.body?.cancel().catch(() => {});
+          continue;
         }
         if (response.status === 400) {
           const canSwitch = !voice && !isLast && compatibilityRetries < MAX_COMPATIBILITY_RETRIES &&
