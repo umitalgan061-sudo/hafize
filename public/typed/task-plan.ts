@@ -13,7 +13,7 @@ function inspect() {
     const lines: string[] = [];
     while (done.size < plan.length) {
       const group = plan.filter(step => !done.has(step.id) && step.dependsOn.every(id => done.has(id)));
-      lines.push('Aşama ' + (lines.length + 1) + '\n' + group.map(step => step.id + ' · ' + step.title).join('\n'));
+      lines.push('Aşama ' + (lines.length + 1) + '\n' + group.map(step => step.id + ' · ' + step.title + (step.dependsOn.length ? ' (bekler: ' + step.dependsOn.join(', ') + ')' : '')).join('\n'));
       group.forEach(step => done.add(step.id));
     }
     output.textContent = lines.join('\n\n');
