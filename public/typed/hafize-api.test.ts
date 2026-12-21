@@ -59,7 +59,7 @@ describe('HafizeApiClient', () => {
     ['DOCUMENT_STORAGE_CAPACITY', 507, 'Dosya saklama kotası dolmuş. Hiçbir eski dosya otomatik silinmedi; saklama alanını yönetip tekrar dene.'],
     ['DOCUMENT_STORAGE_UNAVAILABLE', 503, 'Dosya saklama servisine şu anda ulaşılamıyor. Dosya kaydedilmedi; biraz sonra yeniden dene.'],
     ['AUTH_REQUIRED', 401, 'Oturum doğrulanamadı. Sayfayı yenileyip yeniden giriş yap, ardından dosyayı tekrar ekle.']
-  ])('explains %s upload failures to the user', async (code, status, message) => {
+  ] as const)('explains %s upload failures to the user', async (code, status, message) => {
     const fetchImpl = fetchMock([
       new Response(JSON.stringify({ error: code }), { status })
     ]);
