@@ -35,15 +35,14 @@ The owner requires Hafize to remain free to operate: do not add paid services, p
 
 In particular:
 
-- Do not call OpenAI Responses API, Agents API, Realtime API, hosted OpenAI tools, or OpenAI-hosted sandboxes.
-- Do not add or activate an `OPENAI_API_KEY` runtime integration.
-- Do not change billing, payment, service-tier, credit, or spending settings.
-- Do not make a paid-provider fallback reachable when Groq/NVIDIA/free/local routes fail. Fail closed or report that no free provider is available.
-- Do not test live APIs in a way that can consume paid credits. Use mocks and deterministic fixtures.
-- Do not place keys, tokens, secrets, OAuth credentials, or private keys in source, logs, docs, browser code, PR descriptions, or chat.
-- An API key existing in an external dashboard does not authorize the application to use it.
-
-OpenAI API capabilities may be documented or evaluated, but any runtime activation requires the owner to explicitly change the zero-cost policy and approve the exact budget, model, limits, and rollout first.
+- Do not call OpenAI Responses API, Agents API, Realtime API, hosted OpenAI tools, or OpenAI-hosted sandboxes. The only permitted OpenAI runtime path is the isolated Chat Completions adapter in `lib/openai-free-credit-fallback.ts`.
+- The OpenAI adapter is a **last-resort fallback only**, after the configured dedicated/free OpenRouter/Groq/NVIDIA paths fail. It is not added to the NVIDIA model-ID chain because it uses a different provider endpoint.
+- `OPENAI_API_KEY` alone must never activate the adapter. It must remain disabled unless all of the following are explicitly confirmed in the OpenAI billing dashboard and set as server-only flags: active unexpired promotional API grant, no API payment method, zero purchased API credits, no invoice/pay-as-you-go billing, and Auto Recharge OFF. The user must also manually set a positive grant amount and its expiry. These flags are operator attestations; the runtime cannot independently inspect billing state.
+- The adapter must fail closed by default. Its local reserve estimate is deliberately 10x the published standard GPT-6 Luna token rates, the configured promotional amount is capped at USD 1, daily attempts default to 5, and output is capped at 1,024 tokens. A missing/expired grant, uncertain billing state, exhausted budget, rate limit, unsupported request, or provider error must fall back to no OpenAI call.
+- Only plain-text chat and approved non-sensitive function calls may be sent. Do not send image/audio/video inputs, Gmail/Canva/connector or memory-tool requests, credential-bearing prompts, or unknown tool schemas through this adapter.
+- Do not alter billing, payment methods, service tiers, credit purchases, Auto Recharge, or spending settings. Do not test live APIs in a way that can consume real credits; use mocks and deterministic fixtures.
+- Do not place keys, tokens, secrets, OAuth credentials, or private keys in source, logs, docs, browser code, PR descriptions, or chat. Never read or disclose the key value.
+- An API key existing in an external dashboard does not authorize the application to use it. Do not set the activation flags or enable the adapter in Render without explicit user approval and fresh confirmation of every zero-cost prerequisite.
 
 ## Codex and external agent tools
 

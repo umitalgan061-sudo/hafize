@@ -17,6 +17,8 @@ import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-r
 import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat, OPENROUTER_FREE_MODEL} from './lib/openrouter-chat.ts';
+import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
+import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
@@ -718,16 +720,25 @@ function normalizeRootCompletion(response) {
 
 const DEDICATED_CHAT = createDedicatedChat();
 const OPENROUTER_CHAT = createOpenRouterChat();
+const OPENAI_FREE_CREDIT_FALLBACK=createOpenAIFreeCreditFallback();
 const FREE_GROQ_BUDGET=createFreeGroqBudget();
 const GROQ_CHAT = createGroqChat(process.env.GROQ_API_KEY?.trim(),FREE_GROQ_BUDGET.transport('chat'));
 const GROQ_AGENT = createGroqAgentRouter({send:FREE_GROQ_BUDGET.transport('agent'),models:FREE_GROQ_MODELS});
 const AGENT_FALLBACK_QUEUE=createAgentFallbackQueue();
 async function agentModelCompletion(payload,signal,expertId,preferDedicated=false){
   const boundedSignal=signal??AbortSignal.timeout(45_000);
-  const dedicated=preferDedicated?await DEDICATED_CHAT.openAgent(payload,boundedSignal,'read_only'):null;
-  if(dedicated)return dedicated;
-  const raw=await GROQ_AGENT.open(payload,boundedSignal);
-  return raw??AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,signal,expertId),signal);
+  let lastError=null;
+  if(preferDedicated){
+    try{const dedicated=await DEDICATED_CHAT.openAgent(payload,boundedSignal,'read_only');if(dedicated)return dedicated;}
+    catch(error){boundedSignal.throwIfAborted();lastError=error;}
+  }
+  try{const raw=await GROQ_AGENT.open(payload,boundedSignal);if(raw)return raw;}
+  catch(error){boundedSignal.throwIfAborted();lastError=error;}
+  try{return await AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,boundedSignal,expertId),boundedSignal);}
+  catch(error){boundedSignal.throwIfAborted();lastError=error;}
+  const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.complete(payload,boundedSignal);
+  if(freeCreditFallback)return freeCreditFallback;
+  throw lastError??new Error('NO_FREE_MODEL_AVAILABLE');
 }
 const QUICK_PROVIDER_COMPARISON = createQuickProviderComparison({send:FREE_GROQ_BUDGET.transport('probe')});
 const MODEL_PROVIDER_RUNTIME = createModelProviderRuntime({
@@ -1614,12 +1625,24 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   // Request-local list of actual model identities that returned no tool
   // during a verified delivery repair. Never override tool authorization.
   const stalledDeliveryModels=new Set<string>();
+  async function useOpenAIFreeAgentFallback(payload){
+    const raw=await OPENAI_FREE_CREDIT_FALLBACK.complete({...payload,stream:false},requestAbort.signal);
+    if(!raw)return null;
+    PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
+    const completion=normalizeRootCompletion(raw);
+    return {content:completion.content,toolCalls:completion.toolCalls,wrote:false,routedModel:completionOrigin(raw)||completion.model};
+  }
   async function runRoundRaw(payload, bufferedRepair = false) {
     // Prefer the verified owner GPU for complete model-only proposals. Existing
     // authorization, checkpoints and tool dispatch remain on the server.
     if(!bufferedRepair&&ownerId&&!ownerId.startsWith('connector:')&&!attachmentText){
-      const dedicated=providerTestOwner&&!stalledDeliveryModels.has(GPT_OSS_120B)?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,githubEvidenceMode?Boolean(safeGitHubAutonomy&&durableId&&!recoveryReadOnly):!recoveryReadOnly?'read_only':false):null;
-      const raw=dedicated??await GROQ_AGENT.open(payload,requestAbort.signal);
+      let dedicated=null;
+      if(providerTestOwner&&!stalledDeliveryModels.has(GPT_OSS_120B)){
+        try{dedicated=await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,githubEvidenceMode?Boolean(safeGitHubAutonomy&&durableId&&!recoveryReadOnly):!recoveryReadOnly?'read_only':false);}
+        catch(error){requestAbort.signal.throwIfAborted();}
+      }
+      let raw=dedicated;
+      if(!raw){try{raw=await GROQ_AGENT.open(payload,requestAbort.signal);}catch(error){requestAbort.signal.throwIfAborted();}}
       if(raw){
         PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
         if(dedicated)console.info('hafize.dedicated_agent root_round_verified');
@@ -1631,38 +1654,58 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       const alternate=bufferedRepair?deliveryRepairModel(MODEL_ROUTER.status().chain,stalledDeliveryModels):null;
       const repairPayload=bufferedRepair?{...payload,max_tokens:deliveryRepairTokenBudget(payload.max_tokens)}:payload;
       let raw;
-      if(alternate&&stalledDeliveryModels.size){
-        console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'alternate'}));
-        try{
-          // Only a configured chat model and a bounded, model-only request.
-          // No GitHub mutation has been attempted by this call.
-          const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(90_000)]);
-          raw=await nvidiaJsonCompletion({...repairPayload,model:alternate},signal,undefined,true);
-        }catch(error){
-          requestAbort.signal.throwIfAborted();
-          if (isAgentCallBudgetExceeded(error)) throw error;
-          stalledDeliveryModels.add(alternate);
-          console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'fallback'}));
-          raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
-        }
-      }else raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
+      try{
+        if(alternate&&stalledDeliveryModels.size){
+          console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'alternate'}));
+          try{
+            // Only a configured chat model and a bounded, model-only request.
+            // No GitHub mutation has been attempted by this call.
+            const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(90_000)]);
+            raw=await nvidiaJsonCompletion({...repairPayload,model:alternate},signal,undefined,true);
+          }catch(error){
+            requestAbort.signal.throwIfAborted();
+            if (isAgentCallBudgetExceeded(error)) throw error;
+            stalledDeliveryModels.add(alternate);
+            console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'fallback'}));
+            raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
+          }
+        }else raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
+      }catch(error){
+        requestAbort.signal.throwIfAborted();
+        if(isAgentCallBudgetExceeded(error))throw error;
+        const freeCreditRaw=await OPENAI_FREE_CREDIT_FALLBACK.complete({...repairPayload,stream:false},requestAbort.signal);
+        if(!freeCreditRaw)throw error;
+        raw=freeCreditRaw;
+      }
       PLATFORM.telemetry.recordCompletionUsage(traceId, 'agent.round', model, raw);
       const completion = normalizeRootCompletion(raw);
       return { content: completion.content, toolCalls: completion.toolCalls, wrote: false, routedModel:completionOrigin(raw) };
     }
     // A plain chat line without tools starts on a quick model (request-understanding mode "fast").
     const quickChat = lightTurn && understood.mode === 'fast';
-    const upstream = await nvidiaFetch('/chat/completions', {
-      method: 'POST',
-      signal: requestAbort.signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify({ ...payload, stream: true, stream_options: { include_usage: true } })
-    }, undefined, false, false, quickChat);
+    let upstream;
+    try{
+      upstream=await nvidiaFetch('/chat/completions',{
+        method:'POST',signal:requestAbort.signal,
+        headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+        body:JSON.stringify({...payload,stream:true,stream_options:{include_usage:true}})
+      },undefined,false,false,quickChat);
+    }catch(error){
+      requestAbort.signal.throwIfAborted();
+      if(isAgentCallBudgetExceeded(error))throw error;
+      const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
+      if(freeCreditRound)return freeCreditRound;
+      throw error;
+    }
     if (!upstream.ok || !upstream.body) {
       const detail = await upstream.text();
       const error = new Error('NVIDIA_CHAT_ERROR');
       error.status = upstream.status || 502;
       error.detail = detail.slice(0, 1200);
+      if([402,403,404,408,410,429].includes(error.status)||error.status>=500){
+        const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
+        if(freeCreditRound)return freeCreditRound;
+      }
       throw error;
     }
     startSse(res);
@@ -1680,6 +1723,10 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     gate.finish(round.toolCalls.length > 0);
     if (round.usage) PLATFORM.telemetry.recordUsage({ traceId, model: MODEL_ROUTER.modelFor(upstream) || model, purpose: 'agent.round', promptTokens: Number(round.usage.prompt_tokens), completionTokens: Number(round.usage.completion_tokens) });
     if (round.error) {
+      if(!wrote){
+        const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
+        if(freeCreditRound)return freeCreditRound;
+      }
       const error = new Error('NVIDIA_CHAT_ERROR');
       error.status = 502;
       // Nothing reached the user yet, so the round can start over on the next model.
@@ -2930,6 +2977,7 @@ async function handleChat(req, res) {
   if (typeof body.top_p === 'number') payload.top_p = Math.min(Math.max(body.top_p, 0), 1);
 
   let upstream;
+  let nvidiaError=null;
   try {
     upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
     if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');const servedModel=DEDICATED_CHAT.status().model;if(servedModel)res.setHeader('X-Hafize-Chat-Model',servedModel);console.info('hafize.dedicated_chat first_text');}
@@ -2947,12 +2995,32 @@ async function handleChat(req, res) {
         res.setHeader('X-Hafize-Chat-Model', GROQ_CHAT_MODELS[voiceConversation ? 'voice' : 'text']);
       }
     }
-    if (!upstream) {res.setHeader('X-Hafize-Chat-Provider','nvidia');upstream = await nvidiaFetch('/chat/completions', {
-      method: 'POST',
-      signal: requestAbort.signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify(payload)
-    }, undefined, voiceConversation);}
+    if (!upstream) {
+      res.setHeader('X-Hafize-Chat-Provider','nvidia');
+      try{
+        upstream=await nvidiaFetch('/chat/completions',{
+          method:'POST',signal:requestAbort.signal,
+          headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+          body:JSON.stringify(payload)
+        },undefined,voiceConversation);
+      }catch(error){nvidiaError=error;}
+      if(upstream?.ok&&upstream.body){
+        const firstTextSignal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(12_000)]);
+        try{upstream=await waitForFirstVoiceText(upstream,firstTextSignal);}
+        catch(error){requestAbort.signal.throwIfAborted();nvidiaError=error;upstream=null;}
+      }
+    }
+    const retryable=!upstream||!upstream.body||(!upstream.ok&&([402,403,404,408,410,429].includes(upstream.status)||upstream.status>=500));
+    if(retryable){
+      const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.open(payload,requestAbort.signal);
+      if(freeCreditFallback){
+        await upstream?.body?.cancel().catch(()=>{});
+        upstream=freeCreditFallback;
+        res.setHeader('X-Hafize-Chat-Provider','openai-free-credit');
+        res.setHeader('X-Hafize-Chat-Model',OPENAI_FREE_CREDIT_FALLBACK.status().model);
+      }
+    }
+    if(!upstream)throw nvidiaError??new Error('NO_FREE_MODEL_AVAILABLE');
   } catch (error) {
     requestAbort.cancel();
     deliverRequestFailure(res, error);
