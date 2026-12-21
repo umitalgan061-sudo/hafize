@@ -123,7 +123,12 @@ export function upstashTarget({ env, fetchImpl = globalThis.fetch }: { readonly 
     let response: Response;
     try { response = await fetchImpl(endpoint, { method: 'POST', redirect: 'error', cache: 'no-store', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(20_000) }); }
     catch { throw new BackupError('UPSTASH_BACKUP_UNAVAILABLE', 503); }
-    const { data } = await readUpstashReply(response);
+    const { data, pressure } = await readUpstashReply(response);
+    // Preserve provider pressure as an actionable state. In particular, a free-plan
+    // command quota is not a transient network failure and must not be retried as one.
+    if (pressure === 'quota') throw new BackupError('UPSTASH_BACKUP_QUOTA', 507);
+    if (pressure === 'auth') throw new BackupError('UPSTASH_BACKUP_AUTH', 503);
+    if (pressure === 'rate_limit') throw new BackupError('UPSTASH_BACKUP_RATE_LIMIT', 429);
     if (!response.ok || !data || typeof data !== 'object' || (data as { error?: unknown }).error || !Object.hasOwn(data, 'result')) throw new BackupError('UPSTASH_BACKUP_UNAVAILABLE', 503);
     return (data as { result: unknown }).result;
   }
