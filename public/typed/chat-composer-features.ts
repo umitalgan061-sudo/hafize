@@ -19,6 +19,8 @@ import { shapefileZipText } from './shapefile-text.ts';
   // This is a per-message memory/body budget, not persistent document storage.
   const INLINE_FALLBACK_FILE_BYTES = 64 * 1024;
   const INLINE_FALLBACK_TOTAL_BYTES = 128 * 1024;
+  // Keep the complete user message well below the backend's 200,000-character limit.
+  const INLINE_FALLBACK_MESSAGE_CHARS = 160_000;
   // Pasted text longer than this becomes a document instead of flooding the composer.
   const PASTE_TO_FILE_CHARS = 4000;
   const MEDIA_EXTENSIONS = /\.(?:pdf|png|jpe?g|gif|webp|heic|bmp|svg|mp4|webm|mov|avi|mkv|mp3|wav|ogg|m4a|docx?|xlsx?|pptx?|zip)$/i;
@@ -59,7 +61,7 @@ import { shapefileZipText } from './shapefile-text.ts';
   }
 
   function isStorageFallbackError(error) {
-    return ['DOCUMENT_STORAGE_QUOTA', 'DOCUMENT_STORAGE_UNAVAILABLE', 'DOCUMENT_STORAGE_RATE_LIMIT']
+    return ['DOCUMENT_STORAGE_QUOTA', 'DOCUMENT_STORAGE_CAPACITY', 'DOCUMENT_STORAGE_UNAVAILABLE', 'DOCUMENT_STORAGE_RATE_LIMIT']
       .includes(String(error?.code || ''));
   }
 
@@ -75,12 +77,15 @@ import { shapefileZipText } from './shapefile-text.ts';
       return {
         block: composeAttachment(file, stored.url),
         message: `${file.name} eklendi; Hafize dosyanın içeriğini okuyacak.`,
-        inlineBytes: 0
+        inlineBytes: 0,
+        inlineChars: 0
       };
     } catch (error) {
       if (!isStorageFallbackError(error)) throw error;
       const alreadyInline = files.reduce((sum, item) => sum + (item.inlineBytes || 0), 0);
-      if (bytes > INLINE_FALLBACK_FILE_BYTES || alreadyInline + bytes > INLINE_FALLBACK_TOTAL_BYTES) {
+      const alreadyInlineChars = files.reduce((sum, item) => sum + (item.inlineChars || 0), 0);
+      const projectedMessageChars = ui.messageInput.value.length + alreadyInlineChars + content.length + 600;
+      if (bytes > INLINE_FALLBACK_FILE_BYTES || alreadyInline + bytes > INLINE_FALLBACK_TOTAL_BYTES || projectedMessageChars > INLINE_FALLBACK_MESSAGE_CHARS) {
         throw new Error('Ücretsiz dosya deposu geçici olarak kota sınırında. Bu dosya geçici sohbet eki sınırını aşıyor; dosyayı daha küçük parçalara ayırıp tekrar dene.');
       }
       const safeName = String(file.name || 'metin.txt').replace(/[\0\r\n\[\]]/g, ' ').slice(0, 160);
@@ -88,7 +93,8 @@ import { shapefileZipText } from './shapefile-text.ts';
       return {
         block,
         message: `${file.name} küçük ve geçici sohbet eki olarak eklendi. Dosya deposu kotada olduğu için ayrı bir dosya kaydı oluşturulmadı.`,
-        inlineBytes: bytes
+        inlineBytes: bytes,
+        inlineChars: content.length
       };
     }
   }
@@ -131,7 +137,7 @@ import { shapefileZipText } from './shapefile-text.ts';
       else if (looksLikeText(bytes)) text = new TextDecoder().decode(bytes);
       if (!text.trim()) text = `[${file.name}: ${file.type || 'bilinmeyen tür'}, ${Math.max(1, Math.round(file.size / 1024))} KB. Bu dosyanın içeriği metin olarak okunamıyor; Hafize yalnızca adını, türünü ve boyutunu biliyor.]`;
       const saved = await saveTextAttachment(file, text, 'text/plain', files);
-      insertAttachment(file, saved.block, saved.message, saved.inlineBytes);
+      insertAttachment(file, saved.block, saved.message, saved.inlineBytes, saved.inlineChars);
     } catch (error) {
       announce(`${file.name} eklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);
     }
@@ -189,12 +195,12 @@ import { shapefileZipText } from './shapefile-text.ts';
 
   // The reference waits beside the composer, shown as a chip, and joins the text only when the message
   // goes out: the box holds what the user wrote and nothing else.
-  function insertAttachment(file, fullBlock, message, inlineBytes = 0) {
+  function insertAttachment(file, fullBlock, message, inlineBytes = 0, inlineChars = 0) {
     const files = ui.composer._hafizeAttachments || (ui.composer._hafizeAttachments = []);
     // Pictures and videos show a small preview in the chip, so the user sees what is going out, not only its name.
     const kind = /^image\//.test(file.type || '') ? 'image' : /^video\//.test(file.type || '') ? 'video' : '';
     const preview = kind && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '';
-    files.push({ name: file.name, size: file.size, lastModified: file.lastModified, block: fullBlock, preview, kind, inlineBytes });
+    files.push({ name: file.name, size: file.size, lastModified: file.lastModified, block: fullBlock, preview, kind, inlineBytes, inlineChars });
     renderAttachmentStrip();
     ui.messageInput.focus();
     announce(message);
@@ -218,7 +224,7 @@ import { shapefileZipText } from './shapefile-text.ts';
         return;
       }
       const saved = await saveTextAttachment(file, text, 'text/plain', files);
-      insertAttachment(file, saved.block, saved.message, saved.inlineBytes);
+      insertAttachment(file, saved.block, saved.message, saved.inlineBytes, saved.inlineChars);
     } catch (error) {
       announce(`${file.name} eklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);
     }
@@ -241,7 +247,7 @@ import { shapefileZipText } from './shapefile-text.ts';
         return;
       }
       const saved = await saveTextAttachment(file, text, 'text/tab-separated-values', files);
-      insertAttachment(file, saved.block, saved.message, saved.inlineBytes);
+      insertAttachment(file, saved.block, saved.message, saved.inlineBytes, saved.inlineChars);
     } catch (error) {
       announce(`${file.name} eklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);
     }
@@ -309,7 +315,7 @@ import { shapefileZipText } from './shapefile-text.ts';
       // The file is uploaded and only a reference is inserted: the composer stays readable while the
       // model still receives the content, which the server expands from the reference.
       const saved = await saveTextAttachment(file, text, file.type || 'text/plain', files);
-      insertAttachment(file, saved.block, saved.message, saved.inlineBytes);
+      insertAttachment(file, saved.block, saved.message, saved.inlineBytes, saved.inlineChars);
     } catch (error) {
       announce(`${file.name} yüklenemedi: ${String(error?.message || 'dosya işlenemedi').slice(0, 120)}`);
     }
