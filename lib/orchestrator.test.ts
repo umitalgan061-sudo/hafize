@@ -105,6 +105,47 @@ describe('orchestrator', () => {
   });
 });
 
+describe('persisted planning phase',()=>{
+  it('records planning before the model returns, exposes it in the task list, and cancels without inventing queued work',async()=>{
+    const db=openHafizeDb(':memory:');
+    let runId='';
+    let entered!:()=>void;
+    const modelEntered=new Promise<void>(resolve=>{entered=resolve;});
+    const models={
+      chatJson:async({signal}:{signal?:AbortSignal})=>{
+        entered();
+        return await new Promise<never>((_resolve,reject)=>{
+          if(signal?.aborted){reject(signal.reason);return;}
+          signal?.addEventListener('abort',()=>reject(signal.reason),{once:true});
+        });
+      },
+      chatText:async()=> 'SONUÇ'
+    };
+    const orchestrator=createOrchestrator({db,models});
+    const pending=orchestrator.run({
+      ownerId:'owner',traceId:'planning-test',goal:'iki kaynaklı araştırma',tools,
+      executeTool:async()=>({ok:true,value:'unused'}),
+      onCreated:state=>{runId=state.runId;}
+    });
+    expect(runId).toMatch(/^[0-9a-f-]{36}$/);
+    await modelEntered;
+    const row=orchestrator.list('owner')[0]!;
+    expect(row.id).toBe(runId);
+    expect(row.status).toBe('running');
+    expect(row.progress.lifecycle).toMatchObject({state:'planning',reason:null,terminal:false});
+    expect(row.progress.lifecycle.state).not.toBe('queued');
+    expect(row.activeInProcess).toBe(true);
+    expect(orchestrator.get(runId,'owner').phase).toBe('planning');
+    expect(orchestrator.cancel(runId,'owner')).toBe(true);
+    await expect(pending).rejects.toBeTruthy();
+    const stopped=orchestrator.list('owner')[0]!;
+    expect(stopped.status).toBe('aborted');
+    expect(stopped.progress.lifecycle).toMatchObject({state:'cancelled',terminal:true});
+    expect(stopped.activeInProcess).toBe(false);
+    db.close();
+  });
+});
+
 describe('generated result dependencies', () => {
   it('waits for referenced outputs, including nested arguments', () => {
     const plan = validatePlan([{id:'fetch', tool:'reason'}, {id:'use', tool:'reason', args:{links:['{{fetch.rows.0.url}}']}}], names, 4);
@@ -242,7 +283,7 @@ it('accepts a detached public read task before completion, denies other tools an
  await expect(o.startDetached({...args,initialPlan:[{id:'a',tool:'shell_run'}]})).rejects.toThrow('PLAN_UNKNOWN_TOOL');
  const accepted=await o.startDetached(args);await started;
  expect(accepted).toMatchObject({accepted:true,detachedReadOnly:true});
- expect(o.list('u')[0]).toMatchObject({id:accepted.runId,activeInProcess:true,detachedReadOnly:true});
+ expect(o.list('u').find(row=>row.id===accepted.runId)).toMatchObject({id:accepted.runId,activeInProcess:true,detachedReadOnly:true});
  expect(()=>o.cancel(accepted.runId,'other')).toThrow('RUN_NOT_FOUND');
  expect(o.cancel(accepted.runId,'u')).toBe(true);release();await o.stopDetached();
  expect(o.get(accepted.runId,'u').status).toBe('aborted');db.close();

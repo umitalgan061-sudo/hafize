@@ -98,6 +98,24 @@ describe('task card on a synthetic task (no production data)', () => {
   });
 });
 
+describe('task card during planning',()=>{
+  const planningDetail={goal:'İki kaynaklı araştırma',status:'running',phase:'planning',plan:[],steps:{},progress:{total:0,done:[],current:[],next:[],awaitingApproval:[],failed:[],resumable:false,lifecycle:{state:'planning',reason:null}}};
+  it('shows the actual planning stage and only allows cancellation while active',()=>{
+    const card=taskCard({id:'planning-1',goal:planningDetail.goal,status:'running',phase:'planning',activeInProcess:true,progress:planningDetail.progress},planningDetail);
+    expect(card.state).toBe('Planlanıyor');
+    expect(card.activeStep).toBeNull();
+    expect(card.actions).toEqual(['cancel']);
+    expect(card.notes.join(' ')).toContain('henüz yürütülecek adımlar belirlenmedi');
+  });
+  it('does not present an interrupted planning request as resumable work',()=>{
+    const detail={...planningDetail,progress:{...planningDetail.progress,lifecycle:{state:'paused',reason:'interrupted'},resumable:false}};
+    const card=taskCard({id:'planning-2',goal:detail.goal,status:'running',phase:'planning',activeInProcess:false,interrupted:true,progress:detail.progress},detail);
+    expect(card.state).toBe('Duraklatıldı · sunucu kesildi');
+    expect(card.actions).toEqual([]);
+    expect(card.notes.join(' ')).toContain('bu görev sürdürülemez');
+  });
+});
+
 describe('task card fields from a finished run', () => {
   const detail = {
     goal: 'Eskişehir otelleri', status: 'succeeded',

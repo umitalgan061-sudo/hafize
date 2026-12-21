@@ -89,7 +89,9 @@ describe('planning cancellation and durable budget accounting',()=>{
     expect(orchestrator.cancelAll()).toBe(1);
     await rejected;
     finish({steps:plan});
-    expect(orchestrator.list('u')).toEqual([]);
+    const saved=orchestrator.list('u')[0]!;
+    expect(saved).toMatchObject({status:'aborted',phase:'planning',progress:{lifecycle:{state:'cancelled',terminal:true}}});
+    expect(orchestrator.list('u')).toHaveLength(1);
     expect(calls).toBe(0);
     expect(orchestrator.cancelAll()).toBe(0);
     db.close();

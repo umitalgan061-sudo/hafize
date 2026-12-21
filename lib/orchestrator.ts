@@ -14,6 +14,7 @@ import type { ModelServices } from './model-services.ts';
 type Json = Record<string, unknown>;
 export type StepStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'awaiting_approval';
 export type RunStatus = 'running' | 'awaiting_approval' | 'succeeded' | 'failed' | 'aborted';
+export type RunPhase = 'planning' | 'executing';
 
 export interface PlanStep {
   readonly id: string;
@@ -34,6 +35,8 @@ export interface RunState {
   goal: string;
   constraints: string[];
   status: RunStatus;
+  /** Persisted phase; older checkpoints without it are treated as executing. */
+  phase?: RunPhase;
   plan: PlanStep[];
   steps: Record<string, StepState>;
   budget: Budget;
@@ -68,7 +71,8 @@ export const ORCHESTRATOR_DEFAULTS = Object.freeze({ maxSteps: 100, maxWallMs: O
 export function createOrchestrator({ db, models, now = () => Date.now() }: { readonly db: DatabaseSync; readonly models: Pick<ModelServices, 'chatJson' | 'chatText'>; readonly now?: () => number }) {
   const insertEvent = db.prepare('INSERT INTO orchestrator_events (run_id, ts, type, payload) VALUES (?, ?, ?, ?)');
   const live = new Map<string, AbortController>();
-  const planning = new Set<AbortController>();
+  const planning = new Map<string, AbortController>();
+  const isActive = (runId: string) => live.has(runId) || planning.has(runId);
   const usageRefresh = new Map<string, (state: RunState) => void>();
   // Accepted instructions are immediately persisted with the checkpoint. This map
   // only defers their application to the executing loop's next safe boundary.
@@ -401,6 +405,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     readonly signal?: AbortSignal | undefined;
     readonly detachedReadOnly?: boolean;
     readonly onCreated?: (state:RunState)=>void;
+    readonly onPlanReady?: (state:RunState)=>void;
   }): Promise<RunState> {
     const goal = String(input.goal || '').replace(/\s+/g, ' ').trim().slice(0, 1_000);
     if (!goal) throw new OrchestratorError('INVALID_GOAL');
@@ -414,41 +419,78 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     const available=input.detachedReadOnly?detachedTools(input.tools):input.tools;
     const toolNames = new Set(available.map((tool) => tool.name));
     const planningStarted=now();
+    const runId=randomUUID();
+    const state:RunState={
+      runId,traceId:input.traceId,ownerId:input.ownerId,goal,constraints,status:'running',phase:'planning',plan:[],
+      steps:{},budget,
+      usage:{stepsRun:0,toolCalls:0,tokens:tokensUsed(input.traceId),wallMs:0,startedAt:planningStarted},
+      revisions:0,criticNotes:[]
+    };
+    if(input.detachedReadOnly)state.detachedReadOnly=true;
+
     const planner=new AbortController();
     const planningDeadline=AbortSignal.timeout(budget.maxWallMs);
     const planningSignal=AbortSignal.any([planner.signal,planningDeadline,...(input.signal?[input.signal]:[])]);
+    planning.set(runId,planner);
+    save(state);
+    insertEvent.run(runId,now(),'run.planning',JSON.stringify({goal}));
+    try{input.onCreated?.(state);}catch{/* A listener must not prevent a task from running. */}
+
     let steps:PlanStep[];
-    planning.add(planner);
-    try {
-      steps=input.initialPlan?validatePlan(input.initialPlan,toolNames,budget.maxSteps):await plan(goal,constraints,available,budget.maxSteps,input.traceId,planningSignal,budget.maxTokens);
-      if(planner.signal.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_CANCELLED',409);
+    try{
+      steps=input.initialPlan
+        ?validatePlan(input.initialPlan,toolNames,budget.maxSteps)
+        :await plan(goal,constraints,available,budget.maxSteps,input.traceId,planningSignal,budget.maxTokens);
+      if(planner.signal.aborted||input.signal?.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_CANCELLED',409);
       if(planningDeadline.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_BUDGET',408);
-    } catch(error) {
-      if(planner.signal.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_CANCELLED',409);
-      if(planningDeadline.aborted)throw new OrchestratorError('ORCHESTRATOR_PLANNING_BUDGET',408);
+
+      state.plan=steps;
+      state.steps=Object.fromEntries(steps.map(step=>[step.id,{status:'pending' as StepStatus,attempts:0}]));
+      state.phase='executing';
+      state.usage.wallMs=Math.max(0,now()-planningStarted);
+      state.usage.tokens=Math.max(state.usage.tokens,tokensUsed(input.traceId));
+      insertEvent.run(runId,now(),'run.plan_ready',JSON.stringify({steps:steps.length}));
+      save(state);
+      try{input.onPlanReady?.(state);}catch{/* A listener must not interrupt a validated task. */}
+    }catch(error){
+      const cancelled=planner.signal.aborted||input.signal?.aborted;
+      const timedOut=planningDeadline.aborted;
+      state.status=cancelled||timedOut?'aborted':'failed';
+      state.abortReason=cancelled?'cancelled':timedOut?'budget:maxWallTime':'planning_failed';
+      state.usage.wallMs=Math.max(0,now()-planningStarted);
+      state.usage.tokens=Math.max(state.usage.tokens,tokensUsed(input.traceId));
+      state.finalAnswer=cancelled?'Planlama iptal edildi.':timedOut?'Planlama görev bütçesini aştı.':'Görev planı oluşturulamadı.';
+      insertEvent.run(runId,now(),state.status==='failed'?'run.failed':'run.aborted',JSON.stringify({phase:'planning',reason:state.abortReason}));
+      save(state);
+      if(cancelled)throw new OrchestratorError('ORCHESTRATOR_PLANNING_CANCELLED',409);
+      if(timedOut)throw new OrchestratorError('ORCHESTRATOR_PLANNING_BUDGET',408);
       throw error;
-    } finally { planning.delete(planner); }
-    const state: RunState = {
-      runId: randomUUID(), traceId: input.traceId, ownerId: input.ownerId, goal, constraints, status: 'running', plan: steps,
-      steps: Object.fromEntries(steps.map((step) => [step.id, { status: 'pending' as StepStatus, attempts: 0 }])),
-      budget, usage: { stepsRun: 0, toolCalls: 0, tokens: tokensUsed(input.traceId), wallMs: Math.max(0,now()-planningStarted), startedAt: planningStarted }, revisions: 0, criticNotes: []
-    };
-    if(input.detachedReadOnly)state.detachedReadOnly=true;
-    save(state);input.onCreated?.(state);
-    return execute({ state, tools: available, executeTool: input.executeTool, requestApproval: input.detachedReadOnly?undefined:input.requestApproval, emit: input.emit, signal: input.signal });
+    }finally{
+      planning.delete(runId);
+    }
+
+    return execute({state,tools:available,executeTool:input.executeTool,requestApproval:input.detachedReadOnly?undefined:input.requestApproval,emit:input.emit,signal:input.signal});
   }
+
 
   const detached=new Set<Promise<RunState>>();
   const detachedAbort=new AbortController();
-  async function startDetached(input:Omit<Parameters<typeof run>[0],'signal'|'requestApproval'|'emit'|'onCreated'|'detachedReadOnly'>){
+  async function startDetached(input:Omit<Parameters<typeof run>[0],'signal'|'requestApproval'|'emit'|'onCreated'|'onPlanReady'|'detachedReadOnly'>){
     if(detachedAbort.signal.aborted)throw new OrchestratorError('ORCHESTRATOR_SHUTTING_DOWN',503);
-    let resolve!:(id:string)=>void;let reject!:(e:unknown)=>void;
-    const accepted=new Promise<string>((yes,no)=>{resolve=yes;reject=no;});
-    let created:string|undefined;
-    const work=run({...input,detachedReadOnly:true,signal:detachedAbort.signal,onCreated:state=>{created=state.runId;resolve(state.runId);}});
+    let resolve!:(value:{runId:string;accepted:true;detachedReadOnly:true})=>void;let reject!:(error:unknown)=>void;
+    const accepted=new Promise<{runId:string;accepted:true;detachedReadOnly:true}>((yes,no)=>{resolve=yes;reject=no;});
+    let created:string|undefined;let planReady=false;
+    const work=run({...input,detachedReadOnly:true,signal:detachedAbort.signal,
+      onCreated:state=>{created=state.runId;},
+      onPlanReady:state=>{planReady=true;resolve({runId:state.runId,accepted:true,detachedReadOnly:true});}
+    });
     detached.add(work);
-    void work.catch(error=>{if(!created){reject(error);return;}try{const state=load(created,input.ownerId);state.status='aborted';state.abortReason='detached_execution_interrupted';save(state);}catch{}}).finally(()=>detached.delete(work));
-    return {runId:await accepted,accepted:true,detachedReadOnly:true};
+    void work.catch(error=>{
+      if(!created){reject(error);return;}
+      if(!planReady){reject(error);return;}
+      try{const state=load(created,input.ownerId);if(state.status==='running'){state.status='aborted';state.abortReason='detached_execution_interrupted';save(state);}}catch{}
+    }).finally(()=>detached.delete(work));
+    return await accepted;
   }
   async function stopDetached(){detachedAbort.abort();await Promise.allSettled([...detached]);}
 
@@ -458,6 +500,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
    */
   function resumeBlock(state: RunState, active: boolean): string | null {
     if (active) return 'RUN_ALREADY_ACTIVE';
+    if (state.phase === 'planning') return 'PLANNING_NOT_RESUMABLE';
     if (!state.detachedReadOnly) return 'RESUME_NOT_SUPPORTED';
     if (state.restoredHistoryOnly) return 'RESTORED_MUTATION_HISTORY_ONLY';
     if (state.status === 'succeeded' || state.status === 'failed') return 'RUN_FINISHED';
@@ -536,6 +579,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
     const instruction = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     if (!instruction) throw new OrchestratorError('INSTRUCTION_EMPTY');
     const state = load(runId, ownerId);
+    if (state.phase === 'planning' || planning.has(runId)) throw new OrchestratorError('RUN_PLANNING', 409);
     if (state.status === 'succeeded' || state.status === 'failed') throw new OrchestratorError('RUN_FINISHED', 409);
     if (state.restoredHistoryOnly) throw new OrchestratorError('RESTORED_MUTATION_HISTORY_ONLY', 409);
     const waiting = queued.get(runId) ?? [];
@@ -556,7 +600,7 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
   /** Emergency stop: aborts every run executing in this process. Answers how many were running. */
   function cancelAll(): number {
     let count = 0;
-    for (const controller of planning) { if (!controller.signal.aborted) { count++; controller.abort('cancelled'); } }
+    for (const controller of planning.values()) { if (!controller.signal.aborted) { count++; controller.abort('cancelled'); } }
     for (const controller of live.values()) { if (!controller.signal.aborted) count++; controller.abort('cancelled'); }
     return count;
   }
@@ -601,18 +645,20 @@ export function createOrchestrator({ db, models, now = () => Date.now() }: { rea
 
   function cancel(runId: string, ownerId: string): boolean {
     load(runId, ownerId);
+    const planningController=planning.get(runId);
+    if(planningController&&!planningController.signal.aborted)planningController.abort('cancelled');
     const controller = live.get(runId);
     controller?.abort('cancelled');
-    return Boolean(controller);
+    return Boolean(planningController||controller);
   }
 
   function get(runId: string, ownerId: string) {
     const state = load(runId, ownerId);
-    return { ...state, progress: progress(state, live.has(runId)), steps: Object.fromEntries(Object.entries(state.steps).map(([id, info]) => [id, { ...info, output: info.output === undefined ? undefined : summarize(info.output, 1_000) }])) };
+    return { ...state, progress: progress(state, isActive(runId)), steps: Object.fromEntries(Object.entries(state.steps).map(([id, info]) => [id, { ...info, output: info.output === undefined ? undefined : summarize(info.output, 1_000) }])) };
   }
 
   function list(ownerId: string, limit = 20) {
-    return db.prepare('SELECT id, goal, status, state, created_at AS createdAt, updated_at AS updatedAt FROM orchestrator_runs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?').all(ownerId, Math.min(Math.max(limit, 1), 100)).map(row=>{const {state:raw,...rest}=row;let flags={restoredFromBackup:false,restoredHistoryOnly:false,detachedReadOnly:false};let summary:{done:number;total:number;paused:boolean;resumable:boolean;awaitingApproval:number;failed:number;lifecycle:ReturnType<typeof runLifecycle>}|null=null;try{const parsed=JSON.parse(String(raw)) as RunState;flags={restoredFromBackup:parsed.restoredFromBackup===true,restoredHistoryOnly:parsed.restoredHistoryOnly===true,detachedReadOnly:parsed.detachedReadOnly===true};const view=progress(parsed,live.has(String(row.id)));summary={done:view.done.length,total:view.total,paused:view.paused,resumable:view.resumable,awaitingApproval:view.awaitingApproval.length,failed:view.failed.length,lifecycle:view.lifecycle};}catch{}return {...rest,...flags,...(summary?{progress:summary}:{}),activeInProcess:live.has(String(row.id)),interrupted:row.status==='running'&&!live.has(String(row.id))};});
+    return db.prepare('SELECT id, goal, status, state, created_at AS createdAt, updated_at AS updatedAt FROM orchestrator_runs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?').all(ownerId, Math.min(Math.max(limit, 1), 100)).map(row=>{const {state:raw,...rest}=row;let flags={restoredFromBackup:false,restoredHistoryOnly:false,detachedReadOnly:false,phase:undefined as RunPhase|undefined};let summary:{done:number;total:number;paused:boolean;resumable:boolean;awaitingApproval:number;failed:number;lifecycle:ReturnType<typeof runLifecycle>}|null=null;try{const parsed=JSON.parse(String(raw)) as RunState;flags={restoredFromBackup:parsed.restoredFromBackup===true,restoredHistoryOnly:parsed.restoredHistoryOnly===true,detachedReadOnly:parsed.detachedReadOnly===true,phase:parsed.phase};const view=progress(parsed,isActive(String(row.id)));summary={done:view.done.length,total:view.total,paused:view.paused,resumable:view.resumable,awaitingApproval:view.awaitingApproval.length,failed:view.failed.length,lifecycle:view.lifecycle};}catch{}return {...rest,...flags,...(summary?{progress:summary}:{}),activeInProcess:isActive(String(row.id)),interrupted:row.status==='running'&&!isActive(String(row.id))};});
   }
 
   function events(runId: string, ownerId: string, afterId = 0) {
