@@ -124,7 +124,9 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
       const response=await fetchImpl(ENDPOINT,{method:'POST',redirect:'error',cache:'no-store',signal:combined,headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify(shaped.body)});
       lastStatus=response.status;
       if(!response.ok||!response.headers.get('content-type')?.includes('text/event-stream')){await reject(response,now());return null;}
-      const verified=await waitForFirstVoiceText(response,combined,OPENAI_FREE_FALLBACK_MODEL);
+      // OpenAI may report a dated snapshot for this stable model alias.
+      // The request body is pinned to the configured alias; do not reject a valid snapshot ID.
+      const verified=await waitForFirstVoiceText(response,combined);
       clearTimeout(timer);
       const reader=verified.body!.getReader();
       let released=false,aborted=false;
