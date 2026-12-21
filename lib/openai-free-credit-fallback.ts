@@ -24,11 +24,21 @@ function retryMs(value:string|null,now:number):number{
 function freeCreditConfig(env:Env,now:number){
   const key=String(env.OPENAI_API_KEY??'').trim();
   const confirmed=env.HAFIZE_OPENAI_FREE_CREDIT_CONFIRMED==='true';
+  // OpenAI itself spends free credits first, then any purchased balance. To keep this
+  // route zero-cost, an operator must independently verify all three billing conditions.
+  const noPaymentMethod=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PAYMENT_METHOD==='true';
+  const noPurchasedCredits=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PURCHASED_CREDITS==='true';
+  const autoRechargeOff=env.HAFIZE_OPENAI_FREE_CREDIT_AUTO_RECHARGE_OFF==='true';
   const creditUsd=Number(env.HAFIZE_OPENAI_FREE_CREDIT_USD);
   const expiresAt=Date.parse(String(env.HAFIZE_OPENAI_FREE_CREDIT_EXPIRES_AT??''));
   const maxDailyRequests=integer(env.HAFIZE_OPENAI_FREE_MAX_DAILY_REQUESTS,5,1,20);
   const maxOutputTokens=integer(env.HAFIZE_OPENAI_FREE_MAX_OUTPUT_TOKENS,1024,128,2048);
-  const reason=!key?'key_missing':!confirmed?'free_credit_not_confirmed':!Number.isFinite(creditUsd)||creditUsd<=0?'no_promotional_credit_budget':!Number.isFinite(expiresAt)||expiresAt<=now?'grant_missing_or_expired':null;
+  const reason=!key?'key_missing':!confirmed?'free_credit_not_confirmed':
+    !noPaymentMethod?'payment_method_absence_not_confirmed':
+    !noPurchasedCredits?'purchased_credit_balance_not_confirmed_zero':
+    !autoRechargeOff?'auto_recharge_off_not_confirmed':
+    !Number.isFinite(creditUsd)||creditUsd<=0?'no_promotional_credit_budget':
+    !Number.isFinite(expiresAt)||expiresAt<=now?'grant_missing_or_expired':null;
   return {key,creditUsd,expiresAt,maxDailyRequests,maxOutputTokens,reason};
 }
 function safeMessages(value:unknown,agent:boolean):value is Record<string,unknown>[] {
@@ -54,9 +64,11 @@ function requestBody(payload:Payload,stream:boolean,maxOutputTokens:number):{bod
   if(stream&&(payload.tools!==undefined||payload.tool_choice!==undefined||payload.response_format!==undefined))return null;
   if(!stream&&payload.tools!==undefined&&(!Array.isArray(payload.tools)||payload.tools.length>100||payload.tools.some(tool=>!record(tool)||tool.type!=='function'||!record(tool.function)||typeof tool.function.name!=='string'||SENSITIVE.test(tool.function.name))))return null;
   if(!stream&&payload.tool_choice!==undefined&&!['auto','none','required'].includes(String(payload.tool_choice)))return null;
+  const totalChars=payload.messages.reduce((total,message)=>total+(typeof message.content==='string'?message.content.length:0),0);
+  if(totalChars>(stream?48_000:64_000))return null;
   const requested=Number(payload.max_completion_tokens??payload.max_tokens??maxOutputTokens);
   const outputTokens=Math.min(maxOutputTokens,Math.max(1,Number.isFinite(requested)?Math.floor(requested):maxOutputTokens));
-  const body:Payload={model:OPENAI_FREE_FALLBACK_MODEL,messages:payload.messages,stream,max_completion_tokens:outputTokens};
+  const body:Payload={model:OPENAI_FREE_FALLBACK_MODEL,messages:payload.messages,stream,max_completion_tokens:outputTokens,reasoning_effort:'none'};
   if(!stream&&Array.isArray(payload.tools)&&payload.tools.length){body.tools=payload.tools;body.tool_choice=payload.tool_choice??'auto';body.parallel_tool_calls=false;}
   if(!stream&&record(payload.response_format))body.response_format=payload.response_format;
   if(stream&&record(payload.stream_options))body.stream_options=payload.stream_options;
@@ -66,7 +78,7 @@ function requestBody(payload:Payload,stream:boolean,maxOutputTokens:number):{bod
 export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=globalThis.fetch,now=Date.now}:{env?:Env;fetchImpl?:typeof fetch;now?:()=>number}={}){
   const config=freeCreditConfig(env,now());
   const enabledAtStart=config.reason===null;
-  let exhausted=false,active=0,spentUsd=0,retryAt=0,lastStatus:number|null=null;
+  let exhausted=false,budgetCapReached=false,active=0,spentUsd=0,retryAt=0,lastStatus:number|null=null;
   let requests:number[]=[];
   const configured=enabledAtStart;
   function prune(at:number){requests=requests.filter(time=>time>at-DAY);}
@@ -78,7 +90,7 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
     const inputBytes=new TextEncoder().encode(JSON.stringify(body)).length;
     const estimate=(inputBytes*MAX_INPUT_USD_PER_MILLION+outputTokens*MAX_OUTPUT_USD_PER_MILLION)/1_000_000;
     const reserveUsd=Math.max(0.000001,estimate);
-    if(spentUsd+reserveUsd>config.creditUsd)return null;
+    if(spentUsd+reserveUsd>config.creditUsd){budgetCapReached=true;return null;}
     spentUsd+=reserveUsd;requests.push(at);active++;
     let released=false;
     return {release(){if(!released){released=true;active=Math.max(0,active-1);}}};
@@ -140,14 +152,22 @@ export function createOpenAIFreeCreditFallback({env=process.env,fetchImpl=global
       if(!response.ok||!response.headers.get('content-type')?.includes('application/json')){await reject(response,now());return null;}
       const raw:unknown=await response.json();
       const normalized=normalizeNvidiaChatCompletion(raw);
-      if(normalized.model!==OPENAI_FREE_FALLBACK_MODEL||(!normalized.content.trim()&&!normalized.toolCalls.length))return null;
-      markCompletionOrigin(raw,OPENAI_FREE_FALLBACK_MODEL);
+      if(!normalized.model||!(normalized.model===OPENAI_FREE_FALLBACK_MODEL||normalized.model.startsWith(OPENAI_FREE_FALLBACK_MODEL+'-')))return null;
+      const tools=Array.isArray(shaped.body.tools)?shaped.body.tools as Record<string,any>[]:[];
+      const allowed=new Set(tools.map(tool=>tool.function.name));
+      if(normalized.toolCalls.length){
+        if(normalized.finishReason!=='tool_calls'||shaped.body.tool_choice==='none')return null;
+        for(const call of normalized.toolCalls){
+          if(!allowed.has(call.name)||!record(JSON.parse(call.arguments)))return null;
+        }
+      }else if(normalized.finishReason!=='stop'||!normalized.content.trim()||shaped.body.tool_choice==='required')return null;
+      markCompletionOrigin(raw,normalized.model);
       return raw;
     }catch(error){if(signal?.aborted)throw error;return null;}
     finally{reservation.release();}
   }
   return Object.freeze({
     open,complete,
-    status:()=>{prune(now());return Object.freeze({configured,enabled:configured&&!exhausted&&now()<config.expiresAt&&now()>=retryAt,model:OPENAI_FREE_FALLBACK_MODEL,freeCreditGrantUsd:configured?config.creditUsd:0,reservedUsd:spentUsd,requestsLast24h:requests.length,maxDailyRequests:config.maxDailyRequests,active,exhausted,lastStatus,retryInSeconds:Math.max(0,Math.ceil((retryAt-now())/1000)),reason:config.reason});}
+    status:()=>{prune(now());return Object.freeze({configured,enabled:configured&&!exhausted&&!budgetCapReached&&now()<config.expiresAt&&now()>=retryAt,model:OPENAI_FREE_FALLBACK_MODEL,freeCreditGrantUsd:configured?config.creditUsd:0,reservedUsd:spentUsd,requestsLast24h:requests.length,maxDailyRequests:config.maxDailyRequests,active,exhausted,budgetCapReached,lastStatus,retryInSeconds:Math.max(0,Math.ceil((retryAt-now())/1000)),reason:config.reason??(budgetCapReached?'promotional_budget_cap_reached':exhausted?'promotional_credit_exhausted':null)});}
   });
 }
