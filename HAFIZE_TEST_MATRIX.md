@@ -1,5 +1,14 @@
 # Hafize test matrisi
 
+## 21 Aralık 2026 · OpenAI son çare sağlayıcı kapısı
+
+| Test | Kapsam | Durum |
+|---|---|---|
+| `lib/openai-free-credit-fallback.test.ts` | API anahtarı tek başına kapalı; promosyon/expiry/ödeme yöntemi/satın alınmış kredi/otomatik yükleme kapıları; model adı; akıştan ilk metin; araç çağrısı sözleşmesi; gizli bilgi ve hassas araç engeli; `credit_balance_exhausted`; yerel bütçe ve günlük istek freni | Vitest'e eklendi; CI bekleniyor |
+| Canlı OpenAI API isteği | Gerçek kredi tüketimi | Bilerek yapılmadı |
+| Render etkinleştirme değişkenleri | $0,00 bakiye ve promosyon teyidi yok | Kapalı bırakıldı |
+| Gerçek son sağlayıcı entegrasyonu | Önce ücretsiz ayrılmış/Groq/OpenRouter/NVIDIA yolları, sonra OpenAI | Kod dalında; PR/CI/yayın bekleniyor |
+
 ## 20 Aralık 2026 · Türkçe yönlendirme, ikinci tur
 
 | Küme | Sonuç |
