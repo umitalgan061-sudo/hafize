@@ -101,8 +101,10 @@ export async function compatibilityFailure(response: Response): Promise<Compatib
     // A DEGRADED NVCF function is a model-specific infrastructure outage even though
     // NVIDIA currently reports it as HTTP 400. Match only this explicit provider state;
     // never convert arbitrary malformed requests or policy errors into fallback attempts.
+    const lowerDiagnostic = diagnostic.toLowerCase();
     if (['function_degraded', 'nvcf_function_degraded', 'degraded_function'].includes(code) ||
-        /\\bDEGRADED\\b[\\s\\S]{0,200}\\bcannot\\s+be\\s+invoked\\b/i.test(diagnostic)) {
+        (lowerDiagnostic.includes('degraded') && lowerDiagnostic.includes('function') &&
+          lowerDiagnostic.includes('cannot be invoked'))) {
       return 'function_degraded';
     }
     // Explicit request-compatibility codes only. Unknown, malformed, auth, policy
