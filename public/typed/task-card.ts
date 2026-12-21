@@ -79,6 +79,12 @@ export function taskCard(row: Json, detail?: Json | null): TaskCard {
   const done = Array.isArray(view.done) ? view.done.length : Number(summary.done) || 0;
   const total = Number(view.total ?? summary.total) || 0;
   const notes: string[] = [];
+  const planning = life?.state === 'planning' || row.phase === 'planning' || detail?.phase === 'planning';
+  if (planning) {
+    if (life?.state === 'cancelled') notes.push('Planlama iptal edildi; bu görev çalışmıyor.');
+    else if (life?.state === 'failed') notes.push('Görev planı oluşturulamadı; çalıştırılacak adım kaydedilmedi.');
+    else notes.push(live ? 'Görev planı hazırlanıyor; henüz yürütülecek adımlar belirlenmedi. Bu aşamada yalnızca iptal edilebilir.' : 'Plan hazırlanırken sunucu süreci kesilmiş. Henüz adım planı kaydedilmediği için bu görev sürdürülemez; yeni görev başlatılmalı.');
+  }
   if (life?.state === 'waiting_for_user' && life.reason === 'approval') notes.push('Onay bekleyen adım kendiliğinden çalışmaz. Görev yeniden çalıştırıldığında adımın riski o anki kurallarla tekrar değerlendirilir ve yeniden onay istenir.');
   if (life?.state === 'waiting_for_user' && life.reason === 'reconcile') notes.push('Sonucu bilinmeyen bir dış işlem var; Hafize onu kendiliğinden tekrarlamaz. Önce işlemin gerçekten yapılıp yapılmadığını kontrol et.');
   if (life?.state === 'paused' && life.reason === 'interrupted' && !live) notes.push(summary.resumable || view.resumable ? 'Sunucu süreci durduğu için görev şu an çalışmıyor. Sürdür ile tamamlanan adımlar tekrarlanmadan devam eder.' : 'Sunucu süreci durduğu için görev şu an çalışmıyor ve bu görev buradan sürdürülemiyor.');
@@ -86,9 +92,9 @@ export function taskCard(row: Json, detail?: Json | null): TaskCard {
   if (row.restoredHistoryOnly || detail?.restoredHistoryOnly) notes.push('Bu kayıt yedekten geri yüklenmiş geçmiştir; yeniden çalıştırılmaz.');
   const finished = ['succeeded', 'failed'].includes(String(detail?.status ?? row.status));
   const actions: TaskCardAction[] = [];
-  if (live) actions.push('pause', 'cancel');
-  if (!live && (summary.resumable === true || view.resumable === true)) actions.push('resume');
-  if (!finished && !(row.restoredHistoryOnly || detail?.restoredHistoryOnly)) actions.push('instruct');
+  if (live) actions.push(...(planning ? ['cancel'] as const : ['pause', 'cancel'] as const));
+  if (!live && !planning && (summary.resumable === true || view.resumable === true)) actions.push('resume');
+  if (!finished && !planning && !(row.restoredHistoryOnly || detail?.restoredHistoryOnly)) actions.push('instruct');
   return {
     goal: String(row.goal ?? detail?.goal ?? '').slice(0, 200),
     state, live, activeStep, pendingApproval,
