@@ -3,11 +3,30 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openUpstashUsageLedger} from './upstash-usage-ledger.ts';
-import {createUpstashRestGuard,readUpstashReply} from './upstash-rest-guard.ts';
+import {createUpstashRestGuard,readUpstashReply,upstashCommandSource,upstashQuotaKind} from './upstash-rest-guard.ts';
 import {createUpstashAgentJournal} from './upstash-agent-journal.ts';
 import {createConversationSyncStore} from './conversation-sync-store.ts';
 const env={UPSTASH_REDIS_REST_URL:'https://example.upstash.io',UPSTASH_REDIS_REST_TOKEN:'test'};
 const recoveryKey=Buffer.alloc(32,1);
+
+it('counts billable commands executed inside EVAL Lua scripts',()=>{
+ const script="local v=redis.call('GET',KEYS[1]); for i=2,#KEYS do redis.call('EXISTS',KEYS[i]) end; return v";
+ const body=JSON.stringify(['EVAL',script,4,'hafize:documents:v1:{owner}:meta','k2','k3','k4']);
+ expect(upstashCommandSource(body)).toEqual({source:'documents',commands:5});
+ expect(upstashQuotaKind(400,{error:'ERR max requests limit exceeded'})).toBe('commands');
+ expect(upstashQuotaKind(400,{error:'ERR DB capacity quota exceeded'})).toBe('storage');
+});
+
+it('records quota subtype and estimated billable commands without logging Redis payloads',async()=>{
+ const log=vi.fn();
+ const g=createUpstashRestGuard({log,fetchImpl:async()=>Response.json({error:'ERR max requests limit exceeded private-value'},{status:400})});
+ const script="local v=redis.call('GET',KEYS[1]); for i=2,#KEYS do redis.call('EXISTS',KEYS[i]) end; return v";
+ const body=JSON.stringify(['EVAL',script,4,'hafize:documents:v1:{owner}:meta','k2','k3','k4']);
+ await readUpstashReply(await g.transport(env.UPSTASH_REDIS_REST_URL,{method:'POST',body}));
+ expect(g.status()).toMatchObject({reason:'quota',quotaKind:'commands',monthly:{commands:5}});
+ expect(JSON.stringify(log.mock.calls)).toContain('"estimatedBillableCommands":5');
+ expect(JSON.stringify(log.mock.calls)).not.toContain('private-value');
+});
 it('shares quota pressure across encrypted journal and conversation stores without fake success',async()=>{let clock=1000,down=true;const fetchImpl=vi.fn(async()=>down?Response.json({error:'ERR max requests limit exceeded private'},{status:400}):Response.json({result:[]}));const log=vi.fn();const guard=createUpstashRestGuard({fetchImpl,now:()=>clock,log});const j=createUpstashAgentJournal({env,recoveryKey,fetchImpl:guard.transport})!;const c=createConversationSyncStore({env,recoveryKey,fetchImpl:guard.transport});await expect(j.dueJobs('owner')).rejects.toThrow('AGENT_JOURNAL_QUOTA');await expect(c.index('owner')).rejects.toThrow('CONVERSATION_SYNC_UNAVAILABLE');expect(fetchImpl).toHaveBeenCalledTimes(1);expect(guard.status()).toMatchObject({reason:'quota',blocked:1,pausedMs:3600000});expect(JSON.stringify(log.mock.calls)).not.toContain('private');clock+=3600001;down=false;expect(await j.dueJobs('owner')).toEqual([]);expect(guard.status().reason).toBeNull();});
 it('observes provider errors even in HTTP 200 and gates concurrent recovery',async()=>{let clock=1000;const fetchImpl=vi.fn(async()=>Response.json({error:'quota exceeded'}));const g=createUpstashRestGuard({fetchImpl,now:()=>clock,log:vi.fn()});await readUpstashReply(await g.transport(env.UPSTASH_REDIS_REST_URL));clock+=3600001;const first=await g.transport(env.UPSTASH_REDIS_REST_URL);expect((await g.transport(env.UPSTASH_REDIS_REST_URL)).status).toBe(402);await readUpstashReply(first);expect(fetchImpl).toHaveBeenCalledTimes(2);expect(g.status().reason).toBe('quota');});
 
