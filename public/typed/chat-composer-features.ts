@@ -164,7 +164,7 @@ import { shapefileZipText } from './shapefile-text.ts';
   /** The workbook is read here and only its text is uploaded, like any other text attachment. */
   async function addWordDocument(file, files) {
     if (file.size > MAX_FILE_BYTES) {
-      announce(`${file.name} eklenemedi: 50 MB sınırını aşıyor.`);
+      announce(`${file.name} eklenemedi: 16 MiB sınırını aşıyor.`);
       return;
     }
     if (files.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) {
@@ -187,7 +187,7 @@ import { shapefileZipText } from './shapefile-text.ts';
 
   async function addSpreadsheet(file, files) {
     if (file.size > MAX_FILE_BYTES) {
-      announce(`${file.name} eklenemedi: 50 MB sınırını aşıyor.`);
+      announce(`${file.name} eklenemedi: 16 MiB sınırını aşıyor.`);
       return;
     }
     if (files.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) {
