@@ -163,13 +163,11 @@ export function partitionedUpstashTarget(primary:BackupTarget|null,secondary:Bac
   },
   async list(){
    const sources=await Promise.allSettled([...(primary?[primary.list()]:[]),secondary.list()]);
-   const available=sources.filter((row):row is PromiseFulfilledResult<string[]>=>row.status==='fulfilled');
-   if(!available.length){
-    const failed=sources.find((row):row is PromiseRejectedResult=>row.status==='rejected');
-    if(failed)throw failed.reason;
-    return [];
-   }
-   return [...new Set(available.flatMap(row=>row.value))].sort();
+   // The backup service uses an empty list as proof that no baseline exists.
+   // Never report a partial list: it could skip an older snapshot on the offline DB.
+   const failed=sources.find((row):row is PromiseRejectedResult=>row.status==='rejected');
+   if(failed)throw failed.reason;
+   return [...new Set(sources.flatMap(row=>row.status==='fulfilled'?row.value:[]))].sort();
   },
   async remove(name){
    const tasks=[...(primary?[primary.remove(name)]:[]),secondary.remove(name)];
