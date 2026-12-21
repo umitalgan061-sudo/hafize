@@ -84,13 +84,27 @@ function read() {
   }
   next(0);
 }
+const isTurkish = (voice: SpeechSynthesisVoice) => String(voice.lang || '').toLowerCase().replace('_', '-').startsWith('tr');
+let voicePicked = false;
 function refreshVoices() {
   const menu = byId('voice');
   const selected = menu.value;
+  const voices = synth.getVoices();
+  const turkish = voices.filter(isTurkish), others = voices.filter(voice => !isTurkish(voice));
   menu.replaceChildren(new Option('Cihaz varsayılanı', ''));
-  for (const voice of synth.getVoices()) menu.add(new Option(voice.name + ' · ' + voice.lang, voice.voiceURI));
-  menu.value = [...menu.options].some(option => option.value === selected) ? selected : '';
+  // Turkish voices first, so a Turkish script is read by a Turkish voice without scrolling past twenty languages.
+  const group = (label: string, list: SpeechSynthesisVoice[]) => {
+    if (!list.length) return;
+    const node = document.createElement('optgroup'); node.label = label;
+    for (const voice of list) node.append(new Option(voice.name + ' · ' + voice.lang, voice.voiceURI));
+    menu.append(node);
+  };
+  group('Türkçe', turkish); group('Diğer diller', others);
+  const keep = [...menu.options].some(option => option.value === selected) ? selected : '';
+  menu.value = voicePicked ? keep : (keep || turkish[0]?.voiceURI || '');
+  byId('voice-note').textContent = voices.length && !turkish.length ? 'Bu cihazda Türkçe ses yok; metin başka dildeki bir sesle okunabilir.' : '';
 }
+byId('voice').addEventListener('change', () => { voicePicked = true; });
 const guarded = (action: () => void) => () => { try { action(); } catch (err) { status(err instanceof Error ? err.message : String(err)); } };
 byId('add').onclick = addScene;
 byId('srt').onclick = guarded(() => download('srt'));

@@ -1,5 +1,14 @@
 # Hafize ilerleme kaydı
 
+## 21 Aralık 2026 · Canlı site taraması ve küçük sayfa düzeltmeleri
+
+- Canlı sitede giriş ekranı, gizlilik, koşullar, stüdyo, dosya analizi, görev planı ve üye sayfası telefon genişliğinde gezildi. Sohbet, ayarlar ve görevler Google girişi gerektirdiği için bu taramada açılmadı; sahibin hesabıyla giriş yapılmaz.
+- Dosya analizi: `1.234,5` ve `920.890` gibi binlik ayırıcılı Türkçe sayılar "sayısal olmayan" sayılıp atlanıyordu; artık doğru okunuyor (`parseTableNumber`). Sayısal sütun ve gruplama sütunu veriye bakarak seçiliyor, tablonun altına "Genel toplam" satırı eklendi (Excel'e de), indirme düğmeleri tablo yokken kapalı.
+- Stüdyo: Türkçe sesler listenin başında ve varsa otomatik seçiliyor; cihazda Türkçe ses yoksa bunu söylüyor.
+- Görev planı: her adımın hangi adımları beklediği yazılıyor.
+- Gizlilik ve koşullar sayfalarında üstteki "Gizlilik" ve "Koşullar" bağlantıları bitişik görünüyordu; aralık eklendi.
+- Statik tarama: sayfalardaki iç bağlantılarda ve öğe kimliklerinde kırık bulunmadı.
+
 ## 21 Aralık 2026 · Sesli sohbette hızlı küçük ses (Zerre, 8,5 MB, internetsiz)
 
 - Seçili ses yavaşsa (indirilen büyük Piper sesi veya NVIDIA sunucu sesi) sesli sohbet yanıtları artık 8,5 MB'lık Apache-2.0 lisanslı Zerre sesiyle okunuyor. Zerre yoksa sesli sohbet açıldığında arka planda bir kez indiriliyor; o sırada seçili ses konuşuyor.

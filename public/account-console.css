@@ -222,3 +222,5 @@ html[data-theme] .admin-v2 main,html[data-theme] .admin-v2 header{max-width:1680
 /* Tile images are a seamless 256px raster mosaic, not ordinary content images. */
 .admin-v2 .street-tiles img{display:block!important;box-sizing:content-box!important;width:256px!important;height:256px!important;min-width:256px!important;min-height:256px!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;transform:none!important;transition:none!important;animation:none!important;image-rendering:auto;pointer-events:none}
 .admin-v2 .geo-map-controls button{width:44px;min-width:44px}
+
+.admin-v2>header>nav{display:flex;gap:18px;flex-wrap:wrap}
