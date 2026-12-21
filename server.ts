@@ -18,6 +18,7 @@ import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat, OPENROUTER_FREE_MODEL} from './lib/openrouter-chat.ts';
 import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
+import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
@@ -3003,6 +3004,11 @@ async function handleChat(req, res) {
           body:JSON.stringify(payload)
         },undefined,voiceConversation);
       }catch(error){nvidiaError=error;}
+      if(upstream?.ok&&upstream.body){
+        const firstTextSignal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(12_000)]);
+        try{upstream=await waitForFirstVoiceText(upstream,firstTextSignal);}
+        catch(error){requestAbort.signal.throwIfAborted();nvidiaError=error;upstream=null;}
+      }
     }
     const retryable=!upstream||!upstream.body||(!upstream.ok&&([402,403,404,408,410,429].includes(upstream.status)||upstream.status>=500));
     if(retryable){
