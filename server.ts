@@ -17,6 +17,7 @@ import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-r
 import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat, OPENROUTER_FREE_MODEL} from './lib/openrouter-chat.ts';
+import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
@@ -718,16 +719,25 @@ function normalizeRootCompletion(response) {
 
 const DEDICATED_CHAT = createDedicatedChat();
 const OPENROUTER_CHAT = createOpenRouterChat();
+const OPENAI_FREE_CREDIT_FALLBACK=createOpenAIFreeCreditFallback();
 const FREE_GROQ_BUDGET=createFreeGroqBudget();
 const GROQ_CHAT = createGroqChat(process.env.GROQ_API_KEY?.trim(),FREE_GROQ_BUDGET.transport('chat'));
 const GROQ_AGENT = createGroqAgentRouter({send:FREE_GROQ_BUDGET.transport('agent'),models:FREE_GROQ_MODELS});
 const AGENT_FALLBACK_QUEUE=createAgentFallbackQueue();
 async function agentModelCompletion(payload,signal,expertId,preferDedicated=false){
   const boundedSignal=signal??AbortSignal.timeout(45_000);
-  const dedicated=preferDedicated?await DEDICATED_CHAT.openAgent(payload,boundedSignal,'read_only'):null;
-  if(dedicated)return dedicated;
-  const raw=await GROQ_AGENT.open(payload,boundedSignal);
-  return raw??AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,signal,expertId),signal);
+  try{
+    const dedicated=preferDedicated?await DEDICATED_CHAT.openAgent(payload,boundedSignal,'read_only'):null;
+    if(dedicated)return dedicated;
+    const raw=await GROQ_AGENT.open(payload,boundedSignal);
+    if(raw)return raw;
+    return await AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,boundedSignal,expertId),boundedSignal);
+  }catch(error){
+    boundedSignal.throwIfAborted();
+    const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.complete(payload,boundedSignal);
+    if(freeCreditFallback)return freeCreditFallback;
+    throw error;
+  }
 }
 const QUICK_PROVIDER_COMPARISON = createQuickProviderComparison({send:FREE_GROQ_BUDGET.transport('probe')});
 const MODEL_PROVIDER_RUNTIME = createModelProviderRuntime({
@@ -2930,6 +2940,7 @@ async function handleChat(req, res) {
   if (typeof body.top_p === 'number') payload.top_p = Math.min(Math.max(body.top_p, 0), 1);
 
   let upstream;
+  let nvidiaError=null;
   try {
     upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
     if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');const servedModel=DEDICATED_CHAT.status().model;if(servedModel)res.setHeader('X-Hafize-Chat-Model',servedModel);console.info('hafize.dedicated_chat first_text');}
@@ -2947,12 +2958,27 @@ async function handleChat(req, res) {
         res.setHeader('X-Hafize-Chat-Model', GROQ_CHAT_MODELS[voiceConversation ? 'voice' : 'text']);
       }
     }
-    if (!upstream) {res.setHeader('X-Hafize-Chat-Provider','nvidia');upstream = await nvidiaFetch('/chat/completions', {
-      method: 'POST',
-      signal: requestAbort.signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify(payload)
-    }, undefined, voiceConversation);}
+    if (!upstream) {
+      res.setHeader('X-Hafize-Chat-Provider','nvidia');
+      try{
+        upstream=await nvidiaFetch('/chat/completions',{
+          method:'POST',signal:requestAbort.signal,
+          headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+          body:JSON.stringify(payload)
+        },undefined,voiceConversation);
+      }catch(error){nvidiaError=error;}
+    }
+    const retryable=!upstream||!upstream.body||(!upstream.ok&&([402,403,404,408,410,429].includes(upstream.status)||upstream.status>=500));
+    if(retryable){
+      await upstream?.body?.cancel().catch(()=>{});
+      const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.open(payload,requestAbort.signal);
+      if(freeCreditFallback){
+        upstream=freeCreditFallback;
+        res.setHeader('X-Hafize-Chat-Provider','openai-free-credit');
+        res.setHeader('X-Hafize-Chat-Model',OPENAI_FREE_CREDIT_FALLBACK.status().model);
+      }
+    }
+    if(!upstream)throw nvidiaError??new Error('NO_FREE_MODEL_AVAILABLE');
   } catch (error) {
     requestAbort.cancel();
     deliverRequestFailure(res, error);
