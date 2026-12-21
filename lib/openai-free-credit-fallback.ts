@@ -26,7 +26,7 @@ function freeCreditConfig(env:Env,now:number){
   const key=String(env.OPENAI_API_KEY??'').trim();
   const confirmed=env.HAFIZE_OPENAI_FREE_CREDIT_CONFIRMED==='true';
   // OpenAI itself spends free credits first, then any purchased balance. To keep this
-  // route zero-cost, an operator must independently verify all three billing conditions.
+  // route zero-cost, an operator must independently verify all four billing conditions.
   const noPaymentMethod=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PAYMENT_METHOD==='true';
   const noPurchasedCredits=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PURCHASED_CREDITS==='true';
   const noInvoiceBilling=env.HAFIZE_OPENAI_FREE_CREDIT_NO_INVOICE_BILLING==='true';
