@@ -80,6 +80,8 @@ export interface PlatformDeps {
   readonly nimBaseUrl: string;
   readonly nvidiaFetchImpl?: typeof fetch;
   readonly upstashFetchImpl?: typeof fetch;
+  /** Separate circuit for UPSTASH_REDIS_REST_URL_2 / TOKEN_2. */
+  readonly secondaryUpstashFetchImpl?: typeof fetch;
   readonly githubBackupFetchImpl?: typeof fetch;
   readonly chat: (payload: Json, signal?: AbortSignal) => Promise<unknown>;
   readonly webTools: WebTools;
@@ -163,9 +165,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
     readPage:deps.webTools.readPage,
     classify:input=>models.chatJson({...input,purpose:'proactive-watch',maxTokens:500})
   },signal)});
-  const durableImages = createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
+  const durableImages = createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,secondaryFetchImpl:deps.secondaryUpstashFetchImpl});
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
-  const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,kind:'document'});
+  const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,secondaryFetchImpl:deps.secondaryUpstashFetchImpl,kind:'document'});
   const documents = createDocumentRepository(createDocumentStore({ db }),durableDocuments);
   const artifacts=createArtifactStore(db);
   const nimSpecialists = createNimSpecialists({env});
