@@ -147,7 +147,11 @@ export function upstashTarget({ env, fetchImpl = globalThis.fetch }: { readonly 
  * New snapshots are written only to the secondary database; the primary remains
  * readable for snapshots created before the split. Lists merge both indexes.
  */
-export function partitionedUpstashTarget(primary:BackupTarget|null,secondary:BackupTarget):BackupTarget{
+export function partitionedUpstashTarget(
+ primary:BackupTarget|null,
+ secondary:BackupTarget,
+ options:{readonly allowSecondaryOnlyOnPrimaryReadFailure?:boolean}={}
+):BackupTarget{
  return {
   kind:'upstash',
   maxBytes:secondary.maxBytes,
@@ -163,11 +167,22 @@ export function partitionedUpstashTarget(primary:BackupTarget|null,secondary:Bac
   },
   async list(){
    const sources=await Promise.allSettled([...(primary?[primary.list()]:[]),secondary.list()]);
-   // The backup service uses an empty list as proof that no baseline exists.
-   // Never report a partial list: it could skip an older snapshot on the offline DB.
-   const failed=sources.find((row):row is PromiseRejectedResult=>row.status==='rejected');
-   if(failed)throw failed.reason;
-   return [...new Set(sources.flatMap(row=>row.status==='fulfilled'?row.value:[]))].sort();
+   const secondaryResult=sources[primary?1:0]!;
+   if(secondaryResult.status==='rejected')throw secondaryResult.reason;
+   if(primary){
+    const legacyResult=sources[0]!;
+    if(legacyResult.status==='rejected'){
+     // When GitHub is configured as the authoritative primary backup, it has
+     // already been reconciled by replicatedTarget before this replica is listed.
+     // A quota-exhausted legacy Redis must not block Redis #2 from becoming the
+     // active replica. Its records are left untouched; get(name) can still try
+     // the legacy store when a caller knows an old snapshot name.
+     if(!options.allowSecondaryOnlyOnPrimaryReadFailure)throw legacyResult.reason;
+     return [...new Set(secondaryResult.value)].sort();
+    }
+    return [...new Set([...legacyResult.value,...secondaryResult.value])].sort();
+   }
+   return [...new Set(secondaryResult.value)].sort();
   },
   async remove(name){
    const tasks=[...(primary?[primary.remove(name)]:[]),secondary.remove(name)];
