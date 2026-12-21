@@ -265,7 +265,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     // writes against the primary account. Keep legacy primary snapshots readable
     // only when a valid secondary target is available.
     const upstash = secondaryRequested
-      ? (secondaryUpstash ? partitionedUpstashTarget(primaryUpstash,secondaryUpstash) : null)
+      ? (secondaryUpstash ? partitionedUpstashTarget(primaryUpstash,secondaryUpstash,{allowSecondaryOnlyOnPrimaryReadFailure:Boolean(github)}) : null)
       : primaryUpstash;
     backupTarget = github ? (upstash ? replicatedTarget(github, [upstash]) : github) : upstash;
   }

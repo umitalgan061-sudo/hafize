@@ -192,3 +192,37 @@ it('fails closed rather than treating an unreachable legacy database as an empty
  primaryRedis.offline(true);
  await expect(target.list()).rejects.toMatchObject({code:'UPSTASH_BACKUP_QUOTA',status:507});
 });
+
+
+describe('secondary Upstash backup when the legacy account quota is exhausted',()=>{
+ it('continues using Redis #2 when GitHub is the authoritative recovery primary',async()=>{
+  const primaryRedis=redis(),secondaryRedis=redis();
+  const legacy=upstashTarget({env,fetchImpl:primaryRedis.fetchImpl})!;
+  const secondary=upstashTarget({
+   env:{UPSTASH_REDIS_REST_URL:'https://secondary.upstash.io',UPSTASH_REDIS_REST_TOKEN:'secondary-token'},
+   fetchImpl:secondaryRedis.fetchImpl
+  })!;
+  primaryRedis.offline(true);
+  const target=partitionedUpstashTarget(legacy,secondary,{allowSecondaryOnlyOnPrimaryReadFailure:true});
+  expect(await target.list()).toEqual([]);
+  const name='hafize-backup-2026-12-21T12-00-00.hzb';
+  await target.put(name,Buffer.from('encrypted snapshot'));
+  expect(await target.list()).toEqual([name]);
+  expect(await target.get(name)).toEqual(Buffer.from('encrypted snapshot'));
+  const legacyCommands=primaryRedis.fetchImpl.mock.calls.map((call)=>JSON.parse(String(call[1]?.body))[0]);
+  expect(legacyCommands).toEqual(['HKEYS','HKEYS']); // read-only legacy listing attempts; never writes to Redis #1
+  expect(secondaryRedis.fetchImpl).toHaveBeenCalled();
+ });
+
+ it('still fails closed when no independent GitHub recovery primary exists',async()=>{
+  const primaryRedis=redis(),secondaryRedis=redis();
+  const legacy=upstashTarget({env,fetchImpl:primaryRedis.fetchImpl})!;
+  const secondary=upstashTarget({
+   env:{UPSTASH_REDIS_REST_URL:'https://secondary.upstash.io',UPSTASH_REDIS_REST_TOKEN:'secondary-token'},
+   fetchImpl:secondaryRedis.fetchImpl
+  })!;
+  primaryRedis.offline(true);
+  const target=partitionedUpstashTarget(legacy,secondary);
+  await expect(target.list()).rejects.toMatchObject({code:'UPSTASH_BACKUP_QUOTA',status:507});
+ });
+});
