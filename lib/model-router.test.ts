@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels } from './model-router.ts';
+import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, shouldTryAlternateProvider } from './model-router.ts';
 
 const chain = ['top', 'middle', 'bottom'];
 const request = (extra: Record<string, unknown> = {}) => JSON.stringify({ model: 'anything', stream: true, messages: [{ role: 'user', content: 'x' }], ...extra });
@@ -20,6 +20,14 @@ function setup(script: Record<string, () => Response | Promise<Response>>, keepF
 }
 
 describe('model router', () => {
+
+  it('only enables cross-provider fallback for retryable provider failures',()=>{
+    for(const status of [0,401,402,403,404,408,410,429,500,502,503]) expect(shouldTryAlternateProvider(status)).toBe(true);
+    expect(shouldTryAlternateProvider(400)).toBe(false);
+    expect(shouldTryAlternateProvider(400,'function_degraded')).toBe(true);
+    expect(shouldTryAlternateProvider(422)).toBe(false);
+    expect(shouldTryAlternateProvider(200)).toBe(false);
+  });
   it('uses the top model whatever the client asked for', async () => {
     const { router, deliver, calls } = setup({});
     const response = await router.send(request(), deliver);
