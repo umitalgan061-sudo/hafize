@@ -23,13 +23,28 @@ bulunur. Bu nedenle yeni bir ajan altyapısını doğrudan eklemek yerine mevcut
 | Platform özelliği | Hafize açısından değer | Karar |
 |---|---|---|
 | Codex App / CLI | Depoyu anlayıp kod değişikliği, test ve PR hazırlama | **Şimdi benimsendi:** kök `AGENTS.md` Codex'e kalıcı depo talimatı verir. Üretim uygulamasına API çağrısı veya bağımlılık eklemez. |
-| Responses API | Model, araç ve çok modlu istekler için yeni birleşik API | **Şimdilik etkin değil:** ücretli API kullanımı oluşturur; mevcut sağlayıcı zinciri korunur. |
+| Chat Completions — GPT-6 Luna | Mevcut chat/tool response sözleşmesiyle uyumlu son çare metin modeli | **Kodda son sağlayıcı yedeği olarak eklendi:** yalnız önceki ücretsiz sağlayıcılar başarısızsa ve doğrulanmış promosyon kredisi varsa. Varsayılan kapalı; şu an $0.00 bakiye ile hiçbir istek göndermez. |
+| Responses API | Model, araç ve çok modlu istekler için yeni birleşik API | **Etkin değil:** Hafize'nin mevcut Chat Completions sözleşmesi için gerekmez; ücretli API kullanımına dönüşebileceği için kullanılmıyor. |
 | Agents API | OpenAI'nin yönettiği Codex çalışma ortamıyla oturum, orkestrasyon, bağlam sıkıştırma ve kurtarma | **Şimdilik benimsenmedi:** model ve araç kullanımı ücretlidir; mevcut Hafize orkestrasyonuyla önemli ölçüde örtüşür ve harici bir çalışma zamanı bağımlılığı yaratır. |
 | OpenAI Agents SDK | TypeScript içinde ajan döngüsü, araç, devir ve guardrail bileşenleri | **Şimdilik benimsenmedi:** mevcut ajan/araç/delegasyon katmanını ikinci kez kurar. Somut bir boşluk ölçülmeden yeni bağımlılık eklenmemeli. |
 | GPT-Live / Realtime | Düşük gecikmeli, çift yönlü ses | **Şimdilik etkin değil:** API tabanlı kullanım ücretlidir. Mevcut Hafize ses akışı geliştirilmeli; fiziksel cihaz ve uçtan uca gecikme ölçülmeli. |
 | En yeni modele yükseltme | Kalite, hız ve araç başarımını artırma ihtimali | **Yalnız eval ile:** model adı veya pazarlama iddiası tek başına yeterli değildir. |
-| API uygulamasını optimize etme | İstem, gecikme, maliyet ve hata oranı iyileştirme | **Şimdi uygulanabilir yöntem:** mevcut Groq/NVIDIA değerlendirme havuzları ve ölçümleri kullanılmalı; ücretli API isteği gönderilmemeli. |
+| API uygulamasını optimize etme | İstem, gecikme, maliyet ve hata oranı iyileştirme | **Şimdi uygulanabilir yöntem:** mevcut Groq/NVIDIA ölçümleri korunur; OpenAI yedeği yalnızca ücretsiz promosyon kredisi kapısından geçerse denenir. |
 | Prompt caching | Tekrarlanan sabit istem önekinde gecikme ve giriş token maliyetini düşürme | **Genel istem tasarım ilkesi olarak benimsenebilir:** sabit yönergeler/araç şemaları başta, dinamik kullanıcı bağlamı sonda; geçmişi mümkün olduğunca eklemeli biçimde koru. OpenAI'ye özgü alanlar diğer sağlayıcılara gönderilmemeli. |
+
+## Ücretsiz promosyon kredisiyle OpenAI son çare yedeği
+
+Hafize'nin mevcut sırası değiştirilmeden korunur: ayrılmış GPU → OpenRouter'ın sıfır fiyat kısıtlı modeli → Groq → NVIDIA model zinciri. Bunların hiçbiri uygun yanıt veremezse, yalnızca düz metin sohbet ve izin verilen metin tabanlı araç turları için `gpt-6-luna` Chat Completions yedeği denenir. Model, NVIDIA `HAFIZE_MODEL_CHAIN` listesine eklenmez; farklı sağlayıcı ve endpoint kullandığı için uygulama seviyesindeki son sağlayıcı adımıdır.
+
+OpenAI'nin resmî model sayfasında GPT-6 Luna için standart fiyat girişte 1 milyon token başına 0,10 USD, çıkışta 0,50 USD olarak listelenir; bu model ücretsiz API modeli değildir. Chat Completions araç çağrılarında `reasoning_effort: none` gerekir. Bu nedenle Hafize yalnızca harici hesapta gerçekten mevcut, süresi dolmamış promosyon kredisiyle çağrı yapabilir. [Model ve API desteği](https://developers.openai.com/api/docs/models/gpt-6-luna).
+
+**Şu an etkin değil.** Önceki hesap denetiminde API bakiyesi $0,00 görünüyordu. API anahtarının Render'da bulunması yeterli değildir. Aktif promosyon kredisi olmadan çağrı yapılmaz; mevcut sağlayıcılar başarısızsa Hafize ücretli rotaya geçmek yerine hatayı/erişilemeyen sağlayıcı durumunu döndürür.
+
+Açılması için OpenAI faturalandırma panelinde bağımsız olarak doğrulanması gerekenler: (1) aktif ve süreli promosyon kredisi, (2) API ödeme yöntemi bulunmaması, (3) satın alınmış kredi bakiyesinin sıfır olması, (4) Auto Recharge'ın kapalı olması. Kod bu hesap durumlarını OpenAI'dan okuyamaz; ilgili Render değişkenleri operatörün açık teyit beyanlarıdır. Bunlardan biri doğrulanamıyorsa değişkenler kapalı kalır.
+
+Sunucu tarafındaki korumalar: anahtar tek başına etkinleştirmez; promosyon tutarı pozitif ve bitiş tarihi gelecekte olmalıdır; yerel bütçe en fazla 1 USD ile sınırlandırılır ve maliyet hesabı yayımlanmış standart token fiyatlarının 10 katıyla rezerve edilir; günlük deneme varsayılan 5, çıktı en fazla 1.024 token'dır. Kredi bitti yanıtı `credit_balance_exhausted` alınırsa sağlayıcı devre dışı bırakılır. Ödeme yöntemi, satın alma, Auto Recharge veya başka bir faturalama ayarı kod tarafından değiştirilmez.
+
+Görsel/ses/video istekleri, Gmail/Canva/connector/hafıza araçları ve credential içeren konuşmalar bu yedeğe gönderilmez. Gerçek API çağrısı testlerde yapılmaz; tüm sınamalar sahte yanıtlarla çalışır. API ve ChatGPT faturalandırmaları ayrıdır; promosyon kredisi tükendiğinde satın alınmış kredi yoksa API isteği `429 credit_balance_exhausted` ile reddedilir, satın alınmış kredi varsa API onu kullanır. [OpenAI kredi koşulları](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions).
 
 ## Codex nasıl kullanılır?
 
@@ -56,9 +71,9 @@ Sağlayıcıdan bağımsız, güvenli istem hazırlama kuralları:
 - Yalnız sağlayıcı gerçek cache kullanım sayaçları döndürüyorsa hit rate göster. Sayaç yoksa tahminî oran yayımlama.
 - OpenAI'ye özgü `prompt_cache_key`, `prompt_cache_options` veya benzeri alanları OpenAI dışı uç noktalara gönderme.
 
-## Gelecekte OpenAI API değerlendirmesi için zorunlu kapılar
+## Diğer OpenAI API özellikleri için zorunlu kapılar
 
-Sahip sıfır maliyet politikasını açıkça değiştirmedikçe bu kapılar açılmaz. İleride değerlendirme izni verilirse:
+Promosyon kredili son çare Chat Completions adaptörü dışındaki ücretli özellikler mevcut sıfır maliyet politikasında etkinleştirilmez. İleride ayrı değerlendirme izni verilirse:
 
 1. Ücretli model, araç, web arama, sandbox ve ses kullanımının tamamı için yazılı bütçe ve harcama sınırı belirle.
 2. Ayrı sağlayıcı adaptörü kullan; varsayılan kapalı ve kod seviyesinde kill switch olsun.
@@ -79,4 +94,4 @@ Sahip sıfır maliyet politikasını açıkça değiştirmedikçe bu kapılar a�
 - Prompt caching: https://developers.openai.com/api/docs/guides/prompt-caching
 - Agents SDK for TypeScript: https://openai.github.io/openai-agents-js/
 
-Bu not bir entegrasyon veya canlı API testi yapıldığını iddia etmez. Bugünkü değişiklik yalnızca Codex'in Hafize deposuyla güvenli ve doğru çalışmasını sağlayan geliştirme talimatlarını ekler; ücretli API özellikleri kapalı kalır.
+Bu belge, OpenAI son çare adaptörünün kodda bulunduğunu ancak gerçek promosyon kredisi doğrulanana kadar kapalı kaldığını kaydeder. Kodun merge edilmesi veya Render'da API anahtarının bulunması canlı bir OpenAI çağrısı yapıldığı anlamına gelmez.
