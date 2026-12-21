@@ -420,6 +420,10 @@ Sistem Sağlığı kartı GET /api/health üzerinden typed readiness özeti gös
 
 Ayrıntılar docs/SYSTEM_READINESS.md ve docs/TYPESCRIPT_READINESS_WAVE.md dosyalarındadır.
 
+## Codex ile geliştirme
+
+Depo kökündeki `AGENTS.md`, Codex App/CLI ve diğer kodlama ajanlarına kalıcı proje talimatları verir. Hafize'nin mevcut mimarisini, ücretsiz kullanım sınırlarını, test kapılarını, dal/PR akışını ve yayın güvenliğini açıklar. OpenAI Platform seçeneklerinin neden bazıları şu an etkinleştirilmediği için [OpenAI Platform benimseme kararına](docs/OPENAI_PLATFORM_ADOPTION.md) bakın.
+
 ## Güvenlik
 
 Secret, token, `.env`, runtime data ve şifreli dosyalar repoya eklenmemelidir. GitHub/Gmail/Canva gibi dış servislerde yazma veya silme işlemleri açık kullanıcı onayı ve dar yetki politikalarıyla çalışmalıdır. Self-development değişiklikleri branch + Pull Request akışıyla yapılmalıdır; repository'nin ayrıntılı kuralları için `HAFIZE_RULES.md` dosyasına bakın.
