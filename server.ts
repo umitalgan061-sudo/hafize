@@ -726,18 +726,18 @@ const GROQ_AGENT = createGroqAgentRouter({send:FREE_GROQ_BUDGET.transport('agent
 const AGENT_FALLBACK_QUEUE=createAgentFallbackQueue();
 async function agentModelCompletion(payload,signal,expertId,preferDedicated=false){
   const boundedSignal=signal??AbortSignal.timeout(45_000);
-  try{
-    const dedicated=preferDedicated?await DEDICATED_CHAT.openAgent(payload,boundedSignal,'read_only'):null;
-    if(dedicated)return dedicated;
-    const raw=await GROQ_AGENT.open(payload,boundedSignal);
-    if(raw)return raw;
-    return await AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,boundedSignal,expertId),boundedSignal);
-  }catch(error){
-    boundedSignal.throwIfAborted();
-    const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.complete(payload,boundedSignal);
-    if(freeCreditFallback)return freeCreditFallback;
-    throw error;
+  let lastError=null;
+  if(preferDedicated){
+    try{const dedicated=await DEDICATED_CHAT.openAgent(payload,boundedSignal,'read_only');if(dedicated)return dedicated;}
+    catch(error){boundedSignal.throwIfAborted();lastError=error;}
   }
+  try{const raw=await GROQ_AGENT.open(payload,boundedSignal);if(raw)return raw;}
+  catch(error){boundedSignal.throwIfAborted();lastError=error;}
+  try{return await AGENT_FALLBACK_QUEUE.run(()=>nvidiaJsonCompletion(payload,boundedSignal,expertId),boundedSignal);}
+  catch(error){boundedSignal.throwIfAborted();lastError=error;}
+  const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.complete(payload,boundedSignal);
+  if(freeCreditFallback)return freeCreditFallback;
+  throw lastError??new Error('NO_FREE_MODEL_AVAILABLE');
 }
 const QUICK_PROVIDER_COMPARISON = createQuickProviderComparison({send:FREE_GROQ_BUDGET.transport('probe')});
 const MODEL_PROVIDER_RUNTIME = createModelProviderRuntime({
