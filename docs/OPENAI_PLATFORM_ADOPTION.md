@@ -40,7 +40,7 @@ OpenAI'nin resmî model sayfasında GPT-6 Luna için standart fiyat girişte 1 m
 
 **Şu an etkin değil.** Önceki hesap denetiminde API bakiyesi $0,00 görünüyordu. API anahtarının Render'da bulunması yeterli değildir. Aktif promosyon kredisi olmadan çağrı yapılmaz; mevcut sağlayıcılar başarısızsa Hafize ücretli rotaya geçmek yerine hatayı/erişilemeyen sağlayıcı durumunu döndürür.
 
-Açılması için OpenAI faturalandırma panelinde bağımsız olarak doğrulanması gerekenler: (1) aktif ve süreli promosyon kredisi, (2) API ödeme yöntemi bulunmaması, (3) satın alınmış kredi bakiyesinin sıfır olması, (4) Auto Recharge'ın kapalı olması. Kod bu hesap durumlarını OpenAI'dan okuyamaz; ilgili Render değişkenleri operatörün açık teyit beyanlarıdır. Bunlardan biri doğrulanamıyorsa değişkenler kapalı kalır.
+Açılması için OpenAI faturalandırma panelinde bağımsız olarak doğrulanması gerekenler: (1) aktif ve süreli promosyon kredisi, (2) API ödeme yöntemi bulunmaması, (3) satın alınmış kredi bakiyesinin sıfır olması, (4) faturalı/pay-as-you-go billing bulunmaması, (5) Auto Recharge'ın kapalı olması. Kod bu hesap durumlarını OpenAI'dan okuyamaz; ilgili Render değişkenleri operatörün açık teyit beyanlarıdır. Bunlardan biri doğrulanamıyorsa değişkenler kapalı kalır.
 
 Sunucu tarafındaki korumalar: anahtar tek başına etkinleştirmez; promosyon tutarı pozitif ve bitiş tarihi gelecekte olmalıdır; yerel bütçe en fazla 1 USD ile sınırlandırılır ve maliyet hesabı yayımlanmış standart token fiyatlarının 10 katıyla rezerve edilir; günlük deneme varsayılan 5, çıktı en fazla 1.024 token'dır. Kredi bitti yanıtı `credit_balance_exhausted` alınırsa sağlayıcı devre dışı bırakılır. Ödeme yöntemi, satın alma, Auto Recharge veya başka bir faturalama ayarı kod tarafından değiştirilmez.
 
