@@ -1635,8 +1635,13 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     // Prefer the verified owner GPU for complete model-only proposals. Existing
     // authorization, checkpoints and tool dispatch remain on the server.
     if(!bufferedRepair&&ownerId&&!ownerId.startsWith('connector:')&&!attachmentText){
-      const dedicated=providerTestOwner&&!stalledDeliveryModels.has(GPT_OSS_120B)?await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,githubEvidenceMode?Boolean(safeGitHubAutonomy&&durableId&&!recoveryReadOnly):!recoveryReadOnly?'read_only':false):null;
-      const raw=dedicated??await GROQ_AGENT.open(payload,requestAbort.signal);
+      let dedicated=null;
+      if(providerTestOwner&&!stalledDeliveryModels.has(GPT_OSS_120B)){
+        try{dedicated=await DEDICATED_CHAT.openAgent(payload,requestAbort.signal,githubEvidenceMode?Boolean(safeGitHubAutonomy&&durableId&&!recoveryReadOnly):!recoveryReadOnly?'read_only':false);}
+        catch(error){requestAbort.signal.throwIfAborted();}
+      }
+      let raw=dedicated;
+      if(!raw){try{raw=await GROQ_AGENT.open(payload,requestAbort.signal);}catch(error){requestAbort.signal.throwIfAborted();}}
       if(raw){
         PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
         if(dedicated)console.info('hafize.dedicated_agent root_round_verified');
