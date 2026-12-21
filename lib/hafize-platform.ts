@@ -650,7 +650,7 @@ export function createHafizePlatform(deps: PlatformDeps) {
     // Uploaded documents: the composer only carries a reference, the content is expanded here so the
     // chat never shows the raw file while the model still receives it.
     const parts: string[] = [];
-    let untrusted = false;
+    let untrusted = /\[Geçici ek:[^\]\r\n]{1,180}; kalıcı depoya kaydedilmedi\]/.test(userText);
     const docIds = documents.referencedIds(userText);
     // Cap by what is actually expanded, not by the reference order, so a stale reference (an evicted
     // document) never consumes a slot. A character budget keeps the prompt inside the model context.

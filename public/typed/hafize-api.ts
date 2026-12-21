@@ -60,9 +60,18 @@ function apiErrorMessage(code: string, status: number): string {
     case 'IMAGE_TOO_LARGE':
     case 'BODY_TOO_LARGE':
       return 'Dosya tek yükleme sınırını aşıyor. Metin içeriğini 16 MiB’tan küçük parçalara bölerek yeniden ekle.';
+    case 'DOCUMENT_STORAGE_QUOTA':
+    case 'IMAGE_STORAGE_QUOTA':
+      return 'Hafize’nin ücretsiz dosya deposu kota sınırına ulaştı. Dosya kaydedilmedi; mevcut dosyalar silinmedi. Küçük metinleri geçici sohbet eki olarak gönderebilirsin.';
     case 'DOCUMENT_STORAGE_CAPACITY':
     case 'IMAGE_STORAGE_CAPACITY':
       return 'Dosya saklama kotası dolmuş. Hiçbir eski dosya otomatik silinmedi; saklama alanını yönetip tekrar dene.';
+    case 'DOCUMENT_STORAGE_RATE_LIMIT':
+    case 'IMAGE_STORAGE_RATE_LIMIT':
+      return 'Ücretsiz dosya deposuna kısa sürede çok fazla istek gönderildi. Küçük metinler geçici sohbet eki olarak gönderilebilir; kalıcı dosya kaydı için kota açılmasını bekle.';
+    case 'DOCUMENT_STORAGE_AUTH':
+    case 'IMAGE_STORAGE_AUTH':
+      return 'Ücretsiz dosya deposu erişim anahtarı reddedildi. Yönetici Upstash bağlantı ayarlarını kontrol etmeli.';
     case 'DOCUMENT_STORAGE_UNAVAILABLE':
     case 'IMAGE_STORAGE_UNAVAILABLE':
       return 'Dosya saklama servisine şu anda ulaşılamıyor. Dosya kaydedilmedi; biraz sonra yeniden dene.';

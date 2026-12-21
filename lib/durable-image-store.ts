@@ -34,9 +34,19 @@ export function createDurableImageStore({env,recoveryKey,fetchImpl=globalThis.fe
  function prefix(owner:string){if(!configured||!key||!owner)return fail('IMAGE_STORAGE_NOT_CONFIGURED');return (document?'hafize:documents:v1:{':'hafize:media:v1:{')+createHmac('sha256',key).update(owner).digest('hex')+'}:';}
  async function cmd(args:(string|number)[]){
   if(!configured||!endpoint)return fail('IMAGE_STORAGE_NOT_CONFIGURED');
-  try{const r=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(20000)});
-   const {data:d}=await readUpstashReply(r);if(!r.ok)return fail('IMAGE_STORAGE_UNAVAILABLE');if(!d||d.error||!Object.hasOwn(d,'result'))return fail('IMAGE_STORAGE_UNAVAILABLE');return d.result as unknown;
-  }catch{return fail('IMAGE_STORAGE_UNAVAILABLE');}
+  try{
+   const r=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(20000)});
+   const {data:d,pressure}=await readUpstashReply(r);
+   if(pressure==='quota')return fail('IMAGE_STORAGE_QUOTA',507);
+   if(pressure==='auth')return fail('IMAGE_STORAGE_AUTH',503);
+   if(pressure==='rate_limit')return fail('IMAGE_STORAGE_RATE_LIMIT',429);
+   if(!r.ok||!d||d.error||!Object.hasOwn(d,'result'))return fail('IMAGE_STORAGE_UNAVAILABLE');
+   return d.result as unknown;
+  }catch(error){
+   const code=(error as {code?:unknown})?.code;
+   if(typeof code==='string'&&/^IMAGE_STORAGE_(?:QUOTA|AUTH|RATE_LIMIT|UNAVAILABLE|NOT_CONFIGURED)$/.test(code))throw error;
+   return fail('IMAGE_STORAGE_UNAVAILABLE');
+  }
  }
  function seal(name:string,bytes:Buffer){if(!key)return fail('IMAGE_STORAGE_NOT_CONFIGURED');const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from(name));const body=Buffer.concat([c.update(bytes),c.final()]);return [iv.toString('base64url'),c.getAuthTag().toString('base64url'),body.toString('base64url')].join('.');}
  function open(name:string,raw:unknown){try{if(!key||typeof raw!=='string'||raw.length>5*1024*1024)throw Error();const [iv,tag,body,...rest]=raw.split('.');if(!iv||!tag||!body||rest.length)throw Error();const d=createDecipheriv('aes-256-gcm',key,Buffer.from(iv,'base64url'));d.setAAD(Buffer.from(name));d.setAuthTag(Buffer.from(tag,'base64url'));return Buffer.concat([d.update(Buffer.from(body,'base64url')),d.final()]);}catch{return fail('IMAGE_STORAGE_CORRUPT');}}
