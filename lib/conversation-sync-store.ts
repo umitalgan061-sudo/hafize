@@ -42,14 +42,16 @@ export function createConversationSyncStore({env,recoveryKey,fetchImpl=globalThi
  function checkId(id:string){if(!ID.test(id))return fail('CONVERSATION_INVALID_ID',400);}
  async function cmd(args:(string|number)[]):Promise<unknown>{
   if(!configured||!endpoint)return fail('CONVERSATION_SYNC_NOT_CONFIGURED');
-  try{const response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(12000)});
-   const {data,pressure}=await readUpstashReply(response);
-   if(pressure==='quota')return fail('CONVERSATION_SYNC_QUOTA');
-   if(pressure==='rate_limit'||response.status===429)return fail('CONVERSATION_SYNC_RATE_LIMIT');
-   if(pressure==='auth')return fail('CONVERSATION_SYNC_AUTH');
-   if(!response.ok)return fail('CONVERSATION_SYNC_UNAVAILABLE');
-   if(!object(data)||data.error||!Object.hasOwn(data,'result'))return fail('CONVERSATION_SYNC_UNAVAILABLE');return data.result;
-  }catch{return fail('CONVERSATION_SYNC_UNAVAILABLE');}
+  let response:Response;
+  try{response=await fetchImpl(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(12000)});}
+  catch{return fail('CONVERSATION_SYNC_UNAVAILABLE');}
+  const {data,pressure}=await readUpstashReply(response);
+  if(pressure==='quota')return fail('CONVERSATION_SYNC_QUOTA');
+  if(pressure==='rate_limit'||response.status===429)return fail('CONVERSATION_SYNC_RATE_LIMIT');
+  if(pressure==='auth')return fail('CONVERSATION_SYNC_AUTH');
+  if(!response.ok)return fail('CONVERSATION_SYNC_UNAVAILABLE');
+  if(!object(data)||data.error||!Object.hasOwn(data,'result'))return fail('CONVERSATION_SYNC_UNAVAILABLE');
+  return data.result;
  }
  function parseIndex(id:string,value:unknown):ConversationSyncIndex{
   if(!ID.test(id)||typeof value!=='string'||! /^(?:a|d):[a-f0-9]{32}$/.test(value))return fail('CONVERSATION_SYNC_CORRUPT');
