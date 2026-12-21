@@ -125,16 +125,12 @@ export function createDurableImageStore({
   },
   async list(owner:string,limit=50){
    const outcomes=await Promise.allSettled(stores.map(store=>store.list(owner,limit)));
-   const available=outcomes.filter((row):row is PromiseFulfilledResult<Awaited<ReturnType<typeof primary.list>>>=>row.status==='fulfilled');
-   if(!available.length){
-    const failed=outcomes.find((row):row is PromiseRejectedResult=>row.status==='rejected');
-    if(failed)throw failed.reason;
-    return primary.list(owner,limit);
-   }
-   // If one provider is unavailable, return the reachable partition; reads by ID
-   // still try both providers and therefore do not lose legacy addressability.
+   // A partial list could make legacy records appear deleted. Fail closed until
+   // both configured partitions are reachable; direct ID reads still try both.
+   const failed=outcomes.find((row):row is PromiseRejectedResult=>row.status==='rejected');
+   if(failed)throw failed.reason;
    const byId=new Map<string,Awaited<ReturnType<typeof primary.list>>[number]>();
-   for(const outcome of available)for(const row of outcome.value){
+   for(const outcome of outcomes)if(outcome.status==='fulfilled')for(const row of outcome.value){
     const old=byId.get(row.id);
     if(!old||row.createdAt>old.createdAt)byId.set(row.id,row);
    }
