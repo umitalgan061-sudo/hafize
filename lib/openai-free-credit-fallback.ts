@@ -29,6 +29,7 @@ function freeCreditConfig(env:Env,now:number){
   // route zero-cost, an operator must independently verify all three billing conditions.
   const noPaymentMethod=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PAYMENT_METHOD==='true';
   const noPurchasedCredits=env.HAFIZE_OPENAI_FREE_CREDIT_NO_PURCHASED_CREDITS==='true';
+  const noInvoiceBilling=env.HAFIZE_OPENAI_FREE_CREDIT_NO_INVOICE_BILLING==='true';
   const autoRechargeOff=env.HAFIZE_OPENAI_FREE_CREDIT_AUTO_RECHARGE_OFF==='true';
   const rawCreditUsd=Number(env.HAFIZE_OPENAI_FREE_CREDIT_USD);
   const creditUsd=Number.isFinite(rawCreditUsd)?Math.min(MAX_PROMOTIONAL_CREDIT_CAP_USD,rawCreditUsd):rawCreditUsd;
@@ -38,6 +39,7 @@ function freeCreditConfig(env:Env,now:number){
   const reason=!key?'key_missing':!confirmed?'free_credit_not_confirmed':
     !noPaymentMethod?'payment_method_absence_not_confirmed':
     !noPurchasedCredits?'purchased_credit_balance_not_confirmed_zero':
+    !noInvoiceBilling?'pay_as_you_go_billing_not_confirmed_off':
     !autoRechargeOff?'auto_recharge_off_not_confirmed':
     !Number.isFinite(creditUsd)||creditUsd<=0?'no_promotional_credit_budget':
     !Number.isFinite(expiresAt)||expiresAt<=now?'grant_missing_or_expired':null;
