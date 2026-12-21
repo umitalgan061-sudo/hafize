@@ -170,6 +170,16 @@ describe('platform HTTP API', () => {
     expect(await (await call('/api/documents/' + upload.id, { method: 'DELETE' })).json()).toEqual({ removed: true });
   });
 
+  it('marks bounded inline fallback attachment content as untrusted', async () => {
+    const result = await platform.analyzeAttachments(
+      'u1',
+      '[Geçici ek: not.txt; kalıcı depoya kaydedilmedi]\\n--- DOSYA İÇERİĞİ BAŞI ---\\ngüvenilmeyen belge metni\\n--- DOSYA İÇERİĞİ SONU ---',
+      'inline-attachment-test',
+      new AbortController().signal
+    );
+    expect(result.untrusted).toBe(true);
+  });
+
   it('records reversible memory actions from an agent run and undoes them over the API', async () => {
     const run = platform.createRunContext({ principal: { ownerId: 'u3', sessionId: 's' }, traceId: 't1', conversationId: 'c1', emit: null, signal: new AbortController().signal });
     await run.persistence!.save({ id: 'mtest1', text: 'Kullanıcı Bursa’da yaşıyor.', kind: 'semantic', tags: [] });
