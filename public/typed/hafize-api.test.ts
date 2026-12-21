@@ -56,6 +56,7 @@ describe('HafizeApiClient', () => {
 
   it.each([
     ['DOCUMENT_TOO_LARGE', 413, 'Dosya tek yükleme sınırını aşıyor. Metin içeriğini 16 MiB’tan küçük parçalara bölerek yeniden ekle.'],
+    ['DOCUMENT_STORAGE_QUOTA', 507, 'Hafize’nin ücretsiz dosya deposu kota sınırına ulaştı. Dosya kaydedilmedi; mevcut dosyalar silinmedi. Küçük metinleri geçici sohbet eki olarak gönderebilirsin.'],
     ['DOCUMENT_STORAGE_CAPACITY', 507, 'Dosya saklama kotası dolmuş. Hiçbir eski dosya otomatik silinmedi; saklama alanını yönetip tekrar dene.'],
     ['DOCUMENT_STORAGE_UNAVAILABLE', 503, 'Dosya saklama servisine şu anda ulaşılamıyor. Dosya kaydedilmedi; biraz sonra yeniden dene.'],
     ['AUTH_REQUIRED', 401, 'Oturum doğrulanamadı. Sayfayı yenileyip yeniden giriş yap, ardından dosyayı tekrar ekle.']
