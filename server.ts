@@ -1624,6 +1624,13 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   // Request-local list of actual model identities that returned no tool
   // during a verified delivery repair. Never override tool authorization.
   const stalledDeliveryModels=new Set<string>();
+  async function useOpenAIFreeAgentFallback(payload){
+    const raw=await OPENAI_FREE_CREDIT_FALLBACK.complete({...payload,stream:false},requestAbort.signal);
+    if(!raw)return null;
+    PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
+    const completion=normalizeRootCompletion(raw);
+    return {content:completion.content,toolCalls:completion.toolCalls,wrote:false,routedModel:completionOrigin(raw)||completion.model};
+  }
   async function runRoundRaw(payload, bufferedRepair = false) {
     // Prefer the verified owner GPU for complete model-only proposals. Existing
     // authorization, checkpoints and tool dispatch remain on the server.
@@ -1641,38 +1648,58 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       const alternate=bufferedRepair?deliveryRepairModel(MODEL_ROUTER.status().chain,stalledDeliveryModels):null;
       const repairPayload=bufferedRepair?{...payload,max_tokens:deliveryRepairTokenBudget(payload.max_tokens)}:payload;
       let raw;
-      if(alternate&&stalledDeliveryModels.size){
-        console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'alternate'}));
-        try{
-          // Only a configured chat model and a bounded, model-only request.
-          // No GitHub mutation has been attempted by this call.
-          const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(90_000)]);
-          raw=await nvidiaJsonCompletion({...repairPayload,model:alternate},signal,undefined,true);
-        }catch(error){
-          requestAbort.signal.throwIfAborted();
-          if (isAgentCallBudgetExceeded(error)) throw error;
-          stalledDeliveryModels.add(alternate);
-          console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'fallback'}));
-          raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
-        }
-      }else raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
+      try{
+        if(alternate&&stalledDeliveryModels.size){
+          console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'alternate'}));
+          try{
+            // Only a configured chat model and a bounded, model-only request.
+            // No GitHub mutation has been attempted by this call.
+            const signal=AbortSignal.any([requestAbort.signal,AbortSignal.timeout(90_000)]);
+            raw=await nvidiaJsonCompletion({...repairPayload,model:alternate},signal,undefined,true);
+          }catch(error){
+            requestAbort.signal.throwIfAborted();
+            if (isAgentCallBudgetExceeded(error)) throw error;
+            stalledDeliveryModels.add(alternate);
+            console.info(JSON.stringify({event:'hafize.github.delivery_model',model:alternate,stage:'fallback'}));
+            raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
+          }
+        }else raw=await nvidiaJsonCompletion(repairPayload,requestAbort.signal);
+      }catch(error){
+        requestAbort.signal.throwIfAborted();
+        if(isAgentCallBudgetExceeded(error))throw error;
+        const freeCreditRaw=await OPENAI_FREE_CREDIT_FALLBACK.complete({...repairPayload,stream:false},requestAbort.signal);
+        if(!freeCreditRaw)throw error;
+        raw=freeCreditRaw;
+      }
       PLATFORM.telemetry.recordCompletionUsage(traceId, 'agent.round', model, raw);
       const completion = normalizeRootCompletion(raw);
       return { content: completion.content, toolCalls: completion.toolCalls, wrote: false, routedModel:completionOrigin(raw) };
     }
     // A plain chat line without tools starts on a quick model (request-understanding mode "fast").
     const quickChat = lightTurn && understood.mode === 'fast';
-    const upstream = await nvidiaFetch('/chat/completions', {
-      method: 'POST',
-      signal: requestAbort.signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify({ ...payload, stream: true, stream_options: { include_usage: true } })
-    }, undefined, false, false, quickChat);
+    let upstream;
+    try{
+      upstream=await nvidiaFetch('/chat/completions',{
+        method:'POST',signal:requestAbort.signal,
+        headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+        body:JSON.stringify({...payload,stream:true,stream_options:{include_usage:true}})
+      },undefined,false,false,quickChat);
+    }catch(error){
+      requestAbort.signal.throwIfAborted();
+      if(isAgentCallBudgetExceeded(error))throw error;
+      const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
+      if(freeCreditRound)return freeCreditRound;
+      throw error;
+    }
     if (!upstream.ok || !upstream.body) {
       const detail = await upstream.text();
       const error = new Error('NVIDIA_CHAT_ERROR');
       error.status = upstream.status || 502;
       error.detail = detail.slice(0, 1200);
+      if([402,403,404,408,410,429].includes(error.status)||error.status>=500){
+        const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
+        if(freeCreditRound)return freeCreditRound;
+      }
       throw error;
     }
     startSse(res);
@@ -1690,6 +1717,10 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     gate.finish(round.toolCalls.length > 0);
     if (round.usage) PLATFORM.telemetry.recordUsage({ traceId, model: MODEL_ROUTER.modelFor(upstream) || model, purpose: 'agent.round', promptTokens: Number(round.usage.prompt_tokens), completionTokens: Number(round.usage.completion_tokens) });
     if (round.error) {
+      if(!wrote){
+        const freeCreditRound=await useOpenAIFreeAgentFallback(payload);
+        if(freeCreditRound)return freeCreditRound;
+      }
       const error = new Error('NVIDIA_CHAT_ERROR');
       error.status = 502;
       // Nothing reached the user yet, so the round can start over on the next model.
