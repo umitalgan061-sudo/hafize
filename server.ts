@@ -1699,8 +1699,14 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
       }catch(error){
         requestAbort.signal.throwIfAborted();
         if(isAgentCallBudgetExceeded(error))throw error;
-        const groqRound=await useGroqAttachmentFallback(repairPayload,Number(error?.status)||0,'unclassified','buffered_nvidia_error');
-        if(groqRound)return groqRound;
+        const nvidiaStatus=Number(error?.status)||0;
+        const nvidiaCompatibility=nvidiaStatus===400&&typeof error?.detail==='string'
+          ?await compatibilityFailure(new Response(error.detail,{status:400}))
+          :'unclassified';
+        if(shouldTryAlternateProvider(nvidiaStatus,nvidiaCompatibility)){
+          const groqRound=await useGroqAttachmentFallback(repairPayload,nvidiaStatus,nvidiaCompatibility,'buffered_nvidia_error');
+          if(groqRound)return groqRound;
+        }
         const freeCreditRaw=await OPENAI_FREE_CREDIT_FALLBACK.complete({...repairPayload,stream:false},requestAbort.signal);
         if(!freeCreditRaw)throw error;
         raw=freeCreditRaw;
