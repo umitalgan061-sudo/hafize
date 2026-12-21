@@ -41,7 +41,7 @@ import {createProjectVisionJudge,judgeModelsFrom,VISION_JUDGE_LIMITS} from './li
 import {createProjectDeliveryHealth} from './lib/project-delivery-health.ts';
 import {rerankerUrl} from './lib/nvidia-rerank.ts';
 import {createNvidiaRequestGovernor,nvidiaRpmFromEnv,nvidiaBackgroundDailyFromEnv,isLocallyDeferredNvidiaResponse} from './lib/nvidia-request-governor.ts';
-import {sharedUpstashRestGuard} from './lib/upstash-rest-guard.ts';
+import {sharedUpstashRestGuard,sharedSecondaryUpstashRestGuard} from './lib/upstash-rest-guard.ts';
 import {WATCH_OFFER_INSTRUCTION} from './lib/proactive-watch.ts';
 import {createNvidiaAgentWorkspace} from './lib/nvidia-agent-workspace.ts';
 import {deploymentBlueprintProbe} from './lib/deployment-blueprint-probe.ts';
@@ -187,6 +187,7 @@ if (LAB_CONNECTION.connection && process.env.HAFIZE_MODEL_LAB_STORAGE_PATH) {
 const LAB_DIRECT = LAB_CONNECTION.connection;
 const NVIDIA_GOVERNOR=createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM),backgroundDaily:nvidiaBackgroundDailyFromEnv(process.env.HAFIZE_NVIDIA_BACKGROUND_DAILY)});
 const UPSTASH_GUARD=sharedUpstashRestGuard();
+const UPSTASH_SECONDARY_GUARD=sharedSecondaryUpstashRestGuard();
 const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM),backgroundDaily:nvidiaBackgroundDailyFromEnv(process.env.HAFIZE_NVIDIA_BACKGROUND_DAILY)});
 const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
 const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
@@ -502,6 +503,7 @@ const PLATFORM = createHafizePlatform({
   apiKey: process.env.NVIDIA_API_KEY || '',
   nvidiaFetchImpl:NVIDIA_FOREGROUND,
   upstashFetchImpl:UPSTASH_GUARD.transport,
+  secondaryUpstashFetchImpl:UPSTASH_SECONDARY_GUARD.transport,
   nimBaseUrl: (process.env.NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
   chat: (payload, signal) => nvidiaJsonCompletion(payload, signal),
   webTools: WEB_TOOLS,

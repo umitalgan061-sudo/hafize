@@ -54,7 +54,7 @@ import { createScreenWatch, SCREEN_LIMITS } from './screen-watch.ts';
 import { screenCaptureScope } from './screen-capture-scope.ts';
 import { createIdempotencyStore } from './skill-idempotency.ts';
 import { createSkillUpdateChannel, installBundle, loadTrustedKeys } from './skill-bundles.ts';
-import { createBackupService, folderTarget, replicatedTarget, upstashTarget, webdavTarget, type BackupTarget } from './backup.ts';
+import { createBackupService, folderTarget, partitionedUpstashTarget, replicatedTarget, upstashTarget, webdavTarget, type BackupTarget } from './backup.ts';
 import { githubTarget } from './backup-github.ts';
 import { secretValues } from './backup-redact.ts';
 import { createRecordTombstones } from './record-tombstones.ts';
@@ -80,6 +80,8 @@ export interface PlatformDeps {
   readonly nimBaseUrl: string;
   readonly nvidiaFetchImpl?: typeof fetch;
   readonly upstashFetchImpl?: typeof fetch;
+  /** Separate circuit for UPSTASH_REDIS_REST_URL_2 / TOKEN_2. */
+  readonly secondaryUpstashFetchImpl?: typeof fetch;
   readonly githubBackupFetchImpl?: typeof fetch;
   readonly chat: (payload: Json, signal?: AbortSignal) => Promise<unknown>;
   readonly webTools: WebTools;
@@ -163,9 +165,9 @@ export function createHafizePlatform(deps: PlatformDeps) {
     readPage:deps.webTools.readPage,
     classify:input=>models.chatJson({...input,purpose:'proactive-watch',maxTokens:500})
   },signal)});
-  const durableImages = createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl});
+  const durableImages = createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,secondaryFetchImpl:deps.secondaryUpstashFetchImpl});
   const images = createImageRepository(createImageStore({ db, dir: join(dataDir, 'images') }),durableImages);
-  const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,kind:'document'});
+  const durableDocuments=createDurableImageStore({env,recoveryKey,fetchImpl:deps.upstashFetchImpl,secondaryFetchImpl:deps.secondaryUpstashFetchImpl,kind:'document'});
   const documents = createDocumentRepository(createDocumentStore({ db }),durableDocuments);
   const artifacts=createArtifactStore(db);
   const nimSpecialists = createNimSpecialists({env});
@@ -253,7 +255,18 @@ export function createHafizePlatform(deps: PlatformDeps) {
   else {
     const github = githubTarget({ env, fetchImpl: deps.githubBackupFetchImpl });
     githubEmergencyTarget = github;
-    const upstash = env.HAFIZE_BACKUP_UPSTASH !== 'off' ? upstashTarget({ env, fetchImpl: deps.upstashFetchImpl }) : null;
+    const secondaryRequested=Boolean(env.UPSTASH_REDIS_REST_URL_2||env.UPSTASH_REDIS_REST_TOKEN_2);
+    const primaryUpstash = env.HAFIZE_BACKUP_UPSTASH !== 'off' ? upstashTarget({ env, fetchImpl: deps.upstashFetchImpl }) : null;
+    const secondaryEnv={...env,UPSTASH_REDIS_REST_URL:env.UPSTASH_REDIS_REST_URL_2,UPSTASH_REDIS_REST_TOKEN:env.UPSTASH_REDIS_REST_TOKEN_2};
+    const secondaryUpstash = env.HAFIZE_BACKUP_UPSTASH !== 'off' && secondaryRequested
+      ? upstashTarget({ env:secondaryEnv, fetchImpl:deps.secondaryUpstashFetchImpl })
+      : null;
+    // If a secondary connection is partially configured, do not silently resume
+    // writes against the primary account. Keep legacy primary snapshots readable
+    // only when a valid secondary target is available.
+    const upstash = secondaryRequested
+      ? (secondaryUpstash ? partitionedUpstashTarget(primaryUpstash,secondaryUpstash) : null)
+      : primaryUpstash;
     backupTarget = github ? (upstash ? replicatedTarget(github, [upstash]) : github) : upstash;
   }
   const automaticTarget = ['upstash', 'github', 'replicated'].includes(backupTarget?.kind ?? '');

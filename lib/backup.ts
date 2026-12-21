@@ -142,6 +142,40 @@ export function upstashTarget({ env, fetchImpl = globalThis.fetch }: { readonly 
   };
 }
 
+/**
+ * A logical Upstash backup target split across two independent databases.
+ * New snapshots are written only to the secondary database; the primary remains
+ * readable for snapshots created before the split. Lists merge both indexes.
+ */
+export function partitionedUpstashTarget(primary:BackupTarget|null,secondary:BackupTarget):BackupTarget{
+ return {
+  kind:'upstash',
+  maxBytes:secondary.maxBytes,
+  keep:secondary.keep,
+  async put(name,data){await secondary.put(name,data);},
+  async get(name){
+   try{return await secondary.get(name);}
+   catch(secondaryError){
+    if(!primary)throw secondaryError;
+    try{return await primary.get(name);}
+    catch(primaryError){throw primaryError??secondaryError;}
+   }
+  },
+  async list(){
+   const sources=await Promise.allSettled([...(primary?[primary.list()]:[]),secondary.list()]);
+   // The backup service uses an empty list as proof that no baseline exists.
+   // Never report a partial list: it could skip an older snapshot on the offline DB.
+   const failed=sources.find((row):row is PromiseRejectedResult=>row.status==='rejected');
+   if(failed)throw failed.reason;
+   return [...new Set(sources.flatMap(row=>row.status==='fulfilled'?row.value:[]))].sort();
+  },
+  async remove(name){
+   const tasks=[...(primary?[primary.remove(name)]:[]),secondary.remove(name)];
+   await Promise.all(tasks);
+  }
+ };
+}
+
 export type ReplicaHealth = {
   readonly kind: BackupTarget['kind'];
   /** waiting: its newest snapshot is not merged yet, so nothing is written to it (an upload would push out records not yet merged). */

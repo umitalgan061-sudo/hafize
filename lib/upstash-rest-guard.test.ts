@@ -113,3 +113,17 @@ it('keeps previous-day sources out of daily breakdown while retaining their mont
    expect(ledger.read('2027-01-01')).toEqual({commands:4,monthCommands:4,bySource:{agent:4}});
  }finally{ledger.close();}
 });
+
+
+it('keeps the two Redis account circuits independent',async()=>{
+ const primaryFetch=vi.fn(async()=>Response.json({error:'ERR max requests limit exceeded'},{status:400}));
+ const secondaryFetch=vi.fn(async()=>Response.json({result:'OK'}));
+ const primary=createUpstashRestGuard({fetchImpl:primaryFetch});
+ const secondary=createUpstashRestGuard({fetchImpl:secondaryFetch,env:{...env,UPSTASH_REDIS_REST_URL:'https://secondary.upstash.io'}});
+ await readUpstashReply(await primary.transport(env.UPSTASH_REDIS_REST_URL,{method:'POST',body:'["GET","hafize:documents:x"]'}));
+ await readUpstashReply(await secondary.transport('https://secondary.upstash.io',{method:'POST',body:'["GET","hafize:documents:x"]'}));
+ expect(primary.status()).toMatchObject({reason:'quota',quotaKind:'commands'});
+ expect(secondary.status()).toMatchObject({reason:null});
+ expect(primaryFetch).toHaveBeenCalledTimes(1);
+ expect(secondaryFetch).toHaveBeenCalledTimes(1);
+});

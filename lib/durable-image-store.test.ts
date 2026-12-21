@@ -111,3 +111,41 @@ it('refuses a new image over the account cap and keeps what is already stored',a
  await expect(s.save(image())).rejects.toMatchObject({code:'IMAGE_STORAGE_CAPACITY',status:507});
  expect((await s.read(kept.id,'alice'))?.bytes.toString()).toBe('private image bytes');
 });
+
+
+describe('two-account durable media partition',()=>{
+ it('writes new records to Redis #2 and keeps legacy Redis #1 records readable and removable',async()=>{
+  const primary=fixture(),secondary=fixture();
+  const legacyStore=createDurableImageStore({env,recoveryKey,fetchImpl:primary.fetchImpl as typeof fetch});
+  const legacy=await legacyStore.save(image('alice',Buffer.from('legacy primary record')));
+  const dual=createDurableImageStore({
+   env:{...env,UPSTASH_REDIS_REST_URL_2:'https://secondary.upstash.io',UPSTASH_REDIS_REST_TOKEN_2:'secondary-token'},
+   recoveryKey,
+   fetchImpl:primary.fetchImpl as typeof fetch,
+   secondaryFetchImpl:secondary.fetchImpl as typeof fetch
+  });
+  const primaryCalls=primary.fetchImpl.mock.calls.length;
+  const fresh=await dual.save(image('alice',Buffer.from('new secondary record')));
+  expect(primary.fetchImpl.mock.calls).toHaveLength(primaryCalls);
+  expect(secondary.fetchImpl).toHaveBeenCalled();
+  expect((await dual.read(legacy.id,'alice'))?.bytes.toString()).toBe('legacy primary record');
+  expect((await dual.read(fresh.id,'alice'))?.bytes.toString()).toBe('new secondary record');
+  const listed=await dual.list('alice',20);
+  expect(listed.map(row=>row.id)).toEqual(expect.arrayContaining([legacy.id,fresh.id]));
+  expect(await dual.remove(legacy.id,'alice')).toBe(true);
+  expect(await dual.remove(fresh.id,'alice')).toBe(true);
+  expect(await dual.read(legacy.id,'alice')).toBeNull();
+  expect(await dual.read(fresh.id,'alice')).toBeNull();
+ });
+
+ it('does not silently write to Redis #1 when configured Redis #2 rejects a new upload',async()=>{
+  const primary=fixture();
+  const failedSecondary=async()=>Response.json({error:'ERR max requests limit exceeded'},{status:400});
+  const dual=createDurableImageStore({
+   env:{...env,UPSTASH_REDIS_REST_URL_2:'https://secondary.upstash.io',UPSTASH_REDIS_REST_TOKEN_2:'secondary-token'},
+   recoveryKey,fetchImpl:primary.fetchImpl as typeof fetch,secondaryFetchImpl:failedSecondary as typeof fetch
+  });
+  await expect(dual.save(image())).rejects.toMatchObject({code:'IMAGE_STORAGE_QUOTA',status:507});
+  expect(primary.fetchImpl).not.toHaveBeenCalled();
+ });
+});
