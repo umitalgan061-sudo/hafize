@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createBackupService, upstashTarget, UPSTASH_BACKUP_MAX_BYTES, type BackupTarget } from './backup.ts';
+import { createBackupService, partitionedUpstashTarget, upstashTarget, UPSTASH_BACKUP_MAX_BYTES, type BackupTarget } from './backup.ts';
 import { openHafizeDb } from './hafize-db.ts';
 import { createEnvelopeCrypto } from './envelope-crypto.ts';
 import { createMemoryBackend } from './memory-backend.ts';
@@ -146,4 +146,36 @@ describe('backup verification after the quota returns', () => {
     expect(await a.service.verifyLatest()).toMatchObject({ state: 'unreadable', code: 'UPSTASH_BACKUP_QUOTA' });
     expect(stored.get(name)).toBe(snapshot);
   });
+});
+
+
+describe('two-account Upstash backup partition',()=>{
+ it('writes new snapshots to Redis #2 and retains read/list access to old Redis #1 snapshots',async()=>{
+  const primaryRedis=redis(),secondaryRedis=redis();
+  const primary=upstashTarget({env,fetchImpl:primaryRedis.fetchImpl})!;
+  const secondary=upstashTarget({
+   env:{...env,UPSTASH_REDIS_REST_URL_2:undefined,UPSTASH_REDIS_REST_TOKEN_2:undefined,
+    UPSTASH_REDIS_REST_URL:'https://secondary.upstash.io',UPSTASH_REDIS_REST_TOKEN:'secondary-token'},
+   fetchImpl:secondaryRedis.fetchImpl
+  })!;
+  const oldName='hafize-backup-2026-12-20T10-00-00.hzb';
+  const newName='hafize-backup-2026-12-21T10-00-00.hzb';
+  await primary.put(oldName,Buffer.from('legacy snapshot'));
+  const target=partitionedUpstashTarget(primary,secondary);
+  await target.put(newName,Buffer.from('new snapshot'));
+  expect(await target.list()).toEqual([oldName,newName]);
+  expect((await target.get(oldName)).toString()).toBe('legacy snapshot');
+  expect((await target.get(newName)).toString()).toBe('new snapshot');
+  expect([...primaryRedis.hashes.values()][0]?.has(newName)).toBe(false);
+  expect([...secondaryRedis.hashes.values()][0]?.has(newName)).toBe(true);
+ });
+
+ it('does not fall back to the primary when a new secondary backup write fails',async()=>{
+  const primaryRedis=redis();
+  const primary=upstashTarget({env,fetchImpl:primaryRedis.fetchImpl})!;
+  const secondary:BackupTarget={kind:'upstash',put:async()=>{throw new Error('secondary unavailable');},get:async()=>{throw new Error('not found');},list:async()=>[],remove:async()=>{}};
+  const target=partitionedUpstashTarget(primary,secondary);
+  await expect(target.put('hafize-backup-2026-12-21T10-00-00.hzb',Buffer.from('snapshot'))).rejects.toThrow('secondary unavailable');
+  expect(primaryRedis.fetchImpl).not.toHaveBeenCalled();
+ });
 });
