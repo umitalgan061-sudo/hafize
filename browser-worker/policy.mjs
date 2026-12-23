@@ -32,7 +32,7 @@ export function approvedMapAddress(host,records,pin){
 export const CBS_HOST='cbs.ankara.bel.tr';
 /** The owner-only CBS browser is limited to the public agricultural application path. */
 export function cbsWebUrl(value){
- if(typeof value!=='string'||value.length>2048||/[\\u0000-\\u0020\\u007f\\\\]/.test(value))return null;
+ if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f\\]/.test(value))return null;
  try{
   const u=new URL(value);
   if(u.protocol!=='https:'||u.hostname!==CBS_HOST||u.port||u.username||u.password)return null;
