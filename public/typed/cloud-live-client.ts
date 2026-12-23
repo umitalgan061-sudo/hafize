@@ -56,7 +56,7 @@ export function createCloudLiveClient({post,probe}:CloudTransport){
   async probe(signal){
    if(disposed)return false;
    let r:{ok?:unknown;generalWeb?:unknown;cbsOnly?:unknown};
-   try{r=await probe(signal) as typeof r;}catch{web=false;return false;}
+   try{r=await probe(signal) as typeof r;}catch{mode='off';return false;}
    mode=r?.ok===true&&r.generalWeb===true?'general-web':r?.ok===true&&r.cbsOnly===true?'cbs-only':'off';return web();
   },
   dispose(){disposed=true;},
