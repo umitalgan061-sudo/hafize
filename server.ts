@@ -1638,14 +1638,26 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   }
 
   async function useGroqAttachmentFallback(payload,status,compatibility='unclassified',stage='nvidia_failure'){
-    if(!attachmentText||!ownerId||ownerId.startsWith('connector:')||githubEvidenceMode)return null;
+    const skipReason=!attachmentText?'no_attachment_text':!ownerId?'owner_not_authenticated':ownerId.startsWith('connector:')?'connector_principal':githubEvidenceMode?'github_evidence_mode':null;
+    if(skipReason){
+      console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',stage,outcome:'skipped',skipReason,status:Number.isInteger(status)&&status>0?status:null,durationMs:0}));
+      return null;
+    }
     const started=Date.now();
     const reason=compatibility==='function_degraded'?'function_degraded':status===401?'provider_auth':status===402||status===403?'provider_quota':status===429?'provider_rate_limit':status===408?'provider_timeout':status===404||status===410?'model_unavailable':status>=500?'provider_5xx':status===0?'network_failure':'provider_failure';
     try{
       const raw=await GROQ_AGENT.open(payload,requestAbort.signal);
       const durationMs=Math.max(0,Date.now()-started);
       if(!raw){
-        console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',reason,stage,outcome:'unavailable',status:Number.isInteger(status)&&status>0?status:null,durationMs}));
+        const router=GROQ_AGENT.status();
+        const budget=FREE_GROQ_BUDGET.status();
+        const diagnostics={
+          routerConfigured:router.configured,
+          routerSkips:router.skips,
+          models:router.models.map(item=>({model:item.model,probeOk:item.probeOk,retryInMs:item.retryInMs,failures:item.failures,successes:item.successes})),
+          budget:budget.models.map(item=>({model:item.model,active:item.active,remainingRequests:item.remainingRequests,remainingTokens:item.remainingTokens,retryInMs:item.retryInMs}))
+        };
+        console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',reason,stage,outcome:'unavailable',status:Number.isInteger(status)&&status>0?status:null,durationMs,diagnostics}));
         return null;
       }
       PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
@@ -3537,11 +3549,11 @@ const server = createServer(async (req, res) => {
       if (!authorized||!principal?.ownerId||!principal?.sessionId) { sendJson(res,403,{error:'CLOUD_BROWSER_OWNER_REQUIRED'}); return; }
       res.setHeader('Cache-Control','no-store');
       // The panel asks with a GET first: it does not wake the free worker and counts as a read for the audit log.
-      if (req.method==='GET') { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.enabled}); return; }
+      if (req.method==='GET') { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.generalWebEnabled,cbsOnly:CLOUD_SHARED_BROWSER.cbsOnlyEnabled}); return; }
       let body;
       try { body = await readJson(req, 4096); } catch { sendJson(res,400,{error:'BROWSER_REQUEST_INVALID'}); return; }
       // The panel asks first without waking the free worker.
-      if (body&&typeof body==='object'&&body.op==='probe'&&Object.keys(body).length===1) { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.enabled}); return; }
+      if (body&&typeof body==='object'&&body.op==='probe'&&Object.keys(body).length===1) { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.generalWebEnabled,cbsOnly:CLOUD_SHARED_BROWSER.cbsOnlyEnabled}); return; }
       const abort=new AbortController();const close=()=>{if(!res.writableEnded)abort.abort();};res.once('close',close);
       try { sendJson(res,200,await CLOUD_SHARED_BROWSER.execute({ownerId:principal.ownerId,sessionId:principal.sessionId},body,abort.signal)); }
       catch (error) { if(!res.headersSent&&!res.destroyed){ const known=error instanceof HttpRuntimeError; sendJson(res,known?error.status:502,{error:known?error.code:'BROWSER_WORKER_FAILED'}); } }

@@ -29,6 +29,17 @@ export function approvedMapAddress(host,records,pin){
  if(host===TARGET&&pin)return privateMapPin(pin)===pin&&records.every(r=>r.family===4&&r.address===pin)?pin:null;
  return records.every(r=>r.family===4&&allowedIp(r.address))?records[0].address:null;
 }
+export const CBS_HOST='cbs.ankara.bel.tr';
+/** The owner-only CBS browser is limited to the public agricultural application path. */
+export function cbsWebUrl(value){
+ if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f\\]/.test(value))return null;
+ try{
+  const u=new URL(value);
+  if(u.protocol!=='https:'||u.hostname!==CBS_HOST||u.port||u.username||u.password)return null;
+  if(u.pathname!=='/tarimsalcbs'&&!u.pathname.startsWith('/tarimsalcbs/'))return null;
+  return u.href;
+ }catch{return null;}
+}
 export function targetUrl(value){
  if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f\\]/.test(value))return null;
  try{const u=new URL(value);return u.protocol==='https:'&&u.hostname===TARGET&&!u.port&&!u.username&&!u.password?u.href:null;}catch{return null;}

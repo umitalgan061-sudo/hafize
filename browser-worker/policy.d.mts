@@ -1,5 +1,7 @@
 // Types for the TypeScript callers of the worker's URL policy (the worker itself is plain JavaScript).
 export const TARGET:string;
+export const CBS_HOST:string;
+export function cbsWebUrl(value:unknown):string|null;
 export const WIDTH:number,HEIGHT:number;
 export const IDLE_MS:number,SESSION_MS:number;
 export function allowedHost(value:unknown):boolean;

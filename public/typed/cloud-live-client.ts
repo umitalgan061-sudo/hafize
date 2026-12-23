@@ -9,15 +9,21 @@ export type CloudPost=(body:Record<string,unknown>,signal:AbortSignal,timeoutMs:
 export type CloudProbe=(signal:AbortSignal)=>Promise<unknown>;
 export type CloudTransport={post:CloudPost;probe:CloudProbe};
 const UUID=/^[a-f0-9-]{36}$/;
+function cbsOnlyUrl(value:unknown):boolean{
+ if(typeof value!=='string'||value.length>2048)return false;
+ try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='cbs.ankara.bel.tr'&&!u.port&&!u.username&&!u.password&&(u.pathname==='/tarimsalcbs'||u.pathname.startsWith('/tarimsalcbs/'));}catch{return false;}
+}
 const CODES=/^(?:BROWSER_[A-Z_]+|CLOUD_GENERAL_WEB_DISABLED|CLOUD_BROWSER_OWNER_REQUIRED|AUTH_REQUIRED|RATE_LIMITED|TIMEOUT|NETWORK_ERROR)$/;
 function fail(code:string){return Object.assign(new Error(code),{code});}
 export function createCloudLiveClient({post,probe}:CloudTransport){
- let web=false,disposed=false;
+ let mode:'off'|'general-web'|'cbs-only'='off',disposed=false;
+ const web=()=>mode!=='off';
+ const allowedUrl=(value:unknown)=>mode==='cbs-only'?cbsOnlyUrl(value):mode==='general-web'&&sharedWebUrl(value);
  async function call(body:Record<string,unknown>,signal:AbortSignal,timeout:number){
   if(disposed)throw fail('CLOUD_GENERAL_WEB_DISABLED');
-  if(!web)throw fail('CLOUD_GENERAL_WEB_DISABLED');
+  if(!web())throw fail('CLOUD_GENERAL_WEB_DISABLED');
   if(body.op!=='open'&&!(typeof body.id==='string'&&UUID.test(body.id)))throw fail('BROWSER_REQUEST_INVALID');
-  if(body.op==='navigate'&&!sharedWebUrl(body.url)||body.op==='tab'&&body.action==='open'&&!sharedWebUrl(body.url))throw fail('BROWSER_REQUEST_INVALID');
+  if(body.op==='navigate'&&!allowedUrl(body.url)||body.op==='tab'&&body.action==='open'&&!allowedUrl(body.url))throw fail('BROWSER_REQUEST_INVALID');
   try{return await post(body,signal,timeout);}
   catch(error){const code=String((error as {code?:unknown})?.code||'');throw fail(CODES.test(code)?code:'BROWSER_WORKER_FAILED');}
  }
@@ -45,13 +51,13 @@ export function createCloudLiveClient({post,probe}:CloudTransport){
  });
  const client:LiveTabClient&{probe:(signal:AbortSignal)=>Promise<boolean>;dispose:()=>void}={
   engine:'cloud',shared:shared as unknown as LiveTabClient['shared'],
-  canExercise:()=>web&&!disposed,canBrowseWeb:()=>web&&!disposed,maxTabs:()=>web&&!disposed?MAX_SHARED_TABS:1,
+  canExercise:()=>web()&&!disposed,canBrowseWeb:()=>web()&&!disposed,maxTabs:()=>web()&&!disposed?MAX_SHARED_TABS:1,
   // The server answers this without waking the free worker.
   async probe(signal){
    if(disposed)return false;
-   let r:{ok?:unknown;generalWeb?:unknown};
-   try{r=await probe(signal) as typeof r;}catch{web=false;return false;}
-   web=r?.ok===true&&r.generalWeb===true;return web;
+   let r:{ok?:unknown;generalWeb?:unknown;cbsOnly?:unknown};
+   try{r=await probe(signal) as typeof r;}catch{mode='off';return false;}
+   mode=r?.ok===true&&r.generalWeb===true?'general-web':r?.ok===true&&r.cbsOnly===true?'cbs-only':'off';return web();
   },
   dispose(){disposed=true;},
  };

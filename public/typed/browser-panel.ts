@@ -346,7 +346,20 @@ export function createBrowserPanel(options:Options) {
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
     update();
   }
-  function open(url?:string){if(exercise&&!exercise.browsing())return false;mount();if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;}
+  function isCbsAgriculturalPage(raw:string):boolean{
+    try{const u=new URL(raw);return u.protocol==='https:'&&u.hostname==='cbs.ankara.bel.tr'&&!u.port&&!u.username&&!u.password&&(u.pathname==='/tarimsalcbs'||u.pathname.startsWith('/tarimsalcbs/'));}catch{return false;}
+  }
+  function open(url?:string){
+    if(exercise&&!exercise.browsing())return false;
+    mount();
+    // Prefer the owner-only CBS browser for this one approved application so its DOM can reach the live-tab reader.
+    if(url&&isCbsAgriculturalPage(url)&&(localClient?.canBrowseWeb()||cloudClient?.canBrowseWeb())){
+      const live=browseLive(url);
+      if(live==='live')return true;
+      if(live==='busy')return false;
+    }
+    if(url){delete address.dataset.newTab;const result=go(url,false);if(!result)return false;}else address.focus();return true;
+  }
   function openMany(raw:readonly string[],sideBySide=false){
     const urls=[...new Set(raw.map(u=>embeddedBrowserUrl(u,doc.location.origin)).filter((u):u is string=>Boolean(u)))].slice(0,MAX_BROWSER_TABS);
     if(exercise)return {opened:0,existing:0,skipped:urls.length};

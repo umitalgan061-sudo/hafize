@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {allowedHost,allowedIp,connectTarget,targetUrl,inputAction,IDLE_MS,privateMapPin,approvedMapAddress} from '../browser-worker/policy.mjs';
+import {allowedHost,allowedIp,connectTarget,targetUrl,cbsWebUrl,inputAction,IDLE_MS,privateMapPin,approvedMapAddress} from '../browser-worker/policy.mjs';
 import {createSessionManager} from '../browser-worker/session.mjs';
 import {createEgressProxy} from '../browser-worker/egress.mjs';
 import net from 'node:net';
@@ -15,11 +15,24 @@ const fake=()=>{
 describe('browser worker security policy',()=>{
  it('accepts only intended top-level HTTPS site and map subresource domains',()=>{
   expect(targetUrl(url+'#map')).toBe(url+'#map');
+  expect(cbsWebUrl('https://cbs.ankara.bel.tr/tarimsalcbs/en/')).toBe('https://cbs.ankara.bel.tr/tarimsalcbs/en/');
+  for(const u of ['https://cbs.ankara.bel.tr/','https://cbs.ankara.bel.tr/tarimsalcbs-evil/','https://cbs.ankara.bel.tr.evil.org/tarimsalcbs/en/','http://cbs.ankara.bel.tr/tarimsalcbs/en/','https://user@cbs.ankara.bel.tr/tarimsalcbs/en/','https://cbs.ankara.bel.tr:8443/tarimsalcbs/en/'])expect(cbsWebUrl(u)).toBeNull();
   for(const u of ['https://kentrehberi.ankara.bel.tr.evil.com/','https://user@kentrehberi.ankara.bel.tr/','http://kentrehberi.ankara.bel.tr/','https://127.0.0.1/','file:///etc/passwd','https://kentrehberi.ankara.bel.tr:8080/'])expect(targetUrl(u)).toBeNull();
   expect(allowedHost('services.arcgisonline.com')).toBe(true);
   expect(allowedHost('arcgisonline.com.evil.org')).toBe(false);
   expect(connectTarget('kentrehberi.ankara.bel.tr:443')).toBe('kentrehberi.ankara.bel.tr');
   for(const host of ['localhost:443','127.0.0.1:443','kentrehberi.ankara.bel.tr:80','bad.example.com:443','[::1]:443'])expect(connectTarget(host)).toBeNull();
+ });
+ it('limits CBS browser sessions to the exact public agricultural app path',async()=>{
+  const f=fake(),m=createSessionManager({browser:f.browser,cbsOnly:true,allowKeyboard:true,pause:async()=>{}});
+  const opened=await m.execute(a,{op:'open',url:'hafize:yeni-sekme'});
+  expect(opened).toMatchObject({mode:'remote-interactive',url:'hafize:yeni-sekme'});
+  await m.execute(a,{op:'control',id:opened.id,kind:'take'});
+  await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://example.com/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
+  await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
+  await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/'})).resolves.toMatchObject({mode:'remote-interactive'});
+  expect(f.send).toHaveBeenCalledWith('Page.navigate',{url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/'});
+  await m.dispose();
  });
  it('denies reserved addresses and validates bounded input',()=>{
   for(const ip of ['10.0.0.1','127.0.0.1','169.254.169.254','100.64.0.1','192.168.1.1','::1','::ffff:127.0.0.1','192.0.0.1'])expect(allowedIp(ip)).toBe(false);

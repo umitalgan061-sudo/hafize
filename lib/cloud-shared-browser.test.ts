@@ -2,11 +2,12 @@ import {describe,it,expect,vi} from 'vitest';
 import {spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:net';
-import {createCloudSharedBrowser,validCloudRequest,cloudGeneralWebEnabled,CLOUD_SHARED_OPS} from './cloud-shared-browser.ts';
+import {createCloudSharedBrowser,validCloudRequest,cloudGeneralWebEnabled,cloudCbsOnlyEnabled,cloudBrowserMode,CLOUD_SHARED_OPS} from './cloud-shared-browser.ts';
 
 const owner={ownerId:'owner-private',sessionId:'session-private'};
 const base={HAFIZE_BROWSER_WORKER_ORIGIN:'https://hafize-browser-worker.onrender.com',HAFIZE_BROWSER_WORKER_TOKEN:'b'.repeat(64)};
 const on={...base,HAFIZE_CLOUD_GENERAL_WEB:'owner-only'};
+const cbsOn={...base,HAFIZE_CLOUD_CBS_ONLY:'owner-only'};
 const id='12345678-1234-1234-1234-123456789012';
 const shared={id,url:'https://example.com/',seq:1,image:'/9j/AAAA',controller:'user'};
 
@@ -21,6 +22,21 @@ describe('cloud general-web gate in the main app',()=>{
   expect(f).not.toHaveBeenCalled();
   expect(cloudGeneralWebEnabled(on)).toBe(true);
   expect(cloudGeneralWebEnabled({HAFIZE_CLOUD_GENERAL_WEB:'1'})).toBe(false);
+ });
+ it('CBS-only mode admits only the ABB agricultural application path and uses a distinct worker purpose',async()=>{
+  expect(cloudBrowserMode(cbsOn)).toBe('cbs-only');
+  expect(cloudCbsOnlyEnabled(cbsOn)).toBe(true);
+  expect(cloudCbsOnlyEnabled(on)).toBe(false);
+  expect(validCloudRequest({op:'navigate',id,url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/'},'cbs-only')).toBe(true);
+  for(const url of ['https://example.com/','https://cbs.ankara.bel.tr/','https://cbs.ankara.bel.tr/tarimsalcbs-evil/','http://cbs.ankara.bel.tr/tarimsalcbs/en/']){
+   expect(validCloudRequest({op:'navigate',id,url},'cbs-only'),url).toBe(false);
+  }
+  const f=vi.fn(async()=>Response.json(shared));
+  const c=createCloudSharedBrowser(cbsOn,f);
+  expect(c.enabled).toBe(true);expect(c.mode).toBe('cbs-only');expect(c.cbsOnlyEnabled).toBe(true);expect(c.generalWebEnabled).toBe(false);
+  await c.execute(owner,{op:'frame',id});
+  const [,init]=f.mock.calls[0] as unknown as [string,RequestInit];
+  expect((init.headers as Record<string,string>)['X-Browser-Purpose']).toBe('owner-cbs-only');
  });
  it('forwards only the shared-tab operations, and opens only the blank tab',()=>{
   expect(CLOUD_SHARED_OPS).toEqual(['open','agent','control','input','frame','navigate','history','tab','close']);
@@ -96,6 +112,7 @@ describe('owner-only route and guard wiring',()=>{
   expect(route).toContain('allowSafeGitHubAutonomy(');
   expect(route).toContain("'CLOUD_BROWSER_OWNER_REQUIRED'");
   expect(route).toContain('readJson(req, 4096)');
+  expect(route).toContain('cbsOnly:CLOUD_SHARED_BROWSER.cbsOnlyEnabled');
   expect(route.indexOf("body.op==='probe'")).toBeLessThan(route.indexOf('CLOUD_SHARED_BROWSER.execute'));
   const guard=readFileSync(new URL('./production-guard.ts',import.meta.url),'utf8');
   expect(guard).toMatch(/protectedPath[\s\S]*'\/api\/browser\/cloud'/);
@@ -122,6 +139,17 @@ describe('cloud worker general-web flag (real worker process)',()=>{
    }
    const steer=await w.post({op:'navigate',id,url:'https://example.com/'},'owner-general-web');
    expect(steer.status).toBe(403);
+  }finally{w.child.kill('SIGKILL');}
+ },30000);
+ it('CBS-only worker mode stays isolated from general-web purposes',async()=>{
+  const w=await startWorker({HAFIZE_BROWSER_WORKER_CBS_ONLY:'owner-only'});
+  try{
+   expect((await w.health()).generalWeb).toBe(false);
+   expect((await w.health()).cbsOnly).toBe(true);
+   for(const purpose of [undefined,'owner-general-web','owner-general-web-x']){
+    const r=await w.post({op:'open',url:'hafize:yeni-sekme'},purpose);
+    expect(r.status).toBe(403);expect(await r.json()).toEqual({error:'BROWSER_TARGET_NOT_ALLOWED'});
+   }
   }finally{w.child.kill('SIGKILL');}
  },30000);
  it('with the flag on, the shared map viewer still cannot open or steer a general-web tab',async()=>{
