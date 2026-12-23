@@ -1,7 +1,7 @@
 import {defaultBrowserWorkerAdmission} from './browser-worker-admission.ts';
 import {createHmac} from 'node:crypto';
 import {HttpRuntimeError} from './http-runtime.ts';
-import {publicWebUrl} from '../browser-worker/policy.mjs';
+import {publicWebUrl,cbsWebUrl} from '../browser-worker/policy.mjs';
 
 // The owner's live tab on the separate cloud worker, for the general web.
 // Off unless BOTH services say so: this app with HAFIZE_CLOUD_GENERAL_WEB=owner-only
@@ -18,27 +18,33 @@ const MAX_BODY=2_100_000;
 const ERRORS=new Set(['BROWSER_BUSY','BROWSER_STARTING','BROWSER_OCCUPIED','BROWSER_RECOVERING','BROWSER_OPERATION_TIMEOUT','BROWSER_COMMAND_TIMEOUT','BROWSER_MEMORY_PRESSURE','BROWSER_SESSION_EXPIRED','BROWSER_TARGET_NOT_ALLOWED','BROWSER_TARGET_CHANGED','BROWSER_INPUT_INVALID','BROWSER_REQUEST_INVALID','BROWSER_CONTROL_CHANGED','BROWSER_STALE_DOCUMENT','BROWSER_COMMAND_EXPIRED','BROWSER_APPROVAL_EXPIRED','BROWSER_APPROVAL_REQUIRED','BROWSER_NAVIGATION_REFUSED','BROWSER_TAB_LIMIT','BROWSER_SENSITIVE_PAGE']);
 const fail=(code:string,status:number)=>new HttpRuntimeError(code,status);
 /** Shape gate before anything reaches the worker; the worker checks every field again and the host after DNS. */
-export function validCloudRequest(body:unknown):body is Record<string,unknown>{
+export type CloudBrowserMode='off'|'general-web'|'cbs-only';
+export function validCloudRequest(body:unknown,mode:CloudBrowserMode='general-web'):body is Record<string,unknown>{
   if(!body||typeof body!=='object'||Array.isArray(body))return false;
   const b=body as Record<string,unknown>;
   if(!CLOUD_SHARED_OPS.includes(String(b.op)))return false;
   if(JSON.stringify(b).length>4000)return false;
   if(b.op==='open')return b.url===BLANK&&Object.keys(b).length===2;
   if(typeof b.id!=='string'||!/^[a-f0-9-]{36}$/.test(b.id))return false;
-  if(b.op==='navigate'||(b.op==='tab'&&b.action==='open'))return publicWebUrl(b.url)!==null;
+  if(b.op==='navigate'||(b.op==='tab'&&b.action==='open'))return (mode==='cbs-only'?cbsWebUrl(b.url):mode==='general-web'?publicWebUrl(b.url):null)!==null;
   return true;
 }
 export function cloudGeneralWebEnabled(env:NodeJS.ProcessEnv){return env.HAFIZE_CLOUD_GENERAL_WEB==='owner-only';}
+export function cloudCbsOnlyEnabled(env:NodeJS.ProcessEnv){return env.HAFIZE_CLOUD_CBS_ONLY==='owner-only'&& !cloudGeneralWebEnabled(env);}
+export function cloudBrowserMode(env:NodeJS.ProcessEnv):CloudBrowserMode{return cloudGeneralWebEnabled(env)?'general-web':cloudCbsOnlyEnabled(env)?'cbs-only':'off';}
 
 export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fetch=fetch,admission=defaultBrowserWorkerAdmission(fetcher)){
   const origin=String(env.HAFIZE_BROWSER_WORKER_ORIGIN||'');
   const token=String(env.HAFIZE_BROWSER_WORKER_TOKEN||'');
   const configured=/^https:\/\/hafize-browser-worker(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)&&/^[a-f0-9]{64}$/.test(token);
-  const enabled=configured&&cloudGeneralWebEnabled(env);
+  const mode=cloudBrowserMode(env);
+  const enabled=configured&&mode!=='off';
+  const generalWebEnabled=enabled&&mode==='general-web';
+  const cbsOnlyEnabled=enabled&&mode==='cbs-only';
   async function execute(principal:Principal,body:unknown,signal?:AbortSignal):Promise<Record<string,unknown>>{
     if(!enabled)throw fail('CLOUD_GENERAL_WEB_DISABLED',503);
     if(!principal.ownerId||!principal.sessionId||principal.ownerId.startsWith('connector:'))throw fail('AUTH_REQUIRED',403);
-    if(!validCloudRequest(body))throw fail('BROWSER_REQUEST_INVALID',400);
+    if(!validCloudRequest(body,mode))throw fail('BROWSER_REQUEST_INVALID',400);
     // The owner's browser clock may differ from the worker's; the worker accepts a command for 15 s, so this server
     // (same clock source as the worker) restates the deadline.
     const sent=body.op==='agent'?{...body,expires:Date.now()+12_000}:body;
@@ -50,7 +56,7 @@ export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fe
     const scope=createHmac('sha256',token).update(JSON.stringify([principal.ownerId,principal.sessionId])).digest('hex');
     const owner=createHmac('sha256',token).update(JSON.stringify(['browser-owner-v2',principal.ownerId])).digest('hex');
     let response:Response;
-    try{response=await fetcher(origin+'/v1/session',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Browser-Scope':scope,'X-Browser-Owner':owner,'X-Browser-Purpose':'owner-general-web'},body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(50_000)]):AbortSignal.timeout(50_000)});}
+    try{response=await fetcher(origin+'/v1/session',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Browser-Scope':scope,'X-Browser-Owner':owner,'X-Browser-Purpose':mode==='cbs-only'?'owner-cbs-only':'owner-general-web'},body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(50_000)]):AbortSignal.timeout(50_000)});}
     catch{throw fail('BROWSER_WORKER_UNREACHABLE',503);}
     if(Number(response.headers.get('content-length'))>MAX_BODY){await response.body?.cancel();throw fail('BROWSER_FRAME_INVALID',502);}
     const reader=response.body?.getReader();if(!reader)throw fail('BROWSER_WORKER_FAILED',502);
@@ -69,5 +75,5 @@ export function createCloudSharedBrowser(env:NodeJS.ProcessEnv,fetcher:typeof fe
     if(typeof result.id!=='string'||!/^[a-f0-9-]{36}$/.test(result.id)||(b.op!=='open'&&result.id!==b.id))throw fail('BROWSER_FRAME_INVALID',502);
     return result;
   }
-  return Object.freeze({configured,enabled,execute});
+  return Object.freeze({configured,enabled,mode,generalWebEnabled,cbsOnlyEnabled,execute});
 }
