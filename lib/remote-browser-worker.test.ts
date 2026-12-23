@@ -23,6 +23,15 @@ describe('browser worker security policy',()=>{
   expect(connectTarget('kentrehberi.ankara.bel.tr:443')).toBe('kentrehberi.ankara.bel.tr');
   for(const host of ['localhost:443','127.0.0.1:443','kentrehberi.ankara.bel.tr:80','bad.example.com:443','[::1]:443'])expect(connectTarget(host)).toBeNull();
  });
+ it('limits CBS browser sessions to the exact public agricultural app path',async()=>{
+  const f=fake(),m=createSessionManager({browser:f.browser,cbsOnly:true,allowKeyboard:true,pause:async()=>{}});
+  const opened=await m.execute(a,{op:'open',url:'hafize:yeni-sekme'});
+  expect(opened).toMatchObject({mode:'remote-interactive',url:'hafize:yeni-sekme'});
+  await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://example.com/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
+  await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
+  await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/'})).resolves.toMatchObject({mode:'remote-interactive'});
+  await m.dispose();
+ });
  it('denies reserved addresses and validates bounded input',()=>{
   for(const ip of ['10.0.0.1','127.0.0.1','169.254.169.254','100.64.0.1','192.168.1.1','::1','::ffff:127.0.0.1','192.0.0.1'])expect(allowedIp(ip)).toBe(false);
   expect(allowedIp('8.8.8.8')).toBe(true);
