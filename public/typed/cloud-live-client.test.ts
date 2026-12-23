@@ -24,6 +24,18 @@ describe('cloud live tab client',()=>{
     await expect(client.shared.open(sig())).rejects.toMatchObject({code:'CLOUD_GENERAL_WEB_DISABLED'});
     expect(post).not.toHaveBeenCalled();
   });
+  it('CBS-only probe accepts the agricultural app path and rejects every other host or path',async()=>{
+    const ID='0123456789abcdef0123456789abcdef0123';
+    const post=vi.fn(async(body:Record<string,unknown>)=>body.op==='open'?{mode:'remote-interactive',id:ID,url:'hafize:yeni-sekme',width:1100,height:800,seq:1,image:'/9j/AAAA',controller:'user',generation:1,approval:null}:{mode:'remote-interactive',id:ID,url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/',width:1100,height:800,seq:1,image:'/9j/AAAA',controller:'user',generation:1,approval:null});
+    const client=createCloudLiveClient({post,probe:async()=>({ok:true,generalWeb:false,cbsOnly:true})});
+    expect(await client.probe(sig())).toBe(true);expect(client.canBrowseWeb()).toBe(true);
+    await client.shared.open(sig());
+    await client.shared.navigate(ID,'https://cbs.ankara.bel.tr/tarimsalcbs/en/',sig());
+    for(const url of ['https://example.com/','https://cbs.ankara.bel.tr/','https://cbs.ankara.bel.tr/tarimsalcbs-evil/','http://cbs.ankara.bel.tr/tarimsalcbs/en/']){
+      await expect(client.shared.navigate(ID,url,sig())).rejects.toMatchObject({code:'BROWSER_REQUEST_INVALID'});
+    }
+    expect(post).toHaveBeenCalledTimes(2);
+  });
   it('a failed probe counts as off',async()=>{
     const client=createCloudLiveClient({post:vi.fn(),probe:async()=>{throw Object.assign(new Error('x'),{code:'CLOUD_BROWSER_OWNER_REQUIRED'});}});
     expect(await client.probe(sig())).toBe(false);
