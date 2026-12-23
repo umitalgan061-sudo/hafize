@@ -234,7 +234,10 @@ const NAV_CODES={'net::ERR_BLOCKED_BY_CLIENT':'BROWSER_NETWORK_BLOCKED','net::ER
 export async function navigateShared(s,how,pause){
  const load=s.page.waitForLoad(12000);
  let error='';
- if(how.url){const nav=await s.page.send('Page.navigate',{url:how.url});error=String(nav?.errorText||'');}
+ if(how.url){
+  if(typeof s.urlAllowed==='function'&&!s.urlAllowed(how.url))deny('BROWSER_TARGET_NOT_ALLOWED',403);
+  const nav=await s.page.send('Page.navigate',{url:how.url});error=String(nav?.errorText||'');
+ }
  else if(how.direction==='reload')await s.page.send('Page.reload',{ignoreCache:false});
  else{
   // A page that redirects on arrival leaves an entry that bounces straight
