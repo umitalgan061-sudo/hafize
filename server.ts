@@ -3537,11 +3537,11 @@ const server = createServer(async (req, res) => {
       if (!authorized||!principal?.ownerId||!principal?.sessionId) { sendJson(res,403,{error:'CLOUD_BROWSER_OWNER_REQUIRED'}); return; }
       res.setHeader('Cache-Control','no-store');
       // The panel asks with a GET first: it does not wake the free worker and counts as a read for the audit log.
-      if (req.method==='GET') { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.enabled}); return; }
+      if (req.method==='GET') { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.generalWebEnabled,cbsOnly:CLOUD_SHARED_BROWSER.cbsOnlyEnabled}); return; }
       let body;
       try { body = await readJson(req, 4096); } catch { sendJson(res,400,{error:'BROWSER_REQUEST_INVALID'}); return; }
       // The panel asks first without waking the free worker.
-      if (body&&typeof body==='object'&&body.op==='probe'&&Object.keys(body).length===1) { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.enabled}); return; }
+      if (body&&typeof body==='object'&&body.op==='probe'&&Object.keys(body).length===1) { sendJson(res,200,{ok:true,generalWeb:CLOUD_SHARED_BROWSER.generalWebEnabled,cbsOnly:CLOUD_SHARED_BROWSER.cbsOnlyEnabled}); return; }
       const abort=new AbortController();const close=()=>{if(!res.writableEnded)abort.abort();};res.once('close',close);
       try { sendJson(res,200,await CLOUD_SHARED_BROWSER.execute({ownerId:principal.ownerId,sessionId:principal.sessionId},body,abort.signal)); }
       catch (error) { if(!res.headersSent&&!res.destroyed){ const known=error instanceof HttpRuntimeError; sendJson(res,known?error.status:502,{error:known?error.code:'BROWSER_WORKER_FAILED'}); } }
