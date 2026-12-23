@@ -16,11 +16,13 @@ if(!/^[a-f0-9]{64}$/.test(token))throw Error('BROWSER_WORKER_NOT_CONFIGURED');
 // the main app must also opt in (HAFIZE_CLOUD_GENERAL_WEB=owner-only) and admits the owner only.
 // The egress proxy still refuses private networks, loopback, metadata and rebinding.
 const generalWeb=process.env.HAFIZE_BROWSER_WORKER_GENERAL_WEB==='owner-only';
+// A narrower owner-only mode for the ABB agricultural GIS app; it does not enable general internet egress.
+const cbsOnly=process.env.HAFIZE_BROWSER_WORKER_CBS_ONLY==='owner-only'&&!generalWeb;
 const proxy=createEgressProxy({generalWeb});
 const address=await proxy.start();
 const browser=createHeadlessBrowser({idleMs:15000,isolatedProxy:address});
 // One live tab: three loaded tabs measured past the 512 MB limit (tests/real-browser/worker-memory.mjs).
-const manager=createSessionManager({browser,memoryCheck:readMemoryPressure,generalWeb,allowKeyboard:generalWeb,oneLiveTab:true,report:event=>console.log(JSON.stringify({component:'browser-worker',...event})),onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
+const manager=createSessionManager({browser,memoryCheck:readMemoryPressure,generalWeb,cbsOnly,allowKeyboard:generalWeb||cbsOnly,oneLiveTab:true,report:event=>console.log(JSON.stringify({component:'browser-worker',...event})),onStall:()=>{browser.shutdown();setTimeout(()=>process.exit(1),1000);}});
 const json=(res,status,data)=>{if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}};
 const authorized=req=>{const header=req.headers.authorization||'';const expected=Buffer.from('Bearer '+token);if(typeof header!=='string'||header.length!==expected.length)return false;const actual=Buffer.from(header);return actual.length===expected.length&&timingSafeEqual(actual,expected);};
 async function body(req){
@@ -33,10 +35,10 @@ async function body(req){
 const SHARED_ONLY=new Set(['agent','control','navigate','history','tab']);
 function generalPurposeAllowed(data,purpose){
  const general=data&&typeof data==='object'&&(data.op==='open'&&data.url==='hafize:yeni-sekme'||SHARED_ONLY.has(data.op));
- return !general||generalWeb&&purpose==='owner-general-web';
+ return !general||generalWeb&&purpose==='owner-general-web'||cbsOnly&&purpose==='owner-cbs-only'&&(data.op!=='open'||data.url==='hafize:yeni-sekme');
 }
 const server=http.createServer(async(req,res)=>{
- if(req.method==='GET'&&req.url==='/health'){json(res,200,{ok:browser.available,mode:'isolated-browser-worker',protocol:2,commit:COMMIT,source:SOURCE,generalWeb});return;}
+ if(req.method==='GET'&&req.url==='/health'){json(res,200,{ok:browser.available,mode:'isolated-browser-worker',protocol:2,commit:COMMIT,source:SOURCE,generalWeb,cbsOnly});return;}
  if(req.method!=='POST'||req.url!=='/v1/session'){json(res,404,{error:'NOT_FOUND'});return;}
  if(!authorized(req)){json(res,401,{error:'AUTH_REQUIRED'});return;}
  try{const data=await body(req);if(!generalPurposeAllowed(data,req.headers['x-browser-purpose'])){json(res,403,{error:'BROWSER_TARGET_NOT_ALLOWED'});return;}const scope=req.headers['x-browser-scope'];const owner=req.headers['x-browser-owner']??scope;const result=await manager.execute(scope,data,owner);json(res,200,result);}
