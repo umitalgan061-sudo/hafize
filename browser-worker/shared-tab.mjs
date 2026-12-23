@@ -248,7 +248,7 @@ export async function navigateShared(s,how,pause){
    while(entries[i]&&(entries[i].url===from||entries[i].url==='about:blank'))i+=step;
    const entry=entries[i];
    if(!entry||!Number.isSafeInteger(entry.id)){if(tries)break;deny('BROWSER_HISTORY_EMPTY');}
-   if(!publicWebUrl(entry.url))deny('BROWSER_TARGET_NOT_ALLOWED',403);
+   if(!(typeof s.urlAllowed==='function'?s.urlAllowed(entry.url):publicWebUrl(entry.url)))deny('BROWSER_TARGET_NOT_ALLOWED',403);
    const landed=s.page.waitForLoad(12000);
    await s.page.send('Page.navigateToHistoryEntry',{entryId:entry.id});
    await landed;await pause(300);
