@@ -30,6 +30,7 @@ describe('browser worker security policy',()=>{
   await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://example.com/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
   await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
   await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/'})).resolves.toMatchObject({mode:'remote-interactive'});
+  expect(f.send).toHaveBeenCalledWith('Page.navigate',{url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/'});
   await m.dispose();
  });
  it('denies reserved addresses and validates bounded input',()=>{
