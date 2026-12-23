@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {allowedHost,allowedIp,connectTarget,targetUrl,inputAction,IDLE_MS,privateMapPin,approvedMapAddress} from '../browser-worker/policy.mjs';
+import {allowedHost,allowedIp,connectTarget,targetUrl,cbsWebUrl,inputAction,IDLE_MS,privateMapPin,approvedMapAddress} from '../browser-worker/policy.mjs';
 import {createSessionManager} from '../browser-worker/session.mjs';
 import {createEgressProxy} from '../browser-worker/egress.mjs';
 import net from 'node:net';
@@ -15,6 +15,8 @@ const fake=()=>{
 describe('browser worker security policy',()=>{
  it('accepts only intended top-level HTTPS site and map subresource domains',()=>{
   expect(targetUrl(url+'#map')).toBe(url+'#map');
+  expect(cbsWebUrl('https://cbs.ankara.bel.tr/tarimsalcbs/en/')).toBe('https://cbs.ankara.bel.tr/tarimsalcbs/en/');
+  for(const u of ['https://cbs.ankara.bel.tr/','https://cbs.ankara.bel.tr/tarimsalcbs-evil/','https://cbs.ankara.bel.tr.evil.org/tarimsalcbs/en/','http://cbs.ankara.bel.tr/tarimsalcbs/en/','https://user@cbs.ankara.bel.tr/tarimsalcbs/en/','https://cbs.ankara.bel.tr:8443/tarimsalcbs/en/'])expect(cbsWebUrl(u)).toBeNull();
   for(const u of ['https://kentrehberi.ankara.bel.tr.evil.com/','https://user@kentrehberi.ankara.bel.tr/','http://kentrehberi.ankara.bel.tr/','https://127.0.0.1/','file:///etc/passwd','https://kentrehberi.ankara.bel.tr:8080/'])expect(targetUrl(u)).toBeNull();
   expect(allowedHost('services.arcgisonline.com')).toBe(true);
   expect(allowedHost('arcgisonline.com.evil.org')).toBe(false);
