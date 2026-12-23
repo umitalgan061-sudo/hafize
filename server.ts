@@ -1638,14 +1638,26 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   }
 
   async function useGroqAttachmentFallback(payload,status,compatibility='unclassified',stage='nvidia_failure'){
-    if(!attachmentText||!ownerId||ownerId.startsWith('connector:')||githubEvidenceMode)return null;
+    const skipReason=!attachmentText?'no_attachment_text':!ownerId?'owner_not_authenticated':ownerId.startsWith('connector:')?'connector_principal':githubEvidenceMode?'github_evidence_mode':null;
+    if(skipReason){
+      console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',stage,outcome:'skipped',skipReason,status:Number.isInteger(status)&&status>0?status:null,durationMs:0}));
+      return null;
+    }
     const started=Date.now();
     const reason=compatibility==='function_degraded'?'function_degraded':status===401?'provider_auth':status===402||status===403?'provider_quota':status===429?'provider_rate_limit':status===408?'provider_timeout':status===404||status===410?'model_unavailable':status>=500?'provider_5xx':status===0?'network_failure':'provider_failure';
     try{
       const raw=await GROQ_AGENT.open(payload,requestAbort.signal);
       const durationMs=Math.max(0,Date.now()-started);
       if(!raw){
-        console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',reason,stage,outcome:'unavailable',status:Number.isInteger(status)&&status>0?status:null,durationMs}));
+        const router=GROQ_AGENT.status();
+        const budget=FREE_GROQ_BUDGET.status();
+        const diagnostics={
+          routerConfigured:router.configured,
+          routerSkips:router.skips,
+          models:router.models.map(item=>({model:item.model,probeOk:item.probeOk,retryInMs:item.retryInMs,failures:item.failures,successes:item.successes})),
+          budget:budget.models.map(item=>({model:item.model,active:item.active,remainingRequests:item.remainingRequests,remainingTokens:item.remainingTokens,retryInMs:item.retryInMs}))
+        };
+        console.info(JSON.stringify({event:'hafize.agent.provider_fallback',from:'nvidia',to:'groq',reason,stage,outcome:'unavailable',status:Number.isInteger(status)&&status>0?status:null,durationMs,diagnostics}));
         return null;
       }
       PLATFORM.telemetry.recordCompletionUsage(traceId,'agent.round',completionOrigin(raw)||model,raw);
