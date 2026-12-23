@@ -1,6 +1,6 @@
 import {SHARED_FIXTURE,SHARED_BLANK,SHARED_PROTOCOL,MAX_TABS,installFixture,makeShared,control,controlState,validateAgent,receipt,agentStep,navigateShared} from './shared-tab.mjs';
 import {randomUUID} from 'node:crypto';
-import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,publicWebUrl,inputAction,validScope,validId,LOCAL_TEXT_KEYS} from './policy.mjs';
+import {WIDTH,HEIGHT,IDLE_MS,SESSION_MS,targetUrl,publicWebUrl,cbsWebUrl,inputAction,validScope,validId,LOCAL_TEXT_KEYS} from './policy.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const DEFAULT_OPERATION_MS=42000;
 function fail(code,status){return Object.assign(new Error(code),{code,status});}
@@ -24,7 +24,8 @@ export function tabState(raw){
 export function restoreTabState(state){
  return `((s)=>{for(const [k,v] of s.fields){const el=k[0]==='#'?document.getElementById(k.slice(1)):document.getElementsByName(k.slice(1))[0];if(!el||el.value||!('value' in el))continue;el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}scrollTo(s.x,s.y);return true;})(${JSON.stringify(tabState(state)??{x:0,y:0,fields:[]})})`;
 }
-export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false,allowExercise=false,generalWeb=false,oneLiveTab=false}){
+export function createSessionManager({browser,now=Date.now,pause=wait,operationMs=DEFAULT_OPERATION_MS,onStall=()=>{},report=()=>{},memoryCheck=()=>({pressure:false}),allowKeyboard=false,allowExercise=false,generalWeb=false,cbsOnly=false,oneLiveTab=false}){
+ const sharedUrlAllowed=generalWeb?publicWebUrl:cbsOnly?cbsWebUrl:null;
  let session=null,operation=null,recovering=false,memoryInterrupted=false;
  const publish=(event,fields={})=>{try{report({event,...fields});}catch{}};
  async function dispose(){const old=session;session=null;if(!old)return;const pages=old.tabs?old.tabs.map(t=>t.page).filter(Boolean):[old.page];await Promise.all(pages.map(p=>p.close().catch(()=>{})));}
@@ -39,7 +40,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
  function tabOps(s){
   async function rest(t){
    if(!t?.page)return;
-   const url=publicWebUrl(await t.page.evaluate('location.href').catch(()=>''));
+   const url=s.urlAllowed?.(await t.page.evaluate('location.href').catch(()=>''))??null;
    if(url){t.url=url;t.title=cleanTitle(await t.page.evaluate('document.title').catch(()=>t.title));t.state=tabState(await t.page.evaluate(READ_TAB_STATE).catch(()=>null));}
    else t.state=null;
    const p=t.page;t.page=null;await p.close().catch(()=>{});publish('tab_rested');
@@ -53,7 +54,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    // Scroll position and plain-text drafts come back only on the very page they
    // were read from; a redirect elsewhere gets nothing.
    const state=t.state;t.state=null;
-   if(state&&t.url!==SHARED_BLANK&&publicWebUrl(await t.page.evaluate('location.href').catch(()=>''))===t.url)
+   if(state&&t.url!==SHARED_BLANK&&s.urlAllowed?.(await t.page.evaluate('location.href').catch(()=>''))===t.url)
     await t.page.evaluate(restoreTabState(state)).catch(()=>{});
   }
   const activate=async i=>{
@@ -96,7 +97,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   if(!s.web||!s.tabs||!s.popups?.length)return;
   const note=n=>{if(!s.popupNote||RANK[n]>RANK[s.popupNote])s.popupNote=n;};
   while(s.popups.length){
-   const url=publicWebUrl(s.popups.shift());
+   const url=s.urlAllowed?.(s.popups.shift())??null;
    if(!url){note('refused');continue;}
    if(s.tabs.length>=MAX_TABS){note('limit');s.popups.length=0;break;}
    try{await tabOps(s).open(url);note('opened');publish('popup_tab');}
@@ -114,8 +115,8 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
   await ensureMemory();
   await adoptPopups(s);
   const href=await s.page.evaluate('location.href');
-  let url=s.fixture?(href==='about:blank'?SHARED_FIXTURE:null):s.web?(href==='about:blank'?SHARED_BLANK:publicWebUrl(href)):targetUrl(href);
-  // On the general web a refused page (private address, error page, non-https)
+  let url=s.fixture?(href==='about:blank'?SHARED_FIXTURE:null):s.web?(href==='about:blank'?SHARED_BLANK:(s.urlAllowed?.(href)??null)):targetUrl(href);
+  // On a web session a refused page (private address, disallowed host/path, error page, non-https)
   // is replaced by an empty page; the session and its control state stay.
   if(!url&&s.web){await s.page.send('Page.navigate',{url:'about:blank'}).catch(()=>{});await pause(150);s.revision=null;url=SHARED_BLANK;}
   if(!url){await dispose();throw fail('BROWSER_TARGET_CHANGED',403);}
@@ -160,13 +161,13 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
  async function perform(scope,owner,body){
   const op=body.op;
   if(session&&expired(session)){await dispose();publish('expired');}
-  if(op==='open'&&generalWeb&&body.url===SHARED_BLANK){
+  if(op==='open'&&sharedUrlAllowed&&body.url===SHARED_BLANK){
    if(session&&session.owner!==owner)throw fail('BROWSER_OCCUPIED',429);
    if(session){await dispose();publish('replaced');}
    await ensureMemory();
    const holder={};
    const page=await browser.openPage(pageOptions(holder));
-   session=makeShared({id:randomUUID(),owner,scope,page,requestedUrl:SHARED_BLANK,started:now(),last:now(),seq:0,tabs:[{page,url:SHARED_BLANK,title:''}],active:0,popups:[],popupNote:null},{web:true});
+   session=makeShared({id:randomUUID(),owner,scope,page,requestedUrl:SHARED_BLANK,started:now(),last:now(),seq:0,tabs:[{page,url:SHARED_BLANK,title:''}],active:0,popups:[],popupNote:null,urlAllowed:sharedUrlAllowed},{web:true});
    holder.s=session;
    try{await page.send('Page.setDownloadBehavior',{behavior:'deny'}).catch(()=>{});return await capture(session,true);}
    catch(error){await dispose();throw error;}
@@ -221,7 +222,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    // The owner's address bar and back/forward/reload on a general-web tab.
    if(!session.shared||!session.web)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
    if(session.controller!=='user')throw fail('BROWSER_CONTROL_CHANGED',409);
-   const url=op==='navigate'?publicWebUrl(body.url):null;
+   const url=op==='navigate'?(session.urlAllowed?.(body.url)??null):null;
    if(op==='navigate'&&!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
    await navigateShared(session,op==='navigate'?{url}:{direction:body.direction},pause);
    return await capture(session,true);
@@ -231,7 +232,7 @@ export function createSessionManager({browser,now=Date.now,pause=wait,operationM
    if(!session.shared||!session.tabs)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);
    if(session.controller!=='user')throw fail('BROWSER_CONTROL_CHANGED',409);
    const t=tabOps(session);
-   if(body.action==='open'){const url=publicWebUrl(body.url);if(!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);await t.open(url);}
+   if(body.action==='open'){const url=session.urlAllowed?.(body.url)??null;if(!url)throw fail('BROWSER_TARGET_NOT_ALLOWED',403);await t.open(url);}
    else if(body.action==='switch')await t.switch(body.index);
    else await t.close(body.index);
    return await capture(session,true);
