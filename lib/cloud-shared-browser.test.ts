@@ -141,6 +141,17 @@ describe('cloud worker general-web flag (real worker process)',()=>{
    expect(steer.status).toBe(403);
   }finally{w.child.kill('SIGKILL');}
  },30000);
+ it('CBS-only worker mode stays isolated from general-web purposes',async()=>{
+  const w=await startWorker({HAFIZE_BROWSER_WORKER_CBS_ONLY:'owner-only'});
+  try{
+   expect((await w.health()).generalWeb).toBe(false);
+   expect((await w.health()).cbsOnly).toBe(true);
+   for(const purpose of [undefined,'owner-general-web','owner-general-web-x']){
+    const r=await w.post({op:'open',url:'hafize:yeni-sekme'},purpose);
+    expect(r.status).toBe(403);expect(await r.json()).toEqual({error:'BROWSER_TARGET_NOT_ALLOWED'});
+   }
+  }finally{w.child.kill('SIGKILL');}
+ },30000);
  it('with the flag on, the shared map viewer still cannot open or steer a general-web tab',async()=>{
   const w=await startWorker({HAFIZE_BROWSER_WORKER_GENERAL_WEB:'owner-only'});
   try{
