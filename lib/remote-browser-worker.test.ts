@@ -27,6 +27,7 @@ describe('browser worker security policy',()=>{
   const f=fake(),m=createSessionManager({browser:f.browser,cbsOnly:true,allowKeyboard:true,pause:async()=>{}});
   const opened=await m.execute(a,{op:'open',url:'hafize:yeni-sekme'});
   expect(opened).toMatchObject({mode:'remote-interactive',url:'hafize:yeni-sekme'});
+  await m.execute(a,{op:'control',id:opened.id,kind:'take'});
   await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://example.com/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
   await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/'})).rejects.toMatchObject({code:'BROWSER_TARGET_NOT_ALLOWED',status:403});
   await expect(m.execute(a,{op:'navigate',id:opened.id,url:'https://cbs.ankara.bel.tr/tarimsalcbs/en/'})).resolves.toMatchObject({mode:'remote-interactive'});
