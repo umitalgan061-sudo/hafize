@@ -1,6 +1,6 @@
 # DeepSeek Web — optional local gateway for Hafize
 
-Source reviewed: [atharvotech/FreeDeepseekAPI-EN](https://github.com/atharvotech/FreeDeepseekAPI-EN), MIT licensed. This document describes a narrow integration through its OpenAI-compatible local interface; Hafize does not vendor or execute the proxy code.
+Source reviewed: [atharvotech/FreeDeepseekAPI-EN](https://github.com/atharvotech/FreeDeepseekAPI-EN), MIT licensed. Its license credits ForgetMeAI as the original project author and Atharvotech for the English translation and modifications. This document describes a narrow integration through its OpenAI-compatible local interface; Hafize does not vendor or execute the proxy code.
 
 ## What the source actually is
 
@@ -58,4 +58,4 @@ Run both the proxy and Hafize backend on the same trusted local machine. The exi
 
 DeepSeek Web may change or disable its undocumented endpoints, session rules or models. Its website controls the actual rate limits and access. A successful model discovery is not proof that a later inference will succeed, and a catalogue entry is not a promise of lifetime free access. Use this only where the account owner is permitted to access the web service this way and stop if the service returns an access, CAPTCHA, policy or rate-limit challenge.
 
-No source proxy code, browser session, cookie, DeepSeek credential, or API token is copied into Hafize. Attribution is provided for the upstream project; this integration is an adapter to its local interface, not a fork.
+No source proxy code, browser session, cookie, DeepSeek credential, or API token is copied into Hafize. Attribution is provided to the original author (ForgetMeAI) and the English maintainer/translator (Atharvotech) as stated in the upstream license; this integration is an adapter to its local interface, not a fork.
