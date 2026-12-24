@@ -40,7 +40,7 @@ export function nextSpeakable(text: string, from: number, done = false): { piece
   }
   // When the model writes a very long unpunctuated sentence, read a natural pause
   // instead of remaining in "thinking" until the entire response arrives.
-  if (pending.length < 130) return { piece: '', end: offset };
+  if (pending.length < 100) return { piece: '', end: offset };
   const window = pending.slice(0, Math.min(210, pending.length));
   let cut = 0;
   for (const match of window.matchAll(/(?<!\d)[,;:—]\s+/gu)) {
@@ -50,7 +50,7 @@ export function nextSpeakable(text: string, from: number, done = false): { piece
   if (!cut) {
     for (const match of window.matchAll(/\s+/gu)) {
       const end = match.index + match[0].length;
-      if (end >= 120) { cut = end; break; }
+      if (end >= 90) { cut = end; break; }
     }
   }
   if (!cut) return { piece: '', end: offset };
@@ -72,7 +72,7 @@ const ORIGIN = 'voice-mode';
 const SEND_TIMEOUT_MS = 4000;
 const FEED_INTERVAL_MS = 65;
 const MAX_SILENT_RETRIES = 4;
-const END_OF_TURN_MS = 550;
+const END_OF_TURN_MS = 380;
 const RESTART_DELAY_MS = 450;
 const RECOGNITION_START_TIMEOUT_MS = 6000;
 const RECOGNITION_STOP_TIMEOUT_MS = 1800;
@@ -122,7 +122,7 @@ export function isPlaybackEcho(value:unknown,reference:unknown):boolean{
 /** A pause after a conjunction often means the speaker has not finished. */
 export function voiceEndOfTurnDelay(text:string,ios:boolean):number{
  const unfinished=/(?:^|\s)(?:ve|veya|ama|fakat|çünkü|yani|mesela|eğer|şey|sonra|ile)\s*(?:[,;:]|\.{3,}|…)?$/iu.test(text.trim())||/(?:[,;:]|\.{3,}|…)\s*$/.test(text);
- return ios?(unfinished?3600:IOS_NATURAL_END_GRACE_MS):(unfinished?1300:END_OF_TURN_MS);
+ return ios?(unfinished?3600:IOS_NATURAL_END_GRACE_MS):(unfinished?950:END_OF_TURN_MS);
 }
 
 /** iPhone mutes the browser's own speech voice when the side switch is on silent; the downloaded and server voices
@@ -684,7 +684,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
         endOfTurnTimer = setTimeout(() => {
           endOfTurnTimer = null;
           if (recognition === current) stopRecognition(false);
-        }, Math.max(END_OF_TURN_MS + 350, voiceEndOfTurnDelay([final, interim].filter(Boolean).join(' '), false), interim ? 1800 : 0));
+        }, Math.max(END_OF_TURN_MS + 180, voiceEndOfTurnDelay([final, interim].filter(Boolean).join(' '), false), interim ? 1250 : 0));
       }
     };
     current.onresult = (event) => {
