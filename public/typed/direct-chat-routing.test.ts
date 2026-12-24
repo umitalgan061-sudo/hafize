@@ -45,6 +45,21 @@ describe('advanced tool mode and automatic direct chat',()=>{
  });
 });
 
+describe('instant standalone questions', () => {
+ it('sends short stable knowledge questions through direct chat, not the agent loop', () => {
+   for (const prompt of ["Türkiye'nin başkenti neresi?", 'HTML nedir?', 'Su kaç derecede donar?', '5 + 7 kaç eder?']) {
+     expect(isSimpleChatTurn(prompt), prompt).toBe(true);
+     expect(shouldUseChatTools(prompt, true, 'nvidia'), prompt).toBe(false);
+   }
+ });
+ it('does not bypass tools for live facts, discovery, research or follow-ups', () => {
+   for (const prompt of ['Bugün Ankara hava nasıl?', 'Güncel dolar kuru kaç?', 'Bana en yakın eczane nerede?', 'Bunu neden yaptın?', 'İnternetten araştır: Türkiye nüfusu kaç?']) {
+     expect(isSimpleChatTurn(prompt), prompt).toBe(false);
+     expect(shouldUseChatTools(prompt, true, 'nvidia'), prompt).toBe(true);
+   }
+ });
+});
+
 describe('explicit project execution',()=>{
  it('detects the reported request without mistaking the greeting for a task',()=>{
    expect(isExplicitProjectTask('Retake uygulamasını ve projesini en kapsamlı şekilde geliştirmeni merge etmeni ve canlıya almanı istiyorum')).toBe(true);
