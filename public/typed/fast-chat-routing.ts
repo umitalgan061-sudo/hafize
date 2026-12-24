@@ -31,7 +31,7 @@ export function isFastStandaloneQuestion(value: unknown): boolean {
 
   // Accept common Turkish question forms even when the user omits the question mark.
   const bareCue = /\b(?:kim|neresi|nerede|hangi|hangisi|kac|nasil|neden|nedir|kactir)\b/u.test(text);
-  if (/^(?:ne demek|ne anlama gelir|nasil calisir|nasil olusur|neden olur)\\??$/u.test(text)) return false;
+  if (/^(?:ne demek|ne anlama gelir|nasil calisir|nasil olusur|neden olur)\??$/u.test(text)) return false;
   return (questionMarks === 1 && QUESTION_WORD.test(text)) || QUESTION_END.test(text) || (questionMarks === 0 && wordCount >= 3 && bareCue);
 }
 
