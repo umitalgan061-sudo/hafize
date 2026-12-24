@@ -320,7 +320,7 @@ it('limits voice fallback to two fast models and never reaches the slow reasonin
     const model=JSON.parse(body).model as string;
     calls.push(model);
     const delta=model==='quick-lightning'?{reasoning_content:'not yet visible'}:{content:'Hazırım, seni dinliyorum.'};
-    return new Response('data: '+JSON.stringify({model,choices:[{delta}]})+'\\n\\ndata: [DONE]\\n\\n');
+    return new Response('data: '+JSON.stringify({model,choices:[{delta}]})+'\n\ndata: [DONE]\n\n');
   },undefined,undefined,true);
   expect(calls).toEqual(['quick-lightning','quick-flash']);
   expect(router.modelFor(result)).toBe('quick-flash');
