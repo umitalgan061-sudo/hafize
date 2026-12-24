@@ -12,12 +12,14 @@ describe('fast standalone chat routing', () => {
       'Su kaç derecede donar?',
       'Gökyüzü neden mavi?',
       '5 + 7 kaç eder?',
-      'What is a variable?'
+      'What is a variable?',
+      'Su kaç derecede donar',
+      'Türkiye’nin başkenti neresi'
     ]) expect(isFastStandaloneQuestion(prompt), prompt).toBe(true);
   });
 
   it('recognizes greetings and simple identity questions', () => {
-    for (const prompt of ['Merhaba', 'İyi akşamlar!', 'Nasılsın?', 'Sen kimsin?']) {
+    for (const prompt of ['Merhaba', 'İyi akşamlar!', 'Nasılsın?', 'Sen kimsin?', 'Teşekkür ederim']) {
       expect(isFastStandaloneChat(prompt), prompt).toBe(true);
     }
   });
@@ -33,7 +35,8 @@ describe('fast standalone chat routing', () => {
       'Hafize hangi modeli kullanıyor?',
       'Fenerbahçe maçı kaçta?',
       "Türkiye'nin başkenti neresi ve nüfusu kaç?",
-      'Birinci sonucu aç'
+      'Birinci sonucu aç',
+      'Ne demek?'
     ]) expect(isFastStandaloneChat(prompt), prompt).toBe(false);
   });
 });
