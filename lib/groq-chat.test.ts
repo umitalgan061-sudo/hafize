@@ -73,6 +73,22 @@ describe('Groq conversation routing', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('bounds the first audible voice token wait to 3.2 seconds',async()=>{
+    vi.useFakeTimers();
+    try {
+      const send=vi.fn<typeof fetch>((_url,init)=>new Promise<Response>((_resolve,reject)=>{
+        init?.signal?.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')),{once:true});
+      }));
+      const chat=createGroqChat('test',send,()=>1000);
+      const pending=chat.open(input,new AbortController().signal,true);
+      await vi.advanceTimersByTimeAsync(3199);
+      expect(send).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).resolves.toBeNull();
+      expect(send.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('normalizes invalid completion limits without changing model identity', async () => {
     const send = vi.fn<typeof fetch>(async () => event(GROQ_CHAT_MODELS.text,{content:'Merhaba'}));
     const chat = createGroqChat('test',send);
