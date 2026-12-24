@@ -12,10 +12,10 @@ assert.ok(reviewer);
 const runtime = await createSkillsRuntime({
   fileUrl: new URL('../skills/builtin.json', import.meta.url)
 });
-// 3 prompt skills + 7 executable skills backed by runtime tools.
-assert.equal(runtime.size, 10);
+// The builtin catalog includes the original Hafize skills plus eight OpenCode workflow adaptations.
+assert.equal(runtime.size, 21);
 const publicSkills = runtime.describePublic(general);
-assert.deepEqual(publicSkills.map((skill) => skill.name), ['code-inspection', 'runtime-diagnostics', 'delegation-plan', 'research-run', 'code-run', 'orchestrator-run', 'vision-analyze', 'image-generate', 'memory-consolidate', 'diagram-render']);
+assert.deepEqual(publicSkills.map((skill) => skill.name), ['code-inspection', 'runtime-diagnostics', 'delegation-plan', 'research-run', 'code-run', 'orchestrator-run', 'vision-analyze', 'image-generate', 'memory-consolidate', 'diagram-render', 'repository-comparison', 'live-site-diagnostics', 'release-ci-diagnostics', 'tdd-workflow', 'security-review', 'verification-loop', 'ai-regression-testing', 'architecture-decision-records', 'independent-code-review', 'api-design', 'browser-qa']);
 assert.ok(publicSkills.every((skill) => !Object.hasOwn(skill, 'prompt')));
 
 const syncRuntime = createBuiltinSkillsRuntimeSync();
@@ -58,6 +58,30 @@ const delegation = runtime.resolveForAgent({
 });
 assert.deepEqual(delegation.tools, ['agent.delegate']);
 assert.deepEqual(getAllowedNvidiaTools(general, { delegateAgent: () => ({ ok: true }) }, { allowedPermissions: delegation.tools }).map((tool) => tool.function.name), ['agent_delegate']);
+
+
+const importedSkillChecks = [
+  { id: 'tdd-workflow', agent: 'hafize-general', query: 'önce test yaz', tools: ['repo.read', 'test.run', 'test.read_result'] },
+  { id: 'security-review', agent: 'team-security', query: 'güvenlik denetimi', tools: ['repo.read', 'web.read'] },
+  { id: 'verification-loop', agent: 'hafize-general', query: 'yayın öncesi doğrula', tools: ['repo.read', 'test.run', 'test.read_result', 'runtime.status'] },
+  { id: 'ai-regression-testing', agent: 'team-qa', query: 'regresyon testi tasarla', tools: ['repo.read', 'test.read_result', 'code.run'] },
+  { id: 'architecture-decision-records', agent: 'team-architecture-review', query: 'ADR hazırla', tools: ['repo.read', 'web.read'] },
+  { id: 'independent-code-review', agent: 'agency-code-reviewer', query: 'bağımsız kod incelemesi', tools: ['repo.read', 'test.read_result'] },
+  { id: 'api-design', agent: 'team-api', query: 'API sözleşmesi tasarla', tools: ['repo.read', 'web.read'] },
+  { id: 'browser-qa', agent: 'team-e2e', query: 'tarayıcı akışını test et', tools: ['repo.read', 'web.render', 'web.read'] }
+];
+for (const check of importedSkillChecks) {
+  const agent = resolveAgent(registry, check.agent);
+  assert.ok(agent, `missing agent: ${check.agent}`);
+  const invocation = runtime.resolveForAgent({ agent, skillId: check.id });
+  assert.deepEqual(invocation.tools, check.tools, `unexpected permissions for ${check.id}`);
+  assert.equal(runtime.selectForAgent(agent, check.query)?.name, check.id);
+  assert.ok(!invocation.tools.includes('secret.read'));
+  assert.ok(!invocation.tools.includes('repo.merge'));
+  assert.ok(agent.toolPolicy.allow.includes('skill.invoke'), `${check.agent} must be able to invoke its scoped skill`);
+  const skillTool = getAllowedNvidiaTools(agent, { skillsRuntime: runtime }, { allowedPermissions: ['skill.invoke'] });
+  assert.deepEqual(skillTool.map((tool) => tool.function.name), ['skill_invoke']);
+}
 
 assert.equal(runtime.selectForAgent(general, 'kod incele').name, 'code-inspection');
 assert.equal(runtime.selectForAgent(general, 'hangi servisler hazır?').name, 'runtime-diagnostics');

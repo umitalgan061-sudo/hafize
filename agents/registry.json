@@ -1608,7 +1608,8 @@
           "web.search",
           "web.read",
           "trace.write",
-          "nvidia.workspace"
+          "nvidia.workspace",
+          "skill.invoke"
         ],
         "deny": [
           "secret.read",
@@ -1941,7 +1942,8 @@
         "allow": [
           "repo.read",
           "web.read",
-          "trace.write"
+          "trace.write",
+          "skill.invoke"
         ],
         "deny": [
           "secret.read",
@@ -2074,7 +2076,8 @@
           "repo.read",
           "test.read_result",
           "code.run",
-          "trace.write"
+          "trace.write",
+          "skill.invoke"
         ],
         "deny": [
           "secret.read",
@@ -2141,7 +2144,8 @@
           "repo.read",
           "code.run",
           "test.read_result",
-          "trace.write"
+          "trace.write",
+          "skill.invoke"
         ],
         "deny": [
           "secret.read",
@@ -2208,7 +2212,8 @@
           "repo.read",
           "code.run",
           "test.read_result",
-          "trace.write"
+          "trace.write",
+          "skill.invoke"
         ],
         "deny": [
           "secret.read",
@@ -2275,7 +2280,8 @@
           "repo.read",
           "web.render",
           "web.read",
-          "trace.write"
+          "trace.write",
+          "skill.invoke"
         ],
         "deny": [
           "secret.read",
@@ -3015,7 +3021,8 @@
         "allow": [
           "repo.read",
           "web.read",
-          "trace.write"
+          "trace.write",
+          "skill.invoke"
         ],
         "deny": [
           "secret.read",
