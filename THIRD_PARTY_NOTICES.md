@@ -59,3 +59,35 @@ Model, sözlük ve referans fonemleyici: [erkinemreta1/zerre-tts](https://github
 ## Okur Türkçe TTS (isteğe bağlı)
 
 Okur v1.0, Copyright 2026 Ahmet Hakan Beşel. Kod Apache-2.0, ağırlıklar CC BY 4.0. [Kaynak kod](https://github.com/ahmethakanbesel/okur-tts), [model kartı](https://huggingface.co/ahakan/okur-tts), [tarayıcı paketi](https://huggingface.co/spaces/ahakan/okur-tts/tree/4556cb4/models). Hafize değişiklikleri: sabit model varlıkları, yerel önbellek, işlem sınırları ve worker protokolü. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Tam upstream lisans ve atıflar `public/vendor/okur/LICENSE.txt` ve `public/vendor/okur/NOTICE.txt` içinde. Model dosyaları yalnız kullanıcı indirme istediğinde alınır; seslendirme metni cihazda kalır.
+
+## SkillsForOpenCode — uyarlanan geliştirme iş akışları
+
+Kaynak proje: https://github.com/tusharkrbarman/skills-for-open-code
+İncelenen upstream revizyonu: `519005bdc911a8eae79fb35a5cd946445ac72055`
+Lisans: MIT
+Telif: Copyright (c) 2026 Tushar
+
+Hafize'ye alınan sekiz geliştirme iş akışı, kaynak projenin beceri fikirlerinden yararlanılarak Hafize'nin yerel skill manifest sözleşmesine göre yeniden yazılmıştır. OpenCode/Claude çalışma zamanı kodu, hook'lar, harici CLI'lar veya ajan talimat dosyaları kopyalanmamıştır.
+
+MIT License
+
+Copyright (c) 2026 Tushar
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
