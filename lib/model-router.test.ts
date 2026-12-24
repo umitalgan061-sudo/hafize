@@ -313,6 +313,20 @@ it('prefers fast voice candidates even when the requested model is a large defau
   await result.body?.cancel();
 });
 
+it('limits voice fallback to two fast models and never reaches the slow reasoning model',async()=>{
+  const calls:string[]=[];
+  const router=createModelRouter({chain:['huge','quick-lightning','quick-flash'],log:()=>{}});
+  const result=await router.send(request({model:'huge'}),async body=>{
+    const model=JSON.parse(body).model as string;
+    calls.push(model);
+    const delta=model==='quick-lightning'?{reasoning_content:'not yet visible'}:{content:'Hazırım, seni dinliyorum.'};
+    return new Response('data: '+JSON.stringify({model,choices:[{delta}]})+'\n\ndata: [DONE]\n\n');
+  },undefined,undefined,true);
+  expect(calls).toEqual(['quick-lightning','quick-flash']);
+  expect(router.modelFor(result)).toBe('quick-flash');
+  expect(await result.text()).toContain('Hazırım');
+});
+
 
 describe('bounded HTTP 400 compatibility recovery', () => {
   const rejection = (code: string, param?: string) => new Response(JSON.stringify({

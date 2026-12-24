@@ -21,6 +21,9 @@ describe('fast Turkish voice conversation',()=>{
    expect(app).toContain('voice_conversation: true');
    expect(server).toContain("if (voiceConversation && provider === 'nvidia') model = gateway?.model");
    expect(server).toContain('34_000');
+   expect(app).toContain('getRequestMessages(conversation, voiceConversation ? 10 : undefined)');
+   expect(server).toContain('voiceConversation ? visualMessages.slice(-10) : visualMessages');
+   expect(server).toContain('voiceConversation ? Math.min(256, boundedMaxTokens(body))');
  });
 });
 

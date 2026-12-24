@@ -2983,6 +2983,7 @@ async function handleChat(req, res) {
   const visualContext = PLATFORM.visualContextFor(req.__hafizePrincipal, body.screenCaptureId, body.screenCaptureFresh);
   const visualIndex = messages.findLastIndex(message=>message.role==='user');
   const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
+  const chatHistoryMessages = voiceConversation ? visualMessages.slice(-10) : visualMessages;
   const lastUserMessage = messages.findLast(message => message.role === 'user');
   const lastUserText = typeof lastUserMessage?.content === 'string' ? lastUserMessage.content : '';
   const hasVisualOrAttachedInput = Boolean(visualContext || body.screenCaptureId || body.screenCaptureFresh ||
@@ -2997,7 +2998,7 @@ async function handleChat(req, res) {
   // Follow-ups, live data, attachments and explicitly selected models retain their normal path.
   const chatMessages = fastAnswerTurn
     ? [{role:'system',content:FAST_CHAT_SYSTEM_PROMPT},{role:'user',content:lastUserText}]
-    : [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: messages.findLast(message => message.role === 'user')?.content }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages];
+    : [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: messages.findLast(message => message.role === 'user')?.content }), ...(!voiceConversation&&projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...chatHistoryMessages];
   const preparedConversation = await prepareConversation(
     chatMessages,
     model,
@@ -3044,7 +3045,7 @@ async function handleChat(req, res) {
     model,
     messages: preparedConversation.messages,
     stream: true,
-    max_tokens: boundedMaxTokens(body)
+    max_tokens: voiceConversation ? Math.min(256, boundedMaxTokens(body)) : boundedMaxTokens(body)
   };
   if (typeof body.temperature === 'number') payload.temperature = Math.min(Math.max(body.temperature, 0), 2);
   if (typeof body.top_p === 'number') payload.top_p = Math.min(Math.max(body.top_p, 0), 1);

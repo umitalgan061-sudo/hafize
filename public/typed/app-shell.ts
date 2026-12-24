@@ -1131,14 +1131,17 @@ interface JsonPayload { readonly [key: string]: unknown; }
 
   streamState.subscribe(renderStreamStatus);
 
-  function getRequestMessages(conversation = getActiveConversation()) {
+  function getRequestMessages(conversation = getActiveConversation(), maxMessages?: number) {
     const rows = (conversation?.messages ?? [])
       .filter((message) => message.content && !message.agentCheckpoint && !isCloudWait(message.content))
       .map(({ role, content }) => ({ role, content }));
+    const boundedRows = Number.isInteger(maxMessages) && Number(maxMessages) > 0
+      ? rows.slice(-Math.min(24, Number(maxMessages)))
+      : rows;
     // A new research request is not a reference to the currently open site.
     // Keep the exact explicit command intact for the server's intent gate.
-    if(browserResearchIntent(rows.at(-1)?.content))return rows;
-    return withBrowserChatContext(rows, browserPanel.activeContext());
+    if(browserResearchIntent(boundedRows.at(-1)?.content))return boundedRows;
+    return withBrowserChatContext(boundedRows, browserPanel.activeContext());
   }
 
   async function handleAssistantStreamEvent(
@@ -1580,7 +1583,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     const conversation = getActiveConversation();
     const agentId = getConversationAgentId(conversation);
     if (!agentId) throw new Error('AGENT_REQUIRED');
-    const requestMessages = getRequestMessages(conversation);
+    const requestMessages = getRequestMessages(conversation, voiceConversation ? 10 : undefined);
     const startedAt = performance.now();
 
     const assistantId = addMessage('assistant', '', { persist: false });

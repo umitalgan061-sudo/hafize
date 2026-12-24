@@ -186,6 +186,18 @@ describe('real speech recognition instead of a fake recording indicator', () => 
     expect(rec.stopCalls).toBe(1);
     p.controller.destroy();
   });
+
+  it('submits a finalized desktop phrase after a short, bounded pause', async () => {
+    const p = page('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/132.0');
+    p.controller.open();
+    const rec = p.recognizers[0];
+    rec.onresult?.({ results: result('Nasılsın', true) });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(rec.stopCalls).toBe(1);
+    rec.onend?.();
+    expect(p.composer.sent).toBe(1);
+    p.controller.destroy();
+  });
 });
 
 describe('overlapping microphone and assistant audio',()=>{
@@ -233,6 +245,9 @@ describe('accurate natural interruption',()=>{
   expect(isPlaybackEcho('bugün hava çok güzel birlikte parka gidelm','bugün hava çok güzel birlikte parka gidelim')).toBe(true);
   expect(isPlaybackEcho('bugün hava çok güzel birlikte parka gitmeyelim','bugün hava çok güzel birlikte parka gidelim')).toBe(false);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
+  expect(voiceEndOfTurnDelay('Nasılsın?',false)).toBe(380);
+  expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBe(1300);
+  expect(voiceEndOfTurnDelay('Nasılsın?',true)).toBe(2400);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım ama',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
  });
  it('stops audio on a distinct finalized phrase but waits for the complete turn',()=>{

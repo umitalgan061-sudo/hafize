@@ -251,7 +251,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     // The direct simple-chat lane may request one known fast model only. A failed/slow
     // attempt is handed to the caller's separate lightweight fallback, not to a reasoning model.
     const fastOnlyOrder = light && fastOnly && !voice && toolless ? [requested] : null;
-    const attempts = voice ? [...learned,...allAttempts.filter(id=>!fast.includes(id))].slice(0,3) : fastOnlyOrder ?? lightOrder ?? allAttempts;
+    const attempts = voice ? learned.slice(0,2) : fastOnlyOrder ?? lightOrder ?? allAttempts;
     const lane=voice?{lane:'voice' as const}:lightOrder?{lane:'light' as const}:{};
     let lastError: unknown = null;
     let compatibilityRetries = 0;
@@ -266,7 +266,7 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
       const started=now();
       // The last model also has a finite time to response headers. Once headers arrive,
       // streaming remains cancellable by the caller and is not subject to this timer.
-      const timer = setTimeout(() => { timedOut = true; attempt.abort(); }, voice || fastOnlyOrder ? 8_000 : streaming ? FIRST_RESPONSE_MS.stream : FIRST_RESPONSE_MS.whole);
+      const timer = setTimeout(() => { timedOut = true; attempt.abort(); }, voice ? 4_000 : fastOnlyOrder ? 8_000 : streaming ? FIRST_RESPONSE_MS.stream : FIRST_RESPONSE_MS.whole);
       try {
         const requestBody = () => {
           if (!omitStreamUsage) return bodyFor(payload, model);
