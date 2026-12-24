@@ -2,7 +2,7 @@ import {describe,it,expect,vi} from 'vitest';
 import {createOpenRouterChat,OPENROUTER_FREE_MODEL} from './openrouter-chat.ts';
 const env={OPENROUTER_API_KEY:'test-secret',OPENROUTER_MODEL:OPENROUTER_FREE_MODEL};
 const p={stream:true,messages:[{role:'user',content:'Merhaba'}],max_tokens:512},sig=()=>new AbortController().signal;
-function sse(model=OPENROUTER_FREE_MODEL){return new Response('data: '+JSON.stringify({model,choices:[{delta:{content:'Merhaba'}}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'content-type':'text/event-stream'}});}
+function sse(model=OPENROUTER_FREE_MODEL){return new Response('data: '+JSON.stringify({model,choices:[{delta:{content:'Merhaba'}}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});}
 describe('OpenRouter free-only chat',()=>{
  it('rejects paid and unknown models without requests',async()=>{
   const f=vi.fn();for(const e of [{},{...env,OPENROUTER_MODEL:OPENROUTER_FREE_MODEL.replace(':free','')},{...env,OPENROUTER_MODEL:'openrouter/auto'}])expect(await createOpenRouterChat({env:e,fetchImpl:f}).open(p,sig())).toBeNull();expect(f).not.toHaveBeenCalled();
