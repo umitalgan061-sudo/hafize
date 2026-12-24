@@ -78,6 +78,10 @@ for (const check of importedSkillChecks) {
   assert.equal(runtime.selectForAgent(agent, check.query)?.name, check.id);
   assert.ok(!invocation.tools.includes('secret.read'));
   assert.ok(!invocation.tools.includes('repo.merge'));
+  assert.ok(agent.toolPolicy.allow.includes('skill.invoke'), `${check.agent} must be able to invoke its scoped skill`);
+  const skillTool = getAllowedNvidiaTools(agent, { skillsRuntime: runtime }, { allowedPermissions: ['skill.invoke'] });
+  assert.deepEqual(skillTool.map((tool) => tool.function.name), ['skill_invoke']);
+}
 }
 
 assert.equal(runtime.selectForAgent(general, 'kod incele').name, 'code-inspection');

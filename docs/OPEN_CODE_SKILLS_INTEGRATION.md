@@ -22,7 +22,7 @@ Kaynağın bütün kataloğunu veya çalışma zamanını Hafize'ye kopyalamak y
 | `api-design` | API sözleşmesi, doğrulama, auth, hata ve uyumluluk tasarımı | API, mimari |
 | `browser-qa` | Tarayıcı, responsive görünüm, erişilebilirlik ve kritik akış denetimi | E2E, release |
 
-Beceriler `skills/builtin.json` kataloğunda görünür ve mevcut `skill_invoke` / `skills-runtime` hattından çağrılır. Yeni bir skill yürütücüsü veya paralel ajan yöneticisi kurulmamıştır.
+Beceriler `skills/builtin.json` kataloğunda görünür ve mevcut `skill_invoke` / `skills-runtime` hattından çağrılır. Güvenlik, QA, birim/entegrasyon testi, mimari, API ve E2E uzmanlarına yalnız `skill.invoke` izni eklendi; skill manifesti araçları her zaman ajanın mevcut izinleriyle kesiştirilir. Yeni bir skill yürütücüsü veya paralel ajan yöneticisi kurulmamıştır.
 
 ## Bilinçli olarak taşınmayanlar
 
@@ -42,6 +42,6 @@ Beceriler `skills/builtin.json` kataloğunda görünür ve mevcut `skill_invoke`
 
 ## Doğrulama
 
-`scripts/test-skills-runtime.mjs` mevcut 13 beceriyi ve yeni sekiz beceriyi (toplam 21) doğrular. Her yeni beceri için uygun ajanla gerçek manifest çözümlemesi, skill seçimi ve etkin araç kümesi sınanır. Test, becerilerin ajanın mevcut izinlerini genişletmediğini de kontrol eder.
+`scripts/test-skills-runtime.mjs` mevcut 13 beceriyi ve yeni sekiz beceriyi (toplam 21) doğrular. Her yeni beceri için uygun ajanla gerçek manifest çözümlemesi, skill seçimi, `skill_invoke` aracının gerçekten ajan kataloğunda bulunması ve etkin araç kümesi sınanır. Test, becerilerin ajanın mevcut izinlerini genişletmediğini de kontrol eder.
 
 Kaynak becerilerinin kapsamı veya upstream deposunun gelecekteki sürümleri otomatik olarak Hafize'ye aktarılmaz; yeni beceri ekleme, inceleme ve test gerektirir.
