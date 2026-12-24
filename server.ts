@@ -16,7 +16,7 @@ import {createGroqChat, GROQ_CHAT_MODELS} from './lib/groq-chat.ts';
 import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-router.ts';
 import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
-import {createOpenRouterChat, OPENROUTER_FREE_MODEL} from './lib/openrouter-chat.ts';
+import {createOpenRouterChat} from './lib/openrouter-chat.ts';
 import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
 import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
@@ -3042,7 +3042,7 @@ async function handleChat(req, res) {
       upstream = await OPENROUTER_CHAT.open(payload, requestAbort.signal);
       if (upstream) {
         res.setHeader('X-Hafize-Chat-Provider','openrouter');
-        res.setHeader('X-Hafize-Chat-Model',OPENROUTER_FREE_MODEL);
+        res.setHeader('X-Hafize-Chat-Model',OPENROUTER_CHAT.status().model || 'openrouter-free-unavailable');
       }
     }
     if (!upstream) {

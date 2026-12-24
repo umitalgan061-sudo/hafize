@@ -1016,9 +1016,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
       modelPreferencesController?.refresh();
       return true;
     } catch (error) {
-      ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
+      ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM / OpenAI uyumlu sunucu bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
       if (error instanceof Error && error.message === 'NVIDIA_NOT_CONFIGURED') return true;
-      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama veya NVIDIA NIM sunucusunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama, NIM veya OpenAI uyumlu yerel sunucunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
       return false;
     }
   }
