@@ -53,8 +53,10 @@ function safePositiveInt(value: unknown): number | undefined {
 
 function decodeList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
+  // Models.dev v1 can publish broad modalities ("image") or exact MIME types
+  // ("image/jpeg", "application/pdf") and wildcards ("audio/*").
   const values = [...new Set(value.filter((item): item is string =>
-    typeof item === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/.test(item)
+    typeof item === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._+*-]{0,31}(?:\/[a-zA-Z0-9][a-zA-Z0-9._+*-]{0,31})?$/.test(item)
   ).map(item => item.toLowerCase()))].slice(0, 16);
   return values.length ? values : undefined;
 }
