@@ -1992,7 +1992,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
   const labCommand = !attachmentText ? modelLabCommand(lastUserText) : null;
   if (labCommand || freeCodingMode) {
     const authorized = allowSafeGitHubAutonomy({ optedIn: true, authenticatedRuntime: GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal, configuredOwnerId: GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId: agent.id, primaryAgentId: AGENT_REGISTRY.defaultAgent });
-    if (!authorized) { await finishWithAnswer('Model Laboratuvarı: doğrulanmış hesap sahibi olarak Hafize ana ajanında oturum açmalısın (MODEL_LAB_OWNER_REQUIRED). Anahtarı sohbete yazma.', false, true); return; }
+    if (!authorized) { await finishWithAnswer('Model Laboratuvarı ve ücretsiz kodlama kataloğu yalnızca doğrulanmış hesap sahibi oturumunda kullanılabilir (MODEL_LAB_OWNER_REQUIRED). Anahtarı sohbete yazma.', false, true); return; }
     if (freeCodingMode) {
       try {
         const catalog = await FREE_CODING_OFFER_CATALOG.refresh(requestAbort.signal);
