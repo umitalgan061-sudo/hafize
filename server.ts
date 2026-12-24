@@ -87,6 +87,7 @@ import { createScheduleHttpApi } from './lib/schedule-http-api.ts';
 import { createBearerPrincipalAuthenticator } from './lib/server-auth.ts';
 import { createScheduleStorageRuntime } from './lib/schedule-storage-runtime.ts';
 import { createNvidiaModelCatalog, isChatCandidate } from './lib/nvidia-model-catalog.ts';
+import { createModelMetadataCatalog } from './lib/model-metadata-catalog.ts';
 import { createBackgroundProbeGate } from './lib/background-probe-gate.ts';
 import { createScheduleWorker } from './lib/schedule-worker.ts';
 import { createRuleEngine } from './lib/rule-engine.ts';
@@ -194,9 +195,12 @@ const UPSTASH_SECONDARY_GUARD=sharedSecondaryUpstashRestGuard();
 const LAB_GOVERNOR=LAB_DIRECT?.apiKey===process.env.NVIDIA_API_KEY?NVIDIA_GOVERNOR:createNvidiaRequestGovernor({rpm:nvidiaRpmFromEnv(process.env.HAFIZE_NVIDIA_RPM),backgroundDaily:nvidiaBackgroundDailyFromEnv(process.env.HAFIZE_NVIDIA_BACKGROUND_DAILY)});
 const NVIDIA_FOREGROUND=NVIDIA_GOVERNOR.transport('foreground');
 const NVIDIA_LAB_FETCH=LAB_GOVERNOR.transport('background');
+// Read-only public model facts; fetched only when the authorized operator opens the model inventory.
+const MODEL_METADATA_CATALOG=createModelMetadataCatalog();
 const MODEL_LAB = LAB_DIRECT ? createModelLab({
   allowed: [...LAB_MODEL_CHAIN, ...MODEL_LAB_EXTRA_CANDIDATES],
   storage: MODEL_LAB_STORAGE,
+  metadataCatalog: MODEL_METADATA_CATALOG,
   rerankConfigured:true,
   rerankModel:process.env.HAFIZE_NVIDIA_RERANK_MODEL,
   specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || [EMBED_3_1B,EMBED_35_1B,EMBED_35_8B].join(',')).split(',').map(id=>id.trim()),
@@ -1991,7 +1995,7 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     if (!MODEL_LAB) { const reason=LAB_CONNECTION.reason==='NVIDIA_KEY_MISSING'?'Sunucuda ayrı NVIDIA_API_KEY yapılandırılmamış. Gateway anahtarı laboratuvar için kullanılmaz.':'Doğrudan resmi NVIDIA API uç noktası yapılandırılmamış.';await finishWithAnswer('Model Laboratuvarı kullanılamıyor: '+reason+' (MODEL_LAB_UNAVAILABLE). Anahtar veya gizli bilgileri sohbete yazma.',false,true);return; }
     try {
       if (labCommand.action === 'council') { await finishWithAnswer(formatCouncil(await MODEL_LAB.council(labCommand.question, requestAbort.signal)), false); return; }
-      if (labCommand.action === 'inventory') { await MODEL_LAB.discover(requestAbort.signal); await finishWithAnswer(formatModelInventory(MODEL_LAB.status()), false); return; }
+      if (labCommand.action === 'inventory') { await MODEL_LAB.discover(requestAbort.signal); await MODEL_METADATA_CATALOG.refresh(requestAbort.signal); await finishWithAnswer(formatModelInventory(MODEL_LAB.status()), false); return; }
       if(labCommand.action==='translation'){const row=await MODEL_LAB.translationProbe(requestAbort.signal);await finishWithAnswer('**Riva Translate 4B — gerçek sentetik çeviri testi**\n'+row.model+' · '+row.status+' · '+row.latencyMs+' ms · '+row.testedAt+'\nİngilizce→Türkçe kısa örnek; genel çeviri kalitesi veya ücretsiz erişim garantisi değildir.',false,row.status!=='passed');return;}
       if (labCommand.action === 'discover') await MODEL_LAB.discover(requestAbort.signal);
       if (labCommand.action === 'probe') {const row=await MODEL_LAB.probe(labCommand.model,requestAbort.signal);await finishWithAnswer(formatSingleModelProbe(row),false,!row.chat);return;}
