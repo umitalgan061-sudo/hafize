@@ -129,10 +129,12 @@ describe('model metadata catalog refresh',()=>{
 
   it('rejects oversized and invalid JSON responses without replacing a good snapshot',async()=>{
     let oversized=false;
+    let time=2_000_000;
     const fetchImpl=vi.fn(async()=>oversized?new Response('x'.repeat(4096)):new Response(JSON.stringify(fixture)));
-    const catalog=createModelMetadataCatalog({fetchImpl,maxBytes:2048});
+    const catalog=createModelMetadataCatalog({fetchImpl,maxBytes:2048,now:()=>time});
     await catalog.refresh();
     expect(catalog.status().state).toBe('fresh');
+    time+=MODEL_METADATA_TTL_MS+1;
     oversized=true;
     const status=await catalog.refresh();
     expect(status).toMatchObject({state:'stale',lastError:'MODEL_METADATA_TOO_LARGE'});
