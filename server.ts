@@ -2997,7 +2997,7 @@ async function handleChat(req, res) {
   // Follow-ups, live data, attachments and explicitly selected models retain their normal path.
   const chatMessages = fastAnswerTurn
     ? [{role:'system',content:FAST_CHAT_SYSTEM_PROMPT},{role:'user',content:lastUserText}]
-    : [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: lastUserMessage?.content }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages];
+    : [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: messages.findLast(message => message.role === 'user')?.content }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages];
   const preparedConversation = await prepareConversation(
     chatMessages,
     model,
