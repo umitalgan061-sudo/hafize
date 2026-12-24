@@ -47,7 +47,8 @@ function normalizeOffer(raw:unknown,now:number,generatedTime:number):FreeCodingO
  const providerUrl=httpsUrl(raw.url,false)!;
  return Object.freeze({id:raw.id,name:cleanText(raw.name,160),category:raw.category as Category,providerUrl,pageUrl,cardRequired:raw.card_required,offering:cleanText(raw.offering,600),limits:cleanText(raw.limits,1800),lastVerified:String(raw.last_verified),models:Object.freeze(models),modelIds:Object.freeze(modelIds),openAiCompatible:compatible,baseUrl,keyUrl,dataUse,provisional:raw.provisional===true});
 }
-export function validateFreeCodingCatalog(payload:unknown,{now=Date.now(),maxAgeMs=FREE_CODING_CATALOG_MAX_AGE_MS}={}):Snapshot{
+export function validateFreeCodingCatalog(payload:unknown,options:{now?:number;maxAgeMs?:number}={}):Snapshot{
+ const now=options.now??Date.now(),maxAgeMs=options.maxAgeMs??FREE_CODING_CATALOG_MAX_AGE_MS;
  if(!isObject(payload)||payload.source!==SOURCE_REPOSITORY||payload.site!==SOURCE_SITE||!Array.isArray(payload.entries)||payload.entries.length<1||payload.entries.length>MAX_ENTRIES)throw Error('FREE_CODING_CATALOG_SCHEMA_INVALID');
  const generatedTime=dateOnly(payload.generated);
  if(!Number.isFinite(generatedTime)||generatedTime>now||now-generatedTime>maxAgeMs)throw Error('FREE_CODING_CATALOG_STALE_OR_FUTURE');
@@ -119,7 +120,7 @@ function categoryLabel(category:Category):string{return category==='api-free-tie
 function offerLine(offer:FreeCodingOffer):string[]{
  const models=offer.modelIds.length?offer.modelIds.slice(0,5):offer.models.slice(0,5),more=Math.max(0,(offer.modelIds.length||offer.models.length)-models.length);
  const consent=offer.dataUse==='yes'?'Veriler model eğitimi/iyileştirmede kullanılabilir':offer.dataUse==='opt-out'?'Eğitim kullanımı için hesapta opt-out gerekebilir':offer.dataUse==='no'?'Listelenen politika: eğitimde kullanılmıyor':'Veri kullanımı belirsiz';
- return ['- **'+printable(offer.name)+'** · '+categoryLabel(offer.category)+' · '+(offer.cardRequired?'Kart gerekli':'Kart gerekmiyor')+' · doğrulama '+offer.lastVerified+(offer.provisional?' · geçici':''),...(models.length?['  Modeller: '+models.map(printable).join(', ')+(more?' (+'+more+')':'')]:[]),...(offer.baseUrl?['  API: '+offer.baseUrl+(offer.keyUrl?' · Anahtar: '+offer.keyUrl:'')]:[]),...(offer.limits?['  Koşullar: '+short(printable(offer.limits),240)]:[]),['  Veri: '+consent+' · [sağlayıcı bilgisi]('+offer.pageUrl+')']];
+ return ['- **'+printable(offer.name)+'** · '+categoryLabel(offer.category)+' · '+(offer.cardRequired?'Kart gerekli':'Kart gerekmiyor')+' · doğrulama '+offer.lastVerified+(offer.provisional?' · geçici':''),...(models.length?['  Modeller: '+models.map(printable).join(', ')+(more?' (+'+more+')':'')]:[]),...(offer.baseUrl?['  API: '+offer.baseUrl+(offer.keyUrl?' · Anahtar: '+offer.keyUrl:'')]:[]),...(offer.limits?['  Koşullar: '+short(printable(offer.limits),240)]:[]),'  Veri: '+consent+' · [sağlayıcı bilgisi]('+offer.pageUrl+')'];
 }
 export function formatFreeCodingCatalog(status:FreeCodingCatalogStatus,mode:FreeCodingCatalogMode='summary'):string{
  if(status.freshness==='unavailable')return '**Ücretsiz AI Kodlama Kataloğu**\nDizin henüz yüklenmedi. Hata: '+(status.lastError??'FREE_CODING_CATALOG_UNAVAILABLE');
