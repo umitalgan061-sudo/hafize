@@ -629,7 +629,7 @@ export function formatModelInventory(value: ReturnType<ReturnType<typeof createM
     '',
     'Metaveri kaynağı: '+(value.metadataCatalog?.state??'kullanılamıyor')+' · '+(value.metadataCatalog?.lastSuccessfulAt??'henüz yenilenmedi')+'.',
     'Not: Fiyat alanları bilerek alınmaz. Ücretsiz erişim, kota ve API anahtarı uygunluğu her sağlayıcıda ayrı doğrulanır; metadata modeli otomatik olarak etkinleştirmez.'
-  ].join('\\n');
+  ].join('\n');
 }
 export function formatCouncil(value: Awaited<ReturnType<ReturnType<typeof createModelLab>['council']>>): string {
   return ['**Hafize Model Konseyi**',...value.answers.flatMap(row=>['',`**${row.model} — ${row.status}**`,row.answer||'Yanıt alınamadı.']), '', ...(value.review?[`**Karşılaştırma — ${value.review.model}**`,value.review.answer]:['Bağımsız üçüncü model sentezi alınamadı.']), '', 'Model görüşleri dış kaynakla doğrulanmadı; modeller aynı hatayı yapabilir. Araç işlemi gerçekleştirilmedi.'].join('\n');
