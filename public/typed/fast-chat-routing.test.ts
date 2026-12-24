@@ -34,6 +34,9 @@ describe('fast standalone chat routing', () => {
       'Hafize şu an hangi modeli kullanıyor?',
       'Hafize hangi modeli kullanıyor?',
       'Fenerbahçe maçı kaçta?',
+      'Türkiye nüfusu kaç?',
+      'Dolar kaç TL?',
+      'Ankara hava kaç derece?',
       "Türkiye'nin başkenti neresi ve nüfusu kaç?",
       'Birinci sonucu aç',
       'Ne demek?'
