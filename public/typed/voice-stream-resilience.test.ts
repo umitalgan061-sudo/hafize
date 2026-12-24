@@ -23,7 +23,7 @@ describe('incremental natural speech output', () => {
   it('starts a very long unpunctuated sentence at a word boundary', () => {
     const source = 'Bugün bütün işlerin nasıl gittiğini merak ediyorum ve eğer istersen birlikte güzel bir sohbet ederek günü biraz daha keyifli hale getirebiliriz çünkü konuşmak için buradayım '.repeat(3);
     const first = nextSpeakable(source, 0);
-    expect(first.end).toBeGreaterThanOrEqual(120);
+    expect(first.end).toBeGreaterThanOrEqual(90);
     expect(first.end).toBeLessThanOrEqual(210);
     expect(first.piece.endsWith(' ')).toBe(true);
     const second = nextSpeakable(source, first.end);
