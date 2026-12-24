@@ -14,7 +14,7 @@ const fixture={
       'nemotron-3.5-bolt-e4b':{
         id:'nemotron-3.5-bolt-e4b',
         limit:{context:262144,input:250000,output:32768},
-        modalities:{input:['text','image'],output:['text']},
+        modalities:{input:['text','image/jpeg','application/pdf','audio/*'],output:['text']},
         reasoning:true,
         reasoning_options:[{type:'effort',values:['low','medium','high']}],
         tool_call:true,
@@ -50,7 +50,7 @@ describe('models.dev capability metadata',()=>{
       contextWindow:262144,
       inputLimit:250000,
       maxOutput:32768,
-      inputModalities:['text','image'],
+      inputModalities:['text','image/jpeg','application/pdf','audio/*'],
       outputModalities:['text'],
       reasoning:true,
       reasoningEfforts:['low','medium','high'],
