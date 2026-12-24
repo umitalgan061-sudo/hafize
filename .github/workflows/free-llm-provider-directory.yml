@@ -1,0 +1,36 @@
+name: FreeLLM provider directory refresh
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: free-llm-provider-directory
+  cancel-in-progress: true
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: Validate refresh logic
+        run: node --test scripts/free-llm-provider-directory-refresh-core.test.mjs
+      - name: Fetch and validate upstream provider status
+        run: node scripts/refresh-free-llm-provider-directory.mjs
+      - name: Open reviewable metadata update
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/free-llm-provider-directory
+          delete-branch: true
+          commit-message: 'chore: refresh FreeLLM provider directory'
+          title: 'chore: refresh FreeLLM provider directory'
+          body: |
+            Automated metadata-only refresh from upstream status.json.
+            Source schema, age, provider identifiers, protocols, URLs and summary counts are validated.
+            This PR never changes provider routing, API keys, model allowlists or billing settings.

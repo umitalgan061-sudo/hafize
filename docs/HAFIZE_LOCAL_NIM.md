@@ -1,6 +1,6 @@
 # Local NVIDIA NIM (V14)
 
-Hafize's existing local provider now accepts either Ollama (default) or NVIDIA NIM text chat. Local requests never fall back silently to cloud and never forward the NVIDIA catalog key. The local service must run on the **same machine/network namespace as Hafize backend**. Firebase/Render cannot reach the Windows loopback. This does not install all NVIDIA models, specialist services, or Blueprints.
+Hafize's existing local provider accepts Ollama (default), NVIDIA NIM, any loopback OpenAI-compatible server, or a local OpenLapwing gateway for text chat. Local requests never fall back silently to cloud and never forward the NVIDIA catalog key. The local service must run on the **same machine/network namespace as Hafize backend**. Firebase/Render cannot reach the Windows loopback. This does not install all NVIDIA models, specialist services, or Blueprints.
 
 ## Windows preflight and deployment
 
@@ -23,6 +23,8 @@ HAFIZE_LOCAL_MODEL_PROTOCOL=nim
 HAFIZE_LOCAL_MODEL_BASE_URL=http://127.0.0.1:8000/v1
 ````
 
-Use the existing local provider with a model ID returned by /api/models?provider=local. Local text inference uses /v1/chat/completions; tool execution, streaming tokens, multimodal input, remote GPU bridges and specialist NIM deployment are not added by this release. Existing ASR/TTS/parse configuration is independent. Cloud chat and Ollama behavior remain default unless explicitly configured. For GPU/profile compatibility consult NVIDIA's support matrix. A successful mock test is not a real hardware pass.
+For a local OpenLapwing CLI/headless instance, use HAFIZE_LOCAL_MODEL_PROTOCOL=openlapwing and HAFIZE_LOCAL_MODEL_BASE_URL=http://127.0.0.1:8399/v1. The gateway must share the Hafize backend's machine/network namespace. The Render deployment is deliberately prevented from selecting this protocol: its 127.0.0.1 is the Render container, not the owner's desktop.
+
+Use the existing local provider with a model ID returned by /api/models?provider=local. Local text inference uses /v1/chat/completions; tool execution, streaming tokens, multimodal input, and remote desktop bridges are not added by this adapter. OpenLapwing may itself expose additional protocols, MCP and media tools, but Hafize uses only its OpenAI-compatible text endpoint here. Existing ASR/TTS/parse configuration is independent. Cloud chat and Ollama behavior remain default unless explicitly configured. For GPU/profile compatibility consult NVIDIA's support matrix. A successful mock test is not a real hardware pass.
 
 Official quickstart: https://docs.nvidia.com/nim/large-language-models/2.1.6/get-started/quickstart

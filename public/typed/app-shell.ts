@@ -1016,9 +1016,9 @@ interface JsonPayload { readonly [key: string]: unknown; }
       modelPreferencesController?.refresh();
       return true;
     } catch (error) {
-      ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM / OpenAI uyumlu sunucu bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
+      ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM / OpenLapwing / OpenAI uyumlu sunucu bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
       if (error instanceof Error && error.message === 'NVIDIA_NOT_CONFIGURED') return true;
-      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama, NIM veya OpenAI uyumlu yerel sunucunun çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama, NIM, OpenLapwing veya OpenAI uyumlu yerel sunucunun bu Hafize backend'i ile aynı makinede çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
       return false;
     }
   }
@@ -2032,7 +2032,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     try { localStorage.setItem('hafize.model-provider.v1', ui.providerSelect.value); } catch {}
     syncToolMode();
     void modelListRetry.run();
-    showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM) seçildi. Araç çağrıları yerel modelde kapalıdır.' : 'Bulut sağlayıcısı seçildi. Sohbet motoru uygun modeli otomatik yönlendirir.');
+    showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM / OpenLapwing) seçildi. Bu bağlantı metin sohbeti içindir; Hafize araç çağrıları yerel modelde kapalıdır.' : 'Bulut sağlayıcısı seçildi. Sohbet motoru uygun modeli otomatik yönlendirir.');
   });
   ui.messageInput.addEventListener('input', autoResizeComposer);
   ui.messageInput.addEventListener('keydown', (event) => {
