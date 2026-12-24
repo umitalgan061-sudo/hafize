@@ -13,7 +13,7 @@ const LIVE_OR_TOOL_REQUEST = /\b(?:bugun|yarin|simdi|su an|anlik|guncel|son daki
 const CONTEXT_REFERENCE = /\b(?:bunu|sun(u|un)|onu|onun|bunlar|sunlar|onlar|onceki|az once|demin|yukaridaki|asagidaki|peki|devam|aynisi|ayni sekilde|burada|orada|bu resim|bu dosya)\b/u;
 const QUESTION_WORD = /\b(?:ne|kim|neresi|nerede|hangi|hangisi|kac|nasil|neden|what|who|where|which|how|why)\b/u;
 const QUESTION_END = /(?:\b(?:nedir|ne demek|ne anlama gelir|kimdir|neresi|nerede|hangisi|hangi|kac eder|kactir|nasil calisir|nasil olusur|neden olur|what is|who is|where is|which is|what does)\??)$/u;
-const SIMPLE_MATH = /^\s*\d{1,7}\s*[+\-*\\/×x]\s*\d{1,7}\s*(?:=\s*)?\?\s*$/u;
+const SIMPLE_MATH = /^\s*\d{1,7}\s*(?:\+|-|\*|÷|×|x)\s*\d{1,7}\s*(?:=\s*)?\?\s*$/u;
 
 export function isFastStandaloneQuestion(value: unknown): boolean {
   if (typeof value !== 'string') return false;
