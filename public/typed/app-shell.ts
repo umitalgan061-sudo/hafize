@@ -1018,7 +1018,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     } catch (error) {
       ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM / OpenLapwing / OpenAI uyumlu sunucu bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
       if (error instanceof Error && error.message === 'NVIDIA_NOT_CONFIGURED') return true;
-      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama, NIM, OpenLapwing veya OpenAI uyumlu yerel sunucunun bu Hafize backend'i ile aynı makinede çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama, NIM, OpenLapwing veya OpenAI uyumlu model sunucusunun Hafize ile aynı bilgisayarda çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
       return false;
     }
   }
