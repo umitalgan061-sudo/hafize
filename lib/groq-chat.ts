@@ -40,7 +40,7 @@ export function createGroqChat(key = process.env.GROQ_API_KEY?.trim(), send = fe
     const started = now();
     const maxTokens = Number.isFinite(payload.max_tokens) ? Math.floor(payload.max_tokens) : (voice ? 768 : 4096);
     const timeout = new AbortController();
-    const firstTextTimer = setTimeout(() => timeout.abort(), voice ? 4500 : 9000);
+    const firstTextTimer = setTimeout(() => timeout.abort(), voice ? 3200 : 9000);
     const upstreamSignal = AbortSignal.any([signal, timeout.signal]);
     try {
       const response = await send('https://api.groq.com/openai/v1/chat/completions', {
