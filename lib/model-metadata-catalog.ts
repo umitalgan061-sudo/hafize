@@ -108,11 +108,13 @@ export function decodeModelsDevMetadata(data: unknown): { models: Map<string, Mo
   if (!providers) throw new Error('MODEL_METADATA_INVALID_ROOT');
 
   const models = new Map<string, ModelMetadata>();
+  let providerCount = 0;
   const providerEntries = Object.entries(providers).slice(0, 2_000);
   for (const [providerKey, rawProvider] of providerEntries) {
     const provider = record(rawProvider);
     const rawModels = record(provider?.models);
     if (!provider || !rawModels) continue;
+    providerCount++;
     const providerId = typeof provider.id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$/.test(provider.id)
       ? provider.id
       : providerKey;
@@ -138,7 +140,7 @@ export function decodeModelsDevMetadata(data: unknown): { models: Map<string, Mo
     }
   }
   if (!models.size) throw new Error('MODEL_METADATA_EMPTY');
-  return { models, providerCount: providerEntries.length };
+  return { models, providerCount };
 }
 
 async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
@@ -205,7 +207,7 @@ export function createModelMetadataCatalog({
     return Object.freeze({
       source: MODEL_METADATA_SOURCE,
       state: fresh ? 'fresh' : models.size ? 'stale' : 'unavailable',
-      modelCount: models.size,
+      modelCount: new Set(models.values()).size,
       providerCount,
       ageMs,
       ageDays: ageMs === null ? null : Math.floor(ageMs / 86_400_000),
@@ -261,3 +263,5 @@ export function createModelMetadataCatalog({
 
   return Object.freeze({ get, refresh, status });
 }
+
+export type ModelMetadataCatalog = ReturnType<typeof createModelMetadataCatalog>;
