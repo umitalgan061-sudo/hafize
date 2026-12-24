@@ -611,23 +611,25 @@ export function formatModelLabStatus(value: ReturnType<ReturnType<typeof createM
 
 export function formatModelInventory(value: ReturnType<ReturnType<typeof createModelLab>['status']>): string {
   const number=(n:number|undefined)=>n===undefined?'—':n.toLocaleString('tr-TR');
+  const yesNo=(v:boolean|undefined)=>v===true?'evet':v===false?'hayır':'—';
   return [
     '**NVIDIA Model Kataloğu**',
     'Yetenek adayı isimden tahmin edilir; models.dev alanları bildirim niteliğindedir. Hiçbiri gerçek API erişimi veya ücretsiz kullanım garantisi değildir.',
     '',
-    '| Model | Yetenek | Bağlam | Çıktı | Girdi | Akıl yürütme | Araç | Yaşam döngüsü | Erişim testi |',
-    '|---|---|---:|---:|---|---|---|---|---|',
+    '| Model | Yetenek | Bağlam | Çıktı | Girdi | Çıktı türü | Reasoning | Araç | Yapılandırılmış çıktı | Yaşam döngüsü | Erişim testi |',
+    '|---|---|---:|---:|---|---|---|---|---|---|---|',
     ...value.inventory.map(row=>{
       const m=row.metadata;
       const input=m?.inputModalities?.join('/')||'—';
-      const efforts=m?.reasoningEfforts?.join('/')|| (m?.reasoning?'destekli':'—');
+      const output=m?.outputModalities?.join('/')||'—';
+      const efforts=m?.reasoning===true?(m.reasoningEfforts?.join('/')||'destekli'):m?.reasoning===false?'hayır':'—';
       const lifecycle=m?.lifecycle==='deprecated'?'kullanımdan kalkıyor':m?.lifecycle==='alpha'?'alpha':m?.lifecycle==='beta'?'beta':'—';
-      return `| ${row.id} | ${row.capabilities.join(', ')} | ${number(m?.contextWindow)} | ${number(m?.maxOutput)} | ${input} | ${efforts} | ${m?.toolCall?'evet':'—'} | ${lifecycle} | ${row.evidence} |`;
+      return `| ${row.id} | ${row.capabilities.join(', ')} | ${number(m?.contextWindow)} | ${number(m?.maxOutput)} | ${input} | ${output} | ${efforts} | ${yesNo(m?.toolCall)} | ${yesNo(m?.structuredOutput)} | ${lifecycle} | ${row.evidence} |`;
     }),
     '',
     'Metaveri kaynağı: '+(value.metadataCatalog?.state??'kullanılamıyor')+' · '+(value.metadataCatalog?.lastSuccessfulAt??'henüz yenilenmedi')+'.',
     'Not: Fiyat alanları bilerek alınmaz. Ücretsiz erişim, kota ve API anahtarı uygunluğu her sağlayıcıda ayrı doğrulanır; metadata modeli otomatik olarak etkinleştirmez.'
-  ].join('\n');
+  ].join('\\n');
 }
 export function formatCouncil(value: Awaited<ReturnType<ReturnType<typeof createModelLab>['council']>>): string {
   return ['**Hafize Model Konseyi**',...value.answers.flatMap(row=>['',`**${row.model} — ${row.status}**`,row.answer||'Yanıt alınamadı.']), '', ...(value.review?[`**Karşılaştırma — ${value.review.model}**`,value.review.answer]:['Bağımsız üçüncü model sentezi alınamadı.']), '', 'Model görüşleri dış kaynakla doğrulanmadı; modeller aynı hatayı yapabilir. Araç işlemi gerçekleştirilmedi.'].join('\n');
