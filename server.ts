@@ -17,6 +17,7 @@ import {createGroqAgentRouter,createAgentFallbackQueue} from './lib/groq-agent-r
 import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat} from './lib/openrouter-chat.ts';
+import {createFreeLlmProviderPool} from './lib/free-llm-provider-pool.ts';
 import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
 import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
 import {isFastStandaloneChat,FAST_CHAT_SYSTEM_PROMPT} from './public/typed/fast-chat-routing.ts';
@@ -725,6 +726,7 @@ function normalizeRootCompletion(response) {
 
 const DEDICATED_CHAT = createDedicatedChat();
 const OPENROUTER_CHAT = createOpenRouterChat();
+const FREE_LLM_PROVIDER_POOL=createFreeLlmProviderPool({env:process.env});
 const OPENAI_FREE_CREDIT_FALLBACK=createOpenAIFreeCreditFallback();
 const FREE_GROQ_BUDGET=createFreeGroqBudget();
 const GROQ_CHAT = createGroqChat(process.env.GROQ_API_KEY?.trim(),FREE_GROQ_BUDGET.transport('chat'));
@@ -3124,8 +3126,18 @@ async function handleChat(req, res) {
         catch(error){requestAbort.signal.throwIfAborted();nvidiaError=error;upstream=null;}
       }
     }
-    const retryable=!upstream||!upstream.body||(!upstream.ok&&([402,403,404,408,410,429].includes(upstream.status)||upstream.status>=500));
-    if(retryable){
+    const retryable=!upstream||!upstream.body||(!upstream.ok&&([401,402,403,404,408,410,429].includes(upstream.status)||upstream.status>=500));
+    if(retryable&&!voiceConversation){
+      const freeLlmFallback=await FREE_LLM_PROVIDER_POOL.open(payload,requestAbort.signal);
+      if(freeLlmFallback){
+        await upstream?.body?.cancel().catch(()=>{});
+        upstream=freeLlmFallback;
+        const selected=FREE_LLM_PROVIDER_POOL.status();
+        res.setHeader('X-Hafize-Chat-Provider','free-llm-pool');
+        if(selected.lastSelectedModel)res.setHeader('X-Hafize-Chat-Model',selected.lastSelectedModel);
+      }
+    }
+    if(retryable&&(!upstream||!upstream.ok||!upstream.body)){
       const freeCreditFallback=await OPENAI_FREE_CREDIT_FALLBACK.open(payload,requestAbort.signal);
       if(freeCreditFallback){
         await upstream?.body?.cancel().catch(()=>{});
@@ -3387,6 +3399,7 @@ const server = createServer(async (req, res) => {
         localModelEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled,
         dedicatedChat: DEDICATED_CHAT.status(),
         openRouterChat: OPENROUTER_CHAT.status(),
+        freeLlmProviderPool:FREE_LLM_PROVIDER_POOL.status(),
         groqChat: {configured: GROQ_CHAT.configured, models: GROQ_CHAT_MODELS},
         groqAgent: {...GROQ_AGENT.status(),fallbackQueue:AGENT_FALLBACK_QUEUE.status()},
         freeGroqBudget:FREE_GROQ_BUDGET.status(),
