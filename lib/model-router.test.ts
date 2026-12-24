@@ -191,6 +191,20 @@ describe('model router', () => {
     expect(seen[1]?.chat_template_kwargs).toEqual({ enable_thinking: false });
   });
 
+  it('limits an instant no-thinking request to its selected fast model', async () => {
+    const router = createModelRouter({ chain: ['flagship', 'x-lightning', 'backup'], keepFirst: ['x-lightning'], log: () => {} });
+    const calls: Record<string, unknown>[] = [];
+    const response = await router.send(request({ model: 'x-lightning' }), async body => {
+      const payload = JSON.parse(body) as Record<string, unknown>;
+      calls.push(payload);
+      return answer(200);
+    }, undefined, undefined, false, true, true);
+    expect(response.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.model).toBe('x-lightning');
+    expect(calls[0]?.chat_template_kwargs).toEqual({ enable_thinking: false });
+  });
+
   it('reads its chain from the environment', () => {
     expect(parseModelChain('')).toBe(DEFAULT_MODEL_CHAIN);
     expect(parseModelChain(' a, b ,a,')).toEqual(['a', 'b']);
