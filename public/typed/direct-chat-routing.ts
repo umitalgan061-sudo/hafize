@@ -1,4 +1,4 @@
-import { isFastStandaloneChat } from '../../lib/fast-chat-routing.ts';
+import { isFastStandaloneChat } from './fast-chat-routing.ts';
 /** Keep self-contained multiple-choice questions out of the mutation-capable agent loop. */
 export function isDirectQuizTurn(value: unknown): boolean {
   if (typeof value !== 'string' || value.length > 24000) return false;
