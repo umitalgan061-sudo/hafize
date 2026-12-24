@@ -98,7 +98,7 @@ export function createFreeCodingOfferCatalog({fetchImpl=globalThis.fetch,now=Dat
     let payload:unknown;try{payload=JSON.parse(raw);}catch{throw Error('FREE_CODING_CATALOG_JSON_INVALID');}
     snapshot=validateFreeCodingCatalog(payload,{now:now()});fetchedAt=now();lastError=null;
     return status();
-   }catch(error){lastError=safeError(error);if(snapshot)return status();throw Error(lastError);}
+   }catch(error){if(signal?.aborted)throw error;lastError=safeError(error);if(snapshot)return status();throw Error(lastError);}
    finally{inFlight=null;}
   })();
   inFlight=work;return work;
