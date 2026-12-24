@@ -19,6 +19,7 @@ import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat} from './lib/openrouter-chat.ts';
 import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
 import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
+import {isFastStandaloneChat,FAST_CHAT_SYSTEM_PROMPT} from './lib/fast-chat-routing.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
@@ -610,7 +611,7 @@ function boundedEnvInteger(value, fallback, min, max) {
   return Number.isInteger(parsed) ? Math.min(Math.max(parsed, min), max) : fallback;
 }
 
-async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exactModel = false, light = false) {
+async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exactModel = false, light = false, fastOnly = false) {
   if (!NVIDIA_API_KEY) {
     const error = new Error('NVIDIA_NOT_CONFIGURED');
     error.status = 503;
@@ -634,7 +635,7 @@ async function nvidiaFetch(pathname, init = {}, expertId, voiceFast = false, exa
     // One bad model must not trip the breaker for the rest; only a chain that failed as a whole counts.
     const routed=Boolean(!exactModel&&payload&&MODEL_ROUTER.shouldRoute(payload));
     const response = routed
-      ? await MODEL_ROUTER.send(init.body, deliver, init.signal, expertId, voiceFast, light)
+      ? await MODEL_ROUTER.send(init.body, deliver, init.signal, expertId, voiceFast, light, fastOnly)
       : await deliver(init.body, init.signal);
     if(!routed&&response.status===400&&payload){
       const compatibility=await compatibilityFailure(response);
@@ -2982,8 +2983,21 @@ async function handleChat(req, res) {
   const visualContext = PLATFORM.visualContextFor(req.__hafizePrincipal, body.screenCaptureId, body.screenCaptureFresh);
   const visualIndex = messages.findLastIndex(message=>message.role==='user');
   const visualMessages = visualContext ? messages.map((message,index)=>index===visualIndex?{...message,content:message.content+visualContext}:message) : messages;
+  const lastUserMessage = messages.findLast(message => message.role === 'user');
+  const lastUserText = typeof lastUserMessage?.content === 'string' ? lastUserMessage.content : '';
+  const hasVisualOrAttachedInput = Boolean(visualContext || body.screenCaptureId || body.screenCaptureFresh ||
+    (Array.isArray(body.attachments) && body.attachments.length) || messages.some(message => Array.isArray(message.content)));
+  const configuredFastModel = process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel;
+  const fastAnswerTurn = provider === 'nvidia' && !voiceConversation && model === NVIDIA_DEFAULT_MODEL &&
+    /lightning/i.test(configuredFastModel) && !hasVisualOrAttachedInput && isFastStandaloneChat(lastUserText);
+  if (fastAnswerTurn) model = configuredFastModel;
+  // A short, independent question gets a tiny prompt and no conversation compaction or agent tools.
+  // Follow-ups, live data, attachments and explicitly selected models retain their normal path.
+  const chatMessages = fastAnswerTurn
+    ? [{role:'system',content:FAST_CHAT_SYSTEM_PROMPT},{role:'user',content:lastUserText}]
+    : [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: lastUserMessage?.content }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages];
   const preparedConversation = await prepareConversation(
-    [buildAgentSystemMessage(agent, traceId, { tools: false, memory: normalizeClientMemory(body.memory), questionText: messages.findLast(message => message.role === 'user')?.content }), ...(projectDefaults?[{role:'system',content:projectDefaults}]:[]), ...(!voiceConversation&&ownerContextAuthorized&&PLATFORM.watchConfigured?[{role:'system',content:WATCH_OFFER_INSTRUCTION}]:[]), ...voiceInstruction, ...visualMessages],
+    chatMessages,
     model,
     requestAbort.signal,
     res,
@@ -3035,8 +3049,46 @@ async function handleChat(req, res) {
 
   let upstream;
   let nvidiaError=null;
+  // Standalone questions first try the single configured no-thinking model with a hard first-token deadline.
+  if (fastAnswerTurn) {
+    const fastAttemptSignal = AbortSignal.any([requestAbort.signal, AbortSignal.timeout(9_000)]);
+    try {
+      res.setHeader('X-Hafize-Chat-Provider', 'nvidia-fast');
+      upstream = await nvidiaFetch('/chat/completions', {
+        method:'POST', signal:fastAttemptSignal,
+        headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+        body:JSON.stringify(payload)
+      }, undefined, false, false, true, true);
+      if (upstream?.ok && upstream.body) {
+        const fastModel = MODEL_ROUTER.modelFor(upstream) || model;
+        res.setHeader('X-Hafize-Chat-Model', fastModel);
+        upstream = await waitForFirstVoiceText(upstream, fastAttemptSignal);
+      } else {
+        const status = upstream?.status || 0;
+        await upstream?.body?.cancel().catch(()=>{});
+        upstream = null;
+        nvidiaError = Object.assign(new Error('NVIDIA_FAST_CHAT_UNAVAILABLE'), {status});
+      }
+    } catch (error) {
+      requestAbort.signal.throwIfAborted();
+      nvidiaError = error;
+      upstream = null;
+    }
+    if (!upstream) {
+      try {
+        upstream = await GROQ_CHAT.open(payload, requestAbort.signal, true);
+        if (upstream) {
+          res.setHeader('X-Hafize-Chat-Provider', 'groq-fast');
+          res.setHeader('X-Hafize-Chat-Model', GROQ_CHAT_MODELS.voice);
+        }
+      } catch (error) {
+        requestAbort.signal.throwIfAborted();
+        nvidiaError = nvidiaError || error;
+      }
+    }
+  }
   try {
-    upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
+    if (!upstream) upstream = await DEDICATED_CHAT.open(payload,requestAbort.signal,voiceConversation);
     if(upstream){res.setHeader('X-Hafize-Chat-Provider','dedicated');const servedModel=DEDICATED_CHAT.status().model;if(servedModel)res.setHeader('X-Hafize-Chat-Model',servedModel);console.info('hafize.dedicated_chat first_text');}
     if (!upstream && !voiceConversation) {
       upstream = await OPENROUTER_CHAT.open(payload, requestAbort.signal);
