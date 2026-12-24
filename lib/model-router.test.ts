@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, shouldTryAlternateProvider } from './model-router.ts';
+import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, shouldTryAlternateProvider, NVIDIA_AUTH_COOLDOWN_MS } from './model-router.ts';
 
 const chain = ['top', 'middle', 'bottom'];
 const request = (extra: Record<string, unknown> = {}) => JSON.stringify({ model: 'anything', stream: true, messages: [{ role: 'user', content: 'x' }], ...extra });
@@ -212,6 +212,41 @@ describe('model router', () => {
   });
 });
 
+it('quarantines a rejected NVIDIA key across the whole model chain, then lazily re-probes after cooldown', async () => {
+  let rejected = true;
+  const { router, deliver, calls, clock, logs } = setup({
+    top: () => answer(rejected ? 401 : 200),
+    middle: () => answer(200),
+    bottom: () => answer(200)
+  });
+
+  const original = await router.send(request(), deliver);
+  expect(original.status).toBe(401);
+  expect(await original.text()).toBe('hata');
+  expect(calls).toEqual(['top']);
+  expect(router.status().providerAuthentication).toMatchObject({
+    coolingDown: true,
+    retryInSeconds: NVIDIA_AUTH_COOLDOWN_MS / 1000,
+    lastRejectedAt: new Date(clock.now).toISOString()
+  });
+  expect(router.status().chain.every(row => row.ready && row.lastFailure === null)).toBe(true);
+
+  calls.length = 0;
+  const quarantined = await router.send(request(), deliver);
+  expect(quarantined.status).toBe(401);
+  expect(Number(quarantined.headers.get('retry-after'))).toBe(NVIDIA_AUTH_COOLDOWN_MS / 1000);
+  expect(await quarantined.json()).toEqual({ error: { code: 'PROVIDER_AUTH_COOLDOWN' } });
+  expect(calls).toEqual([]);
+  expect(logs.join(' ')).not.toContain('hata');
+
+  clock.now += NVIDIA_AUTH_COOLDOWN_MS;
+  rejected = false;
+  const recovered = await router.send(request(), deliver);
+  expect(recovered.status).toBe(200);
+  expect(calls).toEqual(['top']);
+  expect(router.status().providerAuthentication).toMatchObject({ coolingDown: false, retryInSeconds: 0 });
+});
+ 
 it('keeps the response stream cancellable after headers arrive', async () => {
   const {router} = setup({});
   const controller = new AbortController();
