@@ -40,7 +40,7 @@ export function createDedicatedChat({env=process.env,fetchImpl=globalThis.fetch,
     if(!available()||!eligible(p)||now()<retryAt)return null;
     if(active>=maxConcurrent){busy++;return null;}
     const timeout=new AbortController();
-    const timer=setTimeout(()=>timeout.abort(),voice?6000:12000);
+    const timer=setTimeout(()=>timeout.abort(),voice?4500:12000);
     const combined=AbortSignal.any([signal,timeout.signal]);
     const body={model:MODEL,messages:(p.messages as {role:string;content:string}[]).map(({role,content})=>({role,content})),stream:true,...(amd?{reasoning_effort:'low'}:{}),max_tokens:Math.min(voice?384:2048,Math.max(1,Number(p.max_tokens)||512)),...(typeof p.temperature==='number'?{temperature:p.temperature}:{}),...(typeof p.top_p==='number'?{top_p:p.top_p}:{})};
     active++;
