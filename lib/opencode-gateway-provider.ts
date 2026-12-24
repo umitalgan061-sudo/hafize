@@ -267,7 +267,12 @@ export function createOpenCodeGatewayProvider({
   let cachedAt = 0;
 
   function headers(kind: EndpointKind): Record<string, string> {
-    const shared = { Accept: 'application/json', 'x-opencode-session': sessionId };
+    const shared = {
+      Accept: 'application/json',
+      'x-opencode-session': sessionId,
+      'x-opencode-client': 'hafize',
+      'x-opencode-request': randomUUID()
+    };
     if (kind === 'messages') return { ...shared, 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' };
     if (kind === 'google') return { ...shared, 'Content-Type': 'application/json', 'x-goog-api-key': key };
     return { ...shared, 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };

@@ -41,6 +41,10 @@ describe('OpenCode Go / Zen gateway adapter',()=>{
   const sessions=calls.map(call=>new Headers(call.init.headers).get('x-opencode-session'));
   expect(new Set(sessions).size).toBe(1);
   expect(sessions[0]).toMatch(/^hafize-/);
+  const clients=calls.map(call=>new Headers(call.init.headers).get('x-opencode-client'));
+  const requestIds=calls.map(call=>new Headers(call.init.headers).get('x-opencode-request'));
+  expect(new Set(clients)).toEqual(new Set(['hafize']));
+  expect(new Set(requestIds).size).toBe(calls.length);
   expect(JSON.parse(String(calls[3].init.body))).toMatchObject({model:'anthropic/claude-sonnet-5',max_tokens:96,system:'Türkçe cevap ver.'});
   expect(JSON.parse(String(calls[4].init.body))).toMatchObject({generationConfig:{maxOutputTokens:96},systemInstruction:{parts:[{text:'Türkçe cevap ver.'}]}});
  });
