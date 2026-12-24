@@ -22,7 +22,7 @@ Kaynağın bütün kataloğunu veya çalışma zamanını Hafize'ye kopyalamak y
 | `api-design` | API sözleşmesi, doğrulama, auth, hata ve uyumluluk tasarımı | API, mimari |
 | `browser-qa` | Tarayıcı, responsive görünüm, erişilebilirlik ve kritik akış denetimi | E2E, release |
 
-Beceriler `skills/builtin.json` kataloğunda görünür ve mevcut `skill_invoke` / `skills-runtime` hattından çağrılır. Güvenlik, QA, birim/entegrasyon testi, mimari, API ve E2E uzmanlarına yalnız `skill.invoke` izni eklendi; skill manifesti araçları her zaman ajanın mevcut izinleriyle kesiştirilir. Yeni bir skill yürütücüsü veya paralel ajan yöneticisi kurulmamıştır.
+Beceriler `skills/builtin.json` kataloğunda görünür ve mevcut `skill_invoke` / `skills-runtime` hattından çağrılır. Güvenlik, QA, birim/entegrasyon testi, mimari, API ve E2E uzmanlarına yalnız `skill.invoke` izni eklendi. Delegasyonun bağımsız uzman uygunluk listesi de bu güvenli aracı tanıyacak şekilde güncellendi; böylece skill kullanan uzmanlar paralel görev ekibinden düşmez. Skill manifesti araçları her zaman ajanın mevcut izinleriyle kesiştirilir. Yeni bir skill yürütücüsü veya paralel ajan yöneticisi kurulmamıştır.
 
 ## Bilinçli olarak taşınmayanlar
 

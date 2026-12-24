@@ -82,7 +82,6 @@ for (const check of importedSkillChecks) {
   const skillTool = getAllowedNvidiaTools(agent, { skillsRuntime: runtime }, { allowedPermissions: ['skill.invoke'] });
   assert.deepEqual(skillTool.map((tool) => tool.function.name), ['skill_invoke']);
 }
-}
 
 assert.equal(runtime.selectForAgent(general, 'kod incele').name, 'code-inspection');
 assert.equal(runtime.selectForAgent(general, 'hangi servisler hazır?').name, 'runtime-diagnostics');
