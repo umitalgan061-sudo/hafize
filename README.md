@@ -54,8 +54,9 @@ Hafize, yerel modelleri tarayıcıdan doğrudan çağırmaz; bağlantıyı uygul
 - **Ollama:** `HAFIZE_LOCAL_MODEL_PROTOCOL=ollama`, varsayılan adres `http://127.0.0.1:11434`.
 - **NVIDIA NIM (yerel):** `HAFIZE_LOCAL_MODEL_PROTOCOL=nim`, örnek adres `http://127.0.0.1:8000/v1`.
 - **LM Studio / llama.cpp / vLLM:** `HAFIZE_LOCAL_MODEL_PROTOCOL=openai-compatible`; OpenAI uyumlu `/v1/models` ve `/v1/chat/completions` uç noktaları kullanılmalıdır. Örnek LM Studio adresi `http://127.0.0.1:1234/v1`. İsteğe bağlı `HAFIZE_LOCAL_MODEL_API_KEY` yalnızca sunucuda tutulur ve yalnızca loopback servisine gönderilir.
+- **OpenLapwing:** `HAFIZE_LOCAL_MODEL_PROTOCOL=openlapwing`, varsayılan adres `http://127.0.0.1:8399/v1`. Hafize, OpenLapwing'in OpenAI uyumlu metin sohbet uç noktasını kullanır; MCP, medya üretimi ve diğer protokol köprüleri bu adaptöre otomatik taşınmaz.
 
-Yerel sağlayıcıyı etkinleştirmek için `HAFIZE_LOCAL_MODEL_ENABLED=true` ayarla ve sohbet alanındaki **Sağlayıcı** menüsünden **Yerel** seç. Uygulamanın sunucu süreci ile model servisi aynı bilgisayarda çalışmalıdır. Örneğin Render üzerindeki `127.0.0.1`, senin Windows bilgisayarını değil Render konteynerini gösterir; bu nedenle Render'daki Hafize, masaüstü bilgisayarındaki Ollama/LM Studio'ya bu adresle erişemez.
+Yerel sağlayıcıyı etkinleştirmek için `HAFIZE_LOCAL_MODEL_ENABLED=true` ayarla ve sohbet alanındaki **Sağlayıcı** menüsünden **Yerel** seç. Uygulamanın sunucu süreci ile model servisi aynı bilgisayarda çalışmalıdır. Örneğin Render üzerindeki `127.0.0.1`, senin Windows bilgisayarını değil Render konteynerini gösterir; bu nedenle Render'daki Hafize, masaüstü bilgisayarındaki Ollama/LM Studio/OpenLapwing servisine bu adresle erişemez. OpenLapwing bağlantısı yalnızca Hafize backend'i de aynı bilgisayarda çalıştırıldığında kullanılabilir; Render canlı servisi yerel sağlayıcıyı otomatik olarak etkinleştirmez.
 
 ### OpenRouter ücretsiz model bağlantısı
 

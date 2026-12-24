@@ -18,6 +18,7 @@ import {createFreeGroqBudget,FREE_GROQ_MODELS} from './lib/free-groq-budget.ts';
 import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat} from './lib/openrouter-chat.ts';
 import {createFreeLlmProviderPool} from './lib/free-llm-provider-pool.ts';
+import {getFreeLlmProviderDirectoryStatus} from './lib/free-llm-provider-directory.ts';
 import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
 import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
 import {isFastStandaloneChat,FAST_CHAT_SYSTEM_PROMPT} from './public/typed/fast-chat-routing.ts';
@@ -3400,6 +3401,7 @@ const server = createServer(async (req, res) => {
         dedicatedChat: DEDICATED_CHAT.status(),
         openRouterChat: OPENROUTER_CHAT.status(),
         freeLlmProviderPool:FREE_LLM_PROVIDER_POOL.status(),
+        freeLlmProviderDirectory:getFreeLlmProviderDirectoryStatus(),
         groqChat: {configured: GROQ_CHAT.configured, models: GROQ_CHAT_MODELS},
         groqAgent: {...GROQ_AGENT.status(),fallbackQueue:AGENT_FALLBACK_QUEUE.status()},
         freeGroqBudget:FREE_GROQ_BUDGET.status(),
