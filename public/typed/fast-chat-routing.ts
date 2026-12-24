@@ -29,10 +29,13 @@ export function isFastStandaloneQuestion(value: unknown): boolean {
   if (questionMarks > 1) return false;
   if (SIMPLE_MATH.test(text)) return true;
 
-  return (questionMarks === 1 && QUESTION_WORD.test(text)) || QUESTION_END.test(text);
+  // Accept common Turkish question forms even when the user omits the question mark.
+  const bareCue = /\\b(?:kim|neresi|nerede|hangi|hangisi|kac|nasil|neden|nedir|kactir)\\b/u.test(text);
+  if (/^(?:ne demek|ne anlama gelir|nasil calisir|nasil olusur|neden olur)$/u.test(text)) return false;
+  return (questionMarks === 1 && QUESTION_WORD.test(text)) || QUESTION_END.test(text) || (questionMarks === 0 && wordCount >= 3 && bareCue);
 }
 
-const SIMPLE_SMALLTALK = /^(?:(?:merhaba|selam|hey|gunaydin|iyi aksamlar|iyi geceler)(?: hafize)?|(?:merhaba nasilsin|selam nasilsin|nasilsin|sen kimsin|kimsin|adin ne|ismin ne)(?: hafize)?|(?:merhaba |selam )?kendini(?: turkce olarak)? (?:kisaca )?tanit(?: ve hangi konularda bana yardimci olabilecegini acikla)?|(?:hangi konularda bana yardimci olabilirsin|neler yapabilirsin|ne yapabilirsin))$/u;
+const SIMPLE_SMALLTALK = /^(?:(?:merhaba|selam|hey|gunaydin|iyi aksamlar|iyi geceler|iyi gunler|tesekkurler|tesekkur ederim|sag ol|cok sag ol|gorusuruz|hosca kal)(?: hafize)?|(?:merhaba nasilsin|selam nasilsin|nasilsin|sen kimsin|kimsin|adin ne|ismin ne)(?: hafize)?|(?:merhaba |selam )?kendini(?: turkce olarak)? (?:kisaca )?tanit(?: ve hangi konularda bana yardimci olabilecegini acikla)?|(?:hangi konularda bana yardimci olabilirsin|neler yapabilirsin|ne yapabilirsin))$/u;
 
 export function isFastStandaloneChat(value: unknown): boolean {
   if (typeof value !== 'string' || value.length > 240) return false;
