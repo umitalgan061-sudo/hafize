@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/retake-hosting-live.yml'
   # Twice a day: follow the newest green Retake main when site files changed.
+  # A tested Hafize PR touching this workflow also kicks the existing guarded follow-main release.
   schedule:
     - cron: '47 5,17 * * *'   # 08:47 and 20:47 Europe/Istanbul
   workflow_dispatch:
