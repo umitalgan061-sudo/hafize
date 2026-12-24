@@ -6,6 +6,9 @@ describe('fast standalone chat routing', () => {
     for (const prompt of [
       "Türkiye'nin başkenti neresi?",
       'HTML nedir?',
+      'API nedir?',
+      'Ajan nedir?',
+      'Model nedir?',
       'Su kaç derecede donar?',
       'Gökyüzü neden mavi?',
       '5 + 7 kaç eder?',
