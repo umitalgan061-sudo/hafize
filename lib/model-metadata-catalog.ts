@@ -224,8 +224,8 @@ export function createModelMetadataCatalog({
   async function refresh(signal?: AbortSignal): Promise<ModelMetadataCatalogStatus> {
     signal?.throwIfAborted();
     if (fetchedAt && now() - fetchedAt >= 0 && now() - fetchedAt < ttlMs) return status();
-    if (lastAttemptAt > 0 && now() - lastAttemptAt >= 0 && now() - lastAttemptAt < retryMs) return status();
     if (inFlight) return inFlight;
+    if (lastAttemptAt > 0 && now() - lastAttemptAt >= 0 && now() - lastAttemptAt < retryMs) return status();
 
     lastAttemptAt = now();
     inFlight = (async () => {
