@@ -246,7 +246,7 @@ describe('accurate natural interruption',()=>{
   expect(isPlaybackEcho('bugün hava çok güzel birlikte parka gitmeyelim','bugün hava çok güzel birlikte parka gidelim')).toBe(false);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
   expect(voiceEndOfTurnDelay('Nasılsın?',false)).toBe(380);
-  expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBe(950);
+  expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBe(1300);
   expect(voiceEndOfTurnDelay('Nasılsın?',true)).toBe(2400);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım ama',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
  });
