@@ -14,7 +14,7 @@ const router = createModelProviderRouter({
   localEnabled: true
 });
 
-assert.deepEqual(MODEL_PROVIDER_IDS, ['nvidia', 'local']);
+assert.deepEqual(MODEL_PROVIDER_IDS, ['nvidia', 'local', 'opencode-go', 'opencode-zen']);
 assert.equal(router.defaultProvider, 'nvidia');
 assert.equal(router.resolve(), 'nvidia');
 assert.equal(router.resolve(' NVIDIA '), 'nvidia');

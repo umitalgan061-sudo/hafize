@@ -943,17 +943,28 @@ PLATFORM.emergency.register('schedules',()=>{const paused=(scheduleWorkerTimer?1
 const NVIDIA_MODEL_CATALOG = createNvidiaModelCatalog({ fetchList: (signal) => nvidiaFetch('/models', { signal, headers: { Accept: 'application/json' } }) });
 
 async function handleModels(res, url) {
-  if ((url.searchParams.get('provider') || 'nvidia') === 'local') {
-    if (!MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled) {
-      sendJson(res, 404, { error: 'LOCAL_PROVIDER_NOT_ENABLED' });
+  const requestedProvider = url.searchParams.get('provider') || 'nvidia';
+  if (requestedProvider !== 'nvidia') {
+    const supportedProviders = new Set<string>(['local', 'opencode-go', 'opencode-zen']);
+    if (!supportedProviders.has(requestedProvider)) {
+      sendJson(res, 400, { error: 'INVALID_MODEL_PROVIDER' });
+      return;
+    }
+    const provider = requestedProvider as 'local' | 'opencode-go' | 'opencode-zen';
+    const status = MODEL_PROVIDER_RUNTIME.publicStatus();
+    const enabled = provider === 'local' ? status.localEnabled : provider === 'opencode-go' ? status.opencodeGoEnabled : status.opencodeZenEnabled;
+    const unavailableCode = provider === 'local' ? 'LOCAL_PROVIDER_NOT_ENABLED' : provider === 'opencode-go' ? 'OPENCODE_GO_NOT_CONFIGURED' : 'OPENCODE_ZEN_NOT_CONFIGURED';
+    if (!enabled) {
+      sendJson(res, 404, { error: unavailableCode });
       return;
     }
     try {
-      const models = await MODEL_PROVIDER_RUNTIME.models();
+      const models = await MODEL_PROVIDER_RUNTIME.models(provider);
       sendJson(res, 200, { models });
     } catch (error) {
-      sendJson(res, error?.message === 'LOCAL_PROVIDER_NOT_ENABLED' ? 404 : 503, {
-        error: error?.message === 'LOCAL_PROVIDER_NOT_ENABLED' ? 'LOCAL_PROVIDER_NOT_ENABLED' : 'LOCAL_PROVIDER_UNAVAILABLE'
+      const notConfigured = error?.message === 'LOCAL_PROVIDER_NOT_ENABLED' || error?.message === 'OPENCODE_GO_NOT_CONFIGURED' || error?.message === 'OPENCODE_ZEN_NOT_CONFIGURED';
+      sendJson(res, notConfigured ? 404 : 503, {
+        error: notConfigured ? (error?.message || unavailableCode) : 'MODEL_PROVIDER_UNAVAILABLE'
       });
     }
     return;
@@ -2971,7 +2982,9 @@ async function handleChat(req, res) {
   try {
     provider = MODEL_PROVIDER_RUNTIME.resolve(body.provider);
   } catch (error) {
-    sendJson(res, error?.message === 'LOCAL_PROVIDER_NOT_ENABLED' ? 503 : 400, { error: error?.message || 'INVALID_MODEL_PROVIDER' });
+    const configurationErrors = new Set<string>(['LOCAL_PROVIDER_NOT_ENABLED', 'OPENCODE_GO_NOT_CONFIGURED', 'OPENCODE_ZEN_NOT_CONFIGURED']);
+    const configurationError = typeof error?.message === 'string' && configurationErrors.has(error.message);
+    sendJson(res, configurationError ? 503 : 400, { error: error?.message || 'INVALID_MODEL_PROVIDER' });
     return;
   }
 
@@ -3010,7 +3023,7 @@ async function handleChat(req, res) {
     provider
   );
 
-  if (provider === 'local') {
+  if (provider !== 'nvidia') {
     try {
       const completion = await MODEL_PROVIDER_RUNTIME.complete({
         provider,
@@ -3398,6 +3411,8 @@ const server = createServer(async (req, res) => {
         projectAiGateway: {...PROJECT_AI.status(), visionJudge: PROJECT_VISION_JUDGE.status()},
         nvidiaConfigured: Boolean(NVIDIA_API_KEY),
         localModelEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().localEnabled,
+        opencodeGoEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().opencodeGoEnabled,
+        opencodeZenEnabled: MODEL_PROVIDER_RUNTIME.publicStatus().opencodeZenEnabled,
         dedicatedChat: DEDICATED_CHAT.status(),
         openRouterChat: OPENROUTER_CHAT.status(),
         freeLlmProviderPool:FREE_LLM_PROVIDER_POOL.status(),

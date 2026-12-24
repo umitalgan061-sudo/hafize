@@ -961,12 +961,13 @@ interface JsonPayload { readonly [key: string]: unknown; }
   }
 
   function syncToolMode() {
-    const local = ui.providerSelect.value === 'local';
-    const enabled = !local && normalizeChatTools(getActiveConversation()?.toolsEnabled);
-    ui.toolModeBtn.disabled = isStreaming || !getConversationAgentId() || local;
+    const provider = ui.providerSelect.value;
+    const textOnly = provider !== 'nvidia';
+    const enabled = !textOnly && normalizeChatTools(getActiveConversation()?.toolsEnabled);
+    ui.toolModeBtn.disabled = isStreaming || !getConversationAgentId() || textOnly;
     ui.toolModeBtn.setAttribute('aria-pressed', String(enabled));
-    ui.toolModeBtn.textContent = local ? 'Yerel · araçsız' : enabled ? 'Araçlar açık' : 'Araçlar kapalı';
-    ui.toolModeBtn.title = local ? 'Yerel sağlayıcı araç çağrılarını desteklemiyor' : enabled
+    ui.toolModeBtn.textContent = textOnly ? (provider === 'local' ? 'Yerel · araçsız' : 'OpenCode · araçsız') : enabled ? 'Araçlar açık' : 'Araçlar kapalı';
+    ui.toolModeBtn.title = textOnly ? 'Seçili sağlayıcı metin sohbeti sunar; Hafize araç/ajan çağrıları bu sağlayıcıya aktarılmaz.' : enabled
       ? 'Araçlar açık: Gerektiğinde kullanılır. Kapatmak için tıkla.'
       : 'Araçlar kapalı: Doğrudan sohbet. Açıkça istenen proje işlemleri için tek seferlik izin sorulur.';
     ui.toolModeBtn.setAttribute('aria-label', ui.toolModeBtn.title);
@@ -996,29 +997,38 @@ interface JsonPayload { readonly [key: string]: unknown; }
   }
 
   async function loadModels(retry = false): Promise<boolean> {
-    const provider = ui.providerSelect.value === 'local' ? 'local' : 'nvidia';
-    const providerLabel = provider === 'local' ? 'Yerel modeller' : 'NVIDIA modelleri';
+    const allowedProviders = new Set(['nvidia', 'local', 'opencode-go', 'opencode-zen']);
+    const selected = allowedProviders.has(ui.providerSelect.value) ? ui.providerSelect.value : 'nvidia';
+    const provider = selected as 'nvidia' | 'local' | 'opencode-go' | 'opencode-zen';
+    const providerLabel = provider === 'nvidia' ? 'NVIDIA modelleri'
+      : provider === 'local' ? 'Yerel modeller'
+      : provider === 'opencode-go' ? 'OpenCode Go modelleri'
+      : 'OpenCode Zen modelleri';
     ui.modelSelect.replaceChildren(new Option(`${providerLabel} yükleniyor…`, ''));
     try {
       const payload = await hafizeApi.models(provider);
       const models = payload.models;
       ui.modelSelect.replaceChildren();
       if (!models.length) {
-        ui.modelSelect.append(new Option(provider === 'local' ? 'Yerel model bulunamadı' : 'NVIDIA modeli bulunamadı', ''));
+        ui.modelSelect.append(new Option(`${providerLabel} bulunamadı`, ''));
         return true;
       }
       for (const model of models) ui.modelSelect.append(new Option(model, model));
       serverDefaultModel = payload.defaultModel || '';
-      // Honor the user's saved model only when available on this provider; otherwise use the server recommendation.
       const preference = loadModelPreferences();
       if (preference.selectedModel && models.includes(preference.selectedModel)) ui.modelSelect.value = preference.selectedModel;
       else if (payload.defaultModel && models.includes(payload.defaultModel)) ui.modelSelect.value = payload.defaultModel;
       modelPreferencesController?.refresh();
       return true;
     } catch (error) {
-      ui.modelSelect.replaceChildren(new Option(provider === 'local' ? 'Yerel Ollama / NIM / OpenLapwing / OpenAI uyumlu sunucu bağlantısı bekleniyor' : 'NVIDIA NIM bağlantısı bekleniyor', ''));
-      if (error instanceof Error && error.message === 'NVIDIA_NOT_CONFIGURED') return true;
-      if (!retry) showToast(provider === 'local' ? 'Yerel model listesi alınamadı. Ollama, NIM, OpenLapwing veya OpenAI uyumlu model sunucusunun Hafize ile aynı bilgisayarda çalıştığını kontrol et.' : 'NVIDIA model listesi alınamadı. Otomatik olarak yeniden denenecek.');
+      const help = provider === 'local'
+        ? 'Yerel model sunucusunun Hafize backend’i ile aynı ağ ad alanında çalıştığını kontrol et.'
+        : provider === 'opencode-go' ? 'OpenCode Go API anahtarını ve abonelik erişimini kontrol et.'
+        : provider === 'opencode-zen' ? 'OpenCode Zen API anahtarını ve bakiyeni kontrol et.'
+        : 'NVIDIA NIM bağlantısını kontrol et.';
+      ui.modelSelect.replaceChildren(new Option(`${providerLabel} bağlantısı bekleniyor`, ''));
+      if (provider === 'nvidia' && error instanceof Error && error.message === 'NVIDIA_NOT_CONFIGURED') return true;
+      if (!retry) showToast(`${providerLabel} alınamadı. ${help}`);
       return false;
     }
   }
@@ -1026,10 +1036,16 @@ interface JsonPayload { readonly [key: string]: unknown; }
   async function loadProviders() {
     try {
       const health = await hafizeApi.health();
-      const localOption = [...ui.providerSelect.options].find((option) => option.value === 'local');
-      if (localOption) localOption.hidden = !health.localModelEnabled;
-      const savedProvider = localStorage.getItem('hafize.model-provider.v1');
-      if (health.localModelEnabled && savedProvider === 'local') ui.providerSelect.value = 'local';
+      const enabledProviders = new Set<string>();
+      if (health.localModelEnabled) enabledProviders.add('local');
+      if (health.opencodeGoEnabled) enabledProviders.add('opencode-go');
+      if (health.opencodeZenEnabled) enabledProviders.add('opencode-zen');
+      const optionalProviderIds = new Set<string>(['local', 'opencode-go', 'opencode-zen']);
+      for (const option of Array.from(ui.providerSelect.options)) {
+        if (optionalProviderIds.has(option.value)) option.hidden = !enabledProviders.has(option.value);
+      }
+      const savedProvider = localStorage.getItem('hafize.model-provider.v1') || '';
+      if (savedProvider === 'nvidia' || enabledProviders.has(savedProvider)) ui.providerSelect.value = savedProvider;
       else if (health.localModelEnabled && !health.nvidiaConfigured) ui.providerSelect.value = 'local';
       else ui.providerSelect.value = 'nvidia';
     } catch {
@@ -1906,10 +1922,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
         await streamAssistantReply(voice ? 192 : 512, voice, visualEvidence);
       } else if (isDirectQuizTurn(clean)) {
         await streamAssistantReply(2048, false, visualEvidence);
-      } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
+      } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value === 'nvidia') {
         const voice = document.documentElement.dataset.voiceMode === 'true';
         await streamAssistantReply(voice ? 384 : 2048, voice, visualEvidence);
-      } else if (ui.providerSelect.value !== 'local') await runAssistantWithTools(visualEvidence);
+      } else if (ui.providerSelect.value === 'nvidia') await runAssistantWithTools(visualEvidence);
       else {
         const voice = document.documentElement.dataset.voiceMode === 'true';
         await streamAssistantReply(voice ? 384 : 4096, voice, visualEvidence);
@@ -2016,7 +2032,7 @@ interface JsonPayload { readonly [key: string]: unknown; }
     syncToolMode();
   });
   ui.toolModeBtn.addEventListener('click', () => {
-    if (isStreaming || !getConversationAgentId() || ui.providerSelect.value === 'local') return syncToolMode();
+    if (isStreaming || !getConversationAgentId() || ui.providerSelect.value !== 'nvidia') return syncToolMode();
     if (!getActiveConversation()) createConversation();
     const conversation = getActiveConversation();
     if (!conversation) return syncToolMode();
@@ -2032,7 +2048,8 @@ interface JsonPayload { readonly [key: string]: unknown; }
     try { localStorage.setItem('hafize.model-provider.v1', ui.providerSelect.value); } catch {}
     syncToolMode();
     void modelListRetry.run();
-    showToast(ui.providerSelect.value === 'local' ? 'Yerel sağlayıcı (Ollama / NIM / OpenLapwing) seçildi. Bu bağlantı metin sohbeti içindir; Hafize araç çağrıları yerel modelde kapalıdır.' : 'Bulut sağlayıcısı seçildi. Sohbet motoru uygun modeli otomatik yönlendirir.');
+    const selected = ui.providerSelect.value;
+    showToast(selected === 'nvidia' ? 'Bulut sağlayıcısı seçildi. Sohbet motoru uygun modeli otomatik yönlendirir.' : selected === 'local' ? 'Yerel sağlayıcı seçildi. Bu mod metin sohbetidir; Hafize araçları kapalıdır.' : selected === 'opencode-go' ? 'OpenCode Go seçildi. Abonelik/kullanım koşulları sağlayıcı hesabına bağlıdır; Hafize araçları kapalıdır.' : 'OpenCode Zen seçildi. Bakiye ve ücretler OpenCode hesabına bağlıdır; Zen ücretsiz üçüncü taraf modelleri filtrelenir.');
   });
   ui.messageInput.addEventListener('input', autoResizeComposer);
   ui.messageInput.addEventListener('keydown', (event) => {

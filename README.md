@@ -58,6 +58,19 @@ Hafize, yerel modelleri tarayıcıdan doğrudan çağırmaz; bağlantıyı uygul
 
 Yerel sağlayıcıyı etkinleştirmek için `HAFIZE_LOCAL_MODEL_ENABLED=true` ayarla ve sohbet alanındaki **Sağlayıcı** menüsünden **Yerel** seç. Uygulamanın sunucu süreci ile model servisi aynı bilgisayarda çalışmalıdır. Örneğin Render üzerindeki `127.0.0.1`, senin Windows bilgisayarını değil Render konteynerini gösterir; bu nedenle Render'daki Hafize, masaüstü bilgisayarındaki Ollama/LM Studio/OpenLapwing servisine bu adresle erişemez. OpenLapwing bağlantısı yalnızca Hafize backend'i de aynı bilgisayarda çalıştırıldığında kullanılabilir; Render canlı servisi yerel sağlayıcıyı otomatik olarak etkinleştirmez.
 
+### OpenCode Go ve OpenCode Zen (isteğe bağlı)
+
+Hafize, [OpenCode Copilot Chat](https://github.com/ltmoerdani/opencode-copilot-chat) projesindeki sağlayıcı/endpoint yönlendirme yaklaşımını backend tarafında uyarlayan ayrı bir bağdaştırıcı sunar. Bu, VS Code eklentisini Hafize içine kurmaz; model kataloglarını ve OpenCode gateway API protokollerini mevcut sohbet sağlayıcı arayüzüne bağlar.
+
+- **Go:** `HAFIZE_OPENCODE_GO_ENABLED=true` ve `HAFIZE_OPENCODE_GO_API_KEY` ayarlanır. OpenCode Go aboneliği ve plan koşulları geçerlidir.
+- **Zen:** `HAFIZE_OPENCODE_ZEN_ENABLED=true` ve `HAFIZE_OPENCODE_ZEN_API_KEY` ayarlanır. Zen kullandıkça öde modelidir; bakiyeyi ve sağlayıcı fiyatlarını OpenCode hesabından kontrol et.
+- Anahtarlar yalnızca Hafize sunucusunda tutulur. Tarayıcıya, sağlık yanıtına veya Git deposuna yazılmaz. NVIDIA varsayılan kalır; Go/Zen yalnızca Sağlayıcı menüsünden açıkça seçilince kullanılır.
+- GPT/Claude/Gemini ve ilgili model aileleri için Responses, Anthropic Messages, Google GenerateContent ve Chat Completions endpoint'leri model kimliğine göre seçilir. Listeleme beş dakika önbelleğe alınır.
+- Bu ilk bağdaştırıcı metin sohbeti içindir: Hafize ajan araçlarını, MCP eylemlerini, görsel girdiyi veya streaming token aktarımını OpenCode'a yönlendirmez. Araç/ajan yetkisi NVIDIA hattında kalır.
+- Zen'in üçüncü taraf istemciye kapalı `-free` ve `big-pickle` modelleri listeden çıkarılır. Go'daki `-free` kimlikleri ise yalnızca geçerli Go aboneliği koşulları çerçevesinde listelenebilir; ücretsiz veya sınırsız kullanım garantisi değildir.
+
+Ayrıntılar, çevresel değişkenler ve güvenlik sınırları: [docs/OPENCODE_GATEWAY_INTEGRATION.md](docs/OPENCODE_GATEWAY_INTEGRATION.md).
+
 ### OpenRouter ücretsiz model bağlantısı
 
 `OPENROUTER_API_KEY` sunucu gizli değişkeni olarak ayarlanır. `OPENROUTER_MODEL` boş bırakılırsa yerleşik ücretsiz model seçilir; özel model kimliği yalnızca `:free` ile bitiyorsa kabul edilir. İsteklerde OpenRouter'ın sıfır fiyat tavanı ve veri toplamayan sağlayıcı filtresi kullanılır. Hafize ayrıca bu yol için kendi istek hızını sınırlar. Anahtar tarayıcı depolamasına veya Git deposuna yazılmaz.

@@ -8,7 +8,7 @@ const nvidiaComplete = async (payload, signal) => {
 };
 
 const disabled = createModelProviderRuntime({ env: {}, nvidiaComplete });
-assert.deepEqual(disabled.publicStatus(), { defaultProvider: 'nvidia', localEnabled: false });
+assert.deepEqual(disabled.publicStatus(), { defaultProvider: 'nvidia', localEnabled: false, opencodeGoEnabled: false, opencodeZenEnabled: false });
 assert.equal(disabled.resolve(), 'nvidia');
 assert.equal((await disabled.complete({ payload: { model: 'nvidia/test' } })).provider, 'nvidia');
 assert.equal(calls.length, 1);
@@ -38,7 +38,7 @@ const enabled = createModelProviderRuntime({
   nvidiaComplete,
   fetchImpl: localFetch
 });
-assert.deepEqual(enabled.publicStatus(), { defaultProvider: 'nvidia', localEnabled: true });
+assert.deepEqual(enabled.publicStatus(), { defaultProvider: 'nvidia', localEnabled: true, opencodeGoEnabled: false, opencodeZenEnabled: false });
 assert.equal(enabled.resolve('local'), 'local');
 const localResult = await enabled.complete({
   provider: 'local',

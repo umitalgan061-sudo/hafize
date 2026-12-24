@@ -51,6 +51,19 @@ describe('typed Hafize contracts', () => {
     expect(connectivityFromHealth(health, true)).toBe('online');
   });
 
+  it('parses OpenCode availability without exposing credential fields', () => {
+    const parsed = parseHealth({
+      status: 'ok',
+      opencodeGoEnabled: true,
+      opencodeZenEnabled: false,
+      opencodeGoApiKey: 'must-not-be-copied'
+    });
+    expect(parsed.opencodeGoEnabled).toBe(true);
+    expect(parsed.opencodeZenEnabled).toBe(false);
+    expect(JSON.stringify(parsed)).not.toContain('must-not-be-copied');
+    expect(connectivityFromHealth(parsed, true)).toBe('online');
+  });
+
   it('marks transport and upstream failures with explicit metadata', () => {
     const error = new HafizeApiError('rate limited', {
       code: 'RATE_LIMITED',
