@@ -6,7 +6,7 @@
  * or an action must stay on the normal assistant route.
  */
 function folded(value: string): string {
-  return value.normalize('NFKD').toLocaleLowerCase('tr-TR').replace(/[\\u0300-\\u036f]/g, '').replace(/ı/g, 'i').trim();
+  return value.normalize('NFKD').toLocaleLowerCase('tr-TR').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').trim();
 }
 
 const LIVE_OR_TOOL_REQUEST = /\b(?:bugun|yarin|simdi|su an|anlik|guncel|current|today|tonight|now|latest|live|son dakika|en son|haber\w*|weather|hava|sicaklik\w*|kac derece|doviz\w*|dolar\w*|euro\w*|lira\w*|usd|eur|btc|bitcoin|kripto\w*|altin\w*|borsa\w*|fiyat\w*|ucret\w*|indirim\w*|stok\w*|rezervasyon\w*|sefer\w*|trafik\w*|ulasim\w*|saat kac|time now|what time|nufus\w*|istatistik\w*|aktif|calisiyor mu|surum\w*|proje\w*|depo\w*|github|dosya\w*|ek dosya|mail|e posta|internetten|internet|web|arastir\w*|kaynak\w*|link|url|site\w*|sayfa\w*|indir\w*|oku\w*|ara\w*|bul\w*|goster\w*|kontrol et|kontrol\w*|ac\w*|calistir\w*|merge|commit|deploy|canliya al|guncelle\w*|duzelt\w*|olustur\w*|gonder\w*|sil\w*|restoran\w*|otel\w*|kafe\w*|eczane\w*|hastane\w*|market\w*|avm|isletme\w*|magaza\w*|yakin\w*|yakinda|yakindaki|mac\w*|skor\w*|puan\w*|fikstur\w*|lig\w*|takim\w*|oynuyor\w*|canli\w*|20\d{2})\b/u;
@@ -21,7 +21,7 @@ export function isFastStandaloneQuestion(value: unknown): boolean {
   const source = value.normalize('NFKC').trim();
   if (!source || source.length > 180 || /[\r\n;,]/u.test(source) || /https?:\/\//iu.test(source)) return false;
   const text = folded(source);
-  if (LIVE_OR_TOOL_REQUEST.test(text) || APP_STATE_REFERENCE.test(text) || CONTEXT_REFERENCE.test(text) || /\\b(?:ve|ayrica|bir de|sonra)\\b/u.test(text)) return false;
+  if (LIVE_OR_TOOL_REQUEST.test(text) || APP_STATE_REFERENCE.test(text) || CONTEXT_REFERENCE.test(text) || /\b(?:ve|ayrica|bir de|sonra)\b/u.test(text)) return false;
 
   const wordCount = text.split(/\s+/u).filter(Boolean).length;
   if (wordCount < 2 || wordCount > 18) return false;
