@@ -16,9 +16,9 @@ describe('Model Arena ELO', () => {
     const arena = modelArenaLeaderboard(results);
     const byId = Object.fromEntries(arena.dimensions.map(d => [d.id, d]));
     expect(byId.chat?.ratings).toEqual([
-      { model: 'nvidia/alpha', rating: 1000, matches: 2, wins: 1, losses: 1, draws: 0 },
-      { model: 'nvidia/beta', rating: 1000, matches: 2, wins: 1, losses: 1, draws: 0 },
-      { model: 'nvidia/gamma', rating: 1000, matches: 2, wins: 1, losses: 1, draws: 0 }
+      { model: 'nvidia/alpha', rating: 1012, matches: 2, wins: 1, losses: 0, draws: 1 },
+      { model: 'nvidia/beta', rating: 1012, matches: 2, wins: 1, losses: 0, draws: 1 },
+      { model: 'nvidia/gamma', rating: 976, matches: 2, wins: 0, losses: 2, draws: 0 }
     ]);
     expect(byId.turkish?.ratings[0]).toMatchObject({ model: 'nvidia/alpha', rating: 1024, wins: 2, losses: 0 });
     expect(byId.coding?.ratings[0]).toMatchObject({ model: 'nvidia/beta', rating: 1012, wins: 1, losses: 0 });
@@ -60,7 +60,7 @@ describe('Model Arena ELO', () => {
     ];
     const arena = modelArenaLeaderboard(results, deep);
     expect(arena.dimensions.some(d => d.id === 'tools')).toBe(false);
-    expect(arena.dimensions.find(d => d.id === 'tool-followup')).toMatchObject({ participants: 1 });
+    expect(arena.dimensions.find(d => d.id === 'tool-followup')).toBeUndefined();
     expect(arena.dimensions.find(d => d.id === 'deep-language')?.ratings[0]).toMatchObject({ model: 'nvidia/alpha', rating: 1012 });
   });
 
