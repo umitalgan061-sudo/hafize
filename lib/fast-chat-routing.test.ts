@@ -27,6 +27,8 @@ describe('fast standalone chat routing', () => {
       'Bunu neden yaptın?',
       'İnternetten araştır: Türkiye nüfusu kaç?',
       'Hafize şu an hangi modeli kullanıyor?',
+      'Hafize hangi modeli kullanıyor?',
+      'Fenerbahçe maçı kaçta?',
       "Türkiye'nin başkenti neresi ve nüfusu kaç?",
       'Birinci sonucu aç'
     ]) expect(isFastStandaloneChat(prompt), prompt).toBe(false);
