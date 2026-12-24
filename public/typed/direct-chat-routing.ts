@@ -1,3 +1,4 @@
+import { isFastStandaloneChat } from '../../lib/fast-chat-routing.ts';
 /** Keep self-contained multiple-choice questions out of the mutation-capable agent loop. */
 export function isDirectQuizTurn(value: unknown): boolean {
   if (typeof value !== 'string' || value.length > 24000) return false;
@@ -24,6 +25,7 @@ export function normalizeChatTools(value:unknown):boolean { return value !== fal
  * Do not classify broad research, previous-task references or mixed instructions as casual chat.
  */
 export function isSimpleChatTurn(value:unknown):boolean {
+  if(isFastStandaloneChat(value))return true;
   if(typeof value!=='string'||value.length>240)return false;
   const t=value.toLocaleLowerCase('tr-TR').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[!?.,;:]+/g,' ').replace(/\s+/g,' ').trim();
   return /^(?:(?:merhaba|selam|hey|gunaydin|iyi aksamlar|iyi geceler)(?: hafize)?|(?:merhaba nasilsin|selam nasilsin|nasilsin|sen kimsin|kimsin|adin ne|ismin ne)(?: hafize)?|(?:merhaba |selam )?kendini(?: turkce olarak)? (?:kisaca )?tanit(?: ve hangi konularda bana yardimci olabilecegini acikla)?|(?:hangi konularda bana yardimci olabilirsin|neler yapabilirsin|ne yapabilirsin))$/.test(t);
