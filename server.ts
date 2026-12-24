@@ -2988,9 +2988,11 @@ async function handleChat(req, res) {
   const hasVisualOrAttachedInput = Boolean(visualContext || body.screenCaptureId || body.screenCaptureFresh ||
     (Array.isArray(body.attachments) && body.attachments.length) || messages.some(message => Array.isArray(message.content)));
   const configuredFastModel = process.env.HAFIZE_FAST_MODEL || MODEL_SERVICE_DEFAULTS.fastModel;
-  const fastAnswerTurn = provider === 'nvidia' && !voiceConversation && model === NVIDIA_DEFAULT_MODEL &&
-    /lightning/i.test(configuredFastModel) && !hasVisualOrAttachedInput && isFastStandaloneChat(lastUserText);
-  if (fastAnswerTurn) model = configuredFastModel;
+  const selectedFastModel = /lightning/i.test(model) ? model : configuredFastModel;
+  const automaticOrFastModel = model === NVIDIA_DEFAULT_MODEL || /lightning/i.test(model);
+  const fastAnswerTurn = provider === 'nvidia' && !voiceConversation && automaticOrFastModel &&
+    /lightning/i.test(selectedFastModel) && !hasVisualOrAttachedInput && isFastStandaloneChat(lastUserText);
+  if (fastAnswerTurn) model = selectedFastModel;
   // A short, independent question gets a tiny prompt and no conversation compaction or agent tools.
   // Follow-ups, live data, attachments and explicitly selected models retain their normal path.
   const chatMessages = fastAnswerTurn
