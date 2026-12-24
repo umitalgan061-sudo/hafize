@@ -1,5 +1,18 @@
 # Model Provider Failure Policy
 
+## NVIDIA API-key rejection (401)
+
+The NVIDIA model chain and its extra candidates share one provider credential. An HTTP 401 is therefore a provider-authentication failure, not evidence that one model is unhealthy.
+
+Recovery behavior:
+1. The first 401 is returned unchanged for the current request. The router does not try another NVIDIA model with the same rejected key.
+2. The router records an in-memory, provider-wide six-hour cooldown. During that window, later NVIDIA chat attempts return a sanitized 401 (`PROVIDER_AUTH_COOLDOWN`) with `Retry-After`, without sending another request upstream.
+3. The outer chat route can still continue to independent configured providers (for example, Groq, OpenRouter or the explicitly enabled free-provider pool). The NVIDIA cooldown does not disable those providers.
+4. After the cooldown expires, the next eligible request performs a normal lazy probe. Restarting the backend also clears this in-memory cooldown; rotating a server-side key should be followed by the normal process restart.
+5. Diagnostics expose only cooldown state, time remaining and the rejection timestamp. Provider response bodies and credential values are never logged or returned.
+
+This adapts the provider-scope key cooldown pattern used by [Janus](https://github.com/janus-sh/Janus) (`lib/route.mjs`, MIT-licensed project) to Hafize's existing model router. Hafize does not embed Janus or its terminal `pi` coding-agent runtime, does not add a dependency, and does not create a second model or tool execution path.
+
 ## NVIDIA NVCF function degradation
 
 NVIDIA's hosted NIM API can return an HTTP 400 Problem Details response whose top-level `detail` contains:
