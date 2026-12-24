@@ -94,7 +94,7 @@ describe('model metadata catalog refresh',()=>{
     expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({method:'GET',redirect:'error',cache:'no-store',headers:{Accept:'application/json'}});
     expect(catalog.status()).toMatchObject({state:'fresh',modelCount:3});
     expect(catalog.get('nvidia/nemotron-3.5-bolt-e4b')?.contextWindow).toBe(262144);
-    expect((catalog.get('nvidia/nemotron-3.5-bolt-e4b') as Record<string,unknown>).cost).toBeUndefined();
+    expect(JSON.stringify(catalog.get('nvidia/nemotron-3.5-bolt-e4b'))).not.toContain('cost');
     time+=MODEL_METADATA_TTL_MS-1;
     await catalog.refresh();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -129,8 +129,8 @@ describe('model metadata catalog refresh',()=>{
 
   it('rejects oversized and invalid JSON responses without replacing a good snapshot',async()=>{
     let oversized=false;
-    const fetchImpl=vi.fn(async()=>oversized?new Response('x'.repeat(1024)):new Response(JSON.stringify(fixture)));
-    const catalog=createModelMetadataCatalog({fetchImpl,maxBytes:100});
+    const fetchImpl=vi.fn(async()=>oversized?new Response('x'.repeat(4096)):new Response(JSON.stringify(fixture)));
+    const catalog=createModelMetadataCatalog({fetchImpl,maxBytes:2048});
     await catalog.refresh();
     expect(catalog.status().state).toBe('fresh');
     oversized=true;
