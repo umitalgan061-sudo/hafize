@@ -19,7 +19,7 @@ import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat} from './lib/openrouter-chat.ts';
 import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
 import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
-import {isFastStandaloneChat,FAST_CHAT_SYSTEM_PROMPT} from './lib/fast-chat-routing.ts';
+import {isFastStandaloneChat,FAST_CHAT_SYSTEM_PROMPT} from './public/typed/fast-chat-routing.ts';
 import { staticSiteRepositories } from './lib/static-site-workspace.ts';
 import {createFirebasePreviewPublisher,previewTargets,StaticDeliveryError} from './lib/firebase-static-preview.ts';
 import {createFirebasePreviewCredential} from './lib/firebase-preview-credential.ts';
