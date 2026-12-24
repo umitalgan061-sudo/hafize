@@ -47,10 +47,19 @@ Uygulama oturumları imzalı, HttpOnly ve SameSite=Strict cookie kullanır. Stat
 
 NVIDIA anahtarı server-side tutulur. GitHub okuma erişimi allowlist ile sınırlandırılır. Scheduled task API'si kullanıcı oturumundan ayrı olarak `HAFIZE_SCHEDULE_AUTH_TOKEN` ile korunur; böylece dış worker/cron çağrıları web oturum cookie'sine ihtiyaç duymaz.
 
-### Yerel Ollama modeli
+### Yerel modeller: Ollama, NIM, LM Studio, llama.cpp ve vLLM
 
-NVIDIA NIM anahtarı olmadan cihazındaki Ollama modelleriyle sohbet etmek için `.env` dosyasında `HAFIZE_LOCAL_MODEL_ENABLED=true` ayarla ve Ollama servisini varsayılan `http://127.0.0.1:11434` adresinde çalıştır. Sohbet alanındaki **Sağlayıcı** menüsünden **Yerel · Ollama** seçilir; kurulu modeller uygulama sunucusu üzerinden listelenir. Yerel sağlayıcıda araç çağrıları kapalıdır. İstekler yalnızca loopback adresine gider; tarayıcıya Ollama adresi veya kimlik bilgisi verilmez.
+Hafize, yerel modelleri tarayıcıdan doğrudan çağırmaz; bağlantıyı uygulama sunucusu kurar. Böylece yerel servis adresi ve varsa yerel erişim anahtarı istemciye aktarılmaz. Yerel sağlayıcı araç çağrılarını desteklemez; web araştırması ve GitHub gibi haricî işlemler bu modda çalıştırılmaz.
 
+- **Ollama:** `HAFIZE_LOCAL_MODEL_PROTOCOL=ollama`, varsayılan adres `http://127.0.0.1:11434`.
+- **NVIDIA NIM (yerel):** `HAFIZE_LOCAL_MODEL_PROTOCOL=nim`, örnek adres `http://127.0.0.1:8000/v1`.
+- **LM Studio / llama.cpp / vLLM:** `HAFIZE_LOCAL_MODEL_PROTOCOL=openai-compatible`; OpenAI uyumlu `/v1/models` ve `/v1/chat/completions` uç noktaları kullanılmalıdır. Örnek LM Studio adresi `http://127.0.0.1:1234/v1`. İsteğe bağlı `HAFIZE_LOCAL_MODEL_API_KEY` yalnızca sunucuda tutulur ve yalnızca loopback servisine gönderilir.
+
+Yerel sağlayıcıyı etkinleştirmek için `HAFIZE_LOCAL_MODEL_ENABLED=true` ayarla ve sohbet alanındaki **Sağlayıcı** menüsünden **Yerel** seç. Uygulamanın sunucu süreci ile model servisi aynı bilgisayarda çalışmalıdır. Örneğin Render üzerindeki `127.0.0.1`, senin Windows bilgisayarını değil Render konteynerini gösterir; bu nedenle Render'daki Hafize, masaüstü bilgisayarındaki Ollama/LM Studio'ya bu adresle erişemez.
+
+### OpenRouter ücretsiz model bağlantısı
+
+`OPENROUTER_API_KEY` sunucu gizli değişkeni olarak ayarlanır. `OPENROUTER_MODEL` boş bırakılırsa yerleşik ücretsiz model seçilir; özel model kimliği yalnızca `:free` ile bitiyorsa kabul edilir. İsteklerde OpenRouter'ın sıfır fiyat tavanı ve veri toplamayan sağlayıcı filtresi kullanılır. Hafize ayrıca bu yol için kendi istek hızını sınırlar. Anahtar tarayıcı depolamasına veya Git deposuna yazılmaz.
 ## Sohbet çalışma alanı
 
 Sidebar içindeki Conversation Workspace, yerel sohbet geçmişini toplu yönetmek için kullanılır. Mevcut tekli sabitleme/adlandırma/dışa aktarma yüzeylerinin yerine geçmez; onları tamamlar.
