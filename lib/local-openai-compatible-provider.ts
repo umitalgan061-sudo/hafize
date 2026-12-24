@@ -15,7 +15,7 @@ function normalizeBase(value:unknown):string{
 function normalizeKey(value:unknown):string{
  if(value===undefined||value===null||value==='')return '';
  if(typeof value!=='string')return invalid('apiKey');
- const key=value.trim();if(!key||key.length>512||/[\\r\\n]/.test(key))return invalid('apiKey');return key;
+ const key=value.trim();if(!key||key.length>512||/[\r\n]/.test(key))return invalid('apiKey');return key;
 }
 function normalizePayload(value:unknown):Record<string,unknown>{
  const p=object(value);
