@@ -34,3 +34,13 @@ Yerleşik bakım, uzman sözleşmesi denetimi ve SQLite sorgu planı bakımına 
 | Görev sonuçları | 30 günden eski okunmamış sonuç sayısı |
 
 Kayıt yalnız sayılar ve durum işaretleri içerir; not metni, kimlik, sahip veya istem içermez. Şifreli yedekte taşınır, geri yüklemede biçimi doğrulanır; beklenmeyen alan içeren kayıt kabul edilmez. Sonuç Yönetim Merkezi'nde "Gece denetimi" satırlarında görünür. Tekrarlanan veya eski notlar hakkında karar sahibindir; bakım bunları otomatik birleştirmez.
+
+## 25 Aralık 2026 — üretim kanıt durumu
+
+- Zamanlama tasarımı 04:00 Europe/Istanbul (01:00 UTC) uygulama içi native scheduler üzerindedir.
+- Render Free servisi uykuya girebilir. Bu nedenle kodda 04:00 timer bulunması, uygulama uykudayken tam 04:00'te çalıştığını kanıtlamaz; tasarımdaki telafi davranışı servis tekrar uyandığında due işi değerlendirmektir.
+- 25 Aralık denetiminde Render ana servis loglarında `maintenance`, `nightly`, `Gece bakımı` aramaları ile üretim task kaydı doğrulanamadı.
+- GitHub Actions testlerinde görülen `hafize.native_nightly` satırları fake-clock/test fixture çıktısıdır; üretim çalıştırması değildir.
+- Son 24 saat seçilmiş ERROR/FATAL Render log sorgusu boş döndü; bu, bakımın çalıştığını kanıtlamaz.
+
+**Durum:** KODLANDI / TEST EDİLDİ; gerçek üretim çalışması KANITLANMADI. Sonraki doğrulama gerçek Render logu + aynı schedule/task ID + başarı/sonuç kaydı ile yapılmalıdır. Proaktif öneri kullanıcı onayı olmadan mutation veya yeni görev başlatmamalıdır.
