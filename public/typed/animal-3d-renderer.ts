@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {animal3DClipWeights,animal3DHeading,animal3DClipTime,animal3DTurnActivity,type AnimalClip} from './animal-3d-motion.ts';
+import {animal3DClipWeights,animal3DHeading,animal3DActionTime,animal3DTurnActivity,type AnimalClip} from './animal-3d-motion.ts';
 import {loadVerifiedAnimalAsset,type AnimalAsset} from './animal-3d-assets.ts';
 import type {RigPose} from './realistic-animal-rig.ts';
 
@@ -50,8 +50,14 @@ export async function createAnimal3DRenderer(asset:AnimalAsset,quality:string,si
    if(disposed)return;
    if(renderer!.getContext().isContextLost())throw Error('ANIMAL_3D_CONTEXT');
    const turn=animal3DTurnActivity(time,!p.amount),walk=Math.max(p.stage?.walk??0,turn*.65);
-   const weights=animal3DClipWeights([...actions.keys()],{walk,run:actions.has('run')?Math.max(0,((p.inertia?.speed??0)-.65)/.35):0,jump:(p.jump??0)/25,fly:p.flight??0,call:p.jaw??0,stretch:p.stretch??0,groom:p.groom??0,sit:p.rest??0});
-   for(const [name,action] of actions){action.enabled=true;action.setEffectiveWeight(p.amount?(weights[name]??0):name==='idle'?1:0);action.time=p.amount?animal3DClipTime(time,action.getClip().duration):0;}
+   const windows=p.actionWindows;
+   const fly=asset.id==='butterfly'?Math.max(walk,p.flight??0):p.flight??0;
+   const weights=animal3DClipWeights([...actions.keys()],{walk,run:actions.has('run')?Math.max(0,((p.inertia?.speed??0)-.65)/.35):0,jump:windows?.jump?.weight??(p.jump??0)/25,fly,call:windows?.call?.weight??p.jaw??0,stretch:p.stretch??0,groom:p.groom??0,sit:p.rest??0});
+   for(const [name,action] of actions){
+    action.enabled=true;action.setEffectiveWeight(p.amount?(weights[name]??0):name==='idle'?1:0);
+    const window=name==='jump'||name==='call'||name==='stretch'||name==='groom'||name==='sit'?windows?.[name]:null;
+    action.time=p.amount?animal3DActionTime(time,action.getClip().duration,window):0;
+   }
    mixer.update(0);
    pivot.rotation.y=animal3DHeading(time,!p.amount)+(p.stage?.heading??0);
    renderer!.render(scene,camera);
