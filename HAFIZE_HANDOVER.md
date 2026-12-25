@@ -160,7 +160,7 @@ Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak me
 ### Kaynak ve yayın
 - GitHub main: `fc36a58bccd6e8fa9ca6556b507d1654ae4fa6d4`.
 - CI: `51780965390` başarıyla tamamlandı (Node 24.21, Node 26.10, tam regresyon, Windows Chromium).
-- Render `hafize-free`: `dep-dcn5jvuk1f9s73fsbing`, aynı SHA, `live`. Son onaylı korumalı release run `51780519800`, önceki SHA `1f351189...` için yalnız `/api/health/live` doğrulamasını açıkça kaydetti.
+- Render `hafize-free`: `dep-dcn5jvuk1f9s73fsbing`, aynı SHA, `live`. Son korumalı release run `51781215380`, güncel SHA `fc36a58...` için `/api/health/live` yanıtını doğruladı.
 - Browser worker: ayrı Free servis `hafize-browser-worker`; son bilinen live deploy `dep-dcltgf61egvs73d7r3o0`, commit `165d83da6c361ed6b7fbb03d63e3508103602b40` (23 Aralık). Worker'ı gereksiz yere yeniden deploy etme. Eşleşme Git SHA değil source fingerprint ile yapılmalı; gerçek endpoint eşleşmesi henüz ölçülmedi.
 
 ### Birleşen PR'lar
