@@ -194,3 +194,10 @@ Aşağıdaki açık maddeler 25 Aralık denetiminde yeniden doğrulanamamış ve
 10. **Görsel üretim ilerlemesi:** #1114 açık. İlerleme yalnız gerçek image-generation event/trace/request ID ile gösterilmeli; sahte yüzde veya zamanlayıcı kullanılmamalı.
 
 Filtrelenmiş son 24 saat Render ERROR/FATAL kayıtları boştu; bu durum uygulama hatası veya işlev başarısı bulunmadığını kanıtlamaz.
+
+## 25 Aralık 2026 — canlı şifreli yedek kanıtı ek notu
+
+- Render ortam değişkeni denetimi yalnızca **adları** listeledi; değerler okunmadı. Ana serviste `HAFIZE_BACKUP_GITHUB_REPO`, `HAFIZE_BACKUP_GITHUB_TOKEN`, `HAFIZE_MASTER_KEY`, `UPSTASH_REDIS_REST_URL` ve `UPSTASH_REDIS_REST_URL_2` adları mevcut. `HAFIZE_BACKUP_PASSPHRASE` adı mevcut değil.
+- Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
+- Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
+- Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.

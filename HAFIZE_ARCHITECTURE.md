@@ -91,3 +91,10 @@ Sohbet → `parseLiveTabTask` (“canlı sekmede …”) → `browserPanel.agent
 - FreeLLM provider status verisi yalnız advisory metadata'dır. Snapshot'ın varlığı veya "Operational/free" etiketi sağlayıcı erişim hakkı, ücretsiz kota veya modelin runtime'da etkin olduğu anlamına gelmez (#1729).
 - models.dev okuyucusu sabit HTTPS GET kullanır; yalnızca sahip Model Lab envanterini açıkça istediğinde çalışır, 24 saatlik cache, 8 saniye timeout, 12 MiB limit ve son başarılı snapshot davranışına sahiptir. Fiyatlar okunmaz; provider routing, picker, izin ve credentials üzerinde yetkisi yoktur (#1732).
 - Render Free hâlâ 512 MB, uyuyan tek instance ve kalıcı olmayan `/tmp` kısıtlarıyla çalışır. 24 saatlik örneklemde gözlenen en yüksek bellek yaklaşık 180 MiB'dir; request count/latency metrikleri boş olduğundan p95/cold-start sonucu çıkarılamaz.
+
+## 25 Aralık 2026 — canlı şifreli yedek kanıtı ek notu
+
+- Render ortam değişkeni denetimi yalnızca **adları** listeledi; değerler okunmadı. Ana serviste `HAFIZE_BACKUP_GITHUB_REPO`, `HAFIZE_BACKUP_GITHUB_TOKEN`, `HAFIZE_MASTER_KEY`, `UPSTASH_REDIS_REST_URL` ve `UPSTASH_REDIS_REST_URL_2` adları mevcut. `HAFIZE_BACKUP_PASSPHRASE` adı mevcut değil.
+- Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
+- Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
+- Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
