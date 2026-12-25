@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createModelLab, modelLabCommand, modelTaskKind, formatModelLabStatus } from './model-lab.ts';
+import { createModelLab, modelLabCommand, modelTaskKind, formatModelLabStatus, formatModelInventory } from './model-lab.ts';
 const a = 'nvidia/example-a', b = 'nvidia/example-b';
 const reply = (message: unknown) => new Response(JSON.stringify({ choices: [{ message }] }));
 const valid = { content: JSON.stringify({ capital: 'Ankara', math: 383, code: 12 }) };
@@ -374,3 +374,20 @@ it('rechecks partial deep evidence after the short lab window rather than freezi
 it('uses selected 1B rerank ID consistently and does not restore incompatible 8B evidence',async()=>{let saved:unknown;const request=vi.fn(async(_path:string,body:Record<string,unknown>|null)=>{expect(body?.model).toBe('nvidia/nemotron-3.5-rerank-1b');return Response.json({rankings:[{index:0,logit:0},{index:1,logit:9},{index:2,logit:1}]});});const storage={load:()=>saved,save:(v:unknown)=>{saved=v;}};const lab=createModelLab({allowed:[],request,rerankConfigured:true,rerankModel:'nvidia/nemotron-3.5-rerank-1b',storage});expect(await lab.rerankProbe()).toMatchObject({model:'nvidia/nemotron-3.5-rerank-1b',status:'passed'});expect(createModelLab({allowed:[],request,rerankConfigured:true,storage}).status().rerankResult).toBeNull();});
 
 it('does not spend test budget or poison model evidence for a locally deferred request',async()=>{const {createNvidiaRequestGovernor}=await import('./nvidia-request-governor.ts');let release!:()=>void;const governor=createNvidiaRequestGovernor({fetchImpl:async()=>{await new Promise<void>(r=>release=r);return reply(valid);}});const foreground=governor.transport('foreground')('https://integrate.api.nvidia.com/v1/chat/completions');const lab=createModelLab({allowed:[a],request:()=>governor.transport('background')('https://integrate.api.nvidia.com/v1/chat/completions')});const before=lab.status().requestsRemaining;await expect(lab.probe(a)).rejects.toThrow('MODEL_LAB_FOREGROUND_BUSY');expect(lab.status()).toMatchObject({requestsRemaining:before,results:[],blockedUntil:null,running:false});release();await foreground;});
+
+it('enriches model inventory with external capability metadata without claiming access',async()=>{
+ const metadata={id:'example-a',contextWindow:262144,maxOutput:32768,inputModalities:['text','image'],reasoning:true,reasoningEfforts:['low','high'],toolCall:true,structuredOutput:true,lifecycle:'current' as const};
+ const metadataCatalog={
+  get:(id:string)=>id===a?metadata:undefined,
+  status:()=>({source:'https://models.dev/api.json' as const,state:'fresh' as const,modelCount:1,providerCount:1,ageMs:10,ageDays:0,lastSuccessfulAt:new Date(1000000).toISOString(),lastError:null})
+ };
+ const lab=createModelLab({allowed:[a],metadataCatalog,request:async()=>new Response(JSON.stringify({data:[{id:a}]}))});
+ await lab.discover();
+ const inventory=lab.status().inventory[0]!;
+ expect(inventory).toMatchObject({id:a,evidence:'untested',cost:'unknown',metadata:{contextWindow:262144,maxOutput:32768,reasoningEfforts:['low','high'],toolCall:true}});
+ const output=formatModelInventory(lab.status());
+ expect(output).toContain('262.144');
+ expect(output).toContain('text/image');
+ expect(output).toContain('Fiyat alanları bilerek alınmaz');
+ expect(lab.status().metadataCatalog).toMatchObject({state:'fresh',modelCount:1});
+});
