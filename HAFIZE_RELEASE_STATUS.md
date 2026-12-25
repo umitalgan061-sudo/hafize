@@ -215,7 +215,7 @@ Render dağıtım kayıtları: `2c77b5e166937d7b658274ea53142ae6315ad3c6` (#1555
 
 Render ana uygulama `e43914a4d1b99b16823205f7cb588fc44c33c466` (#1621) korumalı yayın iş akışı [50066525063](https://github.com/umitalgan061-sudo/hafize/actions/runs/50066525063) ile yayında; önceki canlı `71d0701`. Açılış 6,9 sn, bellek 144 MB / 512 MB, şifreli yedek çalışıyor. Ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Bulut tarayıcı işçisi (hafize-browser-worker) bu değişiklikten etkilenmiyor ve güncellenmedi; döngü sahibin yerel yardımcısında çalışıyor. Geri dönüş: `71d0701` için mevcut yayın iş akışının tek `workflow_dispatch` çalıştırması.
 
-## Güncel kayıt — 25 Aralık 2026, 14:xx İstanbul
+## Güncel kayıt — 25 Aralık 2026
 
 ### Ana sürüm
 
