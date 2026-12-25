@@ -10,6 +10,12 @@ describe('model catalog inventory',()=>{
     ['nvidia/nemotron-3-ultra-550b-a55b','chat'],['moonshotai/kimi-k3.1-pro','chat'],
     ['vendor/new-model','unknown']
   ])('classifies %s without assuming endpoint access',(id,kind)=>expect(classifyModel(id)).toEqual([kind]));
+  it('adds exact context and capability metadata without turning metadata presence into access evidence',()=>{
+    const id='nvidia/model-a';
+    const metadata={id:'model-a',contextWindow:262144,maxOutput:32768,inputModalities:['text','image'],reasoning:true,reasoningEfforts:['low','high'],toolCall:true,structuredOutput:true,lifecycle:'current' as const};
+    const rows=catalogInventory([id],[id],[],candidate=>candidate===id?metadata:undefined);
+    expect(rows[0]).toMatchObject({id,listed:true,configured:true,evidence:'untested',cost:'unknown',metadata});
+  });
   it('separates discovery, configuration, tested access and unknown pricing',()=>{
     const a='vendor/model-a',b='vendor/model-b';
     expect(catalogInventory([a],[b],[{model:b,status:'passed',chat:true}])).toEqual([

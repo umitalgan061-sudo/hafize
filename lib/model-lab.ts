@@ -7,6 +7,7 @@ import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 import {PUBLIC_CATALOG_METADATA,publicModelInventory} from './nvidia-public-inventory.ts';
 import {modelLabChatPayload,modelLabRequestTimeout,textOnlyLabModel,isInklingModel} from './model-lab-provider-profile.ts';
 import {readNvidiaStream} from './nvidia-stream.ts';
+import type {ModelMetadataCatalog} from './model-metadata-catalog.ts';
 import { catalogInventory, classifyModel } from './model-catalog.ts';
 /** Bounded, synthetic NVIDIA probes. Never benchmark with conversation data or tools that have side effects. */
 export type ProbeState = 'passed' | 'failed' | 'unavailable' | 'rate_limited' | 'quota' | 'timeout' | 'invalid_response' | 'auth_rejected';
@@ -72,8 +73,9 @@ const statusFor = (status: number): ProbeState => status === 401 ? 'auth_rejecte
 function object(value: unknown): Record<string, unknown> | null { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null; }
 function message(data: unknown) { const choices = object(data)?.choices; return Array.isArray(choices) ? object(object(choices[0])?.message) : null; }
 function parseAnswer(value: unknown) { if (typeof value !== 'string') return null; try { return object(JSON.parse(value.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))); } catch { return null; } }
-export function createModelLab({ allowed, request, now = Date.now, storage, specialistModels = [],rerankConfigured=false,rerankModel }: {
+export function createModelLab({ allowed, request, now = Date.now, storage, specialistModels = [],rerankConfigured=false,rerankModel,metadataCatalog }: {
   allowed: readonly string[];
+  metadataCatalog?: Pick<ModelMetadataCatalog,'get'|'status'>;
   specialistModels?: readonly string[];
   rerankConfigured?:boolean;
   rerankModel?:string;
@@ -159,7 +161,7 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
   function attachStorage(next:ModelLabStorage){if(storage||running||batchRunning||results.size||specialistResults.size||timestamps.length)throw Error('MODEL_LAB_STORAGE_ALREADY_INITIALIZED');storage=next;storageHealthy=true;restore();}
   function fresh(model: string) { const result = results.get(model); const ttl = result?.status === 'passed' && (result.toolProbeStatus === 'passed'||textOnlyLabModel(model)) ? EXPIRY_MS : result?.status === 'unavailable' ? 6 * 60 * 60_000 : WINDOW_MS; return result && now() - Date.parse(result.testedAt) < ttl ? result : null; }
   function availableRequests() { while (timestamps.length && timestamps[0]! <= now() - WINDOW_MS) timestamps.shift(); return MAX_REQUESTS - timestamps.length; }
-  const status = () => ({ eligible, catalog, catalogDelta, publicCatalog:PUBLIC_CATALOG_METADATA,translationResult,rerankConfigured,rerankResult,deciderResult:deciderResult&&now()-Date.parse(deciderResult.testedAt)<EXPIRY_MS?deciderResult:null,gliner2Result:gliner2Result&&now()-Date.parse(gliner2Result.testedAt)<EXPIRY_MS?gliner2Result:null,publicInventory:publicModelInventory(eligible,specialists,[...results.values()].filter(row=>fresh(row.model)!==null),[...specialistResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS),[...(rerankConfigured?[activeReranker]:[]),RIVA_TRANSLATE,DECIDER_MODEL,GLINER2_MODEL],[rerankResult,translationResult,deciderResult,gliner2Result].filter((row):row is RerankProbeResult|TranslationProbeResult|DeciderProbeResult|Gliner2ProbeResult=>row!==null&&now()-Date.parse(row.testedAt)<EXPIRY_MS)), specialists, specialistResults:[...specialistResults.values()], deepPendingModels:eligible.filter(deepPending), inventory: catalogInventory(catalog?.ids ?? [], eligible, [...results.values()].filter(row=>fresh(row.model) !== null)), storage: !storage ? 'memory' : storageHealthy ? 'configured' : 'error', catalogOnlyCount: catalog ? catalog.ids.filter(id => !eligible.includes(id)).length : null, results: [...results.values()].filter(row=>fresh(row.model)!==null), deepResults: [...deepResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS), historicalResults: [...results.values()].filter(row=>fresh(row.model)===null).map(row=>({model:row.model,testedAt:row.testedAt,status:row.status})), taskLeaders: Object.fromEntries((['general','fast','reasoning','coding','agent','fast-agent','reasoning-agent'] as const).map(kind => [kind, preferred(kind, eligible)])), requestsRemaining: availableRequests(), windowMs: WINDOW_MS, running: running || batchRunning, blockedUntil: blockedUntil > now() ? new Date(blockedUntil).toISOString() : null, pendingModels: eligible.filter(model => !fresh(model)), verifiedAgentModels: preferred('agent', eligible), note: 'Results are synthetic smoke tests, not general accuracy rankings. Catalog presence does not mean free access. Only configured NVIDIA chat candidates may be probed. No partner endpoints or GPU downloads.' });
+  const status = () => ({ eligible, catalog, catalogDelta, publicCatalog:PUBLIC_CATALOG_METADATA,translationResult,rerankConfigured,rerankResult,deciderResult:deciderResult&&now()-Date.parse(deciderResult.testedAt)<EXPIRY_MS?deciderResult:null,gliner2Result:gliner2Result&&now()-Date.parse(gliner2Result.testedAt)<EXPIRY_MS?gliner2Result:null,publicInventory:publicModelInventory(eligible,specialists,[...results.values()].filter(row=>fresh(row.model)!==null),[...specialistResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS),[...(rerankConfigured?[activeReranker]:[]),RIVA_TRANSLATE,DECIDER_MODEL,GLINER2_MODEL],[rerankResult,translationResult,deciderResult,gliner2Result].filter((row):row is RerankProbeResult|TranslationProbeResult|DeciderProbeResult|Gliner2ProbeResult=>row!==null&&now()-Date.parse(row.testedAt)<EXPIRY_MS)), specialists, specialistResults:[...specialistResults.values()], deepPendingModels:eligible.filter(deepPending), inventory: catalogInventory(catalog?.ids ?? [], eligible, [...results.values()].filter(row=>fresh(row.model) !== null), metadataCatalog?.get), metadataCatalog: metadataCatalog?.status() ?? null, storage: !storage ? 'memory' : storageHealthy ? 'configured' : 'error', catalogOnlyCount: catalog ? catalog.ids.filter(id => !eligible.includes(id)).length : null, results: [...results.values()].filter(row=>fresh(row.model)!==null), deepResults: [...deepResults.values()].filter(row=>now()-Date.parse(row.testedAt)<EXPIRY_MS), historicalResults: [...results.values()].filter(row=>fresh(row.model)===null).map(row=>({model:row.model,testedAt:row.testedAt,status:row.status})), taskLeaders: Object.fromEntries((['general','fast','reasoning','coding','agent','fast-agent','reasoning-agent'] as const).map(kind => [kind, preferred(kind, eligible)])), requestsRemaining: availableRequests(), windowMs: WINDOW_MS, running: running || batchRunning, blockedUntil: blockedUntil > now() ? new Date(blockedUntil).toISOString() : null, pendingModels: eligible.filter(model => !fresh(model)), verifiedAgentModels: preferred('agent', eligible), note: 'Results are synthetic smoke tests, not general accuracy rankings. Catalog presence does not mean free access. Only configured NVIDIA chat candidates may be probed. No partner endpoints or GPU downloads.' });
   async function call(path: '/models' | '/chat/completions' | '/embeddings' | '/reranking' | '/decisions', body: Record<string, unknown> | null, signal?: AbortSignal) {
     signal?.throwIfAborted();
     if (blockedUntil > now()) throw new Error('MODEL_LAB_PROVIDER_PAUSED');
@@ -587,6 +589,7 @@ export function formatModelLabStatus(value: ReturnType<ReturnType<typeof createM
     'Test edilebilir yapılandırılmış modeller: ' + value.eligible.join(', '),
     'API katalog sayısı: ' + (value.catalog ? value.catalog.ids.length : 'henüz sorgulanmadı'),
     'NVIDIA Build envanteri: '+value.publicCatalog.actualRows+' kayıt (paylaşılan katalog; erişim kanıtı değil)',
+    'Harici model metadatası: '+(value.metadataCatalog?value.metadataCatalog.state+' · '+value.metadataCatalog.modelCount+' model · '+(value.metadataCatalog.ageDays===null?'yenilenmedi':value.metadataCatalog.ageDays+' gün önce'):'yapılandırılmadı')+' (yalnızca kabiliyet/boyut bilgisi; erişim veya ücretsiz kullanım kanıtı değil)',
     'Katalogda olup operatör aday listesinde bulunmayan model sayısı: ' + (value.catalogOnlyCount ?? 'bilinmiyor'),
     'Embedding test adayları: ' + (value.specialists.join(', ') || 'yapılandırılmadı'),
     ...value.specialistResults.map(row=>`Embedding ${row.model}: ${row.status}; boyut: ${row.dimension??'—'}, benzerlik: ${row.similarHigher??'—'}, ${row.latencyMs} ms`),
@@ -607,10 +610,26 @@ export function formatModelLabStatus(value: ReturnType<ReturnType<typeof createM
 }
 
 export function formatModelInventory(value: ReturnType<ReturnType<typeof createModelLab>['status']>): string {
-  return ['**NVIDIA Model Kataloğu**','Sınıflandırma model kimliği üzerinden yapılan tahmindir; gerçek API erişimi veya ücretsiz kullanım garantisi değildir.','',
-    '| Model | Yetenek adayı | Katalog | Yapılandırma | Güncel test |','|---|---|---|---|---|',
-    ...value.inventory.map(row=>`| ${row.id} | ${row.capabilities.join(', ')} | ${row.listed?'listede':'listede değil / bilinmiyor'} | ${row.configured?'aday':'hayır'} | ${row.evidence} |`),
-    '', 'Ücret bilgisi API listesinden doğrulanamaz; bilinmiyor.'].join('\n');
+  const number=(n:number|undefined)=>n===undefined?'—':n.toLocaleString('tr-TR');
+  const yesNo=(v:boolean|undefined)=>v===true?'evet':v===false?'hayır':'—';
+  return [
+    '**NVIDIA Model Kataloğu**',
+    'Yetenek adayı isimden tahmin edilir; models.dev alanları bildirim niteliğindedir. Hiçbiri gerçek API erişimi veya ücretsiz kullanım garantisi değildir.',
+    '',
+    '| Model | Yetenek | Bağlam | Çıktı | Girdi | Çıktı türü | Reasoning | Araç | Yapılandırılmış çıktı | Yaşam döngüsü | Erişim testi |',
+    '|---|---|---:|---:|---|---|---|---|---|---|---|',
+    ...value.inventory.map(row=>{
+      const m=row.metadata;
+      const input=m?.inputModalities?.join('/')||'—';
+      const output=m?.outputModalities?.join('/')||'—';
+      const efforts=m?.reasoning===true?(m.reasoningEfforts?.join('/')||'destekli'):m?.reasoning===false?'hayır':'—';
+      const lifecycle=m?.lifecycle==='deprecated'?'kullanımdan kalkıyor':m?.lifecycle==='alpha'?'alpha':m?.lifecycle==='beta'?'beta':'—';
+      return `| ${row.id} | ${row.capabilities.join(', ')} | ${number(m?.contextWindow)} | ${number(m?.maxOutput)} | ${input} | ${output} | ${efforts} | ${yesNo(m?.toolCall)} | ${yesNo(m?.structuredOutput)} | ${lifecycle} | ${row.evidence} |`;
+    }),
+    '',
+    'Metaveri kaynağı: '+(value.metadataCatalog?.state??'kullanılamıyor')+' · '+(value.metadataCatalog?.lastSuccessfulAt??'henüz yenilenmedi')+'.',
+    'Not: Fiyat alanları bilerek alınmaz. Ücretsiz erişim, kota ve API anahtarı uygunluğu her sağlayıcıda ayrı doğrulanır; metadata modeli otomatik olarak etkinleştirmez.'
+  ].join('\n');
 }
 export function formatCouncil(value: Awaited<ReturnType<ReturnType<typeof createModelLab>['council']>>): string {
   return ['**Hafize Model Konseyi**',...value.answers.flatMap(row=>['',`**${row.model} — ${row.status}**`,row.answer||'Yanıt alınamadı.']), '', ...(value.review?[`**Karşılaştırma — ${value.review.model}**`,value.review.answer]:['Bağımsız üçüncü model sentezi alınamadı.']), '', 'Model görüşleri dış kaynakla doğrulanmadı; modeller aynı hatayı yapabilir. Araç işlemi gerçekleştirilmedi.'].join('\n');
