@@ -27,6 +27,8 @@ const COOLDOWN_MS = Object.freeze({ quota: 60 * MINUTE, rate: MINUTE, missing: 3
 // Streaming replies start at once, so silence means trouble. A non-streaming reply arrives whole.
 const FIRST_RESPONSE_MS = Object.freeze({ stream: 25_000, whole: 90_000 });
 const MAX_RETRY_AFTER_MS = 60 * MINUTE;
+// NVIDIA's API key is shared by every model in this router; a rejected key rests provider-wide.
+export const NVIDIA_AUTH_COOLDOWN_MS = 6 * 60 * 60_000;
 // These have one job a general model cannot do. Vision requests also carry images.
 const SINGLE_PURPOSE = /safety|guard|(?:^|[-/])vl(?:[-/]|$)|vision|embed|rerank|transcrib|parakeet|whisper|(?:^|[-/])tts(?:[-/]|$)|(?:^|[-/])ocr(?:[-/]|$)/i;
 
@@ -168,6 +170,8 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
   // Bind response identity to the actual routed model, not the most recent concurrent request.
   const responseModels = new WeakMap<Response,string>();
   let current = chain[0] ?? '';
+  let providerAuthCooldownUntil = 0;
+  let providerAuthLastRejectedAt = 0;
 
   const state = (model: string): ModelState => {
     let found = states.get(model);
@@ -229,6 +233,15 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
    * greeting does not wait on (or spend) the flagship. A model the person picked still goes first.
    */
   async function send(rawBody: string, deliver: Send, signal?: AbortSignal | null, expertId?: string, voiceFast=false, light=false, fastOnly=false): Promise<Response> {
+    signal?.throwIfAborted();
+    if (providerAuthCooldownUntil > now()) {
+      const retryInSeconds = Math.ceil((providerAuthCooldownUntil - now()) / 1000);
+      log(`hafize.model ${JSON.stringify({ provider: 'nvidia', action: 'provider_auth_cooldown', retryInSeconds })}`);
+      return new Response(JSON.stringify({ error: { code: 'PROVIDER_AUTH_COOLDOWN' } }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Retry-After': String(retryInSeconds) }
+      });
+    }
     const payload = JSON.parse(rawBody) as Record<string, unknown>;
     const allAttempts = attemptsFor(String(payload.model), payload, expertId);
     // Every candidate failed moments ago: probe a couple, not the whole chain.
@@ -301,6 +314,15 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
           entry.lastSuccessAt = now();
           if (model !== current) log(`hafize.model ${JSON.stringify({ from: current, to: model })}`);
           current = model;
+          return response;
+        }
+        if (response.status === 401) {
+          // All NVIDIA model IDs use the same provider credential: do not probe another model.
+          // Keep this response intact so the outer router can continue to independent free providers.
+          providerAuthCooldownUntil = now() + NVIDIA_AUTH_COOLDOWN_MS;
+          providerAuthLastRejectedAt = now();
+          observe({ model, outcome: 'provider_failure', latencyMs: Math.max(0, now() - started), ...lane });
+          log(`hafize.model ${JSON.stringify({ provider: 'nvidia', model, status: 401, action: 'provider_key_rejected', cooldownMs: NVIDIA_AUTH_COOLDOWN_MS })}`);
           return response;
         }
         if (response.status === 400 && compatibility === 'function_degraded') {
@@ -380,6 +402,11 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
 
   const status = () => ({
     top: chain[0] ?? '',
+    providerAuthentication: {
+      coolingDown: providerAuthCooldownUntil > now(),
+      retryInSeconds: Math.max(0, Math.ceil((providerAuthCooldownUntil - now()) / 1000)),
+      lastRejectedAt: providerAuthLastRejectedAt ? new Date(providerAuthLastRejectedAt).toISOString() : null
+    },
     current,
     extraCandidates: extraCandidates.filter(model => !chain.includes(model)).map(model => ({model,ready:ready(model),lastFailure:state(model).lastFailure,retryInSeconds:ready(model)?0:Math.ceil((state(model).cooldownUntil-now())/1000)})),
     chain: chain.map((model) => {
