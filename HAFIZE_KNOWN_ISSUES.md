@@ -177,3 +177,20 @@
 - Ses komutları cihazda denenmedi. #1638 ile kısa kaydırma ve sekme komutları modelsiz çalışıyor; ses tanımanın Türkçe noktalama ve “Hafize,” ön ekiyle davranışı cihazda gözlenmeli.
 - Görev bildirimleri arka plan sekmesinde dakikada bir sorulmaya devam ediyor (arka plan bildirimi için); açık bir sekme Render'ı yine uyanık tutabilir. Anlık bildirim açıkken bu sorgunun seyreltilmesi ayrı değerlendirilecek.
 - Tablo okuyucu en çok 2 tablo, 8 satır, 6 hücre alıyor; daha büyük tablolar kısaltılıyor. Yapılandırılmış teklif yalnız sayfanın JSON-LD verisinden; sayfa yanlış veri yayımlarsa model görünür metinle karşılaştırmak zorunda.
+
+## Güncel durum — 25 Aralık 2026 denetimi
+
+Aşağıdaki açık maddeler 25 Aralık denetiminde yeniden doğrulanamamış veya gerçek kullanım kanıtına sahip değildir. Önceki tarihli kayıtlar geçerliliklerini bu listeye göre yeniden yorumlamalıdır.
+
+1. **Upstash ve sahip oturumu:** devre kesici ve auth-readiness korumaları kodda var; gerçek Upstash 429, kota dolması, 5xx ve ağ kesintisinde sahibin oturum kurtarması bu denetimde canlı olarak denenmedi. Upstash secret veya değerleri okunmadı.
+2. **Şifreli yedek/geri yükleme:** Render Free `/tmp` geçicidir. Güvenlik denetimindeki önceki kayıt GitHub backup hedefinin yapılandırılmadığını söylüyordu. 25 Aralık'ta hedef read-back ve gerçek boş-disk restore kanıtı elde edilmedi. "Etkin ve kurtarılabilir" durumunu varsayma.
+3. **Browser worker uyumluluğu:** doğrulayıcı Git SHA yerine kaynak fingerprint eşleştirecek şekilde #1731 ile düzeltildi. Worker ayrı commit'te (son bilinen `165d83d...`). Üretimde `/api/browser/versions` ve worker `/health` yanıtlarını doğrudan karşılaştırma bu denetimde tamamlanmadı; release iş akışının kaydettiği health kontrolü yalnız backend `/api/health/live` idi.
+4. **Genel amaçlı çok sekmeli web:** mevcut sandbox iframe/yerel yardımcı/kısıtlı bulut worker yaklaşımı genel amaçlı, her siteye güvenli interaktif browser anlamına gelmiyor. #1489 açık; genel web için ayrı sandbox, egress allowlist, session/credential izolasyonu gerekiyor.
+5. **Gerçek kullanıcı akışları:** giriş, oturum yenileme, geçmiş sohbet, dosya, hafıza, görev, yönetim, Gmail/GitHub connector ve Model Lab gerçek sahip oturumunda bu denetimde uçtan uca kabul edilmedi.
+6. **Ses ve cihaz:** iPhone hoparlör/mikrofon lifecycle, kesme davranışı, Android Hey Hafize, wake-word, pil ve imzalı üretim APK fiziksel cihazda doğrulanmadı.
+7. **Gece bakımı:** 04:00 İstanbul zamanlayıcı kodu ve sentetik testleri var; Render üretiminde 25 Aralık gerçek çalıştırma kaydı elde edilmedi. Free servis uyurken çalışma ilk tetikleyen sonraki uyanmaya kalabilir.
+8. **Türkçe yönlendirme kalitesi:** belgelerdeki %85 ve %91,7 ayrı test kümelerine aittir. Yeni sabit holdout ile %95 başarı kanıtı yok.
+9. **Performans:** 24 saat Render örneklemi en çok yaklaşık 180 MiB bellek gösterdi; 512 MB limiti altında. Request count ve latency metriği boş olduğundan p95, cold-start ve eşzamanlı yük sonucu çıkarılamaz.
+10. **Görsel üretim ilerlemesi:** #1114 açık. İlerleme yalnız gerçek image-generation event/trace/request ID ile gösterilmeli; sahte yüzde veya zamanlayıcı kullanılmamalı.
+
+Filtrelenmiş son 24 saat Render ERROR/FATAL kayıtları boştu; bu durum uygulama hatası veya işlev başarısı bulunmadığını kanıtlamaz.

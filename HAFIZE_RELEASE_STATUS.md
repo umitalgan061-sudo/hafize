@@ -214,3 +214,24 @@ Render dağıtım kayıtları: `2c77b5e166937d7b658274ea53142ae6315ad3c6` (#1555
 ### Güncel kayıt — 17 Aralık 2026, canlı sekme model döngüsü
 
 Render ana uygulama `e43914a4d1b99b16823205f7cb588fc44c33c466` (#1621) korumalı yayın iş akışı [50066525063](https://github.com/umitalgan061-sudo/hafize/actions/runs/50066525063) ile yayında; önceki canlı `71d0701`. Açılış 6,9 sn, bellek 144 MB / 512 MB, şifreli yedek çalışıyor. Ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı. Bulut tarayıcı işçisi (hafize-browser-worker) bu değişiklikten etkilenmiyor ve güncellenmedi; döngü sahibin yerel yardımcısında çalışıyor. Geri dönüş: `71d0701` için mevcut yayın iş akışının tek `workflow_dispatch` çalıştırması.
+
+## Güncel kayıt — 25 Aralık 2026
+
+### Ana sürüm
+
+- Main SHA: `fc36a58bccd6e8fa9ca6556b507d1654ae4fa6d4`.
+- GitHub Actions kalite: [51780965390](https://github.com/umitalgan061-sudo/hafize/actions/runs/51780965390) — Node 24.21, Node 26.10, full regression, Windows Chromium başarılı.
+- Korumalı Render release: [51781215380](https://github.com/umitalgan061-sudo/hafize/actions/runs/51781215380) — başarılı.
+- Render service: `hafize-free`, deploy `dep-dcn5jvuk1f9s73fsbing`, SHA `fc36a58...`, durum `live`.
+- Release logu: `Doğrulandı: Hafize Render fc36a58... yayında ve /api/health/live yanıt veriyor.`
+- Render Free: 512 MB, tek instance, uyku davranışı; kalıcı disk yok, `/tmp` geçici.
+- Seçilmiş son 24 saat ERROR/FATAL log sorgusunda ana servis ve browser-worker için kayıt dönmedi. Request/latency metriği boş olduğundan performans SLO'su çıkarılamaz.
+- 24 saatlik bellek örnekleminde en yüksek değer 188,747,780 byte (yaklaşık 180 MiB). CPU örnekleri seyrek ve çok düşük; yük testi yerine geçmez.
+
+### Browser worker
+
+Son bilinen live işçi deploy'u `dep-dcltgf61egvs73d7r3o0`, commit `165d83da6c361ed6b7fbb03d63e3508103602b40` (23 Aralık). Worker servisinin `healthCheckPath` alanı boş. Backend/worker Git SHA farkı beklenen durumdur; #1731 ile smoke verifier kaynak fingerprint'lerini karşılaştırır. Ancak gerçek worker `/health` ile backend `/api/browser/versions` cevabını bu denetimde doğrudan alıp karşılaştırma kanıtı elde edilmedi.
+
+### Release sınırları
+
+Bu release, canlı backend SHA'sını ve liveness'i doğrular; gerçek sahip oturumu, model inference, sohbet, memory, task, backup restore, browser automation veya fiziksel cihaz kabulü demek değildir. Geri alma yalnızca mevcut korumalı `hafize-render-release.yml` prosedürüyle yapılmalıdır.

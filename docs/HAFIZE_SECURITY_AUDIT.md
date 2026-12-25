@@ -30,3 +30,25 @@ Ciddi açık bulunmadı. Bir sertleştirme bu denetimle eklendi (HSTS). Açık k
 1. Sahip oturumunun geri yüklenmesi hâlâ Upstash'e bağlı (`HAFIZE_KNOWN_ISSUES.md`, bulgu 4). Upstash kotası dolarsa yönetim sayfası açılmayabilir.
 2. Şifreli yedeğin etkin hedefi yok. GitHub yedeği için Render'da `HAFIZE_BACKUP_GITHUB_REPO` ve `HAFIZE_BACKUP_GITHUB_TOKEN` tanımlanmalı (**KULLANICI**, `docs/HAFIZE_BACKUP_GITHUB.md`).
 3. Dışarıdan sızma testi ve canlıda XSS/CSRF denemesi yapılmadı; bu denetim kod ve yapılandırma incelemesidir.
+
+## Güncelleme — 25 Aralık 2026
+
+Bu kayıt 25 Aralık'ta merge edilen dar kapsamlı değişikliklerin güvenlik etkisini ve denetimin sınırlarını ekler; tam bir dış penetrasyon testi değildir.
+
+### İncelenip merge edilen
+
+- NVIDIA 401 cooldown (#1723): aynı NVIDIA credential ile farklı model denemelerinin tekrar tekrar başarısız olmasını durdurur; bağımsız sağlayıcı fallback'leri ve kota limitleri korunur. Cooldown process-local ve 6 saatliktir.
+- Free provider catalog (#1728/#1729): metadata salt okunur ve advisory; model erişimi, ücretsiz hak, fiyat veya provider enablement oluşturmaz. Katalog sahip komutuyla çalışır; upstream snapshot sadece veri.
+- Model capability metadata (#1732): sabit HTTPS GET, redirect:error, response/time bounds, 24h cache, son başarılı snapshot. Prompt, credential, fiyat ve kullanıcı içeriği gönderilmez.
+- Browser worker verifier (#1731): Git commit SHA eşitliği yerine source fingerprint eşleşmesini fail-closed kontrol eder. Gerçek worker endpoint eşleşmesi ayrıca doğrulanmalı.
+
+### Açık güvenlik riskleri / kanıt boşlukları
+
+1. Sahip oturumunun kurtarılması Upstash'e bağlı; kota ve outage davranışları canlı ortamda test edilmedi. Secret değerleri okunmadı.
+2. Önceki denetimde GitHub backup hedefinin yapılandırılmadığı raporlanmıştı. 25 Aralık'ta secret değerleri veya yedek verileri okunmadı; read-back/restore kanıtı yok.
+3. Render Free disk geçici `/tmp`; gerçek disk kaybı/restore tatbikatı yapılmadı.
+4. Worker `/health` ve backend `/api/browser/versions` fingerprint karşılaştırması doğrudan dış ortamda tamamlanmadı; yalnız backend `/api/health/live` release doğrulandı.
+5. Canlı authenticated XSS/CSRF/SSRF, session fixation, OAuth abuse veya dış penetrasyon testi yapılmadı.
+6. Gerçek kullanıcı hesabı, connector yazma ve cihaz testleri yapılmadı.
+
+Hassas veriye erişim, auth/CSRF/rate limit/approval politikalarını gevşetme, kullanıcı verisini silme, ücretsiz kotaları aşma veya ücretli provider'ı otomatikleştirme yapılmadı.

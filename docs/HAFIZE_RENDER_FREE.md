@@ -66,3 +66,14 @@ otomatik olarak Render'a çevirmiyoruz.
 - [Render ortam değişkenleri](https://render.com/docs/configure-environment-variables)
 - [Hafize Cloud Run alternatifi](HAFIZE_CLOUD_RUN_BACKEND.md): ücret ve
   Google Cloud kaynakları gerektirebileceği için **bu Free kurulumunda kullanılmaz**.
+
+## 25 Aralık 2026 — ölçülmüş servis notu
+
+- `hafize-free` servisinin Render planı Free, Frankfurt, Docker, tek instance ve 512 MB bellek sınırıdır. Otomatik deploy kapalıdır; yayın korumalı `hafize-render-release.yml` ile yapılır.
+- Render `/tmp` geçicidir; kalıcı disk yoktur. SQLite veya süreç içi dosyaları tek kalıcı kaynak olarak kabul etme.
+- Son 24 saat bellek örneklerinde gözlenen en yüksek değer 188,747,780 byte (yaklaşık 180 MiB). Örnekler seyrektir; yoğunluk veya uzun süreli memory leak testi değildir.
+- CPU metrik örnekleri çok düşüktür; request count ve HTTP latency zaman serileri boş döndüğünden p95/cold-start/concurrency performans sonucu çıkarılamaz.
+- Seçilmiş son 24 saat ERROR/FATAL Render log sorgusu ana servis ve worker için boş döndü. Uygulama içi hataların veya dış sağlayıcı cevaplarının hiç bulunmadığı anlamına gelmez.
+- Upstash ve şifreli backup hedeflerinin gerçek kota/erişim/read-back durumları bu denetimde doğrulanmadı; secret değerleri okunmadı.
+
+**Operasyonel sonuç:** 512 MB Free plan için bu örneklemde bellek açısından acil baskı görülmedi; fakat veri kalıcılığı ve gerçek workload performansı kanıtlanmış değildir. Free plan kısıtlarını aşmak için yeni ücretli servis veya kota aşımı kullanılmayacaktır.
