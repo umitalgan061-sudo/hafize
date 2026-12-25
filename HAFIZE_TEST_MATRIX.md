@@ -386,7 +386,7 @@ Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak me
 | Model metadata PR | #1732 / run `51780611856` | Dört zorunlu kapı başarılı |
 | Worker fingerprint verifier | #1731 / run `51779909419` ve public release verification `51779909447` | CI başarılı; gerçek worker HTTP eşleşmesi ayrıca doğrulanmalı |
 | Render deploy | `dep-dcn5jvuk1f9s73fsbing`, SHA `fc36a58...` | Render kaydında live |
-| Backend liveness | Korumalı release `51780519800` | Önceki live SHA `1f351189...` için `/api/health/live` geçti |
+| Backend liveness | Korumalı release `51781215380` | Güncel live SHA `fc36a58...` için `/api/health/live` geçti |
 | Browser worker live fingerprint | Gerçek `/health` ↔ `/api/browser/versions` | Bu denetimde doğrulanmadı |
 | Gerçek sahip oturumu | Chat, tasks, memory, connectors, admin | Denenmedi |
 | Backup read-back / boş-disk restore | Gerçek hedef ve aynı anahtarla | Kanıt yok |
