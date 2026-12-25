@@ -373,3 +373,26 @@ Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak me
 | Üretim | Render `e43914a` yayında; ana sayfa, kısa sağlık yanıtı ve oturumsuz özel API reddi doğrulandı | Geçti |
 | Üretim, gerçek model | Sahip oturumuyla `/api/browser-agent/step` üzerinden gerçek Groq/NVIDIA kararı | Denenmedi |
 | Fiziksel cihaz | Windows bilgisayar, PWA, Android | Denenmedi |
+
+## 25 Aralık 2026 — güncel CI kanıtı
+
+| Alan | Kanıt | Sonuç |
+|---|---|---|
+| Main quality | Actions run `51780965390`, SHA `fc36a58...` | Başarılı |
+| Node 24.21 | Aynı main run | Başarılı |
+| Node 26.10 | Aynı main run | Başarılı |
+| Full Vitest regression | Aynı main run | Başarılı |
+| Windows local Chromium startup | Aynı main run | Başarılı |
+| Model metadata PR | #1732 / run `51780611856` | Dört zorunlu kapı başarılı |
+| Worker fingerprint verifier | #1731 / run `51779909419` ve public release verification `51779909447` | CI başarılı; gerçek worker HTTP eşleşmesi ayrıca doğrulanmalı |
+| Render deploy | `dep-dcn5jvuk1f9s73fsbing`, SHA `fc36a58...` | Render kaydında live |
+| Backend liveness | Korumalı release `51780519800` | Önceki live SHA `1f351189...` için `/api/health/live` geçti |
+| Browser worker live fingerprint | Gerçek `/health` ↔ `/api/browser/versions` | Bu denetimde doğrulanmadı |
+| Gerçek sahip oturumu | Chat, tasks, memory, connectors, admin | Denenmedi |
+| Backup read-back / boş-disk restore | Gerçek hedef ve aynı anahtarla | Kanıt yok |
+| Android / iPhone fiziksel kabul | Wake-word, mic/speaker, signed APK | Denenmedi |
+| Gece bakım üretim kaydı | Gerçek Render task/log | Kanıt yok |
+
+PR #1729'un ilk CI koşusu, snapshot tarih ve model sayısına sabitlenmiş iki test sebebiyle başarısız oldu. Testler snapshot kaynağına bağlandı ve tekrar koşusunda tüm dört zorunlu kapı geçti. Test kaldırılmadı veya gevşetilmedi.
+
+Bu matriste "CI başarılı" gerçek hesaba giriş, gerçek provider inference, gerçek cihaz veya backup restore kanıtı olarak yorumlanmamalıdır.
