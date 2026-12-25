@@ -399,7 +399,7 @@ Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak me
 - Main CI `51780965390`: Node 24.21, Node 26.10, full Vitest regression ve Windows Chromium geçti.
 - #1732 PR CI `51780611856`: aynı dört zorunlu kapı geçti.
 - Render ana servis deployment `dep-dcn5jvuk1f9s73fsbing`: SHA `fc36a58...`, durum `live`.
-- Önceki korumalı release `51780519800`, SHA `1f351189...` için `/api/health/live` doğruladı. Yeni SHA'nın Render deploy kaydı live; yeni release iş akışı kontrolü ayrıca izlenmelidir.
+- Korumalı release `51781215380` başarılı tamamlandı; `fc36a58...` için `/api/health/live` yanıtı doğrulandı. Render deploy kaydı da aynı SHA'yı `live` gösteriyor.
 - Son 24 saat seçilmiş ERROR/FATAL Render log sorgusu ana servis ve worker için boş döndü. Bu, tüm HTTP isteklerinin hatasız olduğunu kanıtlamaz.
 
 ### Henüz doğrulanmayan
