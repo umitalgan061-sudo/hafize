@@ -136,3 +136,39 @@ Kanıt sütunundaki dosya adları `main`'dendir. Bu ilk tam geçiştir; her sat�
 3. Tarayıcı ajanı: yazma, onaylı tek gönderim, sonuç doğrulama ve aynı sekmede izleme var (#1477, #1492, #1500). Açık Shadow DOM ve aynı kaynaklı iframe desteği (#1504) ve yerel açılır liste seçimi (#1506) eklendi. Sırada: canlı uçtan uca deneme.
 4. NVIDIA erişim tablosu: yönetim sayfasındaki düğmeyle canlıda ölçülecek (#1499).
 5. Kalan eski PR'lar (#1286, #1328) ve performans ölçümleri. #1283, #1100 ve #1015 tamamlandı.
+
+## 25 Aralık 2026 — yeniden değerlendirme
+
+### Kodlandı / CI geçti / main'e merge edildi / canlı
+
+- #1723: NVIDIA 401 provider-wide cooldown; main ve live.
+- #1728: Türkçe coding-agent katalog komut normalizasyonu, test ve owner-only read-only free coding catalog; main ve live.
+- #1729: FreeLLM metadata snapshot; yalnız katalog bilgisi, routing authority değil; main ve live.
+- #1731: browser-worker Git SHA eşitliği yerine source fingerprint doğrulama mantığı; main ve live backend kodunda. Gerçek worker endpoint karşılaştırması hâlâ bekliyor.
+- #1732: lazy read-only models.dev capability metadata Model Lab envanterine bağlandı; main ve live.
+
+### Açık P0/P1 boşlukları
+
+1. Upstash kota/429/5xx/network outage koşullarında gerçek sahip oturumu kurtarma kanıtı yok. Auth güvenliğini gevşetmeden ölçülmeli.
+2. Şifreli yedek hedefi, GitHub read-back ve aynı anahtar ile boş-disk restore doğrulanmadı. Render `/tmp` kalıcı değildir.
+3. Task/agent checkpoint ve duplicate mutation korumaları CI'da test edilse de gerçek sahip hesabında restart/iptal/kaldığı yerden sürdürme kabul testi yapılmadı.
+4. Ayrı Render worker'ın gerçek `source fingerprint` değerinin backend'in beklediği değerle eşleştiği live endpoint üzerinden kanıtlanmadı.
+5. Genel-purpose multi-tab interactive browser #1489 açık; mevcut iframe/worker modeli tüm internete açık güvenli browser değildir.
+6. Türkçe %95 hedefi için sabit bağımsız holdout sonucu yok. %85 ve %91,7 belgeleri ayrı test kümelerini ifade eder.
+7. 04:00 İstanbul gece bakımının gerçek Render üretim çalışması/log/task kaydı elde edilmedi; CI fake-clock çıktıları bu kanıtın yerine geçmez.
+8. iPhone/Android ses lifecycle, Hey Hafize wake-word, pil, hoparlör ve signed APK fiziksel testleri bekliyor.
+
+### P2/P3 boşlukları
+
+- Yönetim ve connector yazma izinleri gerçek sahip oturumunda; Gmail/GitHub/Canva mutasyonları için onay akışının uçtan uca kabulü.
+- Dosya/PDF/Office/CBS işlem sınırları ve büyük dosya bellek yükü.
+- Render request count/latency metrikleri boş; cold start, p95, concurrency ve gerçek browser latency ölçümleri yok.
+- Dış penetrasyon testi ve canlı XSS/CSRF/SSRF denemeleri yapılmadı.
+- #1114 görsel üretim animasyonunda gerçek image-generation event/trace ID şartı korunmalı.
+
+### Güvenli bekletmeler
+
+- #1725 resmi olmayan DeepSeek Web gateway: HOLD.
+- #1727 OpenCode Go/Zen (abonelik veya pay-per-use) ve Zen tekrar entegrasyonu: HOLD.
+- #1315 Adobe PDF Services ücretli servis: HOLD.
+- #1272 Windows pointer pilotu: endpoint güvenlik incelemesi tamamlanana kadar HOLD.
