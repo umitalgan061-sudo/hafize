@@ -385,3 +385,22 @@ Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak me
 - **Ortak canlı sekme ve kontrol devri (17 Aralık, #1619):** Yerel yardımcıda Hafize ile sen aynı Chromium sekmesini sırayla kullanıyorsunuz. Hafize sayfayı rol ve ad olarak okuyup yalnız dar adımlarla (okuma, yazma, seçme, tıklama, onaylı gönderme) çalışıyor; her komut kontrol kuşağı, belge revizyonu, tekil işlem kimliği ve en çok 15 saniyelik süre taşıyor. "Kontrolü devral" çalışan bir Hafize adımını beklemeden anında uygulanıyor ve bekleyen komutları geçersiz kılıyor. Kontrol sendeyken canlı görüntüye tıklayıp klavyeyle aynı sayfayı düzenliyorsun; geri verdiğinde Hafize sayfayı yeniden okuyor ve seçimini değiştirmiyor. Gönderim, sahibin bu revizyona bağlı 30 saniyelik onayı olmadan yapılmıyor. Gerçek Chromium testi Linux ve Windows'ta geçti (20 tur; devir onayı p95 1 ms, elle giriş yanıtı p95 yaklaşık 320 ms). Şimdilik yalnız çevrimdışı test sayfası açılıyor ve Hafize'nin adımları panelde sabit gösterim; sohbet modelinin aynı sekmeyi sürmesi, genel web erişimi ve bulut işçisi güncellemesi açık.
 
 - **Sohbet modeli canlı sekmeyi yönetiyor (17 Aralık, #1621, `e43914a`, canlı):** Sohbete “canlı sekmede …” yazınca panel açılıyor ve eşlenmiş yerel yardımcıdaki sekme kullanılıyor. Her adımda panel sayfayı okuyup “güvenilmeyen veri” etiketiyle sunucuya gönderiyor; model tek bir `browser_step` araç çağrısı (yaz, seç, tıkla, gönder, bitti, sor, durdu) veriyor. Bilinmeyen veya devre dışı hedef, tekrar, ikinci gönderim ve kullanıcının değiştirdiği alanın üzerine yazma hem sunucuda hem panelde reddediliyor. Gönderimden önce onay kartı çıkıyor ve tek gönderim yapılıyor. “Kontrolü devral” bekleyen model adımını iptal ediyor; geri verince Hafize değişiklikleri görüp söylüyor ve devam ediyor. Parola, kod, kart veya kimlik isteyen sayfalar modele hiç gönderilmiyor. Gerçek Chromium testleri Linux ve Windows'ta geçti (betikli politika, LLM değil); üretimde gerçek modelle sahip oturumu denemesi açık.
+
+## 25 Aralık 2026 — canlı ve CI kanıtlı ilerleme
+
+### Birleşen değişiklikler
+- #1723 → `73bc9a5fe8609c18243f5d8f6ce6e492d1d047b0`: NVIDIA 401 durumunda ortak anahtarı kullanan NVIDIA modelleri için 6 saatlik sağlayıcı çapında cooldown; bağımsız sağlayıcı fallback'leri korunur.
+- #1728 → `4c2623f00ba445dc646860751292e49a1a236587`: noktasız `ı` normalizasyonu sonrası "kodlama ajanları" komutu eşleşmiyordu; regex düzeltildi ve büyük harf/boşluk/soru işareti regresyonu eklendi. Katalog sahip komutuyla salt-okunur; runtime provider seçmez.
+- #1729 → `cd8a59af2222115510b7139e4f24ae1774e5af4f`: FreeLLM public provider status snapshot yenilendi. Snapshot tarihine/sayısına sabit testler snapshot kaynağına bağlandı; provider route değişmedi.
+- #1731 → `1f35118900fc8d129d77c25faf6095170fd8dea4`: browser-worker uyumluluk denetimi Git SHA karşılaştırması yerine source fingerprint sözleşmesine göre güncellendi.
+- #1732 → `fc36a58bccd6e8fa9ca6556b507d1654ae4fa6d4`: Model Lab envanterine lazy, read-only models.dev capability metaverisi eklendi; fiyat/ücretsiz erişim/API yetkisi iddiası yok.
+
+### Kalite ve yayın
+- Main CI `51780965390`: Node 24.21, Node 26.10, full Vitest regression ve Windows Chromium geçti.
+- #1732 PR CI `51780611856`: aynı dört zorunlu kapı geçti.
+- Render ana servis deployment `dep-dcn5jvuk1f9s73fsbing`: SHA `fc36a58...`, durum `live`.
+- Önceki korumalı release `51780519800`, SHA `1f351189...` için `/api/health/live` doğruladı. Yeni SHA'nın Render deploy kaydı live; yeni release iş akışı kontrolü ayrıca izlenmelidir.
+- Son 24 saat seçilmiş ERROR/FATAL Render log sorgusu ana servis ve worker için boş döndü. Bu, tüm HTTP isteklerinin hatasız olduğunu kanıtlamaz.
+
+### Henüz doğrulanmayan
+Sahip oturumu, gerçek chat/agent/memory/task/connector akışları; Upstash kota/arıza tatbikatı; gerçek GitHub backup read-back/restore; browser-worker runtime fingerprint endpoint'i; 04:00 bakımın gerçek üretim kaydı; iPhone/Android fiziksel cihaz kabulü.
