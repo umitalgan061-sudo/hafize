@@ -154,3 +154,30 @@ Mevcut araştırma motorunda aynı alan adı ve yeterince uzun birebir kaynak me
 - Birleşti ve canlı: #1619 (ortak sekme, `71d0701`), #1620 (belgeler), #1621 (model döngüsü, `e43914a`).
 - Sıradaki adımlar: sahip oturumuyla gerçek model denemesi; genel web için korumalı alan ve SSRF/DNS denetimi; çoklu sekme araştırması; giriş ekranında kullanıcıya devir; Network Inspector ve Kent Rehberi katman denetimi; sesle tarayıcı komutu; ölçülmüş performans hedefleri.
 - Bulut işçisi güncellemesi sahibin Render panelinden yapılır; bu oturumun Render erişimi yok.
+
+## 25 Aralık 2026 — güncel devir kaydı
+
+### Kaynak ve yayın
+- GitHub main: `fc36a58bccd6e8fa9ca6556b507d1654ae4fa6d4`.
+- CI: `51780965390` başarıyla tamamlandı (Node 24.21, Node 26.10, tam regresyon, Windows Chromium).
+- Render `hafize-free`: `dep-dcn5jvuk1f9s73fsbing`, aynı SHA, `live`. Son onaylı korumalı release run `51780519800`, önceki SHA `1f351189...` için yalnız `/api/health/live` doğrulamasını açıkça kaydetti.
+- Browser worker: ayrı Free servis `hafize-browser-worker`; son bilinen live deploy `dep-dcltgf61egvs73d7r3o0`, commit `165d83da6c361ed6b7fbb03d63e3508103602b40` (23 Aralık). Worker'ı gereksiz yere yeniden deploy etme. Eşleşme Git SHA değil source fingerprint ile yapılmalı; gerçek endpoint eşleşmesi henüz ölçülmedi.
+
+### Birleşen PR'lar
+- #1723 NVIDIA 401 provider cooldown
+- #1728 Türkçe coding-agent komut normalizasyonu ve sahip-komutlu read-only katalog
+- #1729 FreeLLM dizin snapshot ve zamana bağlı regresyon
+- #1731 browser-worker source fingerprint verifier
+- #1732 Model Lab read-only model capabilities
+
+Eski PR'lar #1724, #1726, #1713 ve #1730 aynı özelliklerin güncel tabandaki yenileriyle değiştirildiği için kapatıldı. #1725 resmi olmayan DeepSeek Web gateway, #1727 ücretli olabilen OpenCode Go/Zen sebebiyle HOLD.
+
+### Güvenli sonraki adımlar
+1. Önce Upstash erişim/kota bağımlılığını gerçek sahip oturumunda ve kullanıcı verisini değiştirmeyen kontrollü testle ölç.
+2. GitHub backup hedefi ve token varlığını secret değerlerini okumadan doğrula; şifreli snapshot read-back ve ayrı boş-disk restore kanıtı olmadan "backup aktif" deme.
+3. Render Free `/tmp` kalıcı değildir; veri kalıcılığı hakkında kullanıcıya açık uyarı tut.
+4. Browser worker fingerprint endpoint'ini gerçek ortamda doğrula; DNS/erişim başarısızsa "bilinmiyor" yaz.
+5. 04:00 gece bakımının gerçek üretim logunu ve task kaydını kontrol et; test fixture loglarını üretim kanıtı sayma.
+6. Gerçek sahip oturumu ve fiziksel cihaz olmadan sohbet/voice/Hey Hafize/Android kabul testi tamamlandı deme.
+
+Tüm kod değişikliklerini ayrı branch + PR + zorunlu CI + korumalı `hafize-render-release.yml` yolu ile yap. Secret veya kullanıcı verisi okumadan çalış; kullanıcı kotasını tüketen canlı model ölçümü başlatma.
