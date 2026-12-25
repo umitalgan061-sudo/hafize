@@ -17,17 +17,23 @@ export async function verifyBackend({fetchImpl=fetch,expectedRevision=''}={}){
  const {body:live}=await readJson(fetchImpl,BACKEND+'/api/health/live');
  if(live.status!=='ok'||!SHA.test(String(live.revision??'')))throw Error('BACKEND_REVISION_UNAVAILABLE');
  if(expectedRevision&&live.revision!==expectedRevision)throw Error('BACKEND_REVISION_MISMATCH');
+ // Worker and backend deploys may have different commit SHAs when unrelated app files changed.
+ // The app publishes the exact worker source fingerprint it expects; compare that runtime contract
+ // instead of requiring both independently deployed services to share a Git commit.
+ const {body:engine}=await readJson(fetchImpl,BACKEND+'/api/browser/versions');
+ if(!SHA.test(String(engine.commit??''))||String(engine.commit).toLowerCase()!==String(live.revision).toLowerCase())throw Error('BACKEND_ENGINE_REVISION_MISMATCH');
+ if(!WORKER_SOURCE.test(String(engine.worker??'')))throw Error('BROWSER_WORKER_EXPECTATION_INVALID');
  const {body:worker}=await readJson(fetchImpl,WORKER+'/health');
  if(worker.ok!==true||worker.mode!=='isolated-browser-worker'||worker.protocol!==2||
     !SHA.test(String(worker.commit??''))||!WORKER_SOURCE.test(String(worker.source??'')))throw Error('BROWSER_WORKER_HEALTH_INVALID');
- if(String(worker.commit).toLowerCase()!==String(live.revision).toLowerCase())throw Error('BROWSER_WORKER_REVISION_MISMATCH');
+ if(worker.source!==engine.worker)throw Error('BROWSER_WORKER_SOURCE_MISMATCH');
  const {body:health}=await readJson(fetchImpl,BACKEND+'/api/health');
  const {body:ready,httpStatus:readinessHttp}=await readJson(fetchImpl,BACKEND+'/api/health/ready',true);
  const {body:release}=await readJson(fetchImpl,FRONTEND+'/release.json');
  if(expectedRevision&&release.commit!==expectedRevision)throw Error('FRONTEND_REVISION_MISMATCH');
  if(health.status!=='ok'||!['ready','degraded','blocked','unknown'].includes(ready.state)||!SHA.test(String(release.commit??'')))throw Error('BACKEND_READINESS_INVALID');
  const components=Object.fromEntries(['auth','pwa','skills','memory','schedule','connectors','model','release'].map(key=>{const state=health.readiness?.components?.[key];return [key,['ready','warning','blocked','unknown'].includes(state)?state:'unknown'];}));
- return {backendRevision:live.revision,frontendRevision:release.commit,revisionsMatch:live.revision===release.commit,browserWorkerHealthy:true,browserWorkerRevision:worker.commit,browserWorkerProtocol:worker.protocol,browserWorkerSourceFingerprint:worker.source,readiness:ready.state,readinessHttp,components,nvidiaConfigured:health.nvidiaConfigured===true,githubWriteConfigured:health.githubWriteConfigured===true,scheduleApiConfigured:health.scheduleApiConfigured===true,scheduleWorkerConfigured:health.scheduleWorkerConfigured===true,providerInferenceTested:false,ownerSessionTested:false};
+ return {backendRevision:live.revision,frontendRevision:release.commit,revisionsMatch:live.revision===release.commit,browserWorkerHealthy:true,browserWorkerRevision:worker.commit,browserWorkerProtocol:worker.protocol,browserWorkerSourceFingerprint:worker.source,browserWorkerExpectedSourceFingerprint:engine.worker,browserWorkerSourceMatches:true,readiness:ready.state,readinessHttp,components,nvidiaConfigured:health.nvidiaConfigured===true,githubWriteConfigured:health.githubWriteConfigured===true,scheduleApiConfigured:health.scheduleApiConfigured===true,scheduleWorkerConfigured:health.scheduleWorkerConfigured===true,providerInferenceTested:false,ownerSessionTested:false};
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{const report=await verifyBackend({expectedRevision:process.env.HAFIZE_EXPECTED_REVISION||''});console.log(JSON.stringify(report,null,2));if(process.env.GITHUB_STEP_SUMMARY){const {appendFileSync}=await import('node:fs');appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Public backend smoke test\n\n'+Object.entries(report).map(([key,value])=>'- '+key+': '+(typeof value==='object'?JSON.stringify(value):String(value))).join('\n')+'\n');}if(report.readinessHttp!==200||!['ready','degraded'].includes(report.readiness))process.exitCode=1;}
