@@ -209,3 +209,24 @@ Kaynak: Ümit ALGAN'ın 17 Aralık 2026 tarihli 20 bölümlük talebi.
 - P1: çoklu sekme araştırması; yerel + bulut motor seçimi; form, dosya ve giriş devri; Browser Intelligence ve Network Inspector.
 - P2: sesle tarayıcı komutları; PWA/Android; ölçülmüş performans ve üretim denetimi.
 - Değişmez kurallar: ek ücret yok, ücretli kaynak yok, kota aşımı yok, kullanıcı verisi silinmez, güvenlik politikaları zayıflatılmaz, site korumaları aşılmaz, sahte araç sonucu yok.
+
+## 25 Aralık 2026 — doğrulanmış üretim kontrol noktası
+
+Bu bölüm 25 Aralık 2026 tarihli GitHub, Actions ve Render denetimine göre eklenmiştir. Eski tarihli durum notları kendi tarihleri için korunur; aşağıdaki kayıt onların yerine geçmez.
+
+- **Main:** `fc36a58bccd6e8fa9ca6556b507d1654ae4fa6d4`.
+- **CI:** `51780965390` — Node 24.21, Node 26.10, tam Vitest regresyonu ve Windows Chromium kontrolleri başarılı.
+- **Render ana servis:** `hafize-free`, `dep-dcn5jvuk1f9s73fsbing`, `fc36a58...`, durum `live`. Free plan, 512 MB, tek instance, otomatik deploy kapalı.
+- **Birleşen iyileştirmeler:** #1723 NVIDIA anahtarı 401 sonrası sağlayıcı çapında bekletme; #1728 Türkçe kodlama ajanı komut normalizasyonu ve sahip-komutlu salt-okunur katalog; #1729 FreeLLM dizin snapshot'ı; #1731 backend/worker kaynak parmak izi karşılaştırma sözleşmesi; #1732 Model Lab salt-okunur model kabiliyet metaverisi.
+- **Ücretsiz çalışma:** katalog/metaveri yalnız bilgi amaçlıdır; model yönlendirmesini veya sağlayıcı etkinleştirmesini otomatik değiştirmez. Ücretli OpenCode Go/Zen ve resmi olmayan DeepSeek Web gateway HOLD'dadır.
+
+### Sıradaki öncelikler
+
+1. Upstash 429/5xx/kota ve bağlantı kesintisinde sahip oturumu kurtarma akışını, gerçek yapılandırma ve gizli anahtarları açığa çıkarmadan doğrula.
+2. GitHub şifreli yedek hedefinin gerçekten yapılandırıldığını, snapshot read-back ve izole boş-disk restore tatbikatını kanıtla; hedef yoksa etkin deme.
+3. Browser-worker `/health` ile backend `/api/browser/versions` kaynak fingerprint eşleşmesini gerçek ortamda doğrula. Git SHA eşitliği kabul kriteri değildir.
+4. Gerçek sahip oturumuyla sohbet, görev, hafıza, yönetim ve connector akışlarını; gerçek telefonla ses ve Android davranışını kabul testine al.
+5. Genel amaçlı çok sekmeli browser'ı yalnız ayrı sandbox/egress sınırı ve credential izolasyonu kanıtlandıktan sonra ele al.
+6. Bağımsız Türkçe holdout, görev kurtarma/duplicate-mutation ve performans ölçümlerini yeni kanıtla tamamla.
+
+**Tamamlandı iddiası yok:** Canlı Render deploy kaydı, her oturum/cihaz/backup/browser/agent akışının gerçek kullanıcı doğrulaması anlamına gelmez.
