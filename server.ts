@@ -19,6 +19,7 @@ import {createDedicatedChat} from './lib/dedicated-chat.ts';
 import {createOpenRouterChat} from './lib/openrouter-chat.ts';
 import {createFreeLlmProviderPool} from './lib/free-llm-provider-pool.ts';
 import {getFreeLlmProviderDirectoryStatus} from './lib/free-llm-provider-directory.ts';
+import {createFreeCodingOfferCatalog,freeCodingCatalogCommand,formatFreeCodingCatalog} from './lib/free-coding-offer-catalog.ts';
 import {createOpenAIFreeCreditFallback} from './lib/openai-free-credit-fallback.ts';
 import {waitForFirstVoiceText} from './lib/voice-first-text.ts';
 import {isFastStandaloneChat,FAST_CHAT_SYSTEM_PROMPT} from './public/typed/fast-chat-routing.ts';
@@ -202,6 +203,8 @@ const MODEL_LAB = LAB_DIRECT ? createModelLab({
   specialistModels: (process.env.HAFIZE_MODEL_LAB_EMBEDDINGS || [EMBED_3_1B,EMBED_35_1B,EMBED_35_8B].join(',')).split(',').map(id=>id.trim()),
   request: (path, body, signal) => NVIDIA_LAB_FETCH(path==='/decisions'?'https://integrate.api.nvidia.com/v1/decisions':path==='/reranking'?rerankerUrl(body?.model):LAB_DIRECT.baseUrl + path, { method: body ? 'POST' : 'GET', redirect: 'error', signal, headers: { Authorization: 'Bearer ' + LAB_DIRECT.apiKey, Accept: body?.stream===true?'text/event-stream':'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 }) : null;
+// Explicit owner command only; no startup fetch and no provider is enabled from catalogue data.
+const FREE_CODING_OFFER_CATALOG=createFreeCodingOfferCatalog();
 // NVIDIA's /models list includes models this key cannot call, so the alphabetical first entry is often unusable.
 let RUNTIME_EVIDENCE;
 let mistralAgentPauseUntil=0;
@@ -1983,11 +1986,23 @@ async function handleAgentRunInBudget(req, res, internalResume=null) {
     return;
   }
 
+  // External free-coding offers are read-only metadata and never become routing candidates.
+  const freeCodingMode = !attachmentText ? freeCodingCatalogCommand(lastUserText) : null;
   // Lab requests are explicit standalone user commands, never model-triggered or delegated.
   const labCommand = !attachmentText ? modelLabCommand(lastUserText) : null;
-  if (labCommand) {
+  if (labCommand || freeCodingMode) {
     const authorized = allowSafeGitHubAutonomy({ optedIn: true, authenticatedRuntime: GITHUB_AUTONOMY_RUNTIME_CONFIG.authRequired, principal, configuredOwnerId: GITHUB_AUTONOMY_RUNTIME_CONFIG.authSubject, agentId: agent.id, primaryAgentId: AGENT_REGISTRY.defaultAgent });
-    if (!authorized) { await finishWithAnswer('Model Laboratuvarı: doğrulanmış hesap sahibi olarak Hafize ana ajanında oturum açmalısın (MODEL_LAB_OWNER_REQUIRED). Anahtarı sohbete yazma.', false, true); return; }
+    if (!authorized) { await finishWithAnswer('Model Laboratuvarı ve ücretsiz kodlama kataloğu yalnızca doğrulanmış hesap sahibi oturumunda kullanılabilir (MODEL_LAB_OWNER_REQUIRED). Anahtarı sohbete yazma.', false, true); return; }
+    if (freeCodingMode) {
+      try {
+        const catalog = await FREE_CODING_OFFER_CATALOG.refresh(requestAbort.signal);
+        await finishWithAnswer(formatFreeCodingCatalog(catalog, freeCodingMode), false);
+      } catch (error) {
+        const code = typeof error?.message === 'string' && /^FREE_CODING_CATALOG_[A-Z0-9_]+$/.test(error.message) ? error.message : 'FREE_CODING_CATALOG_REFRESH_FAILED';
+        await finishWithAnswer('Ücretsiz kodlama kataloğu güncellenemedi: ' + code + '. Son başarılı snapshot varsa katalog komutunu yeniden deneyebilirsin.', false, true);
+      }
+      return;
+    }
     if (!MODEL_LAB) { const reason=LAB_CONNECTION.reason==='NVIDIA_KEY_MISSING'?'Sunucuda ayrı NVIDIA_API_KEY yapılandırılmamış. Gateway anahtarı laboratuvar için kullanılmaz.':'Doğrudan resmi NVIDIA API uç noktası yapılandırılmamış.';await finishWithAnswer('Model Laboratuvarı kullanılamıyor: '+reason+' (MODEL_LAB_UNAVAILABLE). Anahtar veya gizli bilgileri sohbete yazma.',false,true);return; }
     try {
       if (labCommand.action === 'council') { await finishWithAnswer(formatCouncil(await MODEL_LAB.council(labCommand.question, requestAbort.signal)), false); return; }
