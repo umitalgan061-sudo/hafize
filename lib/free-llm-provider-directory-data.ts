@@ -1,15 +1,15 @@
-// Generated from open-free-llm-api/awesome-freellm-apis/status.json.
-// Refresh via scripts/refresh-free-llm-provider-directory.mjs; this metadata never configures routing.
+// Generated from open-free-llm-api/awesome-freellm-apis/status.json. Do not edit by hand.
+// Provider metadata never activates a model or changes pinned runtime endpoints.
 export const FREE_LLM_PROVIDER_DIRECTORY_SNAPSHOT = {
-  "catalog_updated_at": "2026-12-23",
-  "generated_at": "2026-12-23",
+  "catalog_updated_at": "2026-12-24",
+  "generated_at": "2026-12-24",
   "dashboard_url": "https://freellm.net/free-llm-api-status",
   "summary": {
     "total_providers": 23,
     "operational": 23,
     "degraded": 0,
     "offline": 0,
-    "total_free_models": 302
+    "total_free_models": 301
   },
   "providers": [
     {
@@ -43,7 +43,7 @@ export const FREE_LLM_PROVIDER_DIRECTORY_SNAPSHOT = {
       "provider": "OpenRouter",
       "slug": "openrouter",
       "status": "Operational",
-      "free_models_count": 27,
+      "free_models_count": 26,
       "max_context": 1048576,
       "verified_protocols": [
         "OpenAI Chat Completions",
@@ -201,19 +201,6 @@ export const FREE_LLM_PROVIDER_DIRECTORY_SNAPSHOT = {
       "api_key_url": "https://www.aionlabs.ai/app/api-keys/"
     },
     {
-      "provider": "Gonka Broker",
-      "slug": "gonka-broker",
-      "status": "Operational",
-      "free_models_count": 4,
-      "max_context": 400000,
-      "verified_protocols": [
-        "OpenAI Compatible"
-      ],
-      "tagline": "",
-      "base_url": "https://proxy.gonkabroker.com/v1",
-      "api_key_url": "https://app.gonkabroker.com/signup"
-    },
-    {
       "provider": "Z AI (Zhipu AI)",
       "slug": "z-ai-zhipu-ai",
       "status": "Operational",
@@ -225,6 +212,19 @@ export const FREE_LLM_PROVIDER_DIRECTORY_SNAPSHOT = {
       "tagline": "Zhipu GLM-4.7-Flash — 200K context, no credit card, 1 concurrent request.",
       "base_url": "https://open.bigmodel.cn/api/paas/v4",
       "api_key_url": "https://open.bigmodel.cn/usercenter/apikeys"
+    },
+    {
+      "provider": "Gonka Broker",
+      "slug": "gonka-broker",
+      "status": "Operational",
+      "free_models_count": 4,
+      "max_context": 400000,
+      "verified_protocols": [
+        "OpenAI Compatible"
+      ],
+      "tagline": "",
+      "base_url": "https://proxy.gonkabroker.com/v1",
+      "api_key_url": "https://app.gonkabroker.com/signup"
     },
     {
       "provider": "Perch AI",
