@@ -1,4 +1,4 @@
-import {GLM_FLASH,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './model-ids.ts';
+import {GLM_FLASH,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_NANO_OMNI,NEMOTRON_SUPER_VL,STEP_5_PREVIEW} from './model-ids.ts';
 import {completionOrigin} from './model-response-origin.ts';
 import {parseModelJson} from './model-services.ts';
 
@@ -28,13 +28,13 @@ export const VISION_JUDGE_PROJECTS: ReadonlySet<string> = new Set(['retake']);
 export const VISION_JUDGE_DEFAULT_MODELS: readonly string[] = Object.freeze([
   NEMOTRON_SUPER_VL,
   MISTRAL_LARGE_4,
-  'stepfun-ai/step-5-preview',
+  STEP_5_PREVIEW,
   GLM_FLASH
 ]);
 // Asked only when too few panel models answered (missing, throttled, no image input).
 export const VISION_JUDGE_RESERVE_MODELS: readonly string[] = Object.freeze([
   'meta/muse-glimmer-30b',
-  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  NEMOTRON_NANO_OMNI,
   LLAMA_VISION_11B
 ]);
 export const VISION_JUDGE_LAYOUTS: readonly string[] = Object.freeze(['face', 'review-sheet']);
