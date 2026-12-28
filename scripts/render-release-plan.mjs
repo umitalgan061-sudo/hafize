@@ -6,6 +6,13 @@ export const RENDER_ORIGIN = 'https://hafize-free.onrender.com';
 export const QUALITY_WORKFLOW = 'Hafize quality';
 const SHA = /^[0-9a-f]{40}$/;
 
+/** Render deploy hooks: 200 starts immediately; 202 queues behind an active deploy. */
+export function classifyDeployHookResponse(status) {
+  if (status === 200) return { accepted: true, queued: false };
+  if (status === 202) return { accepted: true, queued: true };
+  return { accepted: false, queued: false };
+}
+
 /** Same rule as lib/github-agent-release.ts: only this service's hook, only the key parameter. */
 export function validateDeployHook(value) {
   let hook;
