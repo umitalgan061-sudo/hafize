@@ -122,7 +122,7 @@ export function isPlaybackEcho(value:unknown,reference:unknown):boolean{
 
 /** A pause after a conjunction often means the speaker has not finished. */
 export function voiceEndOfTurnDelay(text:string,ios:boolean):number{
- const unfinished=/(?:^|\s)(?:ve|veya|ya da|ama|fakat|ancak|çünkü|yani|mesela|örneğin|eğer|şey|sonra|ile|hem|ki|diye|özellikle|oysa|halbuki|gibi|şöyle|böyle)\s*(?:[,;:]|\.{3,}|…)?$/iu.test(text.trim())||/(?:[,;:]|\.{3,}|…)\s*$/.test(text);
+ const unfinished=/(?:^|\s)(?:ve|veya|ya da|ama|fakat|ancak|çünkü|yani|mesela|örneğin|eğer|şey|sonra|ile|hem|ki|diye|özellikle|oysa|halbuki|gibi|şöyle|böyle|hayır|yok|pardon|aslında|yanlış)\s*(?:[,;:]|\.{3,}|…)?$/iu.test(text.trim())||/(?:[,;:]|\.{3,}|…)\s*$/.test(text);
  return ios?(unfinished?3600:IOS_NATURAL_END_GRACE_MS):(unfinished?1300:END_OF_TURN_MS);
 }
 
