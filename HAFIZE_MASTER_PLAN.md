@@ -247,3 +247,5 @@ Bu bölüm 25 Aralık 2026 tarihli GitHub, Actions ve Render denetimine göre ek
 - Mobil cihazlarda mevcut güvenli half-duplex geri dönüşü korunur. Görünüm, CSS/HTML/SVG ve ses arayüzü değiştirilmedi; ücretli servis veya bağımlılık eklenmedi.
 - PR CI: Node 24.21.0, Node 26.10.0, tam Vitest, Windows Chromium, production build, backend smoke ve dependency audit başarılı.
 - Kalan hedefler: fiziksel Android/iPhone loopback ve konuşma matrisi; gerçek akustik AEC ölçümü; ücretsiz ve üretim lisanslı streaming endpoint kanıtı bulunmadıkça streaming entegrasyonu yok.
+
+- Gated Render release run 52289722008 başarılı; deployment dep-dcp4sr6c6qcc73a6magg live ve SHA 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile eşleşiyor. /release.json ve /api/health/live release doğrulayıcısı tarafından kontrol edildi.

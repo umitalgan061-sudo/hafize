@@ -195,6 +195,6 @@ Tüm kod değişikliklerini ayrı branch + PR + zorunlu CI + korumalı `hafize-r
 - PR: https://github.com/umitalgan061-sudo/hafize/pull/1743
 - PR CI push ve pull_request akışları başarılı; Node 24.21, Node 26.10, full Vitest, Windows Chromium, build, backend smoke ve dependency audit geçti.
 - Kodda NIM batch endpoint VAD güçlendirildi ve applied microphone processing diagnostics eklendi. Browser SpeechRecognition ve mevcut desktop interim barge-in davranışı değiştirilmedi.
-- Render service srv-dc1valbl550s73flt7rg, Free plan, tek instance, autoDeploy=no, gated release workflow korunur. Merge SHA için yeni Render deploy kaydı ve live revision ayrıca doğrulanmalı; deploy hook'u manuel olarak ikinci kez çağırma.
+- Render service srv-dc1valbl550s73flt7rg, Free plan, tek instance, autoDeploy=no, gated release workflow korunur. Deployment dep-dcp4sr6c6qcc73a6magg live ve SHA 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile eşleşti; release run 52289722008 /release.json ve /api/health/live doğrulamasını geçti. Aynı commit için ikinci deploy başlatma.
 - Sonraki yüksek öncelik: gated release sonucu; ardından fiziksel Android Chrome / iPhone Safari kabul matrisi ve gerçek acoustic loopback ölçümü. Bunlar olmadan mobile full-duplex veya acoustic AEC tamamlandı deme.
 - NVIDIA realtime ASR ancak üretim kullanım hakkı ve sürdürülebilir ücretsiz host birlikte kanıtlanırsa yeniden değerlendirilmeli.

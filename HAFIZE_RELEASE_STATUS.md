@@ -248,5 +248,6 @@ Bu release, canlı backend SHA'sını ve liveness'i doğrular; gerçek sahip otu
 - Main SHA: 589c20778ade3b3e29c6b3f305dfd24fc307f126 (#1743 squash merge).
 - PR kalite akışları 52289029030 ve 52289035570 başarılı: Node 24.21.0, Node 26.10.0, full regression, Windows Chromium, typecheck, build, backend smoke ve dependency audit.
 - Render Free: service srv-dc1valbl550s73flt7rg, branch main, tek instance, autoDeploy=no, health path /api/health/live.
-- Gated release sonucu ayrı doğrulanmalı. Bu kayıt hazırlanırken son gözlenen Render live deployment dep-dcp45kuc6qcc73a4c4ig, SHA 6fec2f71b741721f7e5da4079a0f6ddd15f479e9 idi; merge SHA henüz Render deploy listesinde görünmüyordu.
-- /release.json ve /api/health/live yeni SHA ile doğrulanmadan #1743 canlıda kabul edilmez. GitHub merge tek başına deployment kanıtı değildir.
+- Gated release run 52289722008 başarılı tamamlandı. Render deployment dep-dcp4sr6c6qcc73a6magg 28 Aralık 2026 11:57:30Z'de live oldu; deployment commit'i 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile main merge SHA'sı aynıdır.
+- Release workflow logu /release.json ve /api/health/live kontrollerini geçti; canlı revizyonun beklenen SHA olduğu doğrulandı.
+- Canlı ölçümleri (anonim GET): açılış 9,1 sn, bellek 126 MB / 512 MB, ana sayfa ortanca 137 ms, sağlık ortanca 132 ms, başarı oranı %100, işlev kontrolleri 3/3. Bu değerler sesli sohbet latency ölçümü değildir.

@@ -421,3 +421,5 @@ Bu matriste "CI başarılı" gerçek hesaba giriş, gerçek provider inference, 
 | NVIDIA Realtime ASR üretim erişimi | Sürekli ücretsiz/üretim yetkisi doğrulanmadı | BLOCKED / NOT INTEGRATED |
 
 CI testleri fiziksel cihaz veya akustik kalite kanıtı olarak yorumlanmamalıdır.
+
+| Gated Render release + live SHA | Run 52289722008, deployment dep-dcp4sr6c6qcc73a6magg | Başarılı; /release.json ve /api/health/live doğrulandı |

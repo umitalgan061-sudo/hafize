@@ -419,5 +419,7 @@ Sahip oturumu, gerçek chat/agent/memory/task/connector akışları; Upstash kot
 - NIM batch VAD: 360 ms bounded preroll, onset confirmation, ayrı başlama/devam RMS eşikleri ve 1.3–1.8 sn sınırlı hangover. Bu enerji tabanlı endpoint algılamasıdır; neural VAD değildir.
 - AEC tanılaması: requested / supported / applied alanları ayrı; cihaz kimliği ve ham ses dışarı verilmez. Tarayıcının echoCancellation ayarını uyguladığını bildirmesi fiziksel yankı azaltma kanıtı değildir.
 - PR push kalite run 52289029030 ve PR kalite run 52289035570: Node 24.21, Node 26.10, full regression, Windows Chromium, typecheck, build, backend startup smoke ve dependency audit başarılı.
-- Render Free servisinde autoDeploy=no; merge sonrası gated main kalite/release süreci beklenir. Bu not yazılırken son bilinen live deploy dep-dcp45kuc6qcc73a4c4ig, SHA 6fec2f71b741721f7e5da4079a0f6ddd15f479e9 idi. Yeni merge SHA'nın canlıya çıktığı ayrıca doğrulanmadan tamamlandı sayılmaz.
+- Render Free servisinde autoDeploy=no. Gated release run 52289722008 başarılı tamamlandı; deployment dep-dcp4sr6c6qcc73a6magg live ve SHA 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile eşleşiyor. /release.json ve /api/health/live doğrulandı.
 - Fiziksel Android/iPhone testleri yapılmadı. Full-duplex, acoustic AEC, NVIDIA Realtime streaming ve gerçek cihaz gecikme sonuçları ölçülmedi.
+
+- Release doğrulayıcısının anonim GET ölçümleri: açılış 9,1 sn, bellek 126 MB / 512 MB, ana sayfa ortanca 137 ms, sağlık ortanca 132 ms, istek başarı oranı %100, fonksiyon kontrolü 3/3. Bu ölçümler ASR/TTS gecikmesi değildir.
