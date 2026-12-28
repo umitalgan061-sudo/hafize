@@ -3067,7 +3067,7 @@ async function handleChat(req, res) {
     model,
     messages: preparedConversation.messages,
     stream: true,
-    max_tokens: voiceConversation ? Math.min(256, boundedMaxTokens(body)) : boundedMaxTokens(body)
+    max_tokens: voiceConversation ? Math.min(384, boundedMaxTokens(body)) : boundedMaxTokens(body)
   };
   if (typeof body.temperature === 'number') payload.temperature = Math.min(Math.max(body.temperature, 0), 2);
   if (typeof body.top_p === 'number') payload.top_p = Math.min(Math.max(body.top_p, 0), 1);
