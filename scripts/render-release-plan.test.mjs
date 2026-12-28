@@ -34,8 +34,9 @@ test('the deploy URL pins the exact commit', () => {
 });
 
 test('docs, workflows and tests do not trigger a deploy; runtime files do', () => {
-  for (const path of ['docs/x.md', 'README.md', '.github/workflows/q.yml', 'lib/a.test.ts', 'public/typed/b.test.ts',
-    'scripts/test-foo.mjs', 'scripts/validate-bar.mjs', 'tests/fixture.json']) assert.equal(isRuntimePath(path), false, path);
+  for (const path of ['docs/x.md', 'README.md', '.github/workflows/q.yml', 'evals/rag/fixture.json', 'evals/voice/voice-barge-in-holdout-v1.json',
+    'lib/a.test.ts', 'public/typed/b.test.ts', 'scripts/render-release-plan.mjs', 'scripts/test-foo.mjs', 'scripts/validate-bar.mjs',
+    'tests/fixture.json']) assert.equal(isRuntimePath(path), false, path);
   for (const path of ['server.ts', 'lib/project-vision-judge.ts', 'public/sw-policy.ts', 'package.json', 'package-lock.json',
     'Dockerfile', 'render.yaml', 'scripts/render-release.mjs']) assert.equal(isRuntimePath(path), true, path);
 });
