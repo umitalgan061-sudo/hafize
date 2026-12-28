@@ -9,7 +9,7 @@ import {zerrePack,downloadZerre,deleteZerre,synthesizeZerre,zerreDownloaded} fro
 // pinned to one commit; source and license are shown so the user can see where a voice comes from.
 export interface PiperVoice { key: string; name: string; lang: string; family: string; langName: string; country: string; quality: string; speakers: number; size: number; path: string; url?: string; configUrl?: string; source?: string; license?: string; }
 export interface SpeakHandle { stop(): void; }
-export interface SpeakCallbacks { onstart?(): void; onword?(charIndex: number, charLength: number): void; onend?(): void; onerror?(error: Error): void; }
+export interface SpeakCallbacks { onready?(): void; onstart?(): void; onword?(charIndex: number, charLength: number): void; onend?(): void; onerror?(error: Error): void; }
 
 export const PIPER_PREFIX = 'piper:';
 export const SPEAKER_KEY = 'hafize.voiceOutput.speaker.v1';
@@ -426,6 +426,8 @@ export function playWavChunk(load:()=>Promise<Uint8Array>,text:string,callbacks:
   (async () => {
     const bytes = await load();
     if (stopped) return;
+    // The PCM/WAV is available now; this is distinct from the browser's play() callback.
+    callbacks.onready?.();
     const audio = (player ||= new Audio());
     playerBusy = true;
     audio.setAttribute?.('playsinline', '');

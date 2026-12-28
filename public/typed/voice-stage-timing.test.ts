@@ -6,10 +6,13 @@ describe('voice turn stage timings',()=>{
   const id=meter.begin({speechEnd:60,firstAsr:80,finalAsr:90});
   t=200;meter.mark(id,'replyVisible');t=220;meter.mark(id,'phrase');t=240;meter.mark(id,'ttsRequested','piper');
   expect(meter.summary()).toEqual([]);
+  t=300;meter.mark(id,'ttsReady','piper');
+  expect(meter.summary()).toEqual([]);
   t=540;meter.mark(id,'playback','piper');
   expect(meter.summary()[0]).toMatchObject({engine:'piper',turns:1,metrics:{
    submitted:{count:1,p50:440},response:{p50:480},synthesis:{p50:300},recognition:null,
-   asrFinalization:{count:1,p50:10},finalToSend:{count:1,p50:10},reply:{count:1,p50:100},firstAudio:{count:1,p50:340}
+   asrFinalization:{count:1,p50:10},finalToSend:{count:1,p50:10},reply:{count:1,p50:100},firstAudio:{count:1,p50:340},
+   ttsPreparation:{count:1,p50:60},readyToPlayback:{count:1,p50:240}
   }});
   t=800;meter.mark(id,'playback','piper');expect(meter.summary()[0]?.metrics.submitted?.p50).toBe(440);
  });
