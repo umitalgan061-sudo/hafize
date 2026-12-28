@@ -211,3 +211,12 @@ Filtrelenmiş son 24 saat Render ERROR/FATAL kayıtları boştu; bu durum uygula
 5. Fiziksel kabul: Android/iPhone, kulaklık, hoparlör, ekran kilidi, arka plan ve loopback testleri bu CI çalışmasında yapılmadı.
 
 #1743 CI başarıları sentetik fixture ve yazılım regresyonunu doğrular; gerçek cihaz, gerçek akustik veya üretim streaming erişimini doğrulamaz.
+ 
+## 28 Aralık 2026 — #1747 sonrası durum
+- Önceki Web Speech oturumundaki final metnin, aynı oturum sonundaki trailing interim nedeniyle kaybolması giderildi. resultIndex accumulator ve bounded cross-session continuation tamponu main'de ve Render'da live.
+- Gerçek akustik ASR doğruluğu değiştiği iddia edilmez; gerçek kayıtla WER/CER ve ASR p50/p95 henüz ölçülmedi.
+- Android Chrome ve iPhone Safari fiziksel test edilmedi; mobile half-duplex güvenli fallback korunur. Full-duplex NOT RUN.
+- Acoustic AEC: gerçek speaker-mic loopback / DSP AEC uygulanmadı; browser constraints + track settings diagnostics tek başına AEC kanıtı değildir.
+- Neural VAD: Silero/ONNX araştırma adayı; production bundle'a alınmadı. Mevcut endpoint enerjisel/RMS tabanlıdır.
+- Streaming ASR: NIM batch yolu korunur. Streaming model/container free-host + production rights şartlarını karşılamadığından entegrasyon yok.
+- Upstash backup quota pressure tek komut tahminiyle sınırlı retry uyguladı; backup 49 belleği doğrulayıp geri yükledi. Ücretli tier kullanılmadı.
