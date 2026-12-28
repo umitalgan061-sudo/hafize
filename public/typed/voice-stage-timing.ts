@@ -6,9 +6,12 @@ export type VoiceFailure = 'submitTimeout'|'emptyReply'|'ttsError'|'ttsTimeout'|
 type Attempt = {played:boolean;failure?:VoiceFailure};
 const pairs = {
   recognition:['speechStart','firstAsr'],
+  asrFinalization:['firstAsr','finalAsr'],
   endpoint:['speechEnd','sent'],
+  finalToSend:['finalAsr','sent'],
   reply:['sent','replyVisible'],
   phrase:['replyVisible','phrase'],
+  firstAudio:['replyVisible','playback'],
   synthesis:['ttsRequested','playback'],
   response:['speechEnd','playback'],
   submitted:['sent','playback'],

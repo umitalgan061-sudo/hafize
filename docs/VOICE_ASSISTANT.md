@@ -68,8 +68,10 @@ Tüm animasyonlar `prefers-reduced-motion: reduce` altında durur.
 
 - `readRecognitionText` — tüm sonuçları okur, bozuk olayları yok sayar
 - `mergeTranscript` / `normalizeTranscript` — birleştirme ve uzunluk bütçesi
-- `normalizeSpeechText` — kod bloğu, bağlantı ve markdown temizliği
+- `normalizeSpeechText` — kod bloğu, bağlantı ve markdown temizliği; seslendirme için Türkçe yüzde ve yaygın para birimi ifadelerini sözcüklere açar (görünen sohbet metnini değiştirmez)
 - `splitSpeechText` — cümle sınırlarını koruyarak parçalama
+
+Sesli sohbetin mevcut süre paneli; ilk ASR, ASR kesinleştirme, konuşma sonu-gönderim, gönderim-ilk görünür yanıt ve ilk görünür metin-ilk oynatma olayını ayrı gösterir. İlk görünür yanıt, modelin ağ seviyesindeki ilk token zamanı değildir; oynatma olayı da fiziksel olarak ses duyulduğunu kanıtlamaz.
 
 ## Kamera ve ekran karesi oturumu
 

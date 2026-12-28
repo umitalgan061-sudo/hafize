@@ -3,11 +3,14 @@ import {createVoiceTiming,voiceStageSummary} from './voice-stage-timing.ts';
 describe('voice turn stage timings',()=>{
  it('measures real callback, not queued speech, and does not invent missing ASR events',()=>{
   let t=100;const meter=createVoiceTiming(()=>t);
-  const id=meter.begin({speechEnd:60,finalAsr:90});
+  const id=meter.begin({speechEnd:60,firstAsr:80,finalAsr:90});
   t=200;meter.mark(id,'replyVisible');t=220;meter.mark(id,'phrase');t=240;meter.mark(id,'ttsRequested','piper');
   expect(meter.summary()).toEqual([]);
   t=540;meter.mark(id,'playback','piper');
-  expect(meter.summary()[0]).toMatchObject({engine:'piper',turns:1,metrics:{submitted:{count:1,p50:440},response:{p50:480},synthesis:{p50:300},recognition:null}});
+  expect(meter.summary()[0]).toMatchObject({engine:'piper',turns:1,metrics:{
+   submitted:{count:1,p50:440},response:{p50:480},synthesis:{p50:300},recognition:null,
+   asrFinalization:{count:1,p50:10},finalToSend:{count:1,p50:10},reply:{count:1,p50:100},firstAudio:{count:1,p50:340}
+  }});
   t=800;meter.mark(id,'playback','piper');expect(meter.summary()[0]?.metrics.submitted?.p50).toBe(440);
  });
  it('ignores cancelled generations, does not mix engines, and resets session data',()=>{
