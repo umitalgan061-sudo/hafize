@@ -8,10 +8,10 @@ describe('Kimi laboratory API profile',()=>{
  expect(modelLabChatPayload(body)).toEqual({model:KIMI_K31_PRO,messages,tools,max_tokens:1024,stream:false,seed:0,reasoning_effort:'low'});
  expect(body.temperature).toBe(0);
  });
- it('does not modify other models or auto-promote Kimi to production',()=>{
+ it('does not modify other models and keeps text-only specialists out of production routing',()=>{
  const body={model:'nvidia/example',temperature:0};
  expect(modelLabChatPayload(body)).toBe(body);
- expect(productionLabCandidates(['nvidia/example',KIMI_K31_PRO])).toEqual(['nvidia/example']);
+ expect(productionLabCandidates(['nvidia/example',KIMI_K31_PRO,OMNI])).toEqual(['nvidia/example',KIMI_K31_PRO]);
  });
  it('keeps Nano Omni as a multimodal lab specialist without unverified tool calling',()=>{
   expect(textOnlyLabModel(OMNI)).toBe(true);
