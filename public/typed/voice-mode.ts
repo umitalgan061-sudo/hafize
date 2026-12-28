@@ -13,6 +13,7 @@ import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
 import {FAST_VOICE_ENSURE_EVENT,FAST_VOICE_EVENT,FAST_VOICE_ID,isSlowVoice,readFastVoice,writeFastVoice} from './fast-voice.ts';
 import {createVoiceTiming,type VoiceMarks,type VoiceEngine,type VoiceFailure} from './voice-stage-timing.ts';
+import {createRecognitionTranscriptState,transcriptForSubmit,type RecognitionEventLike} from './voice-transcript-state.ts';
 
 /** A streaming reply is read as short, *complete* phrases to minimize time to first sound.
  * The cursor uses character offsets in the raw model response (not normalized speech).
@@ -313,7 +314,7 @@ const TEMPLATE = `
 type RecognitionLike = {
   lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
   start(): void; stop(): void; abort(): void;
-  onresult: ((event: { results?: ArrayLike<ArrayLike<{ transcript?: unknown }> & { isFinal?: boolean }> }) => void) | null;
+  onresult: ((event: RecognitionEventLike) => void) | null;
   onerror: ((event: { error?: string }) => void) | null; onend: (() => void) | null; onstart: (() => void) | null;
   onaudiostart?: (() => void) | null;
   onspeechstart?: (() => void) | null;
@@ -654,6 +655,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     // Never stop audio output or the reply-feed timers merely to re-arm the microphone.
     if(resumeTimer){clearTimeout(resumeTimer);resumeTimer=null;}
     clearRecognitionTimers();
+    const transcriptState=createRecognitionTranscriptState();
     let final = '';
     let interim = '';
     let errorCode = '';
@@ -749,8 +751,10 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       heardDuringReply ||= overlapsReply() || now()<echoUntil;
       // Discard echoed result segments, not the entire recognition session. A real
       // user phrase that follows an echo in the same session must still be heard.
-      const parts=Array.from(event.results??[]).filter(result=>{const echoed=isEcho(String(result?.[0]?.transcript??''));rejectedEcho ||= echoed;return !echoed;});
-      ({ final, interim } = readTranscript(parts));
+      const snapshot=transcriptState.update(event,isEcho);
+      final=snapshot.final;
+      interim=snapshot.interim;
+      rejectedEcho ||= snapshot.rejectedEcho;
       const overlappingReply = overlapsReply();
       const stableInterimBargeIn = Boolean(interim) && overlappingReply
         ? interimBargeIn.observe(interim) : false;
@@ -805,7 +809,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       if (state === 'closed' || muted || documentRef.hidden) return;
       // Only finalized words are submitted. Stable interim evidence may have
       // silenced TTS above, but it never becomes a user message on its own.
-      const said = (manualEnd&&!heardDuringReply?[final,interim].filter(Boolean).join(' '):interim?'':final).trim();
+      const said = transcriptForSubmit({final,interim,manualEnd,heardDuringReply});
       if (said && !isEcho(said)) { silentRetries = 0; completedSpeechTurns += 1; manualEnd = false; send(said,marks); return; }
       if (manualEnd) { nimCapture.close();manualEnd = false; setState('paused', 'Dinleme durduruldu. Devam etmek için küreye dokun.'); return; }
       if(interruptedBySpeech){interruptedBySpeech=false;}
