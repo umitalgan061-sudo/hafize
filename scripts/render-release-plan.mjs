@@ -17,6 +17,11 @@ export function validateDeployHook(value) {
   return valid ? { ok: true } : { ok: false, code: 'RENDER_DEPLOY_HOOK_INVALID' };
 }
 
+/** Render deploy hooks may return 202 while the accepted deployment is queued. */
+export function isAcceptedDeployStatus(status) {
+  return status === 200 || status === 202;
+}
+
 /** The hook URL that deploys exactly `sha` (Render's documented `ref` parameter). */
 export function hookForCommit(value, sha) {
   if (!validateDeployHook(value).ok) throw new Error('RENDER_DEPLOY_HOOK_INVALID');
@@ -28,7 +33,7 @@ export function hookForCommit(value, sha) {
 
 const NOT_RUNTIME = [
   /^docs\//, /\.md$/i, /^\.github\//, /(^|\/)[^/]+\.test\.(?:ts|mts|mjs|js)$/,
-  /^scripts\/(?:test-|validate-)[^/]+\.mjs$/, /^tests?\//, /^\.vscode\//, /^LICENSE$/
+  /^scripts\/(?:test-|validate-)[^/]+\.mjs$/, /^scripts\/render-release(?:-plan)?\.mjs$/, /^tests?\//, /^\.vscode\//, /^LICENSE$/
 ];
 
 /** Whether a changed path can change what the Render service runs or serves. */
