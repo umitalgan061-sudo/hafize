@@ -8,8 +8,9 @@ describe('model catalog inventory',()=>{
     ['nvidia/magpie-tts','tts'],['nvidia/riva-translate-4b','translation'],
     ['black-forest-labs/flux.2-klein-4b','image'],['nvidia/nemotron-3.5-super-vl-120b-a12b','vision'],
     ['nvidia/nemotron-3-ultra-550b-a55b','chat'],['moonshotai/kimi-k3.1-pro','chat'],
+    ['qwen/qwen4-35b-a3b','chat,vision'],
     ['vendor/new-model','unknown']
-  ])('classifies %s without assuming endpoint access',(id,kind)=>expect(classifyModel(id)).toEqual([kind]));
+  ])('classifies %s without assuming endpoint access',(id,kind)=>expect(classifyModel(id)).toEqual(kind==='chat,vision'?['chat','vision']:[kind]));
   it('adds exact context and capability metadata without turning metadata presence into access evidence',()=>{
     const id='nvidia/model-a';
     const metadata={id:'model-a',contextWindow:262144,maxOutput:32768,inputModalities:['text','image'],reasoning:true,reasoningEfforts:['low','high'],toolCall:true,structuredOutput:true,lifecycle:'current' as const};

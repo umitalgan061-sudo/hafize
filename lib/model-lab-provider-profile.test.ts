@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {KIMI_K31_PRO,modelLabChatPayload,productionLabCandidates,modelLabRequestTimeout} from './model-lab-provider-profile.ts';
+import {KIMI_K31_PRO,OMNI,modelLabChatPayload,productionLabCandidates,modelLabRequestTimeout,textOnlyLabModel} from './model-lab-provider-profile.ts';
 describe('Kimi laboratory API profile',()=>{
  it('uses the documented request fields and retains tool/message definitions',()=>{
  const tools=[{type:'function',function:{name:'benchmark_echo'}}];
@@ -8,10 +8,14 @@ describe('Kimi laboratory API profile',()=>{
  expect(modelLabChatPayload(body)).toEqual({model:KIMI_K31_PRO,messages,tools,max_tokens:1024,stream:false,seed:0,reasoning_effort:'low'});
  expect(body.temperature).toBe(0);
  });
- it('does not modify other models or auto-promote Kimi to production',()=>{
+ it('does not modify other models and keeps text-only specialists out of production routing',()=>{
  const body={model:'nvidia/example',temperature:0};
  expect(modelLabChatPayload(body)).toBe(body);
- expect(productionLabCandidates(['nvidia/example',KIMI_K31_PRO])).toEqual(['nvidia/example']);
+ expect(productionLabCandidates(['nvidia/example',KIMI_K31_PRO,OMNI])).toEqual(['nvidia/example',KIMI_K31_PRO]);
+ });
+ it('keeps Nano Omni as a multimodal lab specialist without unverified tool calling',()=>{
+  expect(textOnlyLabModel(OMNI)).toBe(true);
+  expect(productionLabCandidates(['nvidia/example',OMNI])).toEqual(['nvidia/example']);
  });
 });
 

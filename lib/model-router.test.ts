@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createModelRouter, DEFAULT_MODEL_CHAIN, failureReason, parseModelChain, normalizeMistralAgentMessages, preferHealthyAgentModels, shouldTryAlternateProvider, NVIDIA_AUTH_COOLDOWN_MS } from './model-router.ts';
+import {GLM_FLASH,KIMI_K31_PRO,MINIMAX_M31_FLASH,NEMOTRON_BOLT_E4B,NEMOTRON_LIGHTNING,NEMOTRON_ULTRA,QWEN4_35B_A3B,STEP_5_PREVIEW} from './model-ids.ts';
 
 const chain = ['top', 'middle', 'bottom'];
 const request = (extra: Record<string, unknown> = {}) => JSON.stringify({ model: 'anything', stream: true, messages: [{ role: 'user', content: 'x' }], ...extra });
@@ -203,6 +204,22 @@ describe('model router', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.model).toBe('x-lightning');
     expect(calls[0]?.chat_template_kwargs).toEqual({ enable_thinking: false });
+  });
+
+  it('keeps the free-first production chain explicit and does not auto-promote lab or unverified endpoints', () => {
+    expect(DEFAULT_MODEL_CHAIN).toEqual([NEMOTRON_ULTRA,GLM_FLASH,NEMOTRON_LIGHTNING,NEMOTRON_BOLT_E4B,STEP_5_PREVIEW,MINIMAX_M31_FLASH]);
+    expect(DEFAULT_MODEL_CHAIN).not.toContain(KIMI_K31_PRO);
+    expect(DEFAULT_MODEL_CHAIN).not.toContain(QWEN4_35B_A3B);
+  });
+
+  it('uses the same verified hosted request profile for Kimi production calls', async () => {
+    const router=createModelRouter({chain:[KIMI_K31_PRO],log:()=>{}});
+    let sent:Record<string,unknown>|null=null;
+    const response=await router.send(JSON.stringify({model:KIMI_K31_PRO,stream:false,max_tokens:128,temperature:0.7,seed:123,reasoning_effort:'high',tool_choice:'auto',tools:[{type:'function',function:{name:'sample'}}],messages:[{role:'user',content:'Merhaba'}]}),async body=>{sent=JSON.parse(body);return answer(200);});
+    expect(response.status).toBe(200);
+    expect(sent).toMatchObject({model:KIMI_K31_PRO,stream:false,max_tokens:1024,seed:0,reasoning_effort:'low',tools:[{type:'function',function:{name:'sample'}}]});
+    expect(sent).not.toHaveProperty('temperature');
+    expect(sent).not.toHaveProperty('tool_choice');
   });
 
   it('reads its chain from the environment', () => {

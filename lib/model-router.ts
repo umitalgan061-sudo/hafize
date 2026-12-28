@@ -1,6 +1,6 @@
-import {GLM_FLASH,MISTRAL_LARGE_4,NEMOTRON_LIGHTNING,NEMOTRON_ULTRA} from './model-ids.ts';
+import {GLM_FLASH,KIMI_K31_PRO,MINIMAX_M31_FLASH,MISTRAL_LARGE_4,NEMOTRON_BOLT_E4B,NEMOTRON_LIGHTNING,NEMOTRON_ULTRA,STEP_5_PREVIEW} from './model-ids.ts';
 import type {RuntimeAttempt} from './model-runtime-evidence.ts';
-import {isInklingModel} from './model-lab-provider-profile.ts';
+import {isInklingModel,modelLabChatPayload} from './model-lab-provider-profile.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
 import {isLocallyDeferredNvidiaResponse} from './nvidia-request-governor.ts';
 import {isAgentCallBudgetExceeded} from './agent-call-budget.ts';
@@ -17,9 +17,9 @@ export const DEFAULT_MODEL_CHAIN = Object.freeze([
   NEMOTRON_ULTRA,
   GLM_FLASH,
   NEMOTRON_LIGHTNING,
-  'nvidia/nemotron-3.5-bolt-e4b',
-  'stepfun-ai/step-5-preview',
-  'minimaxai/minimax-m3.1-flash'
+  NEMOTRON_BOLT_E4B,
+  STEP_5_PREVIEW,
+  MINIMAX_M31_FLASH
 ]);
 
 const MINUTE = 60_000;
@@ -223,7 +223,9 @@ export function createModelRouter({ chain = DEFAULT_MODEL_CHAIN, keepFirst = [],
     if (/lightning/i.test(model)) next.chat_template_kwargs = { enable_thinking: false };
     else delete next.chat_template_kwargs;
     if(isInklingModel(model)&&next.reasoning_effort===undefined)next.reasoning_effort='low';
-    return JSON.stringify(next);
+    // Kimi's hosted contract differs from the generic OpenAI-compatible body: reuse the exact
+    // tested profile so production streaming/tool requests do not send unsupported knobs.
+    return JSON.stringify(model===KIMI_K31_PRO?modelLabChatPayload(next):next);
   }
 
   /** Sends one chat request down the chain. The last response is returned unread, whatever it was. */

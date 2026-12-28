@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createModelLab, modelLabCommand, modelTaskKind, formatModelLabStatus, formatModelInventory } from './model-lab.ts';
+import {KIMI_K31_PRO} from './model-ids.ts';
 const a = 'nvidia/example-a', b = 'nvidia/example-b';
 const reply = (message: unknown) => new Response(JSON.stringify({ choices: [{ message }] }));
 const valid = { content: JSON.stringify({ capital: 'Ankara', math: 383, code: 12 }) };
@@ -26,6 +27,23 @@ describe('NVIDIA model lab', () => {
     expect(await lab.probe(a)).toEqual(row);
     expect(request).toHaveBeenCalledTimes(2);
     expect(formatModelLabStatus(lab.status())).toContain('genel zekâ sıralaması değildir');
+  });
+  it('automatically ranks Kimi only after fresh Turkish, reasoning, coding and tool-followup evidence', async () => {
+    for (const followupWorks of [true,false]) {
+      const request=vi.fn(async (_path,body) => {
+        const messages=JSON.stringify(body?.messages ?? []);
+        if(messages.includes('Ankaraya')) return reply({content:JSON.stringify({language:"Ankara'ya gittim.",reasoning:17.5,coding:[1,9,25]})});
+        if(messages.includes('benchmark_call_1')) return reply({content:JSON.stringify({answer:followupWorks?45:44})});
+        return reply(body?.tools?tool:valid);
+      });
+      const lab=createModelLab({allowed:[KIMI_K31_PRO],request});
+      expect(await lab.probe(KIMI_K31_PRO)).toMatchObject({status:'passed',turkish:true,tools:true});
+      expect(lab.preferred('general',[KIMI_K31_PRO])).toEqual([]);
+      expect(await lab.deepProbe(KIMI_K31_PRO)).toMatchObject({status:'passed',language:true,reasoning:true,coding:true,toolFollowup:followupWorks});
+      expect(lab.preferred('general',[KIMI_K31_PRO])).toEqual(followupWorks?[KIMI_K31_PRO]:[]);
+      expect(lab.preferred('agent',[KIMI_K31_PRO])).toEqual(followupWorks?[KIMI_K31_PRO]:[]);
+      expect(lab.preferred('coding',[KIMI_K31_PRO])).toEqual(followupWorks?[KIMI_K31_PRO]:[]);
+    }
   });
   it('separates text success from failed tool calling and ignores wrong arguments', async () => {
     const lab = createModelLab({ allowed: [a], request: async (_path, body) => reply(body?.tools ? { tool_calls: [{ function: { name:'benchmark_echo',arguments:'{"value":43}' } }] } : valid) });
