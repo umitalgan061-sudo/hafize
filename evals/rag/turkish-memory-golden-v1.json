@@ -1,0 +1,107 @@
+{
+  "schema": "hafize.turkish-memory-retrieval-golden.v1",
+  "description": "Synthetic, non-user, retrieval-only Turkish/technical corpus. No production memory or document content is included.",
+  "corpus": [
+    {
+      "id": "golden-voice-vad",
+      "content": "VAD preroll hangover endpoint RMS energy threshold",
+      "sourceRef": "golden://voice/vad",
+      "tags": ["voice", "synthetic"]
+    },
+    {
+      "id": "golden-voice-asr",
+      "content": "Türkçe ASR streaming partial transcript recognition",
+      "sourceRef": "golden://voice/asr",
+      "tags": ["voice", "synthetic"]
+    },
+    {
+      "id": "golden-voice-tts",
+      "content": "Zerre Piper TTS pronunciation synthesis",
+      "sourceRef": "golden://voice/tts",
+      "tags": ["voice", "synthetic"]
+    },
+    {
+      "id": "golden-document-pdf",
+      "content": "PDF page index citation table extraction",
+      "sourceRef": "golden://document/pdf",
+      "tags": ["document", "synthetic"]
+    },
+    {
+      "id": "golden-document-xlsx",
+      "content": "XLSX spreadsheet formulas workbook cells",
+      "sourceRef": "golden://document/xlsx",
+      "tags": ["document", "synthetic"]
+    },
+    {
+      "id": "golden-memory-owner",
+      "content": "ownerId private namespace encryption retrieval",
+      "sourceRef": "golden://memory/owner-scope",
+      "tags": ["memory", "synthetic"]
+    },
+    {
+      "id": "golden-rag-hybrid",
+      "content": "hybrid BM25 dense embedding RRF ranking",
+      "sourceRef": "golden://rag/hybrid",
+      "tags": ["retrieval", "synthetic"]
+    },
+    {
+      "id": "golden-security-injection",
+      "content": "untrusted attachment prompt injection boundary",
+      "sourceRef": "golden://security/untrusted",
+      "tags": ["security", "synthetic"]
+    },
+    {
+      "id": "golden-infrastructure-quota",
+      "content": "Render Free Upstash quota memory",
+      "sourceRef": "golden://infrastructure/free-quota",
+      "tags": ["infrastructure", "synthetic"]
+    }
+  ],
+  "queries": [
+    {
+      "id": "Q01",
+      "query": "VAD preroll hangover endpoint",
+      "expectedSourceRefs": ["golden://voice/vad"]
+    },
+    {
+      "id": "Q02",
+      "query": "Türkçe ASR streaming partial transcript",
+      "expectedSourceRefs": ["golden://voice/asr"]
+    },
+    {
+      "id": "Q03",
+      "query": "Zerre Piper TTS pronunciation",
+      "expectedSourceRefs": ["golden://voice/tts"]
+    },
+    {
+      "id": "Q04",
+      "query": "PDF page index citation",
+      "expectedSourceRefs": ["golden://document/pdf"]
+    },
+    {
+      "id": "Q05",
+      "query": "XLSX spreadsheet formulas workbook",
+      "expectedSourceRefs": ["golden://document/xlsx"]
+    },
+    {
+      "id": "Q06",
+      "query": "ownerId private namespace encryption",
+      "expectedSourceRefs": ["golden://memory/owner-scope"]
+    },
+    {
+      "id": "Q07",
+      "query": "hybrid BM25 dense embedding RRF",
+      "expectedSourceRefs": ["golden://rag/hybrid"]
+    },
+    {
+      "id": "Q08",
+      "query": "untrusted attachment prompt injection",
+      "expectedSourceRefs": ["golden://security/untrusted"]
+    },
+    {
+      "id": "Q09",
+      "query": "Render Free Upstash quota",
+      "expectedSourceRefs": ["golden://infrastructure/free-quota"]
+    }
+  ]
+}
