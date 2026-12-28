@@ -5,7 +5,7 @@ import {DECIDER_MODEL,deciderProbePayload,validateDeciderProbe} from './nvidia-d
 import {GLINER2_MODEL,gliner2ProbePayload,validateGliner2Probe} from './nvidia-gliner2.ts';
 import {containsPlaintextCredential} from './plaintext-credential-policy.ts';
 import {PUBLIC_CATALOG_METADATA,publicModelInventory} from './nvidia-public-inventory.ts';
-import {modelLabChatPayload,modelLabRequestTimeout,textOnlyLabModel,isInklingModel} from './model-lab-provider-profile.ts';
+import {KIMI_K31_PRO,modelLabChatPayload,modelLabRequestTimeout,textOnlyLabModel,isInklingModel} from './model-lab-provider-profile.ts';
 import {readNvidiaStream} from './nvidia-stream.ts';
 import type {ModelMetadataCatalog} from './model-metadata-catalog.ts';
 import { catalogInventory, classifyModel } from './model-catalog.ts';
@@ -312,7 +312,8 @@ export function createModelLab({ allowed, request, now = Date.now, storage, spec
     const verified = candidates.filter(model=>!textOnlyLabModel(model)).flatMap(model => {
       const row = fresh(model);
       const deep = deepFresh(model);
-      return (!isInklingModel(model)||(row?.tools&&deep?.language&&deep.reasoning&&deep.coding&&deep.toolFollowup)) && row?.status === 'passed' && row.chat && row.turkish && (!deep || deep.language) && (!needsTools || row.tools && (!deep || deep.toolFollowup)) && (!needsReasoning || row.reasoning && (!deep || deep.reasoning)) && (kind !== 'coding' || row.coding && (!deep || deep.coding)) ? [row] : [];
+      const needsFullPromotionEvidence=model===KIMI_K31_PRO||isInklingModel(model);
+      return (!needsFullPromotionEvidence||(row?.tools&&deep?.language&&deep.reasoning&&deep.coding&&deep.toolFollowup)) && row?.status === 'passed' && row.chat && row.turkish && (!deep || deep.language) && (!needsTools || row.tools && (!deep || deep.toolFollowup)) && (!needsReasoning || row.reasoning && (!deep || deep.reasoning)) && (kind !== 'coding' || row.coding && (!deep || deep.coding)) ? [row] : [];
     });
     const latency = (row: ProbeResult) => row.chatLatencyMs ?? row.latencyMs;
     const score = (row: ProbeResult) => {
