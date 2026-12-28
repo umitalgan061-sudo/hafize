@@ -6,7 +6,7 @@
 - yalnız **ana dalın en yeni commit'ini** ele alır; o commit'in `Hafize quality` push çalışması **başarılı** değilse yüklemez (sürmekteyse 25 dk bekler);
 - canlı `/release.json` commit'i ile karşılaştırır: zaten canlıysa ya da arada yalnız belge, iş akışı veya test değiştiyse **yüklemez** (`force` girdisiyle zorlanabilir, testler yine şarttır);
 - yayından hemen önce main SHA değerini ve canlı sunucunun sağlık yanıtını tekrar doğrular; aktif ajan görevi, bekleyen dağıtım veya doğrulanamayan sağlık varsa yayını erteler (`force` da bunu aşmaz). Bu dış kontrol atomik görev kilidi değildir; kontrol ile dağıtım arasında çok kısa bir yarış penceresi kalır. Kalıcı görev günlüğü bu durumda kayıtları korur;
-- Render deploy hook adresine `ref=<tam SHA>` ekleyerek tam olarak o commit'i yükletir;
+- Render deploy hook adresine `ref=<tam SHA>` ekleyerek tam olarak o commit'i yükletir; HTTP 200 ve HTTP 202 kabul yanıtlarıdır. 202 yalnız kuyruğa alındığını gösterir; iş akışı `/release.json` ve `/api/health/live` ile gerçek yayını ayrıca doğrular;
 - 30 dk içinde `/release.json` o commit'i ve `/api/health/live` yanıtı göstermezse başarısız olur.
 
 Karar kuralları `scripts/render-release-plan.mjs` içinde, birim testleri `scripts/render-release-plan.test.mjs` içindedir.
