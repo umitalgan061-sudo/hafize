@@ -419,6 +419,17 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   let recognitionStartTimer: ReturnType<typeof setTimeout> | null = null;
   let recognitionStopTimer: ReturnType<typeof setTimeout> | null = null;
   let recognitionNoResultTimer: ReturnType<typeof setTimeout> | null = null;
+  // Finalized words survive a recognizer restart when a trailing interim
+  // hypothesis shows that the utterance may still be in progress.
+  let deferredFinalTranscript='';
+  let deferredFinalMarks:VoiceMarks={};
+  let deferredFinalTimer:ReturnType<typeof setTimeout>|null=null;
+  const clearDeferredFinal=()=>{
+    if(deferredFinalTimer)clearTimeout(deferredFinalTimer);
+    deferredFinalTimer=null;
+    deferredFinalTranscript='';
+    deferredFinalMarks={};
+  };
   let returnFocus: HTMLElement | null = null;
   let energy = 0;
   let nextPulseAt = 0;
@@ -455,6 +466,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     sendTimer = null;
     resumeTimer = null;
     clearRecognitionTimers();
+    clearDeferredFinal();
   };
 
   const setState = (next: VoiceModeState, message?: string) => {
@@ -615,6 +627,30 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     }, SEND_TIMEOUT_MS);
   };
 
+  const pauseDeferredFinalFlush=()=>{
+    if(deferredFinalTimer)clearTimeout(deferredFinalTimer);
+    deferredFinalTimer=null;
+  };
+  const deferFinalUntilTurnSettles=(text:string,marks:VoiceMarks,interimText:string)=>{
+    if(text.trim()){
+      if(!deferredFinalTranscript)deferredFinalMarks={...marks};
+      deferredFinalTranscript=joinTranscriptParts(deferredFinalTranscript,text);
+    }
+    pauseDeferredFinalFlush();
+    if(!deferredFinalTranscript)return;
+    const delay=Math.max(
+      voiceEndOfTurnDelay(interimText,speechProfile.awaitNaturalEnd),
+      speechProfile.awaitNaturalEnd?IOS_NATURAL_END_GRACE_MS:END_OF_TURN_MS
+    );
+    deferredFinalTimer=setTimeout(()=>{
+      deferredFinalTimer=null;
+      const message=deferredFinalTranscript;
+      const marksToSend=deferredFinalMarks;
+      deferredFinalTranscript='';
+      deferredFinalMarks={};
+      if(message&&state!=='closed')send(message,marksToSend);
+    },delay);
+  };
   const retryListening = (message: string, failed = true) => {
     if (state === 'closed' || muted || documentRef.hidden || listeningBlocked) return;
     // A normal silence is not an error. Keep listening until the person closes
@@ -724,6 +760,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     current.onspeechstart = () => {
       if (recognition !== current) return;
       heardSpeech = true;
+      pauseDeferredFinalFlush();
       marks.speechStart??=now();
       delete marks.speechEnd;
       if(endOfTurnTimer){clearTimeout(endOfTurnTimer);endOfTurnTimer=null;}
@@ -761,6 +798,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       if (!interim || !overlappingReply) interimBargeIn.reset();
       recognizedSomething = Boolean(final || interim);
       if (recognizedSomething) {
+        pauseDeferredFinalFlush();
         marks.firstAsr??=now();
         if(final&&!interim)marks.finalAsr=now();
         silentRetries = 0;
@@ -810,8 +848,34 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       // Only finalized words are submitted. Stable interim evidence may have
       // silenced TTS above, but it never becomes a user message on its own.
       const said = transcriptForSubmit({final,interim,manualEnd,heardDuringReply});
-      if (said && !isEcho(said)) { silentRetries = 0; completedSpeechTurns += 1; manualEnd = false; send(said,marks); return; }
-      if (manualEnd) { nimCapture.close();manualEnd = false; setState('paused', 'Dinleme durduruldu. Devam etmek için küreye dokun.'); return; }
+      if(said&&!isEcho(said)){
+        const message=joinTranscriptParts(deferredFinalTranscript,said);
+        clearDeferredFinal();
+        if(message){silentRetries=0;completedSpeechTurns+=1;manualEnd=false;send(message,marks);return;}
+      }
+      if(manualEnd){
+        const finalized=joinTranscriptParts(deferredFinalTranscript,final);
+        clearDeferredFinal();
+        manualEnd=false;
+        if(finalized&&!isEcho(finalized)){silentRetries=0;completedSpeechTurns+=1;send(finalized,marks);return;}
+        nimCapture.close();setState('paused','Dinleme durduruldu. Devam etmek için küreye dokun.');return;
+      }
+      if(final&&interim){
+        deferFinalUntilTurnSettles(final,marks,interim);
+        retryListening('Sözlerin tam netleşmedi · devamını dinliyorum…',false);
+        return;
+      }
+      if(deferredFinalTranscript){
+        if(interim&&!errorCode){
+          deferFinalUntilTurnSettles('',marks,interim);
+          retryListening('Sözlerin tam netleşmedi · devamını dinliyorum…',false);
+          return;
+        }
+        const message=deferredFinalTranscript;
+        const marksToSend=deferredFinalMarks;
+        clearDeferredFinal();
+        if(message&&!isEcho(message)){silentRetries=0;completedSpeechTurns+=1;send(message,marksToSend);return;}
+      }
       if(interruptedBySpeech){interruptedBySpeech=false;}
       if(interim&&!errorCode){retryListening('Sözlerin tam netleşmedi · yeniden dinliyorum…',false);return;}
       if (heardDuringReply || rejectedEcho) {if(!errorCode){retryListening('Dinlemeye devam ediyorum…',false);return;}}
