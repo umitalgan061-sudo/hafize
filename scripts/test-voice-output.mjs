@@ -6,7 +6,7 @@ const voiceOutput = require('../public/typed/voice-output.ts');
 assert.equal(voiceOutput.normalizeSpeechText('  **Merhaba**   _Hafize_  '), 'Merhaba Hafize');
 assert.equal(voiceOutput.normalizeSpeechText('Örnek: `const x = 1` https://example.com'), 'Örnek: const x = 1 bağlantı');
 assert.match(voiceOutput.normalizeSpeechText('Önce ```js\nalert(1)\n``` sonra devam.'), /Kod bloğu atlandı/);
-assert.equal(voiceOutput.normalizeSpeechText('Artış %12,5 ve 20%; tutar 250 TL, 5 EUR, 3 USD, 4 GBP.'), 'Artış yüzde 12,5 ve yüzde 20%; tutar 250 Türk lirası, 5 avro, 3 Amerikan doları, 4 sterlin.');
+assert.equal(voiceOutput.normalizeSpeechText('Artış %12,5 ve 20%; tutar 250 TL, 5 EUR, 3 USD, 4 GBP.'), 'Artış yüzde 12,5 ve yüzde 20; tutar 250 Türk lirası, 5 avro, 3 Amerikan doları, 4 sterlin.');
 assert.ok(voiceOutput.normalizeSpeechText('x'.repeat(300000)).length <= 200000);
 const chunks = voiceOutput.splitSpeechText('Birinci cümle kısa. İkinci cümle de kısa. Üçüncü cümle biraz daha uzundur.', 80);
 assert.ok(chunks.length >= 1);
