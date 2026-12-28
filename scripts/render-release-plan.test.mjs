@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deploymentActivityVerdict, hookForCommit, isRuntimePath, planRelease, qualityVerdict, RENDER_SERVICE, validateDeployHook } from './render-release-plan.mjs';
+import { deploymentActivityVerdict, hookForCommit, isAcceptedDeployStatus, isRuntimePath, planRelease, qualityVerdict, RENDER_SERVICE, validateDeployHook } from './render-release-plan.mjs';
 
 const HEAD = 'a'.repeat(40);
 const LIVE = 'b'.repeat(40);
@@ -17,6 +17,12 @@ test('only this service hook with only a key parameter is accepted', () => {
   }
 });
 
+test('accepts Render deploy-hook HTTP 202 Accepted and legacy HTTP 200', () => {
+  assert.equal(isAcceptedDeployStatus(200), true);
+  assert.equal(isAcceptedDeployStatus(202), true);
+  for (const status of [201, 204, 301, 400, 401, 404, 429, 500]) assert.equal(isAcceptedDeployStatus(status), false, String(status));
+});
+
 test('the deploy URL pins the exact commit', () => {
   const url = new URL(hookForCommit(HOOK, HEAD));
   assert.equal(url.searchParams.get('ref'), HEAD);
@@ -27,9 +33,9 @@ test('the deploy URL pins the exact commit', () => {
 
 test('docs, workflows and tests do not trigger a deploy; runtime files do', () => {
   for (const path of ['docs/x.md', 'README.md', '.github/workflows/q.yml', 'lib/a.test.ts', 'public/typed/b.test.ts',
-    'scripts/test-foo.mjs', 'scripts/validate-bar.mjs', 'tests/fixture.json']) assert.equal(isRuntimePath(path), false, path);
+    'scripts/test-foo.mjs', 'scripts/validate-bar.mjs', 'scripts/render-release.mjs', 'scripts/render-release-plan.mjs', 'tests/fixture.json']) assert.equal(isRuntimePath(path), false, path);
   for (const path of ['server.ts', 'lib/project-vision-judge.ts', 'public/sw-policy.ts', 'package.json', 'package-lock.json',
-    'Dockerfile', 'render.yaml', 'scripts/render-release.mjs']) assert.equal(isRuntimePath(path), true, path);
+    'Dockerfile', 'render.yaml']) assert.equal(isRuntimePath(path), true, path);
 });
 
 test('quality verdict uses the latest push run of the quality workflow for that commit', () => {
