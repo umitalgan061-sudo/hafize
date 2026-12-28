@@ -185,6 +185,54 @@ export function readTranscript(results: ArrayLike<ArrayLike<{ transcript?: unkno
   return { final: clean(final), interim: clean(interim) };
 }
 
+const BARGE_IN_FILLERS = new Set(['i','ii','iii','eee','ee','hi','hihi','hmm','himm','mmm','um']);
+const BARGE_IN_SHORT_COMMANDS = new Set(['dur','yok','kes','bekle']);
+function normalizeBargeInText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.toLocaleLowerCase('tr-TR').normalize('NFKD')
+    .replace(/\p{M}/gu, '').replace(/ı/g, 'i')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+function consistentInterimUpdate(previous: string, next: string): boolean {
+  if (previous === next || next.startsWith(previous + ' ') || previous.startsWith(next + ' ')) return true;
+  const a = previous.split(' '), b = next.split(' ');
+  if (a.length !== b.length || !a.length) return false;
+  for (let i = 0; i < a.length - 1; i += 1) if (a[i] !== b[i]) return false;
+  const left = a[a.length - 1]!, right = b[b.length - 1]!;
+  return Math.min(left.length, right.length) >= 3 && (left.startsWith(right) || right.startsWith(left));
+}
+
+/**
+ * Evidence gate for desktop barge-in. It never submits text: two consecutive,
+ * lexically consistent interim snapshots are only permission to silence TTS.
+ * Final ASR remains the sole source of a message sent to the composer.
+ */
+export function createInterimBargeInGate() {
+  let previous = '';
+  let consistent = 0;
+  const reset = () => { previous = ''; consistent = 0; };
+  return {
+    observe(value: unknown): boolean {
+      const normalized = normalizeBargeInText(value);
+      const words = normalized.split(' ').filter(word => word && !BARGE_IN_FILLERS.has(word));
+      const text = words.join(' ');
+      const singleWord = words.length === 1 ? words[0]! : '';
+      // Single-token ASR noise without a vowel is not reliable speech evidence.
+      if (!text
+        || (words.length === 1 && singleWord.length < 4 && !BARGE_IN_SHORT_COMMANDS.has(singleWord))
+        || (words.length === 1 && !/[aeiou]/u.test(singleWord))) {
+        reset();
+        return false;
+      }
+      if (previous && consistentInterimUpdate(previous, text)) consistent += 1;
+      else consistent = 1;
+      previous = text;
+      return consistent >= 2;
+    },
+    reset
+  };
+}
+
 /** A DOM redraw creates new elements for old messages; only a new message id is a new answer. */
 export function isFreshVoiceReply(role: string | null, id: string | null, previousId: string | null): boolean {
   return role === 'assistant' && Boolean(id) && id !== previousId;
@@ -616,6 +664,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
     const marks:VoiceMarks={};
     let heardDuringReply = false;
     let rejectedEcho = false;
+    const interimBargeIn = createInterimBargeInGate();
     let current: RecognitionLike;
     try { current = nimSelected()?new NimRecognition(root,nimStatus.asrLanguage!,nimCapture):new Recognition!(); }
     catch { retryListening('Mikrofon oluşturulamadı, yeniden deneniyor…'); return; }
@@ -694,6 +743,10 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       // user phrase that follows an echo in the same session must still be heard.
       const parts=Array.from(event.results??[]).filter(result=>{const echoed=isEcho(String(result?.[0]?.transcript??''));rejectedEcho ||= echoed;return !echoed;});
       ({ final, interim } = readTranscript(parts));
+      const overlappingReply = overlapsReply();
+      const stableInterimBargeIn = Boolean(interim) && overlappingReply
+        ? interimBargeIn.observe(interim) : false;
+      if (!interim || !overlappingReply) interimBargeIn.reset();
       recognizedSomething = Boolean(final || interim);
       if (recognizedSomething) {
         marks.firstAsr??=now();
@@ -704,9 +757,9 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
         screen.dataset.micPhase = 'transcribing';
         if(!overlapsReply())statusEl.textContent = 'Dinliyorum…';
       }
-      // A finalized non-echo phrase is enough to stop the old audio immediately.
-      // Continue listening until the user finishes; never send a partial interruption.
-      if(final&&overlapsReply()&&!interruptedBySpeech){
+      // A final phrase, or two consistent non-echo interim snapshots, may silence
+      // the old TTS immediately. Interim text never becomes a submitted message.
+      if((final||stableInterimBargeIn)&&overlappingReply&&!interruptedBySpeech){
         interruptedBySpeech=true;streamStopped=true;stopFeeding();
         setState('listening','Dinliyorum…');stopSpeech();
       }
@@ -742,8 +795,8 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       recognitionReady=false;
       clearRecognitionTimers();
       if (state === 'closed' || muted || documentRef.hidden) return;
-      // Only finalized words can interrupt an answer. Interim guesses and echoed
-      // speech must not become new user messages during playback.
+      // Only finalized words are submitted. Stable interim evidence may have
+      // silenced TTS above, but it never becomes a user message on its own.
       const said = (manualEnd&&!heardDuringReply?[final,interim].filter(Boolean).join(' '):interim?'':final).trim();
       if (said && !isEcho(said)) { silentRetries = 0; completedSpeechTurns += 1; manualEnd = false; send(said,marks); return; }
       if (manualEnd) { nimCapture.close();manualEnd = false; setState('paused', 'Dinleme durduruldu. Devam etmek için küreye dokun.'); return; }

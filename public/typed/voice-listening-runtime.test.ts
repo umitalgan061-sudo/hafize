@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMicReleaseGate, installVoiceMode, isPlaybackEcho, SILENT_SWITCH_HINT, voiceEndOfTurnDelay } from './voice-mode.ts';
+import { createInterimBargeInGate, createMicReleaseGate, installVoiceMode, isPlaybackEcho, readTranscript, SILENT_SWITCH_HINT, voiceEndOfTurnDelay } from './voice-mode.ts';
 
 class FakeEl {
   dataset: Record<string, string> = {};
@@ -65,7 +65,7 @@ function page(userAgent: string, navigatorExtra: Record<string, unknown> = {}) {
       : selector === '#messageInput' ? input : selector === '#micBtn' ? mic
       : selector === '#messages' ? messages : null,
     createElement: (tag: string) => tag === 'div' ? template : new FakeEl(),
-    addEventListener(name:string,fn:(event:any)=>void) {events.set(name,[...(events.get(name)||[]),fn]);}, removeEventListener() {}, dispatchEvent() { return true; }
+    addEventListener(name:string,fn:(event:any)=>void) {events.set(name,[...(events.get(name)||[]),fn]);}, removeEventListener() {}, dispatchEvent(event?:{type?:string}) {events.get(event?.type||'')?.forEach(fn=>fn(event));return true;}
   };
   const recognizers: FakeRecognition[] = [];
   const observers: Array<() => void> = [];
@@ -237,6 +237,76 @@ describe('overlapping microphone and assistant audio',()=>{
   p.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'});
   const rec=p.recognizers[0];p.controller.close();
   expect(rec.abortCalls).toBe(1);expect(p.controller.state()).toBe('closed');
+ });
+});
+
+describe('stable interim barge-in evidence',()=>{
+ it('requires two meaningful and consistent interim snapshots, and resets on instability',()=>{
+  const gate=createInterimBargeInGate();
+  expect(gate.observe('eee')).toBe(false);
+  expect(gate.observe('ııı')).toBe(false);
+  expect(gate.observe('Hayır')).toBe(false);
+  expect(gate.observe('Hayır, yarınki havayı')).toBe(true);
+  gate.reset();
+  expect(gate.observe('Bir dakika')).toBe(false);
+  expect(gate.observe('Hava bugün güzel')).toBe(false);
+  expect(gate.observe('Hava bugün güzel')).toBe(true);
+  gate.reset();
+  expect(gate.observe('dur')).toBe(false);
+  expect(gate.observe('dur')).toBe(true);
+ });
+
+ it('silences desktop TTS after stable interim speech, without submitting until final ASR',()=>{
+  const p=page('Windows Chrome');p.controller.open();
+  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+  p.input.disabled=true;p.notify();
+  const rec=p.recognizers[1];expect(rec).toBeDefined();
+  let stopEvents=0;p.documentRef.addEventListener('hafize:voice-output-stop',()=>{stopEvents++;});
+  p.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'});
+  p.emit('hafize:voice-output-progress',{source:'voice-output',origin:'voice-mode',text:'Şimdi sana planın ilk bölümünü anlatacağım.',charIndex:-1,charLength:0});
+  rec.onresult?.({results:result('Hayır',false)});
+  expect(stopEvents).toBe(0);expect(p.composer.sent).toBe(1);
+  rec.onresult?.({results:result('Hayır yarınki havayı soruyorum',false)});
+  expect(stopEvents).toBe(1);
+  expect(p.controller.state()).toBe('listening');
+  expect(p.composer.sent).toBe(1);
+  expect(p.composer.interrupted).toBe(0);
+  rec.onresult?.({results:result('Hayır yarınki havayı soruyorum',true)});
+  rec.onend?.();
+  expect(p.composer.interrupted).toBe(1);
+  expect(p.composer.sent).toBe(1);
+  p.input.disabled=false;p.notify();
+  expect(p.composer.sent).toBe(2);
+  expect(p.input.value).toBe('Hayır yarınki havayı soruyorum');
+  p.controller.destroy();
+ });
+
+ it('retains interim words beside earlier finalized ASR text for stable barge-in evidence',()=>{
+  const first=readTranscript([...result('Önceki sözler',true),...result('Hayır yarınki',false)]);
+  const second=readTranscript([...result('Önceki sözler',true),...result('Hayır yarınki havayı soruyorum',false)]);
+  expect(first.final).toBe('Önceki sözler');
+  expect(first.interim).toBe('Hayır yarınki');
+  expect(second.final).toBe('Önceki sözler');
+  expect(second.interim).toBe('Hayır yarınki havayı soruyorum');
+  const gate=createInterimBargeInGate();
+  expect(gate.observe(first.interim)).toBe(false);
+  expect(gate.observe(second.interim)).toBe(true);
+ });
+
+ it('does not silence TTS for playback echo or one unstable interim guess',()=>{
+  const p=page('Windows Chrome');p.controller.open();
+  p.recognizers[0].onresult?.({results:result('Merhaba',true)});p.recognizers[0].onend?.();
+  p.input.disabled=true;p.notify();
+  const rec=p.recognizers[1];let stopEvents=0;
+  p.documentRef.addEventListener('hafize:voice-output-stop',()=>{stopEvents++;});
+  p.emit('hafize:voice-output-state',{source:'voice-output',speaking:true,origin:'voice-mode'});
+  p.emit('hafize:voice-output-progress',{source:'voice-output',origin:'voice-mode',text:'Bugün hava çok güzel.',charIndex:-1,charLength:0});
+  rec.onresult?.({results:result('Bugün hava çok güzel',false)});
+  expect(stopEvents).toBe(0);
+  rec.onresult?.({results:result('Yarın',false)});
+  expect(stopEvents).toBe(0);
+  expect(p.controller.state()).toBe('speaking');
+  p.controller.destroy();
  });
 });
 

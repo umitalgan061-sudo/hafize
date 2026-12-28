@@ -1,0 +1,40 @@
+# Voice streaming ASR: current Hafize path and feasibility
+
+**Checked:** 28 December 2026  
+**Scope:** Architecture research only. No new provider, secret, subscription, or infrastructure was created.
+
+## Current Hafize implementation
+
+The current browser adapter in `public/typed/nim-voice.ts` calls the authenticated Hafize route `/api/nim-specialists/transcribe`. The server-side `lib/nim-specialists.ts` validates a complete PCM WAV and sends it as multipart form data to `POST /v1/audio/transcriptions`. It returns one final text response. This is a batch/offline request, not a streaming connection.
+
+The adapter's `NimRecognition` exposes `interimResults = false` and emits one final transcript after its captured utterance has been uploaded and transcribed. Consequently, the new early barge-in gate can react to browser SpeechRecognition interim results, but it cannot manufacture interim text for this NIM batch path. With batch NIM selected, stopping playback still waits for its final transcript; the existing tap-to-interrupt path remains available.
+
+## What NVIDIA documents now
+
+NVIDIA Speech NIM documents three ASR interfaces: offline HTTP REST, streaming gRPC, and a Realtime WebSocket API. The REST `POST /v1/audio/transcriptions` route uploads the complete file and returns a single response; it does not return partial transcripts.
+
+NVIDIA also documents:
+- **Parakeet 1.1B RNNT Multilingual** supports streaming speech recognition and lists Turkish (`tr-TR`) under the default model type.
+- **Nemotron ASR Streaming** is streaming-only; it does not support the offline `/v1/audio/transcriptions` endpoint.
+- The WebSocket flow starts with a backend-created transcription session. The server may mint a short-lived client secret; the long-lived mint key must stay server-side.
+- The ASR NIM support matrix requires an NVIDIA GPU with compute capability 8.0 or higher and at least 16 GB VRAM. The matrix marks Parakeet 1.1B RNNT Multilingual as not supported on WSL2.
+
+Official references:
+- [ASR API overview and available interfaces](https://docs.nvidia.com/nim/speech/26.11.0/reference/api-references/asr/index.html)
+- [Realtime WebSocket API and ephemeral session authentication](https://docs.nvidia.com/nim/speech/26.11.0/reference/api-references/asr/realtime-asr.html)
+- [Parakeet RNNT language support and ASR hardware matrix](https://docs.nvidia.com/nim/speech/latest/reference/support-matrix/asr.html)
+- [Nemotron ASR Streaming deployment and streaming-only limitation](https://docs.nvidia.com/nim/speech/latest/asr/deploy-asr-models/nemotron-asr-streaming.html)
+
+## Integration decision
+
+A URL-only change to `HAFIZE_NIM_ASR_URL` is not sufficient. A compatible deployment must expose the streaming model profile and the Realtime WebSocket or gRPC protocol, and Hafize needs a backend session-broker route that mints short-lived credentials without exposing a long-lived secret to the browser. The current `createNimSpecialists` contract has only batch transcription and no realtime session/mint route.
+
+No such zero-cost streaming endpoint or compatible deployed model profile was verified in the current Hafize configuration during this change. A self-hosted NIM container may avoid per-request hosted inference charges, but still requires a supported GPU host and its operating cost; it must not be described as free merely because the model is downloadable. For these reasons, this PR does **not** switch the current adapter to a guessed WebSocket path, add an unverified endpoint, or change provider routing.
+
+## Safe current behavior
+
+- Browser SpeechRecognition interim results are used where available; the stable evidence gate can silence desktop TTS before the final utterance arrives.
+- Interim text is never sent to the assistant. The finalized transcript is still required to create the user turn.
+- The existing NIM batch endpoint remains unchanged and is not called streaming.
+- On the NIM batch path, early interim barge-in remains unavailable until a real streaming NIM endpoint has been deployed and verified.
+- Android/iPhone audio-session behavior remains on its current tested fallback; no full-duplex mode is enabled by this research.
