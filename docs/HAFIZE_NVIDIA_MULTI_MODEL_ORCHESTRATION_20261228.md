@@ -27,7 +27,7 @@ The router already applies cooldowns, provider-wide authentication quarantine, f
 | Nemotron 3.5 Bolt E4B | Compact quick agent candidate | In default chat chain |
 | Step 5 Preview | Advanced reasoning and coding candidate | In default chat chain |
 | MiniMax M3.1 Flash | Coding and computer-use agent candidate | In default chat chain |
-| Kimi K3.1 Pro | Reasoning/coding laboratory candidate | Lab-only until production streaming, tool-call follow-up, quota stability and Turkish evaluation are proven |
+| Kimi K3.1 Pro | Reasoning/coding laboratory candidate | Not in the fixed default chain; router may rank it only after fresh Turkish, reasoning, coding and synthetic tool-follow-up evidence passes |
 | Nemotron Super VL 120B A12B | Vision, image, video and document specialist | Specialist route; do not treat as a generic text fallback |
 | Nemotron Nano Omni 30B A3B | Audio/image/video understanding specialist | Lab/specialist route; current profile strips tool declarations because hosted tool-call compatibility is not established |
 | Qwen4-35B-A3B | Vision-language chat candidate | Identity and capabilities are cataloged; not enabled because a free NVIDIA hosted endpoint is not verified |
@@ -47,7 +47,7 @@ The router already applies cooldowns, provider-wide authentication quarantine, f
 - No NVIDIA key value was read, changed, or written to the repository.
 - No Render environment variable or secret was changed by this package.
 - No paid endpoint, partner endpoint, GPU, subscription, database or dependency was added.
-- Kimi stays outside the production chain until the model-lab evidence proves the complete production request contract. A successful one-shot chat probe alone is insufficient.
+- Kimi stays outside the fixed default chain. It is an eligible extra candidate, but automatic routing requires fresh successful Turkish, reasoning, coding and synthetic tool-follow-up evidence; a one-shot chat probe alone is insufficient. If those probes fail or expire, the existing default chain remains unchanged.
 - Qwen4 stays out of the production chain until a free, working hosted endpoint is independently verified.
 - Image, audio, video, OCR, embedding, reranking, ASR and TTS models are not interchangeable with text chat models.
 
