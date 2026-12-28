@@ -188,3 +188,13 @@ Tüm kod değişikliklerini ayrı branch + PR + zorunlu CI + korumalı `hafize-r
 - Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
 - Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
 - Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
+
+
+## 28 Aralık 2026 — ses paketi devir notu (#1743)
+- Main merge: 589c20778ade3b3e29c6b3f305dfd24fc307f126.
+- PR: https://github.com/umitalgan061-sudo/hafize/pull/1743
+- PR CI push ve pull_request akışları başarılı; Node 24.21, Node 26.10, full Vitest, Windows Chromium, build, backend smoke ve dependency audit geçti.
+- Kodda NIM batch endpoint VAD güçlendirildi ve applied microphone processing diagnostics eklendi. Browser SpeechRecognition ve mevcut desktop interim barge-in davranışı değiştirilmedi.
+- Render service srv-dc1valbl550s73flt7rg, Free plan, tek instance, autoDeploy=no, gated release workflow korunur. Deployment dep-dcp4sr6c6qcc73a6magg live ve SHA 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile eşleşti; release run 52289722008 /release.json ve /api/health/live doğrulamasını geçti. Aynı commit için ikinci deploy başlatma.
+- Sonraki yüksek öncelik: gated release sonucu; ardından fiziksel Android Chrome / iPhone Safari kabul matrisi ve gerçek acoustic loopback ölçümü. Bunlar olmadan mobile full-duplex veya acoustic AEC tamamlandı deme.
+- NVIDIA realtime ASR ancak üretim kullanım hakkı ve sürdürülebilir ücretsiz host birlikte kanıtlanırsa yeniden değerlendirilmeli.

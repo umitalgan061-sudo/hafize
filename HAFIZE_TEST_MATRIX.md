@@ -403,3 +403,23 @@ Bu matriste "CI başarılı" gerçek hesaba giriş, gerçek provider inference, 
 - Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
 - Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
 - Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
+
+
+## 28 Aralık 2026 — ses paketi #1743 test kanıtı
+| Test | Kanıt | Sonuç |
+|---|---|---|
+| NIM batch endpoint VAD: preroll, onset, hysteresis | public/typed/nim-voice.test.ts | CI geçti |
+| 1 sn duraksama ve cümleye devam | public/typed/nim-voice.test.ts | CI geçti |
+| Kısa transient'in utterance olarak gönderilmemesi | public/typed/nim-voice.test.ts | CI geçti |
+| Requested / supported / applied mic processing ayrımı | public/typed/nim-voice.test.ts | CI geçti |
+| Node 24.21.0 ve Node 26.10.0 | Run 52289029030, 52289035570 | Başarılı |
+| Full Vitest regression | Aynı run'lar | Başarılı |
+| Windows Chromium startup | Aynı run'lar | Başarılı |
+| Typecheck, production build, backend smoke, dependency audit | Aynı run'lar | Başarılı |
+| Android / iPhone fiziksel cihaz | Cihaz kabul matrisi | NOT RUN |
+| Gerçek hoparlör-mikrofon AEC loopback | Fiziksel cihaz ve insan gözlemi gerekir | NOT RUN |
+| NVIDIA Realtime ASR üretim erişimi | Sürekli ücretsiz/üretim yetkisi doğrulanmadı | BLOCKED / NOT INTEGRATED |
+
+CI testleri fiziksel cihaz veya akustik kalite kanıtı olarak yorumlanmamalıdır.
+
+| Gated Render release + live SHA | Run 52289722008, deployment dep-dcp4sr6c6qcc73a6magg | Başarılı; /release.json ve /api/health/live doğrulandı |

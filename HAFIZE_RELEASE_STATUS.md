@@ -242,3 +242,12 @@ Bu release, canlı backend SHA'sını ve liveness'i doğrular; gerçek sahip otu
 - Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
 - Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
 - Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
+
+
+## 28 Aralık 2026 — ses paketi #1743 merge/release durumu
+- Main SHA: 589c20778ade3b3e29c6b3f305dfd24fc307f126 (#1743 squash merge).
+- PR kalite akışları 52289029030 ve 52289035570 başarılı: Node 24.21.0, Node 26.10.0, full regression, Windows Chromium, typecheck, build, backend smoke ve dependency audit.
+- Render Free: service srv-dc1valbl550s73flt7rg, branch main, tek instance, autoDeploy=no, health path /api/health/live.
+- Gated release run 52289722008 başarılı tamamlandı. Render deployment dep-dcp4sr6c6qcc73a6magg 28 Aralık 2026 11:57:30Z'de live oldu; deployment commit'i 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile main merge SHA'sı aynıdır.
+- Release workflow logu /release.json ve /api/health/live kontrollerini geçti; canlı revizyonun beklenen SHA olduğu doğrulandı.
+- Canlı ölçümleri (anonim GET): açılış 9,1 sn, bellek 126 MB / 512 MB, ana sayfa ortanca 137 ms, sağlık ortanca 132 ms, başarı oranı %100, işlev kontrolleri 3/3. Bu değerler sesli sohbet latency ölçümü değildir.
