@@ -423,3 +423,11 @@ Sahip oturumu, gerçek chat/agent/memory/task/connector akışları; Upstash kot
 - Fiziksel Android/iPhone testleri yapılmadı. Full-duplex, acoustic AEC, NVIDIA Realtime streaming ve gerçek cihaz gecikme sonuçları ölçülmedi.
 
 - Release doğrulayıcısının anonim GET ölçümleri: açılış 9,1 sn, bellek 126 MB / 512 MB, ana sayfa ortanca 137 ms, sağlık ortanca 132 ms, istek başarı oranı %100, fonksiyon kontrolü 3/3. Bu ölçümler ASR/TTS gecikmesi değildir.
+ 
+## 28 Aralık 2026 — PR #1747 canlı sonucu
+- Son main: 5a6f62a188f228a52ade6e10149cd9ef473cee48; PR #1747 merged.
+- ASR: resultIndex tabanlı session accumulator, final/interim/stable ayrımı, bounded cross-session finalized-prefix taşıma ve Türkçe düzeltme duraklamaları eklendi. Interim otomatik gönderilmez; son final metin korunur.
+- Test: PR kontrolleri ile main kalite #52297339237 başarılı; Node 24.21.0, Node 26.10.0, full Vitest, Windows Chromium, typecheck, production build, backend smoke, dependency audit geçti.
+- Render: gated release #52297617186 başarılı; deployment dep-dcp5jjrtqb8s739rh7bg LIVE, SHA 5a6f62a ile eşleşiyor. autoDeploy=no, Free plan, tek instance korundu.
+- Canlı metrik: startup 7,5 sn; RAM 148/512 MB; ana sayfa p50 151 ms; health p50 146 ms; anonim istek %100; işlev denetimi 3/3. Bu metrikler ASR/TTS latency değildir.
+- Sırada: gerçek Android Chrome/iPhone Safari kabul testleri; fiziksel hoparlör-mikrofon AEC loopback; gerçek sesle WER/CER ve p50/p95. Bunlar yapılmadan full-duplex/AEC veya ASR doğruluğu tamamlandı sayılmaz.
