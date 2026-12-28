@@ -7,7 +7,8 @@ describe('configured NIM voice',()=>{
   for(let i=0;i<5;i++)expect(gate.push(silence).started).toBe(false);
   expect(gate.take()).toBeNull();expect(gate.push(speech).started).toBe(true);
   gate.push(speech);gate.push(speech);
-  for(let i=0;i<8;i++)expect(gate.push(silence).done).toBe(false);
+  // Retain a 1.2-second pause; the batch endpoint closes at the 1.3-second hangover.
+  for(let i=0;i<12;i++)expect(gate.push(silence).done).toBe(false);
   expect(gate.push(silence).done).toBe(true);expect(gate.take()!.length).toBeGreaterThan(1600*12);
   expect(pcmTo16k(new Float32Array(48000).fill(.5),48000)).toHaveLength(16000);
  });
