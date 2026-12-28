@@ -34,7 +34,7 @@ export function hookForCommit(value, sha) {
 }
 
 const NOT_RUNTIME = [
-  /^docs\//, /\.md$/i, /^\.github\//, /(^|\/)[^/]+\.test\.(?:ts|mts|mjs|js)$/,
+  /^docs\//, /\.md$/i, /^\.github\//, /^evals\//, /^scripts\/render-release-plan\.mjs$/, /(^|\/)[^/]+\.test\.(?:ts|mts|mjs|js)$/,
   /^scripts\/(?:test-|validate-)[^/]+\.mjs$/, /^tests?\//, /^\.vscode\//, /^LICENSE$/
 ];
 
