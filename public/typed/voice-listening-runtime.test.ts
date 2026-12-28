@@ -192,7 +192,9 @@ describe('real speech recognition instead of a fake recording indicator', () => 
     p.controller.open();
     const rec = p.recognizers[0];
     rec.onresult?.({ results: result('Nasılsın', true) });
-    await vi.advanceTimersByTimeAsync(450);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(rec.stopCalls).toBe(0);
+    await vi.advanceTimersByTimeAsync(100);
     expect(rec.stopCalls).toBe(1);
     rec.onend?.();
     expect(p.composer.sent).toBe(1);
@@ -245,7 +247,9 @@ describe('accurate natural interruption',()=>{
   expect(isPlaybackEcho('bugün hava çok güzel birlikte parka gidelm','bugün hava çok güzel birlikte parka gidelim')).toBe(true);
   expect(isPlaybackEcho('bugün hava çok güzel birlikte parka gitmeyelim','bugün hava çok güzel birlikte parka gidelim')).toBe(false);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
-  expect(voiceEndOfTurnDelay('Nasılsın?',false)).toBe(380);
+  expect(voiceEndOfTurnDelay('Nasılsın?',false)).toBe(550);
+  expect(voiceEndOfTurnDelay('Nasılsın?',false)).toBeGreaterThanOrEqual(450);
+  expect(voiceEndOfTurnDelay('Nasılsın?',false)).toBeLessThanOrEqual(700);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBe(1300);
   expect(voiceEndOfTurnDelay('Nasılsın?',true)).toBe(2400);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım ama',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
