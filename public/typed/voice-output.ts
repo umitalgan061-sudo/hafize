@@ -77,7 +77,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
  const card=documentRef.querySelector<HTMLElement>('.voice-card'),composer=documentRef.querySelector<HTMLFormElement>('#composer'),input=documentRef.querySelector<HTMLTextAreaElement>('#messageInput'),messages=documentRef.querySelector<HTMLElement>('#messages'),mic=documentRef.querySelector<HTMLButtonElement>('#micBtn'),toast=documentRef.querySelector<HTMLElement>('#toast');if(!toggles.length)return null;
  const synth=root.speechSynthesis,Utterance=root.SpeechSynthesisUtterance,supported=Boolean(synth&&typeof synth.speak==='function'&&Utterance),storage=root.localStorage;
  let timingTurn:number|null=null,timingEngine:'browser'|'piper'|'nim'='browser';
- const timingEvent=(stage:'ttsRequested'|'playback'|'stopReturned'|'ttsError'|'ttsTimeout'|'noPlayback')=>{if(timingTurn===null||origin!=='voice-mode')return;const Custom=root.CustomEvent;if(typeof Custom==='function')documentRef.dispatchEvent(new Custom('hafize:voice-stage-timing',{detail:{origin,turn:timingTurn,engine:timingEngine,stage}}));};
+ const timingEvent=(stage:'ttsRequested'|'ttsReady'|'playback'|'stopReturned'|'ttsError'|'ttsTimeout'|'noPlayback')=>{if(timingTurn===null||origin!=='voice-mode')return;const Custom=root.CustomEvent;if(typeof Custom==='function')documentRef.dispatchEvent(new Custom('hafize:voice-stage-timing',{detail:{origin,turn:timingTurn,engine:timingEngine,stage}}));};
  let routedToSpeaker=false;
  let enabled=supported&&readEnabled(storage),speaking=false,thinking=false,queue:string[]=[],generation=0,reported='',forced=false,origin='',voiceOverride:string|null=null,deviceFallback=false,speakerOverride:number|null=null,piperHandle:SpeakHandle|null=null,toastTimer:ReturnType<typeof setTimeout>|null=null,speechUnlocked=false;
  const isIcon=(toggle:HTMLButtonElement)=>toggle.id==='voiceOutputBtn';
@@ -112,7 +112,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
    let settled=false;let watchdog:ReturnType<typeof setTimeout>;
    const finish=(error?:Error)=>{if(token!==generation||settled)return;settled=true;clearTimeout(watchdog);piperHandle?.stop();piperHandle=null;if(error){timingEvent(error.message==='NIM_TTS_TIMEOUT'?'ttsTimeout':'ttsError');if(error.message!=='AUDIO_BLOCKED'&&canFallBack()){queue.unshift(text);deviceFallback=true;announce('NVIDIA Türkçe sesi kullanılamadı; bu yanıtı cihaz sesiyle okuyorum.');next(token);return;}queue=[];speaking=false;forced=false;render();announce('NVIDIA Türkçe sesi kullanılamadı; Ayarlar bölümünden başka bir ses seçebilirsin.');}else next(token);};
    speaking=true;thinking=false;render();watchdog=setTimeout(()=>finish(Error('NIM_TTS_TIMEOUT')),65000);
-   piperHandle=nimSpeakChunk(root,text,readRate(storage),{onstart:()=>progress(-1,0),onword:progress,onend:()=>finish(),onerror:finish});return;
+   piperHandle=nimSpeakChunk(root,text,readRate(storage),{onready:()=>{if(token===generation)timingEvent('ttsReady');},onstart:()=>progress(-1,0),onword:progress,onend:()=>finish(),onerror:finish});return;
   }
   if(isPiperVoice(chosen)){
    // Preserve the selected speaker if synthesis or playback fails.
@@ -137,7 +137,7 @@ export function installVoiceOutput(documentRef:Document,root:typeof globalThis):
    speaking=true;thinking=false;render();
    watchdog=setTimeout(()=>fail(new Error('VOICE_SYNTHESIS_TIMEOUT')),45_000);
    findVoice(chosen).then((piper)=>{if(token!==generation||settled)return;if(!piper)throw new Error('VOICE_NOT_DOWNLOADED');const rate=readRate(storage),speaker=chosenSpeaker();
-    piperHandle=speakChunk(piper,speaker,text,rate,{onstart:()=>progress(-1,0),onword:progress,onend:()=>{if(settled||token!==generation)return;settled=true;if(watchdog)clearTimeout(watchdog);piperHandle=null;next(token);},onerror:fail});
+    piperHandle=speakChunk(piper,speaker,text,rate,{onready:()=>{if(token===generation)timingEvent('ttsReady');},onstart:()=>progress(-1,0),onword:progress,onend:()=>{if(settled||token!==generation)return;settled=true;if(watchdog)clearTimeout(watchdog);piperHandle=null;next(token);},onerror:fail});
     if(queue[0])synthesize(piper,speaker,queue[0],rate).catch(()=>undefined);}).catch(fail);
    return;
   }
