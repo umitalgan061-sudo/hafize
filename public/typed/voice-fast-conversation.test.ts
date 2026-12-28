@@ -16,20 +16,72 @@ describe('fast Turkish voice conversation',()=>{
  it('wires the fast route to a bounded request and configured server model',()=>{
    const app=readFileSync(new URL('./app-shell.ts',import.meta.url),'utf8');
    const server=readFileSync(new URL('../../server.ts',import.meta.url),'utf8');
-   expect(app).toContain('streamAssistantReply(192, true, visualEvidence)');
+   expect(app).toContain('streamAssistantReply(384, true, visualEvidence)');
    expect(app).toContain('...activeVisualEvidence(visualEvidence), max_tokens: maxTokens');
    expect(app).toContain('voice_conversation: true');
    expect(server).toContain("if (voiceConversation && provider === 'nvidia') model = gateway?.model");
    expect(server).toContain('34_000');
    expect(app).toContain('getRequestMessages(conversation, voiceConversation ? 10 : undefined)');
    expect(server).toContain('voiceConversation ? visualMessages.slice(-10) : visualMessages');
-   expect(server).toContain('voiceConversation ? Math.min(256, boundedMaxTokens(body))');
+   expect(server).toContain('voiceConversation ? Math.min(384, boundedMaxTokens(body))');
  });
 });
 
 it.each(['Fena değilim ya','Sana bir şey anlatacağım','Sonra ne oldu?','Ciddi misin?'])('recognizes natural follow-up: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(true));
 it.each(['Devam et','Devam et ve Firebase yayınla','Borsa fiyatı ne oldu','Kod yazmaya devam et'])('preserves real tool tasks: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(false));
 
+
+it.each([
+  'İş yerinde bazı şeyler yaşadım.',
+  'Yöneticimle bir konuda anlaşamadık.',
+  'Bugün işte biraz canım sıkıldı.',
+  'Ben de geçen hafta buna benzer bir şey yaşadım.',
+  'Son zamanlarda motivasyonum biraz düştü.',
+  'Aslında sadece anlatmak istiyorum.',
+  'Bence de öyle.',
+  'Sen bu konuda ne düşünüyorsun?',
+  'Hayır, öyle değil; diğerini kastettim.',
+  'İkincisi.',
+  'Biraz daha anlatır mısın?',
+  'Evde bugün biraz gerginlik yaşandı.',
+  'Arkadaşımla aramızda tuhaf bir konuşma geçti.',
+  'Bunu duyunca gerçekten şaşırdım.',
+  'Kendimi son günlerde biraz yorgun hissediyorum.',
+  'Açıkçası ne yapacağımı bilemedim.',
+  'O sırada ben de çok şaşırmıştım.',
+  'Bana kalırsa biraz abartmış.',
+  'Yani, ben de tam olarak bunu söylüyorum.',
+  'Biraz içimi dökmek istiyorum.',
+])('routes a natural, context-bearing Turkish utterance to the fast conversation lane: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(true));
+
+it.each([
+  'Yarın Ankara hava nasıl?',
+  'Bugün Ankara hava durumu nasıl?',
+  'GitHub depomu incele.',
+  'Şu dosyayı özetle.',
+  'Bu tabloyu Excel\'e aktar.',
+  'Yarın sabahki toplantımı hatırlat.',
+  'Son haberleri araştır.',
+  'Güncel dolar kurunu bul.',
+  'Bu kodu değiştir ve test et.',
+  'Siteyi yayına al.',
+  'Bana üç restoran bul.',
+  'Randevu al.',
+  'Mailleri oku.',
+  'Şu sayfayı aç.',
+  'Dosyayı sil.',
+  'Bunu takvime kaydet.',
+  'İki modeli karşılaştır.',
+  'Bana bir e-posta yaz.',
+  'Uçuş fiyatlarını araştır.',
+  'Deprem oldu mu?',
+])('keeps real tool or live-information work on the agent route: %s',turn=>expect(isLightweightVoiceTurn(turn)).toBe(false));
+
+it('uses an adaptive, context-preserving conversational instruction without weakening tool policy',()=>{
+  expect(VOICE_CONVERSATION_INSTRUCTION).toContain('Önceki mesajların bağlamını koru');
+  expect(VOICE_CONVERSATION_INSTRUCTION).toContain('İstenmedikçe tavsiye listesi');
+  expect(VOICE_CONVERSATION_INSTRUCTION).toContain('kullanıcı onaylarını');
+});
 
 describe('instant spoken vocatives and natural replies',()=>{
  it.each(['Hafize','Hafize!',' hey Hafize ','ALO HAFİZE','HAFIZE','Hafize…'])('responds locally to %s',text=>{
