@@ -2,7 +2,7 @@
 import { decideBrowserStep, StepInputError } from './lib/browser-agent-step.ts';
 import { runBrowserSelfCheck } from './lib/browser-agent-selfcheck.ts';
 import {explicitArtifactRequest} from './lib/artifact-intent.ts';
-import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_SUPER_VL} from './lib/model-ids.ts';
+import {EMBED_3_1B,EMBED_35_1B,EMBED_35_8B,GLM_FLASH,GPT_OSS_120B,LLAMA_VISION_11B,MISTRAL_LARGE_4,NEMOTRON_NANO_OMNI,NEMOTRON_SUPER_VL,STEP_5_PREVIEW} from './lib/model-ids.ts';
 import {createScheduleResultDelivery} from './lib/schedule-result-delivery.ts';
 import {authReadiness} from './lib/auth-readiness.ts';
 import {markListening,processVitals} from './lib/process-vitals.ts';
@@ -457,7 +457,7 @@ const GITHUB_AGENT_DEVELOPMENT = GITHUB_APP_AUTH
   : null;
 // Hafize's mirror: Hafize imagines, codes, looks at and ships its own home-card portrait.
 // Owner-only HTTP routes below; publishing commits only server-generated, validated GLSL.
-const SELF_PORTRAIT_VISION_MODELS = (process.env.HAFIZE_MIRROR_VISION_MODELS || [MISTRAL_LARGE_4,NEMOTRON_SUPER_VL,'stepfun-ai/step-5-preview',LLAMA_VISION_11B].join(','))
+const SELF_PORTRAIT_VISION_MODELS = (process.env.HAFIZE_MIRROR_VISION_MODELS || [MISTRAL_LARGE_4,NEMOTRON_SUPER_VL,STEP_5_PREVIEW,LLAMA_VISION_11B].join(','))
   .split(',').map((id) => id.trim()).filter((id) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/.test(id)).slice(0, 5);
 // Non-reasoning coders for the mirror's shader; the routed chain is the fallback.
 const SELF_PORTRAIT_CODE_MODELS = (process.env.HAFIZE_MIRROR_CODE_MODELS || [MISTRAL_LARGE_4,KIMI_K31_PRO].join(','))
