@@ -376,7 +376,7 @@ it('keeps finalized speech queued when an ongoing task declines implicit interru
 });
 
 describe('adaptive Turkish endpoint fallback',()=>{
- it.each(['Bugün işe gittim ama...', 'Bir şey söyleyeceğim…', 'Sana soracağım çünkü:', 'Öncelikle mesela;'])('allows a longer pause for %s',text=>{
+ it.each(['Bugün işe gittim ama...', 'Bir şey söyleyeceğim…', 'Sana soracağım çünkü:', 'Öncelikle mesela;', 'Hayır', 'Yok', 'Pardon', 'Aslında'])('allows a longer pause for %s',text=>{
   expect(voiceEndOfTurnDelay(text,false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
   expect(voiceEndOfTurnDelay(text,true)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',true));
  });
