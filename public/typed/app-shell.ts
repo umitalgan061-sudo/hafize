@@ -1900,10 +1900,10 @@ interface JsonPayload { readonly [key: string]: unknown; }
       // history and agent persona, but stream a short reply directly for voice small talk.
       if (clean && document.documentElement.dataset.voiceMode === 'true'
           && isLightweightVoiceTurn(clean)) {
-        await streamAssistantReply(192, true, visualEvidence);
+        await streamAssistantReply(384, true, visualEvidence);
       } else if (isSimpleChatTurn(clean)) {
         const voice = document.documentElement.dataset.voiceMode === 'true';
-        await streamAssistantReply(voice ? 192 : 512, voice, visualEvidence);
+        await streamAssistantReply(voice ? 384 : 512, voice, visualEvidence);
       } else if (isDirectQuizTurn(clean)) {
         await streamAssistantReply(2048, false, visualEvidence);
       } else if (getActiveConversation()?.toolsEnabled === false && ui.providerSelect.value !== 'local') {
