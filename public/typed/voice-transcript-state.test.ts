@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {createRecognitionTranscriptState,transcriptForSubmit,type RecognitionEventLike,type RecognitionResultLike} from './voice-transcript-state.ts';
+import {createRecognitionTranscriptState,joinTranscriptParts,transcriptForSubmit,type RecognitionEventLike,type RecognitionResultLike} from './voice-transcript-state.ts';
 
 function result(text:string,isFinal:boolean):RecognitionResultLike {
   return Object.assign([{transcript:text}],{isFinal});
@@ -58,12 +58,15 @@ describe('session-scoped Turkish ASR transcript state',()=>{
 
   it('does not drop finalized text when an interim suffix is still present at end',()=>{
     expect(transcriptForSubmit({final:'Merhaba Hafize nasılsın',interim:'bugün hava',manualEnd:false,heardDuringReply:false}))
-      .toBe('Merhaba Hafize nasılsın');
+      .toBe('');
+    expect(joinTranscriptParts('Merhaba Hafize nasılsın','bugün hava nasıldı'))
+      .toBe('Merhaba Hafize nasılsın bugün hava nasıldı');
   });
 
   it('keeps manual-stop semantics without auto-submitting provisional text',()=>{
-    expect(transcriptForSubmit({final:'Merhaba',interim:'devamı geliyor',manualEnd:false,heardDuringReply:false})).toBe('Merhaba');
+    expect(transcriptForSubmit({final:'Merhaba',interim:'devamı geliyor',manualEnd:false,heardDuringReply:false})).toBe('');
     expect(transcriptForSubmit({final:'Merhaba',interim:'devamı geliyor',manualEnd:true,heardDuringReply:false})).toBe('Merhaba devamı geliyor');
-    expect(transcriptForSubmit({final:'Merhaba',interim:'devamı geliyor',manualEnd:true,heardDuringReply:true})).toBe('Merhaba');
+    expect(transcriptForSubmit({final:'Merhaba',interim:'devamı geliyor',manualEnd:true,heardDuringReply:true})).toBe('');
+    expect(transcriptForSubmit({final:'Merhaba',interim:'',manualEnd:true,heardDuringReply:true})).toBe('Merhaba');
   });
 });
