@@ -1,4 +1,4 @@
-import {GLM_FLASH,MISTRAL_LARGE_4,NEMOTRON_LIGHTNING,NEMOTRON_ULTRA} from './model-ids.ts';
+import {GLM_FLASH,MINIMAX_M31_FLASH,MISTRAL_LARGE_4,NEMOTRON_BOLT_E4B,NEMOTRON_LIGHTNING,NEMOTRON_ULTRA,STEP_5_PREVIEW} from './model-ids.ts';
 import type {RuntimeAttempt} from './model-runtime-evidence.ts';
 import {isInklingModel} from './model-lab-provider-profile.ts';
 import {waitForFirstVoiceText} from './voice-first-text.ts';
@@ -17,9 +17,9 @@ export const DEFAULT_MODEL_CHAIN = Object.freeze([
   NEMOTRON_ULTRA,
   GLM_FLASH,
   NEMOTRON_LIGHTNING,
-  'nvidia/nemotron-3.5-bolt-e4b',
-  'stepfun-ai/step-5-preview',
-  'minimaxai/minimax-m3.1-flash'
+  NEMOTRON_BOLT_E4B,
+  STEP_5_PREVIEW,
+  MINIMAX_M31_FLASH
 ]);
 
 const MINUTE = 60_000;
