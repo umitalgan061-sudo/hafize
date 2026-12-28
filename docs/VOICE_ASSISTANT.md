@@ -99,3 +99,13 @@ Bu neural VAD değildir. NIM adapter'ı hâlâ tam utterance WAV'ını batch /ap
 NimCaptureSession.getAudioDiagnostics() mikrofon işleme constraint'lerinin requested, supported ve track settings üzerinden applied durumunu ayrı verir. hafize:voice-capture-diagnostics olayı cihaz kimliğini, ham sesi veya transkript metnini içermez. Browser'ın applied echoCancellation alanı gerçek akustik yankı azaltma kanıtı değildir.
 
 Mobil Android/iPhone half-duplex fallback, mevcut ses ekranı ve görünüm korunmuştur. Fiziksel cihaz, gerçek AEC loopback ve gerçek full-duplex testleri bu CI işinde çalıştırılmamıştır.
+
+## 28 Aralık 2026 — oturum bazlı ASR sonuç birleştirme (#1747)
+Sesli sohbetin Web Speech yolu artık her tanıma oturumu için `resultIndex` tabanlı ayrı sonuç durumu tutar:
+- Değişmeyen önceki `final` sonuçlar korunur; yalnızca `resultIndex` ve sonrasındaki değişebilir slotlar güncellenir.
+- `interim`, birden fazla aynı güncellemede kararlı kalan `stableInterim` ve `final` ayrı alanlardır.
+- Yankı filtresi sonuç slotlarını kaydırmadan uygulanır.
+- Otomatik gönderimde yalnızca kesinleşmiş metin kullanılır. Oturum kapanırken son bölüm hâlâ `interim` olsa bile daha önce kesinleşmiş metin artık kaybolmaz.
+- Kullanıcının açıkça durdurduğu oturumda, asistan sesiyle çakışma yoksa mevcut manuel durdurma davranışı geçici metni içerebilir.
+
+Bu geliştirme ASR modelinin akustik doğruluğunu veya WER/CER değerini artırdığı iddiasında değildir. Sentetik Türkçe test dizileri sonuç birleştirme ve düzeltme akışını sınar; gerçek konuşma kalitesi için kişisel kayıt saklamadan fiziksel cihaz kabul testi gerekir. Android/iPhone gerçek cihaz, full-duplex ve akustik AEC testleri bu PR'ın kapsamı dışındadır ve fiziksel kabul protokolünde NOT RUN olarak kalır.
