@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deploymentActivityVerdict, hookForCommit, isRuntimePath, planRelease, qualityVerdict, RENDER_SERVICE, validateDeployHook } from './render-release-plan.mjs';
+import { deploymentActivityVerdict, classifyDeployHookResponse, hookForCommit, isRuntimePath, planRelease, qualityVerdict, RENDER_SERVICE, validateDeployHook } from './render-release-plan.mjs';
 
 const HEAD = 'a'.repeat(40);
 const LIVE = 'b'.repeat(40);
@@ -14,6 +14,14 @@ test('only this service hook with only a key parameter is accepted', () => {
     `https://api.render.com/deploy/${RENDER_SERVICE}?key=x&ref=${HEAD}`, `https://api.render.com/deploy/${RENDER_SERVICE}?key=x&key=y`,
     `https://u:p@api.render.com/deploy/${RENDER_SERVICE}?key=x`, `https://api.render.com/deploy/${RENDER_SERVICE}?key=x#frag`]) {
     assert.equal(validateDeployHook(bad).ok, false, bad);
+  }
+});
+
+test('Render deploy hook accepts immediate and queued success responses only', () => {
+  assert.deepEqual(classifyDeployHookResponse(200), { accepted: true, queued: false });
+  assert.deepEqual(classifyDeployHookResponse(202), { accepted: true, queued: true });
+  for (const status of [0, 201, 204, 301, 400, 401, 404, 409, 500]) {
+    assert.deepEqual(classifyDeployHookResponse(status), { accepted: false, queued: false }, String(status));
   }
 });
 
