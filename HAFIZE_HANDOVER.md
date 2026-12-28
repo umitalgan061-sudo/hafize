@@ -198,3 +198,12 @@ Tüm kod değişikliklerini ayrı branch + PR + zorunlu CI + korumalı `hafize-r
 - Render service srv-dc1valbl550s73flt7rg, Free plan, tek instance, autoDeploy=no, gated release workflow korunur. Deployment dep-dcp4sr6c6qcc73a6magg live ve SHA 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile eşleşti; release run 52289722008 /release.json ve /api/health/live doğrulamasını geçti. Aynı commit için ikinci deploy başlatma.
 - Sonraki yüksek öncelik: gated release sonucu; ardından fiziksel Android Chrome / iPhone Safari kabul matrisi ve gerçek acoustic loopback ölçümü. Bunlar olmadan mobile full-duplex veya acoustic AEC tamamlandı deme.
 - NVIDIA realtime ASR ancak üretim kullanım hakkı ve sürdürülebilir ücretsiz host birlikte kanıtlanırsa yeniden değerlendirilmeli.
+ 
+## Handover — 28 Aralık 2026 (#1747)
+- Current main/live SHA: 5a6f62a188f228a52ade6e10149cd9ef473cee48.
+- Merged PR: #1747 (voice transcript resultIndex/session carry). Branch feat/voice-asr-result-accumulator-20261228.
+- Render release: run #52297617186 success; deployment dep-dcp5jjrtqb8s739rh7bg LIVE; /api/health/live and release revision verified. Service remains Free, one instance, autoDeploy=no.
+- PR/main CI success: Node 24.21.0 / 26.10.0, full Vitest, Windows Chromium startup, typecheck, modern checks, production build, backend smoke, dependency audit.
+- User-facing UI files were not changed. No paid service, paid API, new dependency or infrastructure was added.
+- Do not report physical Android/iPhone full-duplex, acoustic AEC, real audio WER/CER, streaming ASR or voice-latency percentiles as complete.
+- Next technical acceptance: Android Chrome + iPhone Safari on physical devices; controlled speaker/mic loopback; record pass/fail and latency without retaining private raw audio. Re-evaluate Silero VAD only after model artifact/license and mobile load are proven.
