@@ -38,7 +38,7 @@ export function isLightweightVoiceTurn(value: unknown): boolean {
   const liveIntent = /(?:^| )(?:bugünkü|güncel|son dakika|hava durumu|hava|dolar|euro|sterlin|altın|borsa|kur|fiyat|haber|maç|skor|trafik|deprem|seçim|cumhurbaşkan\p{L}*|başkan\p{L}*|bakan\p{L}*|nöbetçi|açık mı|uçuş|uçak|otobüs|bilet|restoran|eczane|istatistik|veri|mevzuat|yönetmelik|kanun|kaynak|kurum)(?: |$)/u.test(words);
   if (taskIntent || liveIntent) return false;
 
-  const personalNarrative = /(?:^| )(?:ben|bana|beni|benden|kendim|kendimi|biz|bize|iş yerinde|işte|evde|ailem|annem|babam|arkadaşım|yöneticim|sevgilim|eşim|çocuğum|son zamanlarda|bu aralar|aslında|açıkçası|hissettim|hissediyorum|keyfim|moralim|canım|üzgünüm|mutluyum|yorgunum|yoruldum|sıkıldım|heyecanlıyım|endişeliyim|kararsızım|anlatmak istiyorum|dertleşmek)(?: |$)/u.test(words);
+  const personalNarrative = /(?:^| )(?:ben|bana|beni|benden|kendim|kendimi|biz|bize|iş yerinde|işte|evde|ailem|annem|babam|arkadaşım(?:la|dan)?|yöneticim(?:le|den)?|sevgilim|eşim|çocuğum|son zamanlarda|bu aralar|aslında|açıkçası|hissettim|hissediyorum|keyfim|moralim|canım|üzgünüm|mutluyum|yorgunum|yoruldum|sıkıldım|heyecanlıyım|endişeliyim|kararsızım|şaşırdım|şaşırmıştım|kırıldım|sinirlendim|üzüldüm|sevindim|anlaşamadık|tartıştık|konuştuk|yaşadım|anlatmak istiyorum|dertleşmek)(?: |$)/u.test(words);
   const timeContext = /(?:^| )(?:bugün|yarın|dün|şu an|şimdi|geçen gün|geçen hafta|geçen ay|bu sabah|bu akşam)(?: |$)/u.test(words);
   if (timeContext && !personalNarrative) return false;
 
