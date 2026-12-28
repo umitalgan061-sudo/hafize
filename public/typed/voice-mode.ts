@@ -13,7 +13,7 @@ import { pack, styles } from './supertonic-pack.ts';
 import {zerrePack,zerreStyles} from './zerre-pack.ts';
 import {FAST_VOICE_ENSURE_EVENT,FAST_VOICE_EVENT,FAST_VOICE_ID,isSlowVoice,readFastVoice,writeFastVoice} from './fast-voice.ts';
 import {createVoiceTiming,type VoiceMarks,type VoiceEngine,type VoiceFailure} from './voice-stage-timing.ts';
-import {createRecognitionTranscriptState,transcriptForSubmit,type RecognitionEventLike} from './voice-transcript-state.ts';
+import {createRecognitionTranscriptState,joinTranscriptParts,transcriptForSubmit,type RecognitionEventLike} from './voice-transcript-state.ts';
 
 /** A streaming reply is read as short, *complete* phrases to minimize time to first sound.
  * The cursor uses character offsets in the raw model response (not normalized speech).
@@ -850,8 +850,9 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       const said = transcriptForSubmit({final,interim,manualEnd,heardDuringReply});
       if(said&&!isEcho(said)){
         const message=joinTranscriptParts(deferredFinalTranscript,said);
+        const marksToSend=Object.keys(deferredFinalMarks).length?deferredFinalMarks:marks;
         clearDeferredFinal();
-        if(message){silentRetries=0;completedSpeechTurns+=1;manualEnd=false;send(message,marks);return;}
+        if(message){silentRetries=0;completedSpeechTurns+=1;manualEnd=false;send(message,marksToSend);return;}
       }
       if(manualEnd){
         const finalized=joinTranscriptParts(deferredFinalTranscript,final);
