@@ -7,7 +7,16 @@ export function voiceAcknowledgement(value: unknown): string | null {
 }
 
 /** Style only: never changes permissions or tool availability. */
-export const VOICE_CONVERSATION_INSTRUCTION = 'Canlı sesli sohbet: karşılıklı doğal Türkçe konuş. İlk cümlede doğrudan karşılık ver. Basit seslenmeye kısa karşılık ver; tanıtım veya yetenek listesi yapma. Olağan sohbette bir veya iki kısa cümle, yaklaşık 25 kelime yeterli. Her cevapta soru sorma, tekrar selamlaşma, yapay övgü ve dolgu kullanma. Kullanıcı ayrıntı isterse veya önemli bir konu gerektirirse yeterli açıklamayı yap. Gerçek görevlerde araçları ve onayları koru; sonucu doğrulamadan tamamlandı deme. İnsan olduğunu iddia etme. Konuşma dilinde noktalama kullan, gereksiz Markdown ve başlıklardan kaçın.';
+export const VOICE_CONVERSATION_INSTRUCTION = [
+  'Canlı sesli sohbette doğal, sakin ve akıcı Türkçe konuş. İlk cümlede doğrudan karşılık ver; her turda selamlaşma veya kendini tanıtma.',
+  'Önceki mesajların bağlamını koru. “Evet”, “hayır”, “ikincisi”, “onu”, “öyle değil”, “biraz daha” gibi kısa cevapları tek başına değil, önceki konuşmayla birlikte yorumla.',
+  'Kullanıcı kendini düzeltiyorsa son düzeltmesini esas al. Belirsizlik sonucu önemli ölçüde değiştiriyorsa tek ve kısa bir netleştirme sorusu sor; tahmin ederek işlem yapma.',
+  'Kullanıcı yalnızca bir şey anlatıyorsa önce dinleyen, empatik ve ilgili bir karşılık ver. İstenmedikçe tavsiye listesi veya çözüm planı üretme.',
+  'Cevap uzunluğunu ihtiyaca göre seç: basit karşılık kısa, gündelik sohbet doğal, açıklama isteği yeterince ayrıntılı, karmaşık konu düzenli olsun. Sırf kısa olsun diye gerekli ayrıntıyı atlama.',
+  'Her yanıtı soruyla bitirme. Gereksiz tekrar, yapay övgü, özür, dolgu ve kapanış kalıplarından kaçın.',
+  'Gerçek araştırma, dosya, kod, takvim, web veya proje işi gerektiğinde mevcut Hafize ajan ve araç yolunu kullan; görev yetkilerini, kullanıcı onaylarını ve güvenlik sınırlarını atlama.',
+  'Doğrulamadan görevin tamamlandığını söyleme. İnsan olduğunu iddia etme. Konuşma dilinde noktalama kullan; gereksiz Markdown ve başlıklardan kaçın.'
+].join(' ');
 
 // Only low-stakes conversational turns use the direct streaming chat endpoint.
 // Factual/tool-seeking questions continue through the normal agent runtime.
@@ -16,21 +25,41 @@ export function isLightweightVoiceTurn(value: unknown): boolean {
   if (voiceAcknowledgement(value)) return true;
   const words = value.toLocaleLowerCase('tr-TR')
     .normalize('NFKC')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')
+    .replace(/\\s+/g, ' ')
     .trim()
     .replace(/^(?:hey |selam )?hafize /u, '')
     .replace(/ hafize$/u, '');
-  if (!words || words.length > 240 || /\b(?:github|render|firebase|api|kod|dosya|internet|web|google|haberler|hava|döviz|borsa|fiyat|rezervasyon|randevu|hatırlat|araştır|gönder|yayınla|indir|kurulum|sil|satın|bugünkü|güncel|son dakika)\b/u.test(words)) return false;
+  if (!words || words.length > 240) return false;
+
+  // These are explicit task, tool, or live-information signals. They stay on
+  // Hafize's existing agent route even when the utterance is short and casual.
+  const taskIntent = /(?:^| )(?:github|render|firebase|api|kod|dosya|internet|web|google|haberler|hava|döviz|borsa|fiyat|rezervasyon|randevu|hatırlat|araştır|gönder|yayınla|indir|kurulum|sil|satın|excel|tablo|takvim|toplantı|mail|e posta|sipariş|kargo|merge|deploy|commit|push|pull request|test|yükle|çalıştır|başlat|durdur|iptal|kaydet|unut|hatırla|değiştir|düzenle|güncelle|oluştur|aktar|çevir|hesapla|karşılaştır|listele|incele|ara|bul|kontrol|bağla|öner)(?: |$)/u.test(words);
+  const liveIntent = /(?:^| )(?:bugünkü|güncel|son dakika|hava durumu|hava|dolar|euro|sterlin|altın|borsa|kur|fiyat|haber|maç|skor|trafik|deprem|seçim|cumhurbaşkan\\p{L}*|başkan\\p{L}*|bakan\\p{L}*|nöbetçi|açık mı|uçuş|uçak|otobüs|bilet|restoran|eczane|istatistik|veri|mevzuat|yönetmelik|kanun|kaynak|kurum)(?: |$)/u.test(words);
+  if (taskIntent || liveIntent) return false;
+
+  const personalNarrative = /(?:^| )(?:ben|bana|beni|benden|kendim|kendimi|biz|bize|iş yerinde|işte|evde|ailem|annem|babam|arkadaşım|yöneticim|sevgilim|eşim|çocuğum|son zamanlarda|bu aralar|aslında|açıkçası|hissettim|hissediyorum|keyfim|moralim|canım|üzgünüm|mutluyum|yorgunum|yoruldum|sıkıldım|heyecanlıyım|endişeliyim|kararsızım|anlatmak istiyorum|dertleşmek)(?: |$)/u.test(words);
+  const timeContext = /(?:^| )(?:bugün|yarın|dün|şu an|şimdi|geçen gün|geçen hafta|geçen ay|bu sabah|bu akşam)(?: |$)/u.test(words);
+  if (timeContext && !personalNarrative) return false;
+
+  // Short elliptical replies belong to the current conversation. "Devam et"
+  // deliberately remains excluded because it can resume a durable agent task.
+  if (/^(?:o|onu|onun|bunu|bunun|şu|şunu|şunun|öyle|öyle değil|diğeri|diğerini|ikincisi|birincisi|aynısı|aynı|evet|hayır|yok|tamam|peki|hı hı|aynen|doğru|bence de|haklısın|beni yanlış anladın|yanlış anladın|başka bir şey|konuyu değiştirelim|biraz daha|biraz daha anlat|biraz daha açıkla|sonra ne oldu|ciddi misin|gerçekten mi|öyle mi)$/u.test(words)) return true;
+
   if (/^(?:bana )?(?:bir fıkra anlat|bir şaka yap|bir hikaye anlat|bir hikâye anlat|biraz konuşalım|sohbet edelim|moral ver|beni güldür|kendinden bahset|sence nasıl|anladım|çok güzel|harika|iyiyim|ben de iyiyim|teşekkür ederim iyiyim|sen nasılsın|peki sen|iyi sen nasılsın|evet|hayır|tamam|hı hı|aynen|doğru|bence de|haklısın|çok teşekkür ederim|günün nasıl geçti|bugün nasılsın|bugün nasıl gidiyor|nasıl hissediyorsun|seninle konuşmak istiyorum|seni özledim|beni anlıyor musun|çok mutluyum|çok üzgünüm|çok yorgunum)$/u.test(words)) return true;
   if (/^(?:ben de |ben |bugün |şu an )?(?:çok |biraz )?(?:iyiyim|fena değilim|keyfim iyi|keyfim yok|moralim iyi|moralim bozuk|canım sıkkın|çok şükür iyiyim|seni dinliyorum|sana bir şey anlatacağım|bir şey söyleyeceğim)(?: ya| işte| bugün)?$/u.test(words)) return true;
   if (/^(?:peki |hadi |tamam )?(?:anlat bakalım|sonra ne oldu|ne güzel|çok komik|çok iyi|anlıyorum|anladın mı|öyle mi|gerçekten mi|ciddi misin|sen ne dersin)$/u.test(words)) return true;
   if (/^(?:selam|merhaba|günaydın|iyi akşamlar|iyi geceler) (?:naber|ne haber|nasılsın|nasıl gidiyor)$/u.test(words)) return true;
-  if (/^(?:ben |bugün |şu sıralar |kendimi )?(?:çok |biraz )?(?:yoruldum|yorgunum|mutluyum|üzgünüm|sıkıldım|iyi hissediyorum|kötü hissediyorum|moralim bozuk|canım sıkkın|keyfim yerinde|heyecanlıyım)$/u.test(words))return true;
-  if (/^(?:bana |biraz )?(?:kendini tanıt|bir bilmece sor|bir masal anlat|bir örnek ver|bir tavsiye ver|biraz sohbet etmek istiyorum)$/u.test(words))return true;
+  if (/^(?:ben |bugün |şu an )?(?:çok |biraz )?(?:yoruldum|yorgunum|mutluyum|üzgünüm|sıkıldım|iyi hissediyorum|kötü hissediyorum|moralim bozuk|canım sıkkın|keyfim yerinde|heyecanlıyım)$/u.test(words)) return true;
+  if (/^(?:bana |biraz )?(?:kendini tanıt|bir bilmece sor|bir masal anlat|bir örnek ver|bir tavsiye ver|biraz sohbet etmek istiyorum)$/u.test(words)) return true;
   if (/^(?:bugün |ben |şu an )?(?:canım sıkıldı|çok yoruldum|çok sevindim|keyfim kaçtı|biraz dinlenmek istiyorum|anlatmak istiyorum|sana bir şey soracağım|bir şey sorabilir miyim|sana bir şey diyeceğim|ne diyorsun|sen ne düşünüyorsun|hadi konuşalım|biraz dertleşelim)$/u.test(words)) return true;
   if (isStaticKnowledgeVoiceQuestion(words)) return true;
-  return /^(?:selam|merhaba|hey|günaydın|iyi sabahlar|iyi akşamlar|iyi geceler|naber|ne haber|nasılsın|nasılsınız|nasıl gidiyor|nasıl gidiyor her şey|beni duyuyor musun|sesim geliyor mu|orada mısın|ne yapıyorsun|ne yapıyorsun şu an|teşekkür ederim|teşekkürler|sağ ol|çok sağ ol|görüşürüz|hoşça kal|biraz sohbet edelim)$/u.test(words);
+
+  // Broader everyday language: a first-person story, an opinion, a feeling, or
+  // a social cue is a conversational turn even when it is not a memorized phrase.
+  const wordCount = words.split(' ').length;
+  const conversationalCue = /(?:^| )(?:sence|bence|açıkçası|aslında|mesela|yani|bir düşün|ne düşünüyorsun|ne dersin|sana anlatayım|dinle|dinler misin|konuşalım|dertleşelim|içimi dökmek|anlatmak istiyorum|böyle hissediyorum|şöyle oldu|başından geçen|başına gelen)(?: |$)/u.test(words);
+  return wordCount <= 24 && (personalNarrative || conversationalCue);
 }
 
 // A short question about lasting general knowledge ("Everest kaç metre", "İstiklal Marşı'nı kim yazdı",
