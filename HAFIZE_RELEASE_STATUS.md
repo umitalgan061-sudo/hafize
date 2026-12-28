@@ -251,3 +251,13 @@ Bu release, canlı backend SHA'sını ve liveness'i doğrular; gerçek sahip otu
 - Gated release run 52289722008 başarılı tamamlandı. Render deployment dep-dcp4sr6c6qcc73a6magg 28 Aralık 2026 11:57:30Z'de live oldu; deployment commit'i 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile main merge SHA'sı aynıdır.
 - Release workflow logu /release.json ve /api/health/live kontrollerini geçti; canlı revizyonun beklenen SHA olduğu doğrulandı.
 - Canlı ölçümleri (anonim GET): açılış 9,1 sn, bellek 126 MB / 512 MB, ana sayfa ortanca 137 ms, sağlık ortanca 132 ms, başarı oranı %100, işlev kontrolleri 3/3. Bu değerler sesli sohbet latency ölçümü değildir.
+ 
+## 28 Aralık 2026 — PR #1747 ASR result-state release
+- PR #1747 merged squash; merge SHA: 5a6f62a188f228a52ade6e10149cd9ef473cee48.
+- CI: PR checks #52296985757 and #52296976333 PASS; main quality #52297339237 PASS. Node 24.21.0, Node 26.10.0, Full Vitest, Windows Chromium, typecheck, modern checks, production build, backend startup smoke and dependency audit all succeeded.
+- Render gated release #52297617186 SUCCESS.
+- Render service srv-dc1valbl550s73flt7rg remains Free, one instance, autoDeploy=no, Frankfurt; health path /api/health/live.
+- Deployment: dep-dcp5jjrtqb8s739rh7bg; LIVE; commit 5a6f62a188f228a52ade6e10149cd9ef473cee48; started 2026-12-28T12:45:03Z, finished 2026-12-28T12:46:09Z.
+- Release log: main SHA / live SHA match; /api/health/live, /release.json, home page, concise anonymous health response and anonymous private API denial verified. 3/3 functional checks passed.
+- Before/after anonymous GET metrics: homepage p50 151→151 ms; health p50 147→146 ms; startup 7.6→7.5 s; memory 121→148 MB / 512 MB; success 100%→100%; functional checks 3/3→3/3. Not ASR/TTS voice latency.
+- Artifact hafize-release-metrics, ID 18050922994, run #52297617186.

@@ -249,3 +249,17 @@ Bu bölüm 25 Aralık 2026 tarihli GitHub, Actions ve Render denetimine göre ek
 - Kalan hedefler: fiziksel Android/iPhone loopback ve konuşma matrisi; gerçek akustik AEC ölçümü; ücretsiz ve üretim lisanslı streaming endpoint kanıtı bulunmadıkça streaming entegrasyonu yok.
 
 - Gated Render release run 52289722008 başarılı; deployment dep-dcp4sr6c6qcc73a6magg live ve SHA 589c20778ade3b3e29c6b3f305dfd24fc307f126 ile eşleşiyor. /release.json ve /api/health/live release doğrulayıcısı tarafından kontrol edildi.
+ 
+## 28 Aralık 2026 — Türkçe ASR sonuç bütünlüğü ve canlı yayın (#1747)
+
+- PR #1747 squash-merge edildi: 5a6f62a188f228a52ade6e10149cd9ef473cee48.
+- Web Speech sonuçları oturum bazında resultIndex tabanlı biriktiriliyor; final, interim ve stable interim ayrı tutuluyor.
+- Final + interim aynı tanıma oturumu sonunda gelirse final metin bounded bir tamponda korunuyor. Kullanıcı devam ederse sonraki recognition oturumunun final parçalarıyla tek mesaj hâline geliyor; devam gelmezse yalnızca final metin gönderiliyor. Böylece interim otomatik gönderilmiyor.
+- Sentetik regresyon: resultIndex slot güncellemesi, finalizasyon, echo slotlarının korunması, düzeltme, iki oturum arasında devam ve bounded final flush.
+- PR kalite çalışmaları #52296985757 ve #52296976333, main kalite #52297339237 başarılı; Node 24.21.0 / 26.10.0, full Vitest, Windows Chromium, typecheck, production build, backend smoke ve dependency audit geçti.
+- Render gated release #52297617186 başarılı; deployment dep-dcp5jjrtqb8s739rh7bg live ve main SHA ile aynı. Health, release revision, ana sayfa ve anonim API erişim kontrolleri doğrulandı.
+- Son release ölçümü: açılış 7,5 sn, bellek 148 MB / 512 MB, ana sayfa p50 151 ms, health p50 146 ms, istek başarı %100, işlev kontrolleri 3/3. Bunlar ASR/TTS gecikmesi değildir.
+- Sınırlar: gerçek ses WER/CER ve ASR p50/p95 ölçülmedi; Android/iPhone fiziksel full-duplex ve AEC loopback NOT RUN; NIM ASR batch kalır.
+- Silero VAD + ONNX Runtime Web araştırma adayıdır; Hafize'ye henüz eklenmedi. Kesin model artifact/lisansı, gerçek mobil maliyet ve kabul testi olmadan etkinleştirme yok.
+- NVIDIA Parakeet streaming yeteneği gösterse de NIM hosting RAM/GPU ihtiyacı Render Free 512 MB ile uyuşmuyor; sürekli ücretsiz production hakkı kanıtlanmadığı için entegrasyon yapılmadı.
+- Upstash backup kotası baskısı loglandı; bir saatlik retry ile çağrı ertelendi, 49 bellek reconcile/verify/restore edildi. Ücretli plana geçilmedi.

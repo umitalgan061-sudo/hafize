@@ -423,3 +423,21 @@ Bu matriste "CI başarılı" gerçek hesaba giriş, gerçek provider inference, 
 CI testleri fiziksel cihaz veya akustik kalite kanıtı olarak yorumlanmamalıdır.
 
 | Gated Render release + live SHA | Run 52289722008, deployment dep-dcp4sr6c6qcc73a6magg | Başarılı; /release.json ve /api/health/live doğrulandı |
+ 
+## PR #1747 — Turkish ASR transcript regression (28.12.2026)
+| Scenario | Test | Result |
+|---|---|---|
+| resultIndex updates preserve the unchanged finalized prefix | voice-transcript-state.test.ts | PASS |
+| Interim becomes final once; no duplicate segment | voice-transcript-state.test.ts | PASS |
+| Stable interim is separate from changing interim | voice-transcript-state.test.ts | PASS |
+| Echo filtering does not shift segment indexes | voice-transcript-state.test.ts | PASS |
+| Missing/invalid resultIndex and shorter result list | voice-transcript-state.test.ts | PASS |
+| Final + interim carries across recognizer re-arm and joins later final as one turn | voice-listening-runtime.test.ts | PASS |
+| No continuation: bounded timeout sends final text only | voice-listening-runtime.test.ts | PASS |
+| Turkish correction cue pause (Hayır/Yok/Pardon/Aslında) | voice-listening-runtime.test.ts | PASS |
+| Node 24.21.0 / Node 26.10.0 + full regression + build + backend smoke + audit | Runs #52296976333, #52296985757, #52297339237 | PASS |
+| Windows Chromium startup | Same runs | PASS |
+| Android Chrome / iPhone Safari real device, acoustic AEC loopback | Physical device acceptance | NOT RUN |
+| Real-speech WER/CER and ASR latency percentiles | Requires consented audio and target-device test | NOT MEASURED |
+
+Gated release #52297617186: Render deployment dep-dcp5jjrtqb8s739rh7bg LIVE, SHA 5a6f62a188f228a52ade6e10149cd9ef473cee48. Startup 7.5 s; memory 148/512 MB; homepage p50 151 ms; health p50 146 ms; anonymous checks 3/3. These are service-health measurements, not voice-ASR latency.
