@@ -105,7 +105,7 @@ Sesli sohbetin Web Speech yolu artık her tanıma oturumu için `resultIndex` ta
 - Değişmeyen önceki `final` sonuçlar korunur; yalnızca `resultIndex` ve sonrasındaki değişebilir slotlar güncellenir.
 - `interim`, birden fazla aynı güncellemede kararlı kalan `stableInterim` ve `final` ayrı alanlardır.
 - Yankı filtresi sonuç slotlarını kaydırmadan uygulanır.
-- Otomatik gönderimde yalnızca kesinleşmiş metin kullanılır. Oturum kapanırken son bölüm hâlâ `interim` olsa bile daha önce kesinleşmiş metin artık kaybolmaz.
+- Otomatik gönderimde `interim` varken mesaj hemen gönderilmez. Kesinleşmiş metin bounded bir süre oturumlar arası tamponda tutulur; kullanıcı devam ederse sonraki final parçalarıyla tek mesaj yapılır, devam gelmezse yalnızca final metin gönderilir. Böylece interim otomatik gönderilmez, final metin kaybolmaz ve cümle gereksiz yere iki mesaja bölünmez.
 - Kullanıcının açıkça durdurduğu oturumda, asistan sesiyle çakışma yoksa mevcut manuel durdurma davranışı geçici metni içerebilir.
 
 Bu geliştirme ASR modelinin akustik doğruluğunu veya WER/CER değerini artırdığı iddiasında değildir. Sentetik Türkçe test dizileri sonuç birleştirme ve düzeltme akışını sınar; gerçek konuşma kalitesi için kişisel kayıt saklamadan fiziksel cihaz kabul testi gerekir. Android/iPhone gerçek cihaz, full-duplex ve akustik AEC testleri bu PR'ın kapsamı dışındadır ve fiziksel kabul protokolünde NOT RUN olarak kalır.
