@@ -2,7 +2,7 @@
 // The deploy hook comes only from the HAFIZE_RENDER_DEPLOY_HOOK secret and is never printed.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
-import { deploymentActivityVerdict, hookForCommit, planRelease, qualityVerdict, RENDER_ORIGIN, validateDeployHook } from './render-release-plan.mjs';
+import { deploymentActivityVerdict, classifyDeployHookResponse, hookForCommit, planRelease, qualityVerdict, RENDER_ORIGIN, validateDeployHook } from './render-release-plan.mjs';
 import { compareSnapshots, latencyLine, liveStateLine, measureLiveLatency, releaseSnapshot, runLiveFunctionCheck, settledLiveHealth, snapshotFrom } from './live-function-check.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY || 'umitalgan061-sudo/hafize';
@@ -127,13 +127,18 @@ async function main() {
   // The old release, measured the same way the new one will be, right before it is replaced.
   const before = await releaseSnapshot(RENDER_ORIGIN, { health }).catch(() => null);
   const response = await fetch(hookForCommit(hook, head), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000) });
-  if (response.status !== 200) {
+  const disposition = classifyDeployHookResponse(response.status);
+  if (!disposition.accepted) {
     const why = response.status === 401 || response.status === 404 ? 'bağlantı anahtarı geçersiz ya da commit Render tarafından bulunamadı' : 'beklenmeyen yanıt';
     console.error(`::error::Render yüklemesi başlatılamadı: HTTP ${response.status} (${why}).`);
     process.exitCode = 1;
     return;
   }
-  summary(`Render yüklemesi başlatıldı: ${head.slice(0, 7)}.`);
+  if (disposition.queued) {
+    summary(`Render dağıtımı kabul etti ve sıraya aldı: ${head.slice(0, 7)}. Etkin dağıtım bitince hedef commit için doğrulama sürecek.`);
+  } else {
+    summary(`Render yüklemesi başlatıldı: ${head.slice(0, 7)}.`);
+  }
   const deadline = Date.now() + 30 * 60 * 1000;
   while (Date.now() < deadline) {
     await sleep(30000);
