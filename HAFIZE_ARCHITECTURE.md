@@ -114,3 +114,10 @@ Mikrofon tanılaması:
 - Uygulanmış echoCancellation: true fiziksel AEC başarısını kanıtlamaz; loopback testi gerekir.
 
 Bu mimari streaming ASR veya acoustic echo cancellation değildir. Mobil half-duplex fallback korunur.
+ 
+## Web Speech transcript ownership — #1747
+- Each recognition instance owns a createRecognitionTranscriptState accumulator; event updates honor resultIndex and preserve unchanged result slots.
+- The snapshot separates final, interim, and repeated-update stableInterim state. Echo rejection is applied per slot so filtering cannot shift result indexes.
+- When a recognition instance ends with both final and interim text, the runtime keeps only the finalized prefix in a bounded cross-session buffer. It re-arms recognition; later final output joins the prefix as one turn. A timeout flushes only finalized text. Interim hypotheses are never auto-submitted.
+- A fresh explicit manual stop retains existing manual-stop semantics only when it does not overlap assistant playback.
+- This is transcript-state correctness, not acoustic ASR model improvement. It does not add PCM access to SpeechRecognition or change the NIM batch architecture.
