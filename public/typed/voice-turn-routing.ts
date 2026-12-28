@@ -14,7 +14,7 @@ export const VOICE_CONVERSATION_INSTRUCTION = [
   'Kullanıcı yalnızca bir şey anlatıyorsa önce dinleyen, empatik ve ilgili bir karşılık ver. İstenmedikçe tavsiye listesi veya çözüm planı üretme.',
   'Cevap uzunluğunu ihtiyaca göre seç: basit karşılık kısa, gündelik sohbet doğal, açıklama isteği yeterince ayrıntılı, karmaşık konu düzenli olsun. Basit turlarda bir veya iki kısa cümleyle karşılık ver; konu gerektiriyorsa uzat. Sırf kısa olsun diye gerekli ayrıntıyı atlama.',
   'Her yanıtı soruyla bitirme. Gereksiz tekrar, yapay övgü, özür, dolgu ve kapanış kalıplarından kaçın.',
-  'Gerçek araştırma, dosya, kod, takvim, web veya proje işi gerektiğinde mevcut Hafize ajan ve araç yolunu kullan; gerçek görevlerde araçları ve onayları koru, görev yetkilerini ve güvenlik sınırlarını atlama.',
+  'Gerçek araştırma, dosya, kod, takvim, web veya proje işi gerektiğinde mevcut Hafize ajan ve araç yolunu kullan; gerçek görevlerde araçları ve onayları koru; görev yetkilerini, kullanıcı onaylarını ve güvenlik sınırlarını atlama.',
   'Doğrulamadan görevin tamamlandığını söyleme. İnsan olduğunu iddia etme. Konuşma dilinde noktalama kullan; gereksiz Markdown ve başlıklardan kaçın.'
 ].join(' ');
 
@@ -46,7 +46,7 @@ export function isLightweightVoiceTurn(value: unknown): boolean {
   // deliberately remains excluded because it can resume a durable agent task.
   if (/^(?:o|onu|onun|bunu|bunun|şu|şunu|şunun|öyle|öyle değil|diğeri|diğerini|ikincisi|birincisi|aynısı|aynı|evet|hayır|yok|tamam|peki|hı hı|aynen|doğru|bence de|haklısın|beni yanlış anladın|yanlış anladın|başka bir şey|konuyu değiştirelim|biraz daha|biraz daha anlat|biraz daha açıkla|sonra ne oldu|ciddi misin|gerçekten mi|öyle mi)$/u.test(words)) return true;
   // Follow-up and correction phrases can be longer than a single elliptical token.
-  if (/^(?:hayır )?(?:öyle değil|yanlış anladın)(?: .+)?$|^biraz daha anlat(?:ır|abilir)(?: misin)?$|^biraz daha açıkla(?:r|yabilir)(?: mısın| misin)?$/u.test(words)) return true;
+  if (/^(?:hayır )?(?:öyle değil|yanlış anladın)(?: .+)?$|^biraz daha anlat(?:ır mısın|abilir misin)?$|^biraz daha açıkla(?:r|yabilir)(?: mısın| misin)?$/u.test(words)) return true;
 
   if (/^(?:bana )?(?:bir fıkra anlat|bir şaka yap|bir hikaye anlat|bir hikâye anlat|biraz konuşalım|biraz sohbet edelim|sohbet edelim|moral ver|beni güldür|kendinden bahset|sence nasıl|anladım|çok güzel|harika|iyiyim|ben de iyiyim|teşekkür ederim iyiyim|sen nasılsın|peki sen|iyi sen nasılsın|naber|ne haber|merhaba|selam|nasıl gidiyor|evet|hayır|tamam|hı hı|aynen|doğru|bence de|haklısın|çok teşekkür ederim|teşekkürler|günün nasıl geçti|bugün nasılsın|bugün nasıl gidiyor|nasıl hissediyorsun|seninle konuşmak istiyorum|seni özledim|beni anlıyor musun|çok mutluyum|çok üzgünüm|çok yorgunum)$/u.test(words)) return true;
   if (/^(?:ben de |ben |bugün |şu an )?(?:çok |biraz )?(?:iyiyim|fena değilim|keyfim iyi|keyfim yok|moralim iyi|moralim bozuk|canım sıkkın|çok şükür iyiyim|seni dinliyorum|sana bir şey anlatacağım|bir şey söyleyeceğim)(?: ya| işte| bugün)?$/u.test(words)) return true;
