@@ -6,6 +6,8 @@ export function classifyModel(id: string): ModelCapability[] {
   if (!ID.test(id)) return ['unknown'];
   const name=id.split('/')[1]!.toLowerCase();
   if (/^inkling-2-(?:mini|small)$/.test(name)) return ['chat','vision'];
+  // Qwen4-35B-A3B is a vision-language chat model; classification does not imply a free endpoint.
+  if (/^qwen4-35b-a3b$/.test(name)) return ['chat','vision'];
   if (/^pplx-decider/.test(name)) return ['classification'];
   if (/^gliner2-pii$/.test(name)) return ['privacy'];
   if (/guard|safety/.test(name)) return ['safety'];
