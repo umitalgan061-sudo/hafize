@@ -17,9 +17,11 @@ export function modelLabChatPayload(body:Record<string,unknown>):Record<string,u
  const {temperature:_temperature,tool_choice:_toolChoice,...rest}=body;
  return {...rest,seed:0,reasoning_effort:'low',max_tokens:Math.max(1024,typeof rest.max_tokens==='number'?rest.max_tokens:0)};
 }
-/** A laboratory success is not a production streaming/delegation compatibility check. */
+/** Eligible chat candidates only. The model laboratory's preferred() is the actual automatic-promotion gate:
+ * Kimi must pass fresh Turkish, reasoning, coding and tool-follow-up evidence before the router can rank it.
+ * Specialist and text-only lab models remain excluded from the generic production chat router. */
 export function productionLabCandidates(ids:readonly string[]):string[]{
- return ids.filter(id=>id!==KIMI_K31_PRO&&!textOnlyLabModel(id));
+ return ids.filter(id=>!textOnlyLabModel(id));
 }
 
 /** Only the exact Kimi chat test uses a longer first-response allowance. */
