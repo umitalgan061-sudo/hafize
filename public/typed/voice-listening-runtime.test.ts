@@ -531,3 +531,32 @@ describe('replies wait for the iPhone microphone to be released',()=>{
   expect(x.fired).toEqual(['kept']);
  });
 });
+
+describe('finalized ASR is carried across a recognizer re-arm',()=>{
+ it('joins a finalized prefix to the next final continuation as one user turn',async()=>{
+  const p=page('Windows Chrome');p.controller.open();
+  const first=p.recognizers[0];
+  first.onresult?.({results:[...result('Yarın Ankara’ya gideceğim',true),...result('ama',false)]});
+  first.onend?.();
+  expect(p.composer.sent).toBe(0);
+  await vi.advanceTimersByTimeAsync(750);
+  const next=p.recognizers[1];expect(next).toBeDefined();
+  next.onresult?.({results:result('Perşembe günü gitmek istiyorum',true)});
+  next.onend?.();
+  expect(p.composer.sent).toBe(1);
+  expect(p.input.value).toBe('Yarın Ankara’ya gideceğim Perşembe günü gitmek istiyorum');
+  p.controller.destroy();
+ });
+
+ it('flushes only finalized text after a bounded pause when no continuation arrives',async()=>{
+  const p=page('Windows Chrome');p.controller.open();
+  const first=p.recognizers[0];
+  first.onresult?.({results:[...result('Üç tane istiyorum',true),...result('hayır',false)]});
+  first.onend?.();
+  expect(p.composer.sent).toBe(0);
+  await vi.advanceTimersByTimeAsync(1400);
+  expect(p.composer.sent).toBe(1);
+  expect(p.input.value).toBe('Üç tane istiyorum');
+  p.controller.destroy();
+ });
+});
