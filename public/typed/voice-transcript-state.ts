@@ -89,9 +89,18 @@ export function createRecognitionTranscriptState() {
  * not erase earlier finalized words. A deliberate manual stop may include the
  * current interim, except when the capture overlapped assistant playback.
  */
+export function joinTranscriptParts(...parts:unknown[]):string {
+  return clean(parts.map(clean).filter(Boolean).join(' '));
+}
+
+/**
+ * Return a submit-ready transcript for one recognition session.
+ * Automatic turns wait while any interim segment remains; the voice-mode
+ * runtime carries that session's finalized prefix across a bounded re-arm.
+ */
 export function transcriptForSubmit(input:{final:unknown;interim:unknown;manualEnd:boolean;heardDuringReply:boolean}):string {
   const final=clean(input.final);
   const interim=clean(input.interim);
-  if(input.manualEnd&&!input.heardDuringReply)return clean([final,interim].filter(Boolean).join(' '));
-  return final;
+  if(input.manualEnd&&!input.heardDuringReply)return joinTranscriptParts(final,interim);
+  return interim?'':final;
 }
