@@ -71,7 +71,7 @@ Tüm animasyonlar `prefers-reduced-motion: reduce` altında durur.
 - `normalizeSpeechText` — kod bloğu, bağlantı ve markdown temizliği; seslendirme için Türkçe yüzde ve yaygın para birimi ifadelerini sözcüklere açar (görünen sohbet metnini değiştirmez)
 - `splitSpeechText` — cümle sınırlarını koruyarak parçalama
 
-Sesli sohbetin mevcut süre paneli; ilk ASR, ASR kesinleştirme, konuşma sonu-gönderim, gönderim-ilk görünür yanıt ve ilk görünür metin-ilk oynatma olayını ayrı gösterir. İlk görünür yanıt, modelin ağ seviyesindeki ilk token zamanı değildir; oynatma olayı da fiziksel olarak ses duyulduğunu kanıtlamaz.
+Sesli sohbetin mevcut süre paneli; ilk ASR, ASR kesinleştirme, konuşma sonu-gönderim, gönderim-ilk görünür yanıt, görünür metin-ilk oynatma olayı ve kesme aşamalarını ayrı gösterir. Piper/Zerre ve NIM WAV yollarında TTS isteği→ses verisinin hazır olması ile ses hazır→oynatma callback'i artık ayrı ölçülür. Yerel `SpeechSynthesis` motoru WAV hazır olayı sunmadığından bu iki metrik o motor için ölçülmez. İlk görünür yanıt, modelin ağ seviyesindeki ilk token zamanı değildir; oynatma callback'i de kullanıcının fiziksel olarak ses duyduğunu kanıtlamaz.
 
 ## Kamera ve ekran karesi oturumu
 

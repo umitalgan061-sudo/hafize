@@ -1,5 +1,5 @@
 // Only monotonic timing and coarse engine type; never audio, transcript, user or device IDs.
-export type VoiceStage = 'micReady'|'speechStart'|'firstAsr'|'speechEnd'|'finalAsr'|'sent'|'replyVisible'|'phrase'|'ttsRequested'|'playback'|'stopRequested'|'stopReturned'|'micRearmed';
+export type VoiceStage = 'micReady'|'speechStart'|'firstAsr'|'speechEnd'|'finalAsr'|'sent'|'replyVisible'|'phrase'|'ttsRequested'|'ttsReady'|'playback'|'stopRequested'|'stopReturned'|'micRearmed';
 export type VoiceMarks = Partial<Record<VoiceStage,number>>;
 export type VoiceEngine = 'browser'|'piper'|'nim';
 export type VoiceFailure = 'submitTimeout'|'emptyReply'|'ttsError'|'ttsTimeout'|'noPlayback'|'superseded'|'interrupted';
@@ -13,6 +13,8 @@ const pairs = {
   phrase:['replyVisible','phrase'],
   firstAudio:['replyVisible','playback'],
   synthesis:['ttsRequested','playback'],
+  ttsPreparation:['ttsRequested','ttsReady'],
+  readyToPlayback:['ttsReady','playback'],
   response:['speechEnd','playback'],
   submitted:['sent','playback'],
   interruption:['stopRequested','stopReturned'],
