@@ -1,0 +1,2108 @@
+{
+  "schema": "hafize.voice-interim-holdout.v1",
+  "description": "Frozen text-level Turkish interim-ASR fixtures. Synthetic transcript examples only; not real recordings or acoustic/device performance evidence.",
+  "caseCount": 210,
+  "createdOn": "2026-12-28",
+  "cases": [
+    {
+      "id": "P-daily-1",
+      "category": "daily",
+      "snapshots": [
+        "Bir dakika, sana başka bir şey anlatacağım.",
+        "Bir dakika, sana başka bir şey anlatacağım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-2",
+      "category": "daily",
+      "snapshots": [
+        "Aslında bugün biraz daha erken çıkmak istiyorum.",
+        "Aslında bugün biraz daha erken çıkmak istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-3",
+      "category": "daily",
+      "snapshots": [
+        "Dur, aklıma şimdi daha iyi bir fikir geldi.",
+        "Dur, aklıma şimdi daha iyi bir fikir geldi."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-4",
+      "category": "daily",
+      "snapshots": [
+        "Yok, kahveyi şekersiz içmeyi tercih ediyorum.",
+        "Yok, kahveyi şekersiz içmeyi tercih ediyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-5",
+      "category": "daily",
+      "snapshots": [
+        "Bu arada hafta sonu için bir plan yaptım.",
+        "Bu arada hafta sonu için bir plan yaptım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-6",
+      "category": "daily",
+      "snapshots": [
+        "Şunu da söyleyeyim, bugün trafik çok yoğundu.",
+        "Şunu da söyleyeyim, bugün trafik çok yoğundu."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-7",
+      "category": "daily",
+      "snapshots": [
+        "Ben de aynı şeyi düşünüyordum ama farklı bir açıdan.",
+        "Ben de aynı şeyi düşünüyordum ama farklı bir açıdan."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-8",
+      "category": "daily",
+      "snapshots": [
+        "Bir saniye, az önce söylediğini tekrar değerlendirdim.",
+        "Bir saniye, az önce söylediğini tekrar değerlendirdim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-9",
+      "category": "daily",
+      "snapshots": [
+        "Şimdi konu değişti ama sana bir şey soracağım.",
+        "Şimdi konu değişti ama sana bir şey soracağım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-daily-10",
+      "category": "daily",
+      "snapshots": [
+        "Hayır, bu sefer daha kısa bir cevap istiyorum.",
+        "Hayır, bu sefer daha kısa bir cevap istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-1",
+      "category": "narrative",
+      "snapshots": [
+        "Bugün iş yerinde beklemediğim bir olay yaşadım.",
+        "Bugün iş yerinde beklemediğim bir olay yaşadım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-2",
+      "category": "narrative",
+      "snapshots": [
+        "Sabah evden çıkarken telefonumu masada unuttum.",
+        "Sabah evden çıkarken telefonumu masada unuttum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-3",
+      "category": "narrative",
+      "snapshots": [
+        "Dün akşam ailemle uzun uzun sohbet ettik.",
+        "Dün akşam ailemle uzun uzun sohbet ettik."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-4",
+      "category": "narrative",
+      "snapshots": [
+        "Bir süredir bu konuyu kendi içimde düşünüyorum.",
+        "Bir süredir bu konuyu kendi içimde düşünüyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-5",
+      "category": "narrative",
+      "snapshots": [
+        "Geçen hafta yöneticimle yaptığım konuşma aklıma takıldı.",
+        "Geçen hafta yöneticimle yaptığım konuşma aklıma takıldı."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-6",
+      "category": "narrative",
+      "snapshots": [
+        "Bugün kendimi biraz yorgun hissediyorum ve dinlenmek istiyorum.",
+        "Bugün kendimi biraz yorgun hissediyorum ve dinlenmek istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-7",
+      "category": "narrative",
+      "snapshots": [
+        "Aslında sana bu konuyu daha önce de anlatacaktım.",
+        "Aslında sana bu konuyu daha önce de anlatacaktım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-8",
+      "category": "narrative",
+      "snapshots": [
+        "Çocukluğumdan beri bu şehri çok seviyorum.",
+        "Çocukluğumdan beri bu şehri çok seviyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-9",
+      "category": "narrative",
+      "snapshots": [
+        "İşten dönerken yolda eski bir arkadaşıma rastladım.",
+        "İşten dönerken yolda eski bir arkadaşıma rastladım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-narrative-10",
+      "category": "narrative",
+      "snapshots": [
+        "Son günlerde sabahları daha erken uyanmaya başladım.",
+        "Son günlerde sabahları daha erken uyanmaya başladım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-1",
+      "category": "followup",
+      "snapshots": [
+        "İkinci seçeneği tercih ediyorum, onun üzerinden ilerleyelim.",
+        "İkinci seçeneği tercih ediyorum, onun üzerinden ilerleyelim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-2",
+      "category": "followup",
+      "snapshots": [
+        "Bir önceki söylediğin örneği biraz daha açar mısın?",
+        "Bir önceki söylediğin örneği biraz daha açar mısın?"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-3",
+      "category": "followup",
+      "snapshots": [
+        "Evet, tam olarak o noktayı kastediyorum.",
+        "Evet, tam olarak o noktayı kastediyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-4",
+      "category": "followup",
+      "snapshots": [
+        "Peki bunu diğer yöntemle karşılaştırınca ne değişiyor?",
+        "Peki bunu diğer yöntemle karşılaştırınca ne değişiyor?"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-5",
+      "category": "followup",
+      "snapshots": [
+        "Az önce bahsettiğin özelliği tekrar gösterir misin?",
+        "Az önce bahsettiğin özelliği tekrar gösterir misin?"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-6",
+      "category": "followup",
+      "snapshots": [
+        "Üçüncü maddeyi şimdilik olduğu gibi bırakalım.",
+        "Üçüncü maddeyi şimdilik olduğu gibi bırakalım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-7",
+      "category": "followup",
+      "snapshots": [
+        "Onu değil, hemen altındaki seçeneği soruyorum.",
+        "Onu değil, hemen altındaki seçeneği soruyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-8",
+      "category": "followup",
+      "snapshots": [
+        "Aynı hesabı bu defa farklı değerlerle yapalım.",
+        "Aynı hesabı bu defa farklı değerlerle yapalım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-9",
+      "category": "followup",
+      "snapshots": [
+        "Biraz önce verdiğin cevabın son kısmına dönelim.",
+        "Biraz önce verdiğin cevabın son kısmına dönelim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-followup-10",
+      "category": "followup",
+      "snapshots": [
+        "Bunu anladım, şimdi sıradaki adıma geçebiliriz.",
+        "Bunu anladım, şimdi sıradaki adıma geçebiliriz."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-1",
+      "category": "correction",
+      "snapshots": [
+        "Hayır, yarınki havayı soruyorum, bugünü değil.",
+        "Hayır, yarınki havayı soruyorum, bugünü değil."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-2",
+      "category": "correction",
+      "snapshots": [
+        "Yanlış anladın, ben dosyayı silmeni istemedim.",
+        "Yanlış anladın, ben dosyayı silmeni istemedim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-3",
+      "category": "correction",
+      "snapshots": [
+        "Öyle değil, ikinci yüz üzerinde çalışmanı istiyorum.",
+        "Öyle değil, ikinci yüz üzerinde çalışmanı istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-4",
+      "category": "correction",
+      "snapshots": [
+        "Hayır, Ankara merkezini değil bütün ilçeleri kastediyorum.",
+        "Hayır, Ankara merkezini değil bütün ilçeleri kastediyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-5",
+      "category": "correction",
+      "snapshots": [
+        "Bunu demek istemedim, önceki cümlemi düzelteyim.",
+        "Bunu demek istemedim, önceki cümlemi düzelteyim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-6",
+      "category": "correction",
+      "snapshots": [
+        "Rakamı yanlış söyledim, aslında yüz seksen olacaktı.",
+        "Rakamı yanlış söyledim, aslında yüz seksen olacaktı."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-7",
+      "category": "correction",
+      "snapshots": [
+        "Hayır, yalnızca sonucu değil hesaplamanın nedenini soruyorum.",
+        "Hayır, yalnızca sonucu değil hesaplamanın nedenini soruyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-8",
+      "category": "correction",
+      "snapshots": [
+        "Şunu düzeltelim, toplantı perşembe günü yapılacak.",
+        "Şunu düzeltelim, toplantı perşembe günü yapılacak."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-9",
+      "category": "correction",
+      "snapshots": [
+        "Bir dakika, önceki isteğimde önemli bir ayrıntıyı atladım.",
+        "Bir dakika, önceki isteğimde önemli bir ayrıntıyı atladım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-correction-10",
+      "category": "correction",
+      "snapshots": [
+        "Benim söylediğim tarih aralık değil, kesin tarih olmalı.",
+        "Benim söylediğim tarih aralık değil, kesin tarih olmalı."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-1",
+      "category": "long_pause",
+      "snapshots": [
+        "Öncelikle şunu söyleyeyim, bu konuyu birkaç farklı açıdan değerlendirmemiz gerekiyor.",
+        "Öncelikle şunu söyleyeyim, bu konuyu birkaç farklı açıdan değerlendirmemiz gerekiyor."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-2",
+      "category": "long_pause",
+      "snapshots": [
+        "Bugün işe gittim ama toplantı beklediğimden uzun sürdüğü için planım değişti.",
+        "Bugün işe gittim ama toplantı beklediğimden uzun sürdüğü için planım değişti."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-3",
+      "category": "long_pause",
+      "snapshots": [
+        "Sana bir şey soracağım çünkü son açıklamanın bir bölümünü tam anlayamadım.",
+        "Sana bir şey soracağım çünkü son açıklamanın bir bölümünü tam anlayamadım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-4",
+      "category": "long_pause",
+      "snapshots": [
+        "Aslında benim anlatmak istediğim, sistemin yalnızca hızlı değil güvenilir de olması.",
+        "Aslında benim anlatmak istediğim, sistemin yalnızca hızlı değil güvenilir de olması."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-5",
+      "category": "long_pause",
+      "snapshots": [
+        "Biraz bekle, önce bütün seçenekleri karşılaştırıp sonra karar vermek istiyorum.",
+        "Biraz bekle, önce bütün seçenekleri karşılaştırıp sonra karar vermek istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-6",
+      "category": "long_pause",
+      "snapshots": [
+        "Şunu özellikle belirtmem gerekiyor, bu değişiklik mevcut kullanıcı ayarlarını bozmamalı.",
+        "Şunu özellikle belirtmem gerekiyor, bu değişiklik mevcut kullanıcı ayarlarını bozmamalı."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-7",
+      "category": "long_pause",
+      "snapshots": [
+        "İlk olarak verileri kontrol edelim, ardından sonuçların neden farklı çıktığına bakalım.",
+        "İlk olarak verileri kontrol edelim, ardından sonuçların neden farklı çıktığına bakalım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-8",
+      "category": "long_pause",
+      "snapshots": [
+        "Konuşmaya devam edeceğim ama önce şu küçük ayrıntıyı netleştirelim.",
+        "Konuşmaya devam edeceğim ama önce şu küçük ayrıntıyı netleştirelim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-9",
+      "category": "long_pause",
+      "snapshots": [
+        "Bunu hemen göndermeyelim, önce metnin tamamını bir kez daha gözden geçirelim.",
+        "Bunu hemen göndermeyelim, önce metnin tamamını bir kez daha gözden geçirelim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-long_pause-10",
+      "category": "long_pause",
+      "snapshots": [
+        "Benim için önemli olan yalnızca hız değil, konuşmanın bağlamını koruması.",
+        "Benim için önemli olan yalnızca hız değil, konuşmanın bağlamını koruması."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-1",
+      "category": "emotion",
+      "snapshots": [
+        "Bugün biraz moralim bozuk, önce beni bir dinler misin?",
+        "Bugün biraz moralim bozuk, önce beni bir dinler misin?"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-2",
+      "category": "emotion",
+      "snapshots": [
+        "Bu habere gerçekten çok sevindim ve seninle paylaşmak istedim.",
+        "Bu habere gerçekten çok sevindim ve seninle paylaşmak istedim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-3",
+      "category": "emotion",
+      "snapshots": [
+        "Şu anda biraz endişeliyim çünkü sonucu henüz bilmiyorum.",
+        "Şu anda biraz endişeliyim çünkü sonucu henüz bilmiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-4",
+      "category": "emotion",
+      "snapshots": [
+        "Bütün gün yoruldum, biraz sohbet edip kafamı dağıtmak istiyorum.",
+        "Bütün gün yoruldum, biraz sohbet edip kafamı dağıtmak istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-5",
+      "category": "emotion",
+      "snapshots": [
+        "Bu konuda kendimi yanlış anlaşılmış hissediyorum.",
+        "Bu konuda kendimi yanlış anlaşılmış hissediyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-6",
+      "category": "emotion",
+      "snapshots": [
+        "Aslında kızgın değilim, sadece neden böyle olduğunu anlamaya çalışıyorum.",
+        "Aslında kızgın değilim, sadece neden böyle olduğunu anlamaya çalışıyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-7",
+      "category": "emotion",
+      "snapshots": [
+        "Bugün güzel bir şey oldu, bunu sana hemen anlatmak istedim.",
+        "Bugün güzel bir şey oldu, bunu sana hemen anlatmak istedim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-8",
+      "category": "emotion",
+      "snapshots": [
+        "Son zamanlarda kendime daha fazla zaman ayırmaya çalışıyorum.",
+        "Son zamanlarda kendime daha fazla zaman ayırmaya çalışıyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-9",
+      "category": "emotion",
+      "snapshots": [
+        "Bu konuşma benim için önemli, o yüzden dikkatlice dinlemeni istiyorum.",
+        "Bu konuşma benim için önemli, o yüzden dikkatlice dinlemeni istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-emotion-10",
+      "category": "emotion",
+      "snapshots": [
+        "Şu an tavsiye istemiyorum, yalnızca düşüncelerimi paylaşacağım.",
+        "Şu an tavsiye istemiyorum, yalnızca düşüncelerimi paylaşacağım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-1",
+      "category": "interruption",
+      "snapshots": [
+        "Dur, bir saniye, orada önemli bir noktayı atladın.",
+        "Dur, bir saniye, orada önemli bir noktayı atladın."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-2",
+      "category": "interruption",
+      "snapshots": [
+        "Bekle, önce benim sorumu tamamlamama izin ver.",
+        "Bekle, önce benim sorumu tamamlamama izin ver."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-3",
+      "category": "interruption",
+      "snapshots": [
+        "Kes, bu kısmı tekrar dinlemek istemiyorum.",
+        "Kes, bu kısmı tekrar dinlemek istemiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-4",
+      "category": "interruption",
+      "snapshots": [
+        "Yok, o cevabı verme, başka bir şey soracağım.",
+        "Yok, o cevabı verme, başka bir şey soracağım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-5",
+      "category": "interruption",
+      "snapshots": [
+        "Bir dakika, şimdi konuşmanın yönünü değiştirelim.",
+        "Bir dakika, şimdi konuşmanın yönünü değiştirelim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-6",
+      "category": "interruption",
+      "snapshots": [
+        "Hayır, devam etme, önce söylediğim şeyi dikkate al.",
+        "Hayır, devam etme, önce söylediğim şeyi dikkate al."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-7",
+      "category": "interruption",
+      "snapshots": [
+        "Durabilir misin, daha önce sorduğum soruya dönelim.",
+        "Durabilir misin, daha önce sorduğum soruya dönelim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-8",
+      "category": "interruption",
+      "snapshots": [
+        "Bekle, yeni bir bilgi eklemem gerekiyor.",
+        "Bekle, yeni bir bilgi eklemem gerekiyor."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-9",
+      "category": "interruption",
+      "snapshots": [
+        "Bir saniye, bu yanıtın son kısmı benim sorumla ilgili değil.",
+        "Bir saniye, bu yanıtın son kısmı benim sorumla ilgili değil."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-interruption-10",
+      "category": "interruption",
+      "snapshots": [
+        "Şimdi dur ve yalnızca son söylediğimi cevapla.",
+        "Şimdi dur ve yalnızca son söylediğimi cevapla."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-1",
+      "category": "agent_task",
+      "snapshots": [
+        "GitHub deposundaki açık pull requestleri kontrol et.",
+        "GitHub deposundaki açık pull requestleri kontrol et."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-2",
+      "category": "agent_task",
+      "snapshots": [
+        "Bu dosyayı ayrıntılı şekilde inceleyip bana bir özet hazırla.",
+        "Bu dosyayı ayrıntılı şekilde inceleyip bana bir özet hazırla."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-3",
+      "category": "agent_task",
+      "snapshots": [
+        "Hafize projesinin son commitini ve canlı sürümünü karşılaştır.",
+        "Hafize projesinin son commitini ve canlı sürümünü karşılaştır."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-4",
+      "category": "agent_task",
+      "snapshots": [
+        "Yarın sabah saat dokuz için takvimime bir hatırlatma ekle.",
+        "Yarın sabah saat dokuz için takvimime bir hatırlatma ekle."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-5",
+      "category": "agent_task",
+      "snapshots": [
+        "Bu sayfayı aç ve içindeki tabloyu Excel dosyasına aktar.",
+        "Bu sayfayı aç ve içindeki tabloyu Excel dosyasına aktar."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-6",
+      "category": "agent_task",
+      "snapshots": [
+        "Gmail gelen kutumdaki son üç mesajı tarih sırasına göre incele.",
+        "Gmail gelen kutumdaki son üç mesajı tarih sırasına göre incele."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-7",
+      "category": "agent_task",
+      "snapshots": [
+        "Ankara ilçeleri için güncel hava durumu verilerini araştır.",
+        "Ankara ilçeleri için güncel hava durumu verilerini araştır."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-8",
+      "category": "agent_task",
+      "snapshots": [
+        "Bu kod değişikliğini ayrı bir dalda hazırla ve testleri çalıştır.",
+        "Bu kod değişikliğini ayrı bir dalda hazırla ve testleri çalıştır."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-9",
+      "category": "agent_task",
+      "snapshots": [
+        "Render üzerindeki servisin sağlık durumunu kontrol et.",
+        "Render üzerindeki servisin sağlık durumunu kontrol et."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-agent_task-10",
+      "category": "agent_task",
+      "snapshots": [
+        "Paylaştığım PDF belgesindeki bütün bölümleri değerlendir.",
+        "Paylaştığım PDF belgesindeki bütün bölümleri değerlendir."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-1",
+      "category": "current_info",
+      "snapshots": [
+        "Bugün Ankara'da yağmur bekleniyor mu, güncel tahmine bak.",
+        "Bugün Ankara'da yağmur bekleniyor mu, güncel tahmine bak."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-2",
+      "category": "current_info",
+      "snapshots": [
+        "Doların şu anki kurunu güvenilir kaynaklardan kontrol et.",
+        "Doların şu anki kurunu güvenilir kaynaklardan kontrol et."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-3",
+      "category": "current_info",
+      "snapshots": [
+        "Bu hafta açıklanan son teknoloji haberlerini araştır.",
+        "Bu hafta açıklanan son teknoloji haberlerini araştır."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-4",
+      "category": "current_info",
+      "snapshots": [
+        "Yarın oynanacak maçın saatini ve yayın bilgisini bul.",
+        "Yarın oynanacak maçın saatini ve yayın bilgisini bul."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-5",
+      "category": "current_info",
+      "snapshots": [
+        "En son yayımlanan mevzuat değişikliğini kontrol et.",
+        "En son yayımlanan mevzuat değişikliğini kontrol et."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-6",
+      "category": "current_info",
+      "snapshots": [
+        "Şu anda açık olan eczaneleri bulunduğum bölgede ara.",
+        "Şu anda açık olan eczaneleri bulunduğum bölgede ara."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-7",
+      "category": "current_info",
+      "snapshots": [
+        "2027 Esri kullanıcı konferansının güncel başvuru tarihlerini bul.",
+        "2027 Esri kullanıcı konferansının güncel başvuru tarihlerini bul."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-8",
+      "category": "current_info",
+      "snapshots": [
+        "Bugünkü altın fiyatını ve son değişimini araştır.",
+        "Bugünkü altın fiyatını ve son değişimini araştır."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-9",
+      "category": "current_info",
+      "snapshots": [
+        "Son yayınlanan NVIDIA model kartlarını karşılaştır.",
+        "Son yayınlanan NVIDIA model kartlarını karşılaştır."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-current_info-10",
+      "category": "current_info",
+      "snapshots": [
+        "Bu işletmenin bugünkü çalışma saatlerini doğrula.",
+        "Bu işletmenin bugünkü çalışma saatlerini doğrula."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-1",
+      "category": "numeric",
+      "snapshots": [
+        "Bin iki yüz elli metrekareyi hektara çevirir misin?",
+        "Bin iki yüz elli metrekareyi hektara çevirir misin?"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-2",
+      "category": "numeric",
+      "snapshots": [
+        "Bu iki değerin arasındaki yüzde değişimi hesapla.",
+        "Bu iki değerin arasındaki yüzde değişimi hesapla."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-3",
+      "category": "numeric",
+      "snapshots": [
+        "Toplamı tekrar hesapla, bu kez KDV hariç olsun.",
+        "Toplamı tekrar hesapla, bu kez KDV hariç olsun."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-4",
+      "category": "numeric",
+      "snapshots": [
+        "İlk seçeneği değil dördüncü seçeneği kullan.",
+        "İlk seçeneği değil dördüncü seçeneği kullan."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-5",
+      "category": "numeric",
+      "snapshots": [
+        "Bu listenin yalnızca son beş satırını göster.",
+        "Bu listenin yalnızca son beş satırını göster."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-6",
+      "category": "numeric",
+      "snapshots": [
+        "Önceki örnekteki sayıları iki katına çıkar.",
+        "Önceki örnekteki sayıları iki katına çıkar."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-7",
+      "category": "numeric",
+      "snapshots": [
+        "Bu sonucu üç farklı senaryoyla karşılaştır.",
+        "Bu sonucu üç farklı senaryoyla karşılaştır."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-8",
+      "category": "numeric",
+      "snapshots": [
+        "Mesafeyi kilometre yerine metre olarak ver.",
+        "Mesafeyi kilometre yerine metre olarak ver."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-9",
+      "category": "numeric",
+      "snapshots": [
+        "Hesaplamada virgülden sonra iki basamak kullan.",
+        "Hesaplamada virgülden sonra iki basamak kullan."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-numeric-10",
+      "category": "numeric",
+      "snapshots": [
+        "Bu tabloda eksik olan değerleri ayrıca belirt.",
+        "Bu tabloda eksik olan değerleri ayrıca belirt."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-1",
+      "category": "device",
+      "snapshots": [
+        "Telefon hoparlöründen ses gelmiyor, ses çıkışını değiştir.",
+        "Telefon hoparlöründen ses gelmiyor, ses çıkışını değiştir."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-2",
+      "category": "device",
+      "snapshots": [
+        "Bluetooth kulaklığımı bağladım, şimdi tekrar deneyelim.",
+        "Bluetooth kulaklığımı bağladım, şimdi tekrar deneyelim."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-3",
+      "category": "device",
+      "snapshots": [
+        "Mikrofon izni kapandı, nereden açacağımı anlat.",
+        "Mikrofon izni kapandı, nereden açacağımı anlat."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-4",
+      "category": "device",
+      "snapshots": [
+        "Uygulamayı arka plana alınca sesli sohbet durdu.",
+        "Uygulamayı arka plana alınca sesli sohbet durdu."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-5",
+      "category": "device",
+      "snapshots": [
+        "Bilgisayarda konuşurken sözümü daha hızlı algılamanı istiyorum.",
+        "Bilgisayarda konuşurken sözümü daha hızlı algılamanı istiyorum."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-6",
+      "category": "device",
+      "snapshots": [
+        "Şimdi mikrofonu kapat ama mevcut yanıtı durdurma.",
+        "Şimdi mikrofonu kapat ama mevcut yanıtı durdurma."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-7",
+      "category": "device",
+      "snapshots": [
+        "Sesi biraz yavaşlatıp aynı cümleyi yeniden oku.",
+        "Sesi biraz yavaşlatıp aynı cümleyi yeniden oku."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-8",
+      "category": "device",
+      "snapshots": [
+        "Küreye dokunmadan konuşmamı algılamaya devam et.",
+        "Küreye dokunmadan konuşmamı algılamaya devam et."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-9",
+      "category": "device",
+      "snapshots": [
+        "Telefon ekranını kilitlediğimde dinleme güvenli biçimde dursun.",
+        "Telefon ekranını kilitlediğimde dinleme güvenli biçimde dursun."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "P-device-10",
+      "category": "device",
+      "snapshots": [
+        "Sesli sohbeti kapatmadan önce son cümlemi tamamlayacağım.",
+        "Sesli sohbeti kapatmadan önce son cümlemi tamamlayacağım."
+      ],
+      "echoReference": null,
+      "expectedInterrupt": true
+    },
+    {
+      "id": "N-filler-1",
+      "category": "filler",
+      "snapshots": [
+        "eee",
+        "eee"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-2",
+      "category": "filler",
+      "snapshots": [
+        "hmm",
+        "hmm"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-3",
+      "category": "filler",
+      "snapshots": [
+        "ııı",
+        "ııı"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-4",
+      "category": "filler",
+      "snapshots": [
+        "hı hı",
+        "hı hı"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-5",
+      "category": "filler",
+      "snapshots": [
+        "mmm",
+        "mmm"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-6",
+      "category": "filler",
+      "snapshots": [
+        "ee",
+        "ee"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-7",
+      "category": "filler",
+      "snapshots": [
+        "um",
+        "um"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-8",
+      "category": "filler",
+      "snapshots": [
+        "ı",
+        "ı"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-9",
+      "category": "filler",
+      "snapshots": [
+        "hımm",
+        "hımm"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-filler-10",
+      "category": "filler",
+      "snapshots": [
+        "iii",
+        "iii"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-1",
+      "category": "short",
+      "snapshots": [
+        "ev",
+        "ev"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-2",
+      "category": "short",
+      "snapshots": [
+        "ya",
+        "ya"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-3",
+      "category": "short",
+      "snapshots": [
+        "bu",
+        "bu"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-4",
+      "category": "short",
+      "snapshots": [
+        "şu",
+        "şu"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-5",
+      "category": "short",
+      "snapshots": [
+        "an",
+        "an"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-6",
+      "category": "short",
+      "snapshots": [
+        "ha",
+        "ha"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-7",
+      "category": "short",
+      "snapshots": [
+        "iş",
+        "iş"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-8",
+      "category": "short",
+      "snapshots": [
+        "ne",
+        "ne"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-9",
+      "category": "short",
+      "snapshots": [
+        "mi",
+        "mi"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-short-10",
+      "category": "short",
+      "snapshots": [
+        "de",
+        "de"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-1",
+      "category": "unstable",
+      "snapshots": [
+        "yarın",
+        "hayır"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-2",
+      "category": "unstable",
+      "snapshots": [
+        "bugün Ankara",
+        "yarın İzmir"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-3",
+      "category": "unstable",
+      "snapshots": [
+        "sana sor",
+        "bana bak"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-4",
+      "category": "unstable",
+      "snapshots": [
+        "hava çok güzel",
+        "harita çok geniş"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-5",
+      "category": "unstable",
+      "snapshots": [
+        "ikinci seçenek",
+        "birinci sonuç"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-6",
+      "category": "unstable",
+      "snapshots": [
+        "iş yerine",
+        "ev yerine"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-7",
+      "category": "unstable",
+      "snapshots": [
+        "dosyayı aç",
+        "sayfayı kapat"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-8",
+      "category": "unstable",
+      "snapshots": [
+        "evet olabilir",
+        "hayır kesinlikle"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-9",
+      "category": "unstable",
+      "snapshots": [
+        "bugün işe gittim",
+        "dün evde kaldım"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unstable-10",
+      "category": "unstable",
+      "snapshots": [
+        "bunu istiyorum",
+        "onu istemiyorum"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-1",
+      "category": "echo",
+      "snapshots": [
+        "Bugün hava çok güzel",
+        "Bugün hava çok güzel"
+      ],
+      "echoReference": "Bugün hava çok güzel, birlikte yürüyelim.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-2",
+      "category": "echo",
+      "snapshots": [
+        "Şimdi sana yardımcı olacağım",
+        "Şimdi sana yardımcı olacağım"
+      ],
+      "echoReference": "Şimdi sana yardımcı olacağım, önce sorunu anlat.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-3",
+      "category": "echo",
+      "snapshots": [
+        "İstersen bunu birlikte inceleyelim",
+        "İstersen bunu birlikte inceleyelim"
+      ],
+      "echoReference": "İstersen bunu birlikte inceleyelim ve sonra karar verelim.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-4",
+      "category": "echo",
+      "snapshots": [
+        "Önce dosyayı açalım",
+        "Önce dosyayı açalım"
+      ],
+      "echoReference": "Önce dosyayı açalım, ardından içeriği kontrol edelim.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-5",
+      "category": "echo",
+      "snapshots": [
+        "Bunu hemen yapabilirim",
+        "Bunu hemen yapabilirim"
+      ],
+      "echoReference": "Bunu hemen yapabilirim, yalnızca biraz ayrıntı gerekiyor.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-6",
+      "category": "echo",
+      "snapshots": [
+        "Ankara'da hava güneşli",
+        "Ankara'da hava güneşli"
+      ],
+      "echoReference": "Ankara'da hava güneşli, sıcaklık yirmi derece.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-7",
+      "category": "echo",
+      "snapshots": [
+        "İkinci seçeneği öneriyorum",
+        "İkinci seçeneği öneriyorum"
+      ],
+      "echoReference": "İkinci seçeneği öneriyorum çünkü daha uygun.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-8",
+      "category": "echo",
+      "snapshots": [
+        "Şimdi devam ediyorum",
+        "Şimdi devam ediyorum"
+      ],
+      "echoReference": "Şimdi devam ediyorum, son bölüme geldik.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-9",
+      "category": "echo",
+      "snapshots": [
+        "Bu dosyanın içeriğini okuyorum",
+        "Bu dosyanın içeriğini okuyorum"
+      ],
+      "echoReference": "Bu dosyanın içeriğini okuyorum, tabloyu da kontrol edeceğim.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-echo-10",
+      "category": "echo",
+      "snapshots": [
+        "Yarın için hava tahminine bakıyorum",
+        "Yarın için hava tahminine bakıyorum"
+      ],
+      "echoReference": "Yarın için hava tahminine bakıyorum, bugünün verisini de karşılaştıracağım.",
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-1",
+      "category": "syllable",
+      "snapshots": [
+        "ya",
+        "yarın"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-2",
+      "category": "syllable",
+      "snapshots": [
+        "an",
+        "Ankara"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-3",
+      "category": "syllable",
+      "snapshots": [
+        "ha",
+        "hava"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-4",
+      "category": "syllable",
+      "snapshots": [
+        "gi",
+        "GitHub"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-5",
+      "category": "syllable",
+      "snapshots": [
+        "do",
+        "dosya"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-6",
+      "category": "syllable",
+      "snapshots": [
+        "ka",
+        "takvim"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-7",
+      "category": "syllable",
+      "snapshots": [
+        "bu",
+        "bugün"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-8",
+      "category": "syllable",
+      "snapshots": [
+        "so",
+        "sonra"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-9",
+      "category": "syllable",
+      "snapshots": [
+        "is",
+        "işlem"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-syllable-10",
+      "category": "syllable",
+      "snapshots": [
+        "me",
+        "merhaba"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-1",
+      "category": "unrelated",
+      "snapshots": [
+        "tamam",
+        "kahve"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-2",
+      "category": "unrelated",
+      "snapshots": [
+        "şimdi",
+        "perşembe"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-3",
+      "category": "unrelated",
+      "snapshots": [
+        "evet",
+        "telefon"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-4",
+      "category": "unrelated",
+      "snapshots": [
+        "hayır",
+        "pencere"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-5",
+      "category": "unrelated",
+      "snapshots": [
+        "olur",
+        "Ankara"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-6",
+      "category": "unrelated",
+      "snapshots": [
+        "peki",
+        "bilgisayar"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-7",
+      "category": "unrelated",
+      "snapshots": [
+        "aynen",
+        "yarın"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-8",
+      "category": "unrelated",
+      "snapshots": [
+        "doğru",
+        "harita"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-9",
+      "category": "unrelated",
+      "snapshots": [
+        "belki",
+        "dosya"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-unrelated-10",
+      "category": "unrelated",
+      "snapshots": [
+        "anladım",
+        "yağmur"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-1",
+      "category": "partial",
+      "snapshots": [
+        "bana bir",
+        "bugün işe"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-2",
+      "category": "partial",
+      "snapshots": [
+        "şunu bir",
+        "oraya kadar"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-3",
+      "category": "partial",
+      "snapshots": [
+        "biraz daha",
+        "hangi tarafta"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-4",
+      "category": "partial",
+      "snapshots": [
+        "öncelikle",
+        "aslında"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-5",
+      "category": "partial",
+      "snapshots": [
+        "eğer bugün",
+        "çünkü yarın"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-6",
+      "category": "partial",
+      "snapshots": [
+        "sana bir şey",
+        "ben başka"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-7",
+      "category": "partial",
+      "snapshots": [
+        "şimdi bunu",
+        "sonra onu"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-8",
+      "category": "partial",
+      "snapshots": [
+        "bu dosya",
+        "şu sayfa"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-9",
+      "category": "partial",
+      "snapshots": [
+        "bir dakika",
+        "iki saat"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-partial-10",
+      "category": "partial",
+      "snapshots": [
+        "ne yapacağımı",
+        "nerede olduğunu"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-1",
+      "category": "noise",
+      "snapshots": [
+        "zzzzz",
+        "zzzzz"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-2",
+      "category": "noise",
+      "snapshots": [
+        "rrrr",
+        "rrrr"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-3",
+      "category": "noise",
+      "snapshots": [
+        "ffff",
+        "ffff"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-4",
+      "category": "noise",
+      "snapshots": [
+        "kkkk",
+        "kkkk"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-5",
+      "category": "noise",
+      "snapshots": [
+        "bbbb",
+        "bbbb"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-6",
+      "category": "noise",
+      "snapshots": [
+        "xxxxx",
+        "xxxxx"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-7",
+      "category": "noise",
+      "snapshots": [
+        "vvvv",
+        "vvvv"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-8",
+      "category": "noise",
+      "snapshots": [
+        "pppp",
+        "pppp"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-9",
+      "category": "noise",
+      "snapshots": [
+        "tttt",
+        "tttt"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-noise-10",
+      "category": "noise",
+      "snapshots": [
+        "nnnn",
+        "nnnn"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-1",
+      "category": "pause",
+      "snapshots": [
+        "eee şey",
+        "eee hmm"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-2",
+      "category": "pause",
+      "snapshots": [
+        "hmm yani",
+        "hımm peki"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-3",
+      "category": "pause",
+      "snapshots": [
+        "ııı tamam",
+        "eee sonra"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-4",
+      "category": "pause",
+      "snapshots": [
+        "şey yani",
+        "ııı aslında"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-5",
+      "category": "pause",
+      "snapshots": [
+        "hı hı tamam",
+        "hmm evet"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-6",
+      "category": "pause",
+      "snapshots": [
+        "eee peki",
+        "hmm hayır"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-7",
+      "category": "pause",
+      "snapshots": [
+        "bir",
+        "bir"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-8",
+      "category": "pause",
+      "snapshots": [
+        "ee",
+        "eee"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-9",
+      "category": "pause",
+      "snapshots": [
+        "ıı",
+        "ııı"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-pause-10",
+      "category": "pause",
+      "snapshots": [
+        "hmm",
+        "eee"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-1",
+      "category": "long_unstable",
+      "snapshots": [
+        "Bugün Ankara'da hava güneşli olacak",
+        "Dün İzmir'de hava yağmurluydu"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-2",
+      "category": "long_unstable",
+      "snapshots": [
+        "Yarın toplantı saat dokuzda başlayacak",
+        "Bugün randevu öğleden sonra olacak"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-3",
+      "category": "long_unstable",
+      "snapshots": [
+        "Dosyayı GitHub deposuna yükle",
+        "Web sayfasındaki görseli indir"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-4",
+      "category": "long_unstable",
+      "snapshots": [
+        "İkinci seçeneği tercih ediyorum",
+        "Üçüncü seçeneği kullanmak istiyorum"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-5",
+      "category": "long_unstable",
+      "snapshots": [
+        "Önce bütün verileri kontrol et",
+        "Sonra yalnızca haritayı aç"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-6",
+      "category": "long_unstable",
+      "snapshots": [
+        "Bu değişikliği ana dala gönder",
+        "Bu değişikliği ayrı dalda bırak"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-7",
+      "category": "long_unstable",
+      "snapshots": [
+        "Biraz daha ayrıntı verebilir misin",
+        "Kısaca cevap vermeni istiyorum"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-8",
+      "category": "long_unstable",
+      "snapshots": [
+        "Bugün kendimi oldukça iyi hissediyorum",
+        "Şu anda kendimi çok yorgun hissediyorum"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-9",
+      "category": "long_unstable",
+      "snapshots": [
+        "Yarın sabah erkenden yola çıkacağım",
+        "Dün akşam geç saatte eve geldim"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    },
+    {
+      "id": "N-long_unstable-10",
+      "category": "long_unstable",
+      "snapshots": [
+        "Ankara'nın bütün ilçelerini karşılaştır",
+        "İstanbul'un merkez mahallelerini sırala"
+      ],
+      "echoReference": null,
+      "expectedInterrupt": false
+    }
+  ]
+}
