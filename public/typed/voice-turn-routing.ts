@@ -25,8 +25,8 @@ export function isLightweightVoiceTurn(value: unknown): boolean {
   if (voiceAcknowledgement(value)) return true;
   const words = value.toLocaleLowerCase('tr-TR')
     .normalize('NFKC')
-    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .replace(/^(?:hey |selam )?hafize /u, '')
     .replace(/ hafize$/u, '');
@@ -34,8 +34,8 @@ export function isLightweightVoiceTurn(value: unknown): boolean {
 
   // These are explicit task, tool, or live-information signals. They stay on
   // Hafize's existing agent route even when the utterance is short and casual.
-  const taskIntent = /(?:^| )(?:github|render|firebase|api|kod|dosya|internet|web|google|haberler|hava|döviz|borsa|fiyat|rezervasyon|randevu|hatırlat|araştır|gönder|yayınla|indir|kurulum|sil|satın|excel|tablo|takvim|toplantı|mail|e posta|sipariş|kargo|merge|deploy|commit|push|pull request|test|yükle|çalıştır|başlat|durdur|iptal|kaydet|unut|hatırla|değiştir|düzenle|güncelle|oluştur|aktar|çevir|hesapla|karşılaştır|listele|incele|ara|bul|kontrol|bağla|öner)(?: |$)/u.test(words);
-  const liveIntent = /(?:^| )(?:bugünkü|güncel|son dakika|hava durumu|hava|dolar|euro|sterlin|altın|borsa|kur|fiyat|haber|maç|skor|trafik|deprem|seçim|cumhurbaşkan\\p{L}*|başkan\\p{L}*|bakan\\p{L}*|nöbetçi|açık mı|uçuş|uçak|otobüs|bilet|restoran|eczane|istatistik|veri|mevzuat|yönetmelik|kanun|kaynak|kurum)(?: |$)/u.test(words);
+  const taskIntent = /(?:^| )(?:github|render|firebase|api|kod|dosya|internet|web|google|haberler|hava|döviz|borsa|fiyat|rezervasyon|randevu|hatırlat|araştır|gönder|yayınla|indir|kurulum|sil|satın|excel|tablo|takvim|toplantı|mail|e posta|yaz|aç|sayfa|site|metin|mesaj|paylaş|kopyala|sipariş|kargo|merge|deploy|commit|push|pull request|test|yükle|çalıştır|başlat|durdur|iptal|kaydet|unut|hatırla|değiştir|düzenle|güncelle|oluştur|aktar|çevir|hesapla|karşılaştır|listele|incele|ara|bul|kontrol|bağla|öner)(?: |$)/u.test(words);
+  const liveIntent = /(?:^| )(?:bugünkü|güncel|son dakika|hava durumu|hava|dolar|euro|sterlin|altın|borsa|kur|fiyat|haber|maç|skor|trafik|deprem|seçim|cumhurbaşkan\p{L}*|başkan\p{L}*|bakan\p{L}*|nöbetçi|açık mı|uçuş|uçak|otobüs|bilet|restoran|eczane|istatistik|veri|mevzuat|yönetmelik|kanun|kaynak|kurum)(?: |$)/u.test(words);
   if (taskIntent || liveIntent) return false;
 
   const personalNarrative = /(?:^| )(?:ben|bana|beni|benden|kendim|kendimi|biz|bize|iş yerinde|işte|evde|ailem|annem|babam|arkadaşım|yöneticim|sevgilim|eşim|çocuğum|son zamanlarda|bu aralar|aslında|açıkçası|hissettim|hissediyorum|keyfim|moralim|canım|üzgünüm|mutluyum|yorgunum|yoruldum|sıkıldım|heyecanlıyım|endişeliyim|kararsızım|anlatmak istiyorum|dertleşmek)(?: |$)/u.test(words);
