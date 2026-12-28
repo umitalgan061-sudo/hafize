@@ -18,7 +18,7 @@ export type RecognitionTranscriptSnapshot = {
 type Segment = {text:string;isFinal:boolean};
 
 function clean(value:unknown):string {
-  return typeof value==='string'?value.replace(/\\s+/g,' ').trim():'';
+  return typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
 }
 
 export function createRecognitionTranscriptState() {
