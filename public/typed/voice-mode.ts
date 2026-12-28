@@ -679,6 +679,14 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
       recognitionStarted = true;
       marks.micReady=now();
       timing.mark(timing.current,'micRearmed');
+      // Expose only browser-reported processing settings for the explicit NIM
+      // capture path. These are not evidence of acoustic loopback performance.
+      if(current instanceof NimRecognition){
+        const Custom=root.CustomEvent;
+        if(typeof Custom==='function')documentRef.dispatchEvent(new Custom('hafize:voice-capture-diagnostics',{
+          detail:{source:'voice-mode',...nimCapture.getAudioDiagnostics()}
+        }));
+      }
       recognitionReady=true;
       if (recognitionStartTimer) clearTimeout(recognitionStartTimer);
       recognitionStartTimer = null;

@@ -35,28 +35,54 @@ export function nimSpeakChunk(root:typeof globalThis,text:string,rate:number,cal
  })().catch(e=>{if(!signal.aborted)callbacks.onerror?.(e instanceof Error?e:Error('NIM_TTS_FAILED'));});
  return {stop(){controller.abort();handle?.stop();}};
 }
-/** One-shot voice-activity gate. Keep a short preroll to retain the first consonant.
- * Audio is held in RAM only; send only a captured utterance, never idle microphone audio. */
-export function createVoiceActivityGate(rate:number,{silenceMs=850,maxMs=30000,minSpeechMs=180,preRollMs=300}={}){
+/** Energy-based endpoint gate for the NIM batch path.
+ * This is deliberately not described as a neural VAD: it uses adaptive RMS,
+ * separate start/continue thresholds (hysteresis), a short preroll and a
+ * bounded hangover. Audio stays in RAM and only a completed utterance is sent. */
+export function createVoiceActivityGate(rate:number,{silenceMs=1300,maxSilenceMs=1800,maxMs=30000,minSpeechMs=180,preRollMs=360}={}){
+ const sampleRate=Number.isFinite(rate)&&rate>0?rate:16000;
+ const sampleLimit=sampleRate*maxMs/1000,preLimit=sampleRate*preRollMs/1000;
  let buffers:Float32Array[]=[],pre:Float32Array[]=[],preFrames=0,frames=0,speechFrames=0,quietFrames=0,started=false;
- let floor=0.004;
- const sampleLimit=rate*maxMs/1000,preLimit=rate*preRollMs/1000;
+ let floor=0.004,candidateFrames=0,candidateSpeechFrames=0;
+ const clamp=(value:number,min:number,max:number)=>Math.min(max,Math.max(min,value));
+ const startThreshold=()=>Math.max(0.009,floor*1.85);
+ const continueThreshold=()=>Math.max(0.005,floor*1.25);
+ const appendPre=(data:Float32Array)=>{pre.push(data);preFrames+=data.length;while(preFrames>preLimit&&pre.length)preFrames-=pre.shift()!.length;};
  const join=()=>{const data=new Float32Array(frames);let i=0;for(const b of buffers){data.set(b,i);i+=b.length;}return data;};
  return {
   push(chunk:Float32Array){
-   const data=new Float32Array(chunk);let energy=0;for(const v of data)energy+=v*v;
-   const rms=Math.sqrt(energy/Math.max(1,data.length)),voiced=rms>Math.max(0.012,floor*3.1);
-   if(!started&&!voiced){floor=Math.min(0.025,Math.max(0.002,0.96*floor+0.04*rms));pre.push(data);preFrames+=data.length;while(preFrames>preLimit&&pre.length>1)preFrames-=pre.shift()!.length;return {started:false,done:false};}
-   const newly=!started; if(newly){started=true;buffers=pre;frames=preFrames;pre=[];preFrames=0;}
+   const data=new Float32Array(chunk);if(!data.length)return {started:false,done:false};
+   let energy=0;for(const value of data){const sample=Number.isFinite(value)?value:0;energy+=sample*sample;}
+   const rms=Math.sqrt(energy/data.length);
+   if(!started){
+    const threshold=startThreshold(),voiced=rms>threshold;
+    if(voiced){candidateFrames++;candidateSpeechFrames+=data.length;}
+    else{candidateFrames=0;candidateSpeechFrames=0;floor=clamp(0.94*floor+0.06*rms,0.0015,0.018);}
+    appendPre(data);
+    // Ignore a single ordinary transient; preserve very clear short speech.
+    if(!voiced||(candidateFrames<2&&rms<threshold*1.8))return {started:false,done:false};
+    started=true;buffers=pre;frames=preFrames;pre=[];preFrames=0;speechFrames=candidateSpeechFrames;
+    candidateFrames=0;candidateSpeechFrames=0;
+    return {started:true,done:frames>=sampleLimit};
+   }
    buffers.push(data);frames+=data.length;
-   if(voiced){speechFrames+=data.length;quietFrames=0;}else quietFrames+=data.length;
-   return {started:newly,done:quietFrames>=rate*silenceMs/1000||frames>=sampleLimit};
+   if(rms>continueThreshold()){speechFrames+=data.length;quietFrames=0;}else quietFrames+=data.length;
+   // Longer spoken turns get a little more hangover to protect pauses between clauses.
+   const speechMs=speechFrames/sampleRate*1000;
+   const hangoverMs=Math.min(Math.max(silenceMs,maxSilenceMs),silenceMs+Math.max(0,speechMs-4000)*0.035);
+   return {started:false,done:quietFrames>=sampleRate*hangoverMs/1000||frames>=sampleLimit};
   },
-  take(){return started&&speechFrames>=rate*minSpeechMs/1000?join():null;}
+  take(){return started&&speechFrames>=sampleRate*minSpeechMs/1000?join():null;}
  };
 }
 type ResultEvent={results?:ArrayLike<ArrayLike<{transcript?:unknown}>&{isFinal?:boolean}>};
 type CaptureConsumer={frame:(samples:Float32Array,rate:number)=>void;failed:()=>void};
+export type NimCaptureAudioDiagnostics={
+ requested:{echoCancellation:true;noiseSuppression:true;autoGainControl:true;channelCount:1};
+ supported:{echoCancellation:boolean|null;noiseSuppression:boolean|null;autoGainControl:boolean|null};
+ applied:{echoCancellation:boolean|null;noiseSuppression:boolean|null;autoGainControl:boolean|null;channelCount:number|null;sampleRate:number|null};
+ trackState:string;trackEnabled:boolean|null;
+};
 /** A single microphone stream per explicitly active conversation. Detaching a
  * recognizer stops collecting samples, but keeps the acquired microphone ready.
  * Mute, close, pause, engine switch and page visibility MUST close the session.
@@ -67,6 +93,21 @@ export class NimCaptureSession{
  private pending:Promise<void>|null=null;private consumer:CaptureConsumer|null=null;
  private root:typeof globalThis;
  constructor(root:typeof globalThis){this.root=root;}
+ getAudioDiagnostics():NimCaptureAudioDiagnostics{
+  const media=this.root.navigator?.mediaDevices;
+  const track=this.stream?.getAudioTracks?.()[0]??null;
+  let settings:Record<string,unknown>={};let supported:Record<string,unknown>={};
+  try{settings=(track?.getSettings?.()??{}) as Record<string,unknown>;}catch{}
+  try{supported=(media?.getSupportedConstraints?.()??{}) as Record<string,unknown>;}catch{}
+  const bool=(source:Record<string,unknown>,key:string):boolean|null=>typeof source[key]==='boolean'?source[key] as boolean:null;
+  const number=(key:string):number|null=>typeof settings[key]==='number'&&Number.isFinite(settings[key])?settings[key] as number:null;
+  return {
+   requested:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},
+   supported:{echoCancellation:bool(supported,'echoCancellation'),noiseSuppression:bool(supported,'noiseSuppression'),autoGainControl:bool(supported,'autoGainControl')},
+   applied:{echoCancellation:bool(settings,'echoCancellation'),noiseSuppression:bool(settings,'noiseSuppression'),autoGainControl:bool(settings,'autoGainControl'),channelCount:number('channelCount'),sampleRate:number('sampleRate')},
+   trackState:track?.readyState??'unavailable',trackEnabled:track?Boolean(track.enabled):null
+  };
+ }
  async attach(consumer:CaptureConsumer){
   if(this.consumer&&this.consumer!==consumer)throw Error('NIM_CAPTURE_BUSY');
   this.consumer=consumer;
