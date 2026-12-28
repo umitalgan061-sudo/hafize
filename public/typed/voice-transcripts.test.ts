@@ -62,6 +62,13 @@ describe('voice-output speech preparation', () => {
     expect(normalizeSpeechText(undefined)).toBe('');
   });
 
+  it('speaks Turkish percentages and common currencies as words', () => {
+    expect(normalizeSpeechText('Başarı %25, artış %12,5 ve vergi 20%.'))
+      .toBe('Başarı yüzde 25, artış yüzde 12,5 ve vergi yüzde 20.');
+    expect(normalizeSpeechText('Tutar 250 TL, 12,50 ₺, 5 EUR, 3 USD ve 4 GBP.'))
+      .toBe('Tutar 250 Türk lirası, 12,50 Türk lirası, 5 avro, 3 Amerikan doları ve 4 sterlin.');
+  });
+
   it('caps the spoken text', () => {
     expect(normalizeSpeechText('x'.repeat(300000))).toHaveLength(200000);
   });

@@ -121,7 +121,7 @@ export function isPlaybackEcho(value:unknown,reference:unknown):boolean{
 
 /** A pause after a conjunction often means the speaker has not finished. */
 export function voiceEndOfTurnDelay(text:string,ios:boolean):number{
- const unfinished=/(?:^|\s)(?:ve|veya|ama|fakat|çünkü|yani|mesela|eğer|şey|sonra|ile)\s*(?:[,;:]|\.{3,}|…)?$/iu.test(text.trim())||/(?:[,;:]|\.{3,}|…)\s*$/.test(text);
+ const unfinished=/(?:^|\s)(?:ve|veya|ya da|ama|fakat|ancak|çünkü|yani|mesela|örneğin|eğer|şey|sonra|ile|hem|ki|diye|özellikle|oysa|halbuki|gibi|şöyle|böyle)\s*(?:[,;:]|\.{3,}|…)?$/iu.test(text.trim())||/(?:[,;:]|\.{3,}|…)\s*$/.test(text);
  return ios?(unfinished?3600:IOS_NATURAL_END_GRACE_MS):(unfinished?1300:END_OF_TURN_MS);
 }
 
@@ -374,7 +374,7 @@ export function installVoiceMode(documentRef: Document, root: typeof globalThis)
   const now = () => root.performance?.now?.() ?? Date.now();
   const timing=createVoiceTiming(now);
   const timingEl=screen.querySelector<HTMLElement>('.vm-timing');
-  const renderTiming=()=>{if(!timingEl)return;const rows=timing.summary();const counts=timing.outcomes();const headline=`Son ${counts.submitted} gönderim: ${counts.played} oynatma olayı, ${counts.failed} hata/zaman aşımı, ${counts.interrupted} kesilen, ${counts.pending} bekleyen. Sayılar çakışabilir. `;timingEl.textContent=headline+(rows.length?rows.map(row=>{const m=row.metrics;const fmt=(v:typeof m[string])=>v?`${v.count} örnek; p50 ${v.p50} ms, p95 ${v.p95} ms, en kötü ${v.worst} ms`:'ölçülmedi';return `${row.engine}: istek → oynatma olayı ${fmt(m.submitted)}; konuşma sonu → oynatma ${fmt(m.response)}; TTS isteği → oynatma ${fmt(m.synthesis)}; iptal komutu ${fmt(m.interruption)}`;}).join(' | ')+' · Fiziksel duyulma ölçümü değildir.':'Henüz oynatma süresi ölçülmedi.');};
+  const renderTiming=()=>{if(!timingEl)return;const rows=timing.summary();const counts=timing.outcomes();const headline=`Son ${counts.submitted} gönderim: ${counts.played} oynatma olayı, ${counts.failed} hata/zaman aşımı, ${counts.interrupted} kesilen, ${counts.pending} bekleyen. Sayılar çakışabilir. `;timingEl.textContent=headline+(rows.length?rows.map(row=>{const m=row.metrics;const fmt=(v:typeof m[string])=>v?`${v.count} örnek; p50 ${v.p50} ms, p95 ${v.p95} ms, en kötü ${v.worst} ms`:'ölçülmedi';return `${row.engine}: konuşma→ilk ASR ${fmt(m.recognition)}; ASR kesinleştirme ${fmt(m.asrFinalization)}; konuşma sonu→gönderim ${fmt(m.endpoint)}; gönderim→ilk görünür yanıt ${fmt(m.reply)}; görünür metin→oynatma olayı ${fmt(m.firstAudio)}; TTS→oynatma ${fmt(m.synthesis)}; kesme ${fmt(m.interruption)}`;}).join(' | ')+' · Fiziksel duyulma ölçümü değildir.':'Henüz oynatma süresi ölçülmedi.');};
   let queuedMarks:VoiceMarks={};
   const speechProfile = recognitionProfile(root.navigator?.userAgent);
   let nimStatus:NimVoiceStatus={asrLanguage:null,ttsLanguage:null};let nimStatusAbort:AbortController|null=null;

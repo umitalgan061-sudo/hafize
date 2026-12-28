@@ -323,6 +323,10 @@ describe('accurate natural interruption',()=>{
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım çünkü',false)).toBe(1300);
   expect(voiceEndOfTurnDelay('Nasılsın?',true)).toBe(2400);
   expect(voiceEndOfTurnDelay('Sana bir şey soracağım ama',false)).toBeGreaterThan(voiceEndOfTurnDelay('Nasılsın?',false));
+  for (const unfinished of ['Bir de şunu söyleyeyim ki','Bunu hem','Bunu sana anlatacağım diye','Bunu özellikle','Yarın gelirim gibi']) {
+   expect(voiceEndOfTurnDelay(unfinished,false),unfinished).toBe(1300);
+  }
+  expect(voiceEndOfTurnDelay('Bir de şunu söyleyeyim ki',true)).toBe(3600);
  });
  it('stops audio on a distinct finalized phrase but waits for the complete turn',()=>{
   const p=page('Windows Chrome');p.controller.open();
