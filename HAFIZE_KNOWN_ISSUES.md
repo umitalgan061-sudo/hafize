@@ -201,3 +201,13 @@ Filtrelenmiş son 24 saat Render ERROR/FATAL kayıtları boştu; bu durum uygula
 - Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
 - Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
 - Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
+
+
+## 28 Aralık 2026 — sesli sohbet kalan sınırlar (#1743)
+1. NIM streaming ASR: Hafize'nin NIM adapter'ı WAV yüklemeli batch transkripsiyondur. NVIDIA streaming model/protokolü belgelenmiş olsa da sürekli ücretsiz ve production-use yetkili hosted endpoint doğrulanmadı; canlıya streaming eklenmedi.
+2. Gerçek akustik AEC: Mikrofon constraint'leri ve uygulanan track settings okunabiliyor; gerçek hoparlör-mikrofon loopback ölçülmedi. Bu nedenle acoustic AEC tamamlandı denemez.
+3. Mobil full-duplex: Android Chrome ve iPhone Safari mevcut güvenli half-duplex fallback'te. Fiziksel cihazda mikrofon/TTS eşzamanlılığı kanıtlanmadan açılmamalı.
+4. VAD sınırı: Yeni NIM endpoint enerji/RMS tabanlıdır, neural VAD değildir. Uzun sessizlikler sınırlı hangover sonrasında utterance'ı bitirebilir; gürültülü ortamda fiziksel ölçüm gerekir.
+5. Fiziksel kabul: Android/iPhone, kulaklık, hoparlör, ekran kilidi, arka plan ve loopback testleri bu CI çalışmasında yapılmadı.
+
+#1743 CI başarıları sentetik fixture ve yazılım regresyonunu doğrular; gerçek cihaz, gerçek akustik veya üretim streaming erişimini doğrulamaz.

@@ -84,3 +84,18 @@ Sesli sohbetin mevcut süre paneli; ilk ASR, ASR kesinleştirme, konuşma sonu-g
 - Ekrandaki durum metni kare analizi yapıldığını açıkça söyler.
 
 Testler: `public/typed/live-screen-lifecycle.test.ts`. Gerçek iOS/Android kamera izinleri, iki kamera desteği ve mikrofonla eşzamanlı davranış cihazda ayrıca doğrulanmalıdır; bunlar henüz denenmedi. (Eski PR #914'ün belgesi; kod zaten main'deydi.)
+
+
+## 28 Aralık 2026 — batch endpoint, VAD ve capture diagnostics (#1743)
+NIM batch capture endpoint'i 850 ms sabit RMS sessizlik sınırından adaptif enerji tabanlı endpoint'e geçirildi. Yeni katman:
+- 360 ms'e kadar sınırlı pre-roll;
+- sıradan başlangıçlarda iki ardışık frame doğrulaması, çok yüksek transient için hızlı başlangıç;
+- farklı onset ve continuation RMS eşikleri (histerezis);
+- 1.3 sn temel, daha uzun konuşmalarda 1.8 sn'ye kadar sınırlı hangover;
+- 30 sn utterance güvenlik sınırı ve mevcut 180 ms minimum konuşma süresi.
+
+Bu neural VAD değildir. NIM adapter'ı hâlâ tam utterance WAV'ını batch /api/nim-specialists/transcribe rotasına gönderir; ara sonuç üretmez. Browser SpeechRecognition ara sonuçları desktop barge-in kanıt kapısında kullanılmaya devam eder ve interim metin kullanıcı mesajı olarak gönderilmez.
+
+NimCaptureSession.getAudioDiagnostics() mikrofon işleme constraint'lerinin requested, supported ve track settings üzerinden applied durumunu ayrı verir. hafize:voice-capture-diagnostics olayı cihaz kimliğini, ham sesi veya transkript metnini içermez. Browser'ın applied echoCancellation alanı gerçek akustik yankı azaltma kanıtı değildir.
+
+Mobil Android/iPhone half-duplex fallback, mevcut ses ekranı ve görünüm korunmuştur. Fiziksel cihaz, gerçek AEC loopback ve gerçek full-duplex testleri bu CI işinde çalıştırılmamıştır.

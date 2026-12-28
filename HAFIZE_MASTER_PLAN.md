@@ -237,3 +237,13 @@ Bu bölüm 25 Aralık 2026 tarihli GitHub, Actions ve Render denetimine göre ek
 - Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
 - Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
 - Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
+
+
+## 28 Aralık 2026 — gerçek zamanlı ses paketi: #1743
+- #1743, 589c20778ade3b3e29c6b3f305dfd24fc307f126 merge commit'iyle main'e alındı.
+- NIM batch capture endpoint'i sabit 850 ms RMS sonlandırması yerine bounded preroll, onset confirmation, start/continuation hysteresis ve 1.3–1.8 sn aralığında sınırlı sessizlik hangover'ı kullanıyor.
+- NIM yakalama oturumu artık istenen, tarayıcıca desteklendiği bildirilen ve MediaStreamTrack.getSettings() ile uygulandığı bildirilen mikrofon işleme ayarlarını birbirinden ayırıyor. Ham ses, cihaz kimliği veya kullanıcı metni yayınlanmıyor.
+- NIM ASR hâlâ WAV yüklemeli batch transkripsiyondur. Bu paket streaming ASR, gerçek akustik AEC veya Android/iPhone full-duplex sağlamaz.
+- Mobil cihazlarda mevcut güvenli half-duplex geri dönüşü korunur. Görünüm, CSS/HTML/SVG ve ses arayüzü değiştirilmedi; ücretli servis veya bağımlılık eklenmedi.
+- PR CI: Node 24.21.0, Node 26.10.0, tam Vitest, Windows Chromium, production build, backend smoke ve dependency audit başarılı.
+- Kalan hedefler: fiziksel Android/iPhone loopback ve konuşma matrisi; gerçek akustik AEC ölçümü; ücretsiz ve üretim lisanslı streaming endpoint kanıtı bulunmadıkça streaming entegrasyonu yok.

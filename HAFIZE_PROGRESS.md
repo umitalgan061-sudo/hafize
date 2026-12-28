@@ -411,3 +411,13 @@ Sahip oturumu, gerçek chat/agent/memory/task/connector akışları; Upstash kot
 - Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
 - Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
 - Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
+
+
+## 28 Aralık 2026 — sesli sohbet paketi #1743
+- PR #1743 merge edildi: 589c20778ade3b3e29c6b3f305dfd24fc307f126.
+- Değişen kod: public/typed/nim-voice.ts, public/typed/voice-mode.ts, public/typed/nim-voice.test.ts; ayrıca mevcut streaming araştırma dokümanı güncellendi.
+- NIM batch VAD: 360 ms bounded preroll, onset confirmation, ayrı başlama/devam RMS eşikleri ve 1.3–1.8 sn sınırlı hangover. Bu enerji tabanlı endpoint algılamasıdır; neural VAD değildir.
+- AEC tanılaması: requested / supported / applied alanları ayrı; cihaz kimliği ve ham ses dışarı verilmez. Tarayıcının echoCancellation ayarını uyguladığını bildirmesi fiziksel yankı azaltma kanıtı değildir.
+- PR push kalite run 52289029030 ve PR kalite run 52289035570: Node 24.21, Node 26.10, full regression, Windows Chromium, typecheck, build, backend startup smoke ve dependency audit başarılı.
+- Render Free servisinde autoDeploy=no; merge sonrası gated main kalite/release süreci beklenir. Bu not yazılırken son bilinen live deploy dep-dcp45kuc6qcc73a4c4ig, SHA 6fec2f71b741721f7e5da4079a0f6ddd15f479e9 idi. Yeni merge SHA'nın canlıya çıktığı ayrıca doğrulanmadan tamamlandı sayılmaz.
+- Fiziksel Android/iPhone testleri yapılmadı. Full-duplex, acoustic AEC, NVIDIA Realtime streaming ve gerçek cihaz gecikme sonuçları ölçülmedi.

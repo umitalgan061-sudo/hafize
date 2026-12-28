@@ -98,3 +98,19 @@ Sohbet → `parseLiveTabTask` (“canlı sekmede …”) → `browserPanel.agent
 - Korumalı Render release run `51781215380` logu, SHA `fc36a58...` için şu canlı durum kanıtını kaydetti: şifreli yedek **çalışıyor**; son kopya Render'da geri okunmuş ve gönderilen kopyayla aynı bulunmuş. Aynı satır açılış süresini 7,6 sn ve belleği 141 MB / 512 MB gösterdi.
 - Bu kanıt, son mevcut kopyanın yazma sonrası geri okunup eşleştiğini (read-back/round-trip) doğrular. **Boş `/tmp` ile yeniden başlatma sonrası tam restore tatbikatı** veya Upstash kopyasının üç yönlü birleştirilmesi değildir.
 - Environment değerleri, token kapsamı, hedef depo adı/gizliliği veya yedek içeriği okunmadı. Bu nedenle hedef anahtarlarının varlığına ek olarak gerçek boş-disk kurtarma doğrulaması hâlâ bekler.
+
+
+## 28 Aralık 2026 — ses yakalama / endpoint / AEC tanılaması (#1743)
+NIM batch ses yolu:
+1. Açık sesli sohbet oturumu NimCaptureSession üzerinden tek mikrofon stream'i kullanır.
+2. createVoiceActivityGate bounded pre-roll, onset doğrulaması, adaptif gürültü tabanı, start/continuation hysteresis ve sınırlı hangover ile utterance sınırını tahmin eder.
+3. Yalnız tamamlanan utterance bellekte PCM/WAV'e dönüştürülür ve mevcut kimlik doğrulamalı /api/nim-specialists/transcribe batch endpoint'ine gönderilir.
+4. Ara transkript üretilmez; NIM adapter'ın çıktısı final transkripttir.
+
+Mikrofon tanılaması:
+- NimCaptureSession.getAudioDiagnostics() istenen constraint'leri, MediaDevices.getSupportedConstraints() sonucunu ve MediaStreamTrack.getSettings() uygulanan değerlerini ayrı raporlar.
+- Aktif NIM recognition başladığında hafize:voice-capture-diagnostics olayı yalnızca teknik ve anonim alanları yayınlar.
+- deviceId, ham örnek, konuşma metni veya kullanıcı kimliği dışarı çıkarılmaz.
+- Uygulanmış echoCancellation: true fiziksel AEC başarısını kanıtlamaz; loopback testi gerekir.
+
+Bu mimari streaming ASR veya acoustic echo cancellation değildir. Mobil half-duplex fallback korunur.
