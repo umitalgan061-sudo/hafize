@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Hafize | Güvenlik İnceleme Prototipi</title>
+<link rel="stylesheet" href="review.css">
+<script type="module" src="review-ui.mjs"></script>
+</head>
+<body>
+<main>
+<header><div><p class="eyebrow">HAFİZE / DESKTOP</p><h1>Güvenlik inceleme merkezi</h1><p>Gerçek cihaz işlevleri kapalı. Sadece sabit verilerle arayüz simülasyonu.</p></div><strong class="hold">YAYIN BEKLEMEDE</strong></header>
+<section aria-labelledby="check-title"><h2 id="check-title">İnceleme kontrol listesi</h2><p>İşaretler yalnızca bu sayfanın belleğindeki örnek durumu gösterir; kurum onayı veya yayın izni değildir.</p><progress id="progress" max="7" value="0" aria-label="Örnek kontrol listesi ilerlemesi"></progress><p id="counter" role="status"></p><fieldset id="gates"><legend>İnceleme başlıkları</legend></fieldset></section>
+<section aria-labelledby="sim-title"><h2 id="sim-title">Oturum simülasyonu</h2><p>Simülasyon ekran görüntüsü almaz, işletim sistemini veya modeli çağırmaz ve fareyi hareket ettirmez.</p><label class="check"><input type="checkbox" id="consent"> Yalnızca örnek senaryo simülasyonunu başlatmayı kabul ediyorum.</label>
+<label for="scenario">Test senaryosu</label><select id="scenario"></select>
+<div class="actions"><button id="start" disabled>Simülasyonu başlat</button><button id="stop" disabled>İptal et</button><button id="reset">Sıfırla</button></div><p id="status" role="status" aria-live="polite">Simülasyon hazır değil.</p></section>
+<section aria-labelledby="cap-title"><h2 id="cap-title">Gerçek cihaz yetenekleri</h2><ul id="capabilities"></ul></section>
+<footer>İnceleme prototipi • Kurulum paketi değildir • Veri kaydı yok • Yayın izni vermez</footer>
+</main>
+</body></html>
