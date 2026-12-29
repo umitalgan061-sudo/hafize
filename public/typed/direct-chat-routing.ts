@@ -32,7 +32,7 @@ export function isSimpleChatTurn(value:unknown):boolean {
 }
 
 export function shouldUseChatTools(value:unknown, enabled:boolean, provider:string):boolean {
-  return provider!=='local'&&enabled&&!isDirectQuizTurn(value)&&!isSimpleChatTurn(value);
+  return provider==='nvidia'&&enabled&&!isDirectQuizTurn(value)&&!isSimpleChatTurn(value);
 }
 
 /** Explicit external work is not ordinary text generation. This classification

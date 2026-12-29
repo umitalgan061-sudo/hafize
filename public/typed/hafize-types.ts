@@ -21,6 +21,8 @@ export interface HealthResponse {
   readonly status: string;
   readonly nvidiaConfigured: boolean;
   readonly localModelEnabled: boolean;
+  readonly opencodeGoEnabled: boolean;
+  readonly opencodeZenEnabled: boolean;
   readonly dedicatedChatConfigured?: boolean;
   readonly githubReadConfigured: boolean;
   readonly canvaReadConfigured: boolean;
@@ -117,6 +119,8 @@ export function parseHealth(value: unknown): HealthResponse {
     status: stringValue(source.status, 'unknown').slice(0, 80),
     nvidiaConfigured: booleanValue(source.nvidiaConfigured),
     localModelEnabled: booleanValue(source.localModelEnabled),
+    opencodeGoEnabled: booleanValue(source.opencodeGoEnabled),
+    opencodeZenEnabled: booleanValue(source.opencodeZenEnabled),
     ...(isRecord(source.dedicatedChat)?{dedicatedChatConfigured:source.dedicatedChat.configured===true}:{}),
     githubReadConfigured: booleanValue(source.githubReadConfigured),
     canvaReadConfigured: booleanValue(source.canvaReadConfigured),
@@ -134,5 +138,5 @@ export function connectivityFromHealth(health: HealthResponse | null, networkOnl
   if (!networkOnline) return 'offline';
   if (!health) return 'unknown';
   if (health.status !== 'ok') return 'degraded';
-  return health.nvidiaConfigured || health.localModelEnabled ? 'online' : 'degraded';
+  return health.nvidiaConfigured || health.localModelEnabled || health.opencodeGoEnabled || health.opencodeZenEnabled ? 'online' : 'degraded';
 }

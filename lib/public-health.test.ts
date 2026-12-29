@@ -5,6 +5,9 @@ describe('public health view', () => {
   const full = {
     status: 'ok',
     nvidiaConfigured: true,
+    opencodeGoEnabled: true,
+    opencodeZenEnabled: true,
+    opencodeGoApiKey: 'private-key',
     githubWriteConfigured: false,
     scheduleApiConfigured: true,
     scheduleWorkerConfigured: true,
@@ -30,7 +33,7 @@ describe('public health view', () => {
 
   it('never carries model lists, circuit state, limits, budgets or readiness config', () => {
     const text = JSON.stringify(publicHealthView(full));
-    for (const leak of ['m1', 'failures', 'maxToolRounds', 'remaining', 'githubReadMode', 'variables', 'runtime']) expect(text).not.toContain(leak);
+    for (const leak of ['m1', 'failures', 'maxToolRounds', 'remaining', 'githubReadMode', 'variables', 'runtime', 'opencodeGoEnabled', 'opencodeZenEnabled', 'private-key']) expect(text).not.toContain(leak);
   });
 
   it('treats missing or odd values as not configured', () => {

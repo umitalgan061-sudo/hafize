@@ -190,8 +190,9 @@ export class HafizeApiClient {
     return this.request('/api/health', { signal, timeoutMs: 8000, retry: 1 }).then(parseHealth);
   }
 
-  models(provider: 'nvidia' | 'local' = 'nvidia', signal?: AbortSignal): Promise<ModelsResponse> {
-    return this.request(provider === 'local' ? '/api/models?provider=local' : '/api/models', { signal, timeoutMs: 12_000, retry: 1 }).then(parseModels);
+  models(provider: 'nvidia' | 'local' | 'opencode-go' | 'opencode-zen' = 'nvidia', signal?: AbortSignal): Promise<ModelsResponse> {
+    const path = provider === 'nvidia' ? '/api/models' : `/api/models?provider=${encodeURIComponent(provider)}`;
+    return this.request(path, { signal, timeoutMs: 15_000, retry: 1 }).then(parseModels);
   }
 
   agents(signal?: AbortSignal): Promise<AgentsResponse> {

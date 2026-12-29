@@ -12,7 +12,7 @@ export interface ContextMessage {
 }
 export interface ContextSummaryRequest {
   readonly model: string;
-  readonly provider?: 'nvidia' | 'local';
+  readonly provider?: 'nvidia' | 'local' | 'opencode-go' | 'opencode-zen';
   readonly source: string;
   readonly messageCount: number;
   readonly signal?: AbortSignal;
@@ -107,7 +107,7 @@ export function createContextCompactor({
 
   async function prepare(
     messages: readonly ContextMessage[],
-    { model = '', provider = 'nvidia', signal }: { readonly model?: string; readonly provider?: 'nvidia' | 'local'; readonly signal?: AbortSignal } = {}
+    { model = '', provider = 'nvidia', signal }: { readonly model?: string; readonly provider?: 'nvidia' | 'local' | 'opencode-go' | 'opencode-zen'; readonly signal?: AbortSignal } = {}
   ) {
     if (!Array.isArray(messages) || messages.length === 0) fail('messages');
     const beforeTokens = estimateMessageTokens(messages);

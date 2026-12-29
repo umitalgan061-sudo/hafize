@@ -42,6 +42,8 @@ describe('advanced tool mode and automatic direct chat',()=>{
    }
    expect(shouldUseChatTools('GitHub depomu incele',false,'nvidia')).toBe(false);
    expect(shouldUseChatTools('GitHub depomu incele',true,'local')).toBe(false);
+   expect(shouldUseChatTools('GitHub depomu incele',true,'opencode-go')).toBe(false);
+   expect(shouldUseChatTools('GitHub depomu incele',true,'opencode-zen')).toBe(false);
  });
 });
 

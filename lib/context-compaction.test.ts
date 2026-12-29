@@ -43,3 +43,14 @@ it('a long paste leaves room for earlier requirements and later corrections',asy
 it('counts text inside structured messages',()=>{
  assert.equal(estimateMessageTokens([{content:[{type:'text',text:'merhaba'}]}]),7);
 });
+it('passes an explicitly selected OpenCode provider into context summarization',async()=>{
+ let seenProvider:string|undefined;
+ const engine=createContextCompactor({
+  contextLimitTokens:16000,triggerRatio:.5,preserveRecentMessages:4,
+  summarize:async({provider})=>{seenProvider=provider;return 'bounded summary';}
+ });
+ const history=Array.from({length:30},(_,i)=>({role:i%2?'assistant':'user',content:'older message '.repeat(150)+i}));
+ const result=await engine.prepare(history,{model:'deepseek-v4.1-flash',provider:'opencode-go'});
+ expect(result.meta.compacted).toBe(true);
+ expect(seenProvider).toBe('opencode-go');
+});
