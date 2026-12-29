@@ -6,15 +6,14 @@
 import { hafizeApi } from './hafize-api.ts';
 import { xlsxToText } from './xlsx-text.ts';
 import { docxToText, pptxToText } from './docx-text.ts';
+import { assertPdfAttachmentSize, boundedPdfPageCount, PDF_ATTACHMENT_LIMITS } from './pdf-attachment-policy.ts';
 
 type Any = any;
 const DIAGRAM_LANGUAGES: Record<string, 'mermaid' | 'vega-lite' | 'graphviz'> = { mermaid: 'mermaid', 'vega-lite': 'vega-lite', vegalite: 'vega-lite', 'vega_lite': 'vega-lite', dot: 'graphviz', graphviz: 'graphviz' };
 const VENDOR = '/typed-build/vendor';
 const IMAGE_TYPES = /^image\/(png|jpeg|webp|gif|bmp)$/;
 const MAX_IMAGE_SIDE = 2048;
-const MAX_PDF_BYTES = Infinity;
-const MAX_PDF_PAGES = 100000;
-const MAX_PDF_TEXT = 5_000_000;
+const MAX_PDF_TEXT = PDF_ATTACHMENT_LIMITS.maxAttachmentTextChars;
 const MAX_VIDEO_BYTES = Infinity;
 const VIDEO_FRAMES = 6;
 
@@ -76,12 +75,14 @@ function loadPdfjs(): Promise<Any> {
 }
 
 async function preparePdf(file: File) {
-  if (file.size > MAX_PDF_BYTES) throw new Error('PDF 40 MB sınırını aşıyor');
+  assertPdfAttachmentSize(file.size);
   const pdfjs = await loadPdfjs();
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
-  const pages = Math.min(pdf.numPages, MAX_PDF_PAGES);
+  const pages = boundedPdfPageCount(pdf.numPages);
   let text = '';
+  let processedPages = 0;
   for (let number = 1; number <= pages && text.length < MAX_PDF_TEXT; number += 1) {
+    processedPages = number;
     const page = await pdf.getPage(number);
     const content = await page.getTextContent();
     const pageText = content.items.map((item: Any) => (typeof item.str === 'string' ? item.str + (item.hasEOL ? '\n' : ' ') : '')).join('').replace(/[ \t]+\n/g, '\n').trim();
@@ -89,12 +90,13 @@ async function preparePdf(file: File) {
   }
   if (text.replace(/\[Sayfa \d+\]/g, '').trim().length > 40) {
     const clipped = text.slice(0, MAX_PDF_TEXT);
-    const notice = text.length > MAX_PDF_TEXT || pdf.numPages > pages ? `\n[PDF uzun olduğu için ilk ${pages} sayfanın ilk ${MAX_PDF_TEXT} karakteri eklendi.]\n` : '';
+    const truncated = text.length > MAX_PDF_TEXT || processedPages < pdf.numPages;
+    const notice = truncated ? `\n[PDF kısmi okundu: ${processedPages}/${pdf.numPages} sayfa işlendi; en çok ${MAX_PDF_TEXT} karakter metin çıkarıldı. Eksik sayfalar analiz edilmedi.]\n` : '';
     return { block: `\n\n[Ekli PDF: ${safeName(file.name)} — ${pdf.numPages} sayfa]\n---\n${clipped.trim()}${notice}\n---\n`, message: `${file.name} eklendi (${pdf.numPages} sayfa metin olarak okundu).` };
   }
   // A scanned PDF has no text layer: the first pages go to the vision model as images (OCR).
   const urls: string[] = [];
-  for (let number = 1; number <= Math.min(pdf.numPages, 3); number += 1) {
+  for (let number = 1; number <= Math.min(pdf.numPages, PDF_ATTACHMENT_LIMITS.scannedVisionPages); number += 1) {
     const page = await pdf.getPage(number);
     const viewport = page.getViewport({ scale: 1 });
     const scale = Math.min(2, 1600 / Math.max(viewport.width, viewport.height));
@@ -105,7 +107,7 @@ async function preparePdf(file: File) {
     await page.render({ canvasContext: canvas.getContext('2d'), viewport: scaled }).promise;
     urls.push(await uploadCanvas(canvas, `${file.name}-sayfa-${number}.jpg`));
   }
-  return { block: `\n\n[Ekli taranmış PDF: ${safeName(file.name)} — ${pdf.numPages} sayfa; ilk ${urls.length} sayfa görsel olarak eklendi]\n${urls.map((url, index) => `![${safeName(file.name)} sayfa ${index + 1}](${url})`).join('\n')}\n`, message: `${file.name} taranmış bir PDF; ilk sayfalar görsel olarak eklendi, Hafize metni okuyacak.` };
+  return { block: `\n\n[Ekli taranmış PDF: ${safeName(file.name)} — ${pdf.numPages} sayfa; ilk ${urls.length} sayfa görsel olarak eklendi; kalan sayfalar OCR edilmedi]\n${urls.map((url, index) => `![${safeName(file.name)} sayfa ${index + 1}](${url})`).join('\n')}\n`, message: `${file.name} taranmış bir PDF; ilk sayfalar görsel olarak eklendi, Hafize metni okuyacak.` };
 }
 
 function seek(video: HTMLVideoElement, time: number): Promise<void> {
@@ -186,20 +188,27 @@ function kindOf(file: File): 'image' | 'pdf' | 'video' | null {
 
 // The text of a file Hafize was handed as bytes, such as an e-mail attachment: the same readers the composer uses for
 // a file the owner adds. A scanned PDF has no text to give; pictures are looked at by the vision model instead.
-const MAX_FILE_TEXT = 200_000;
+const MAX_FILE_TEXT = PDF_ATTACHMENT_LIMITS.maxFileTextChars;
 async function fileText(bytes: Uint8Array, name = '', mime = ''): Promise<{ metin?: string; sayfa?: number; hata?: string }> {
   try {
     if (/pdf$/i.test(mime) || /\.pdf$/i.test(name)) {
+      assertPdfAttachmentSize(bytes.byteLength);
       const pdfjs = await loadPdfjs();
       const pdf = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+      const pages = boundedPdfPageCount(pdf.numPages);
       let text = '';
-      for (let number = 1; number <= pdf.numPages && text.length < MAX_FILE_TEXT; number += 1) {
+      let processedPages = 0;
+      for (let number = 1; number <= pages && text.length < MAX_FILE_TEXT; number += 1) {
+        processedPages = number;
         const content = await (await pdf.getPage(number)).getTextContent();
         const pageText = content.items.map((item: Any) => (typeof item.str === 'string' ? item.str + (item.hasEOL ? '\n' : ' ') : '')).join('').replace(/[ \t]+\n/g, '\n').trim();
         if (pageText) text += `\n[Sayfa ${number}]\n${pageText}\n`;
       }
-      if (text.replace(/\[Sayfa \d+\]/g, '').trim().length < 40) return { hata: 'Bu PDF taranmış görünüyor, içinde okunacak metin yok. Kullanıcı açıp sohbete eklerse sayfalarına görüntü olarak bakılabilir.' };
-      return { metin: text.trim().slice(0, MAX_FILE_TEXT), sayfa: pdf.numPages };
+      if (text.replace(/\[Sayfa \d+\]/g, '').trim().length < 40) return { hata: 'Bu PDF taranmış görünüyor, içinde okunacak metin yok. Kullanıcı açıp sohbete eklerse yalnızca ilk üç sayfaya görüntü olarak bakılabilir.' };
+      const truncated = text.length > MAX_FILE_TEXT || processedPages < pdf.numPages;
+      const notice = truncated ? `\n[Not: PDF'nin ${processedPages}/${pdf.numPages} sayfası işlendi; metin en çok ${MAX_FILE_TEXT} karakterle sınırlandı. Eksik sayfalar analiz edilmedi.]` : '';
+      const textBudget = Math.max(0, MAX_FILE_TEXT - notice.length);
+      return { metin: `${text.trim().slice(0, textBudget)}${notice}`, sayfa: pdf.numPages };
     }
     if (/\.xlsx$/i.test(name) || /spreadsheetml/.test(mime)) return { metin: (await xlsxToText(bytes)).slice(0, MAX_FILE_TEXT) };
     if (/\.docx$/i.test(name) || /wordprocessingml/.test(mime)) return { metin: (await docxToText(bytes)).slice(0, MAX_FILE_TEXT) };
