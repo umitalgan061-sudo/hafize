@@ -92,7 +92,7 @@ async function preparePdf(file: File) {
     const clipped = text.slice(0, MAX_PDF_TEXT);
     const truncated = text.length > MAX_PDF_TEXT || processedPages < pdf.numPages;
     const notice = truncated ? `\n[PDF kısmi okundu: ${processedPages}/${pdf.numPages} sayfa işlendi; en çok ${MAX_PDF_TEXT} karakter metin çıkarıldı. Eksik sayfalar analiz edilmedi.]\n` : '';
-    return { block: `\n\n[Ekli PDF: ${safeName(file.name)} — ${pdf.numPages} sayfa]\n---\n${clipped.trim()}${notice}\n---\n`, message: `${file.name} eklendi (${pdf.numPages} sayfa metin olarak okundu).` };
+    return { block: `\n\n[Ekli PDF: ${safeName(file.name)} — ${pdf.numPages} sayfa]\n---\n${clipped.trim()}${notice}\n---\n`, message: truncated ? `${file.name} eklendi (${processedPages}/${pdf.numPages} sayfa işlendi; modele en çok ${MAX_PDF_TEXT} karakter eklendi).` : `${file.name} eklendi (${pdf.numPages} sayfa metin olarak okundu).` };
   }
   // A scanned PDF has no text layer: the first pages go to the vision model as images (OCR).
   const urls: string[] = [];
