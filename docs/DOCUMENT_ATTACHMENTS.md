@@ -126,3 +126,15 @@ Kisa yapistirmalar (4000 karakterin alti) normal sekilde metin kutusuna girer.
   üzerindeki dosyanın kabulü ve **model bütçesinin prompt'u sınırlı tutması**.
 - `lib/hafize-platform.test.ts` — HTTP uçları: boş içerik reddi, liste ve silme, sahip izolasyonu,
   içeriğin hiçbir yanıtta geçmemesi.
+
+## PDF işlem sınırları ve kapsam
+
+PDF dosyaları tarayıcıda PDF.js ile okunur; sunucuya ham PDF gönderilmez. Sohbet eki ve araç/e-posta eki okuma yolları aynı sınırları kullanır:
+
+- Dosya boyutu en fazla **40 MiB**. Sınır aşılırsa PDF.js başlatılmadan dosya reddedilir.
+- Metin katmanı olan PDF'lerde en fazla **1.000 sayfa** ve sohbet eki yolunda **5.000.000 karakter** işlenir.
+- Araç/e-posta eki yolunda model bağlamına en fazla **200.000 karakter** verilir.
+- Taranmış PDF'de metin katmanı yoksa yalnızca ilk **3 sayfa** görsel olarak vision modeline eklenir. Bu, belgenin tamamına OCR uygulandığı anlamına gelmez.
+- Sayfa veya karakter sınırı dolduğunda çıkan metne işlenen sayfa sayısı ve eksik kapsam notu eklenir; kalan sayfalar okunmuş gibi sunulmaz.
+
+Bu sınırlar PDF'nin tüm tablolarını, grafiklerini veya sayısal ilişkilerini yapısal olarak çıkardığımız anlamına gelmez. PDF.js metin katmanından gelen içerik metindir; tablo hücresi koordinatları, grafik serileri ve taranmış sayfaların tam OCR'ı bu pakette **IMPLEMENTED değildir**. Böyle bir soru için kaynak sayfa/alan çıkarımı ayrıca geliştirilip benchmark edilmelidir.
