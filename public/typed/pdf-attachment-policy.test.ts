@@ -10,7 +10,7 @@ describe('bounded PDF attachment policy', () => {
     expect(() => assertPdfAttachmentSize(PDF_ATTACHMENT_LIMITS.maxBytes)).not.toThrow();
   });
 
-  it('rejects a PDF above 40 MiB before parsing or reading the full file', () => {
+  it('rejects a PDF above 40 MiB before PDF.js parsing begins', () => {
     expect(() => assertPdfAttachmentSize(PDF_ATTACHMENT_LIMITS.maxBytes + 1))
       .toThrow('PDF 40 MB sınırını aşıyor');
   });
